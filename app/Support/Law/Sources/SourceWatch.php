@@ -99,13 +99,18 @@ final class SourceWatch
 
     // ── ما يُسأل عند التوقيع والاعتماد ──
 
-    /** نصٌّ تستند إليه تغيّر ولم يُنظر فيه بعد، أو تغيّر بعد أن وُقّعت عليه */
-    public static function standsInTheWay(LawRuleVersion $v): ?string
+    /** نصٌّ تستند إليه تغيّر ولم يُنظر فيه بعد، أو غيرُ ما وُقّعت عليه. و`$confirmed` بصمةُ أسطرٍ مُعلَّمةٍ قرأها من يعتمد (`SourceMarks::confirms`) */
+    public static function standsInTheWay(LawRuleVersion $v, string $confirmed = ''): ?string
     {
         $ids = array_column((array) $v->cites, 'source');
         if ($ids === [] || ! hub_has_col('law_source_changes', 'seen_at')) return null;
         $c = LawSourceChange::query()->where(fn ($q) => $q->whereIn('source_id', $ids))->where(fn ($q) => $q->whereNull('done_at')->when($v->signed_at !== null, fn ($w) => $w->orWhere('seen_at', '>=', $v->signed_at)))->oldest('seen_at')->oldest('id')->first();
-        if ($c === null) return $v->signed_at === null ? null : SourceMarks::movedSince($v, $ids);
+        if ($c === null) {
+            ['other' => $other, 'marked' => $marked] = SourceMarks::since($v);
+            if ($other !== null) return "نصُّ «{$other}» الآن غيرُ ما كان ساعةَ توقيعها. تُعاد، ويوقّعها المؤهَّلُ على النصّ كما صار.";
+
+            return hash_equals(SourceMarks::confirms($marked), $confirmed) || $marked === [] ? null : 'تبدّلت بعد توقيعها أسطرٌ عُلّم أنها تتغيّر كلَّ مرّة، ولم يتغيّر غيرُها. اقرأها وأكّد أنها لا تمسّ القاعدة.';
+        }
         $title = LawSource::whereKey($c->source_id)->value('title');
 
         return $c->done_at === null ? "تغيّر نصُّ «{$title}» ولم يُنظر فيه. اقرأ التغيُّر أولاً." : "تغيّر نصُّ «{$title}» بعد توقيعها. تُعاد، ويوقّعها المؤهَّلُ على النصّ كما صار.";

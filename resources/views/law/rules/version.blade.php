@@ -2,7 +2,7 @@
 @section('title', $v->title)
 @section('content')
 @php
-    use App\Models\{LawRuleVersion, LawSource}; use App\Support\Law\Rules\{RuleGrammar, RuleKinds, RuleValue, RuleWords};
+    use App\Models\{LawRuleVersion, LawSource}; use App\Support\Law\Rules\{RuleGrammar, RuleKinds, RuleValue, RuleWords}; use App\Support\Law\Sources\SourceMarks;
     $kind = (string) $v->rule?->kind; $isCover = $kind === RuleKinds::COVERAGE; $post = route('law.rules.act'); $until = $v->until(); $today = today()->toDateString();
     $says = RuleKinds::say($kind, (array) $v->outcome); $sure = $v->state === 'active' && ! $v->isInForce($today);
 @endphp
@@ -41,12 +41,15 @@
 @endif
 
 @if ($v->state === 'draft' || $v->state === 'signed')
-<section class="sl-next" id="decide"><h3>{{ $v->state === 'draft' ? 'توقيعُ المؤهَّل' : 'اعتمادُ الشخص الثاني' }}</h3>
+<section class="sl-next lw-c" id="decide"><h3>{{ $v->state === 'draft' ? 'توقيعُ المؤهَّل' : 'اعتمادُ الشخص الثاني' }}</h3>
     @foreach ($follows as [$old, $to])<p>{{ $to === null ? "عند اعتمادها تحلّ محلَّ النسخة {$old->no}." : "عند اعتمادها تنتهي النسخةُ {$old->no} في {$to}." }}</p>@endforeach
     @php $why = $v->state === 'draft' ? $unsignable : $unapprovable; $do = $v->state === 'draft' ? 'sign' : 'approve'; @endphp
     @if ($v->state === 'draft' && $lacks)<p>ينقصها: {{ implode('، ', $lacks) }}.</p>@endif
     @if (! $isCover && $v->expression && \App\Support\Law\Rules\Simulation::reads(auth()->user()))<p><a href="{{ route('law.rules.compare', $v->id) }}">ما الذي يتغيّر على كياناتنا لو اعتُمدت؟</a></p>@endif
-    <div class="wq-do">@if ($why === null)<form method="POST" action="{{ $post }}">@csrf<input type="hidden" name="do" value="{{ $do }}"><input type="hidden" name="version" value="{{ $v->id }}"><input type="hidden" name="seen" value="{{ $seen }}"><button class="btn p" data-confirm="{{ $do === 'sign' ? 'توقّع أنك قابلتَ القاعدةَ بمصدرها، وأنها تقول ما يقوله.' : 'تعتمدها كما هي معروضة. يُحكم بها على كيانات هذه الدولة في الشركات المفعَّلة كلِّها.' }}">{{ $do === 'sign' ? 'راجعتُها بمصدرها، أوقّع' : 'اعتمدها' }}</button></form>@endif
+    @if ($unread)<p>وُقّعت ولم تكن صفحةُ «{{ implode('»، «', $unread) }}» مقروءةً عندنا، فلا نعرف إن تغيّر نصُّها بعد التوقيع.</p>@endif
+    @if ($marked)<p>تبدّلت هذه الأسطرُ بعد التوقيع، ولم يتغيّر غيرُها. عُلّم من قبلُ أنها تتغيّر كلَّ مرّة:</p>
+    @foreach ($marked as $x)<div class="wq-say"><small>{{ $x['title'] }}</small><br>كان: {{ $x['was'] }}<br>وصار: {{ $x['now'] }}</div>@endforeach @endif
+    <div class="wq-do">@if ($why === null)<form method="POST" action="{{ $post }}">@csrf<input type="hidden" name="do" value="{{ $do }}"><input type="hidden" name="version" value="{{ $v->id }}"><input type="hidden" name="seen" value="{{ $seen }}">@if ($marked && $do === 'approve')<p><label><input type="checkbox" name="confirmed" value="{{ SourceMarks::confirms($marked) }}" required> قرأتُها، ولا تمسّ هذه القاعدة</label></p>@endif<button class="btn p" data-confirm="{{ $do === 'sign' ? 'توقّع أنك قابلتَ القاعدةَ بمصدرها، وأنها تقول ما يقوله.' : 'تعتمدها كما هي معروضة. يُحكم بها على كيانات هذه الدولة في الشركات المفعَّلة كلِّها.' }}">{{ $do === 'sign' ? 'راجعتُها بمصدرها، أوقّع' : 'اعتمدها' }}</button></form>@endif
         @if ($may['return'])@include('law.rules._why', ['do' => 'return', 'say' => 'أعدها إلى كاتبها', 'ask' => 'ما الذي يُصحَّح فيها؟'])@endif
         @if ($may['write'] && $v->state === 'draft')<form method="POST" action="{{ $post }}">@csrf<input type="hidden" name="do" value="discard"><input type="hidden" name="version" value="{{ $v->id }}"><button class="btn ghost" data-confirm="تُحذف المسودةُ بما فيها.">احذف المسودة</button></form>@endif</div>
     @if ($why !== null && ! ($v->state === 'draft' && $lacks))<p class="wq-nil">{{ $why }}</p>@endif</section>

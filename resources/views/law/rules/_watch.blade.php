@@ -11,6 +11,9 @@
 @if (($w->skips ?? []) !== [])
     <details class="wq-more"><summary>لا يُنبَّه بتغيُّر {{ Counted::of(count($w->skips), 'line') }}</summary>
         @foreach ($w->skips as $one)<div class="wq-say">{{ $one['line'] }}<small>علّمه {{ $done[$one['by']] ?? 'حسابٌ محذوف' }} في <bdi>{{ $one['on'] }}</bdi></small>
-            @foreach ($one['seen'] ?? [] as $t)<small>في <bdi>{{ substr($t['at'], 0, 10) }}</bdi> كان: {{ $t['was'] }}</small><small>وصار: {{ $t['now'] }}@if ($t['hit'] !== [])، ويمسّ {{ Counted::of(count($t['hit']), 'rule') }}@endif</small>@endforeach
-            @if ($writes)<form method="POST" action="{{ $post }}">@csrf<input type="hidden" name="do" value="unskip"><input type="hidden" name="source" value="{{ $x->id }}"><input type="hidden" name="mark" value="{{ $one['id'] }}"><button class="btn sm ghost">أعده إلى القياس</button></form>@endif</div>@endforeach</details>
+            @if ($writes)<form method="POST" action="{{ $post }}">@csrf<input type="hidden" name="do" value="unskip"><input type="hidden" name="source" value="{{ $x->id }}"><input type="hidden" name="mark" value="{{ $one['id'] }}"><button class="btn sm ghost">نبّه بتغيُّره</button></form>@endif</div>@endforeach</details>
+@endif
+@if ($moved !== [])
+    <details class="wq-more"><summary>ما تبدّل في أسطرٍ لا يُنبَّه بها</summary>
+        @foreach ($moved as $t)<div class="wq-say"><small>في <bdi>{{ $t->seen_at->toDateString() }}</bdi>@if ($t->rules)، وقد يمسّ {{ Counted::of(count($t->rules), 'rule') }}@endif</small> كان: {{ $t->was }}<br>وصار: {{ $t->now }}</div>@endforeach</details>
 @endif

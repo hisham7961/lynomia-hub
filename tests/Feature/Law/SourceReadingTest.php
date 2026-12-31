@@ -132,7 +132,7 @@ class SourceReadingTest extends TestCase
         $act = ['do' => 'skip', 'change' => $c->id, 'at' => 0];
         $this->actingAs($this->person(self::READ))->post(route('law.rules.act'), $act)->assertForbidden();
         $this->actingAs($this->writer)->post(route('law.rules.act'), $act)->assertSessionHasNoErrors();
-        $this->get($page)->assertSee('رقم الجلسة: b2')->assertSee($this->writer->name)->assertSee('أعده إلى القياس');
+        $this->get($page)->assertSee('رقم الجلسة: b2')->assertSee($this->writer->name)->assertSee('نبّه بتغيُّره');
         $this->post(route('law.rules.act'), $act)->assertSessionHasErrors('line');
 
         $this->travel(25)->hours();
@@ -190,6 +190,105 @@ class SourceReadingTest extends TestCase
         $this->travel(25)->hours();
         $this->page(['مادة 1: رأسُ المال', 'يحدَّد رأسُ المال هنا', 'تمهيدٌ أوّل', 'تمهيدٌ ثانٍ', 'تمهيدٌ ثالث', 'مادة 2: الدفاتر', 'تُحفظ الدفاتر', 'سطرٌ أول', 'سطرٌ ثانٍ', 'سطرٌ ثالث', 'مادة 12: العقوبات']);
         $this->assertSame('changed', SourceWatch::look($this->text->id));
+    }
+
+    /** @return iterable<string, array{0: list<string>, 1: string, 2: bool}> الأسطرُ قبل السطر المُعلَّم، والمُستنَدُ إليه، وأتوسم */
+    public static function places(): iterable
+    {
+        $gap = ['كلامٌ أول', 'كلامٌ ثانٍ', 'كلامٌ ثالث'];
+        yield 'في مادّةٍ أخرى بلا لبس' => [['مادة 1: أ', ...$gap, 'مادة 2: ب'], 'مادة 1', false];
+        yield 'وبالتشكيل والأقواس' => [['المادّة (١) ـ أ', ...$gap, 'المادة ( 2 )'], 'المادة 1', false];
+        yield 'في مادّتها بعد فصلٍ وبند' => [['مادة 1: أ', ...$gap, 'الفصل الثاني', 'بند 2: ب', 'فقرة 3'], 'مادة 1', true];
+        yield 'ذكرُ مادّةٍ في أوّل السطر ليس عنواناً' => [['مادة 1: أ', ...$gap, 'المادة 2 من القانون السابق تُلغى'], 'مادة 1', true];
+        yield 'آخرُ جملةٍ في سطرٍ وحدَه' => [['مادة 1: أ', ...$gap, 'المادة 2.'], 'مادة 1', true];
+        yield 'رقمٌ بالكلام' => [['مادة 1: أ', ...$gap, 'المادة الثانية', ...$gap], 'مادة 2', true];
+        yield 'مكرر' => [['مادة 1: أ', ...$gap, 'مادة 1 مكرر: ب'], 'مادة 1', true];
+        yield 'المُستنَدُ إليه فقرة' => [['مادة 1: أ', ...$gap, 'مادة 2: ب'], 'مادة 1 فقرة 2', true];
+        yield 'فهرسٌ يكرّر العناوين' => [['مادة 1: أ', 'مادة 2: ب', ...$gap, 'مادة 1: أ', ...$gap, 'مادة 2: ب'], 'مادة 1', true];
+        yield 'لا عنوانَ في الصفحة' => [[...$gap, ...$gap], 'مادة 1', true];
+        yield 'لا نجدها' => [['مادة 2: ب', ...$gap], 'مادة 1', true];
+    }
+
+    /** @param list<string> $before */
+    #[\PHPUnit\Framework\Attributes\DataProvider('places')]
+    public function test_any_doubt_about_the_article_flags_the_rule(array $before, string $article, bool $flags): void
+    {
+        $at = fn (string $n) => $this->page([...$before, "ولا يقلُّ عن {$n} دينار", 'سطرٌ بعده']);
+        $at('5000');
+        $this->watched();
+        $at('6000');
+        SourceWatch::look($this->text->id);
+        SourceMarks::skip($this->writer, $c = LawSourceChange::sole(), 0);
+        SourceWatch::done($this->writer, $c, 'قرأته ونظرت فيه');
+        $this->travel(1)->minutes();
+        $this->coverage();
+        $v = $this->passed($this->ready(['cites' => [['source' => $this->text->id, 'article' => $article, 'quote' => null]]]));
+        $this->travel(25)->hours();
+        $at('50000');
+        $this->assertSame('marked', SourceWatch::look($this->text->id));
+        $this->assertSame($flags, $v->fresh()->review_at !== null);
+        $this->assertSame($flags ? [(string) $v->id] : [], array_values(array_intersect((array) \App\Models\LawSourceMove::sole()->rules, [(string) $v->id])));
+    }
+
+    public function test_who_approves_confirms_the_marked_lines_it_was_shown_and_nothing_else(): void
+    {
+        $day = fn (string $n, string $third = 'بند 3: سطرٌ تجريبيٌّ ثالثٌ لا يعني شيئاً') => $this->page([self::LINES[0], self::LINES[1], $third, "رقم الجلسة: {$n}"]);
+        $day('a1');
+        $this->watched();
+        $day('b2');
+        SourceWatch::look($this->text->id);
+        SourceMarks::skip($this->writer, $c = LawSourceChange::sole(), 0);
+        SourceWatch::done($this->writer, $c, 'قرأته ونظرت فيه');
+        $this->travel(1)->minutes();
+        $this->coverage();
+        $v = $this->ready();
+        $desk = \App\Support\Law\Rules\RuleDesk::class;
+        $this->unasked(fn () => $desk::sign($this->adviser, $v->fresh(), $desk::seen($v->fresh())));
+        $this->travel(25)->hours();
+        $day('c3');
+        SourceWatch::look($this->text->id);
+
+        $page = route('law.rules.version', $v->id);
+        $this->actingAs($this->second)->get($page)->assertSee('كان: رقم الجلسة: b2', false)->assertSee('وصار: رقم الجلسة: c3', false)->assertSee('قرأتُها، ولا تمسّ هذه القاعدة');
+        $old = SourceMarks::confirms(SourceMarks::since($v->fresh())['marked']);
+        $approve = fn (string $confirmed) => $this->unasked(fn () => $desk::approve($this->second, $v->fresh(), $desk::seen($v->fresh()), $confirmed));
+        $this->assertThrows(fn () => $approve(''), ValidationException::class);
+        // تبدّل مرّةً أخرى بعد أن قرأه: ما أكّده غيرُ ما صار
+        $this->travel(25)->hours();
+        $day('d4');
+        SourceWatch::look($this->text->id);
+        $this->assertThrows(fn () => $approve($old), ValidationException::class);
+        $new = SourceMarks::confirms(SourceMarks::since($v->fresh())['marked']);
+        // والعلامةُ إن رُفعت لزمه توقيعٌ جديد، ولو أُكّد
+        $skips = $this->watch()->skips;
+        SourceMarks::unskip($this->writer, $this->text->fresh(), $skips[0]['id']);
+        $this->assertThrows(fn () => $approve($new), ValidationException::class);
+        $this->assertSame(2, \App\Models\LawSourceMove::count(), 'رفعُ العلامة لا يمحو ما قيل');
+        $this->actingAs($this->writer)->get(route('law.rules.pack', $this->pack->id))->assertSee('وصار: رقم الجلسة: d4', false);
+        $this->watch()->update(['skips' => $skips]);
+        $this->assertSame('active', $approve($new)->state);
+    }
+
+    public function test_another_line_that_changed_with_the_marked_one_needs_a_new_signature(): void
+    {
+        $this->page([...self::LINES, 'رقم الجلسة: a1']);
+        $this->watched();
+        $this->page([...self::LINES, 'رقم الجلسة: b2']);
+        SourceWatch::look($this->text->id);
+        SourceMarks::skip($this->writer, $c = LawSourceChange::sole(), 0);
+        SourceWatch::done($this->writer, $c, 'قرأته ونظرت فيه');
+        $this->travel(1)->minutes();
+        $this->coverage();
+        $v = $this->ready();
+        $desk = \App\Support\Law\Rules\RuleDesk::class;
+        $this->unasked(fn () => $desk::sign($this->adviser, $v->fresh(), $desk::seen($v->fresh())));
+        // ولو لم يُكتب التغيُّرُ في سجلّه: النصُّ كلُّه يُقابَل
+        $this->watch()->update(['text' => str_replace('بند 2', 'بند 22', (string) $this->watch()->text)]);
+        $this->assertStringContainsString('غيرُ ما كان ساعةَ توقيعها', (string) $desk::unapprovable($this->second, $v->fresh(), SourceMarks::confirms([])));
+        $this->unasked(fn () => $desk::giveBack($this->second, $v->fresh(), 'تغيّر النصّ'));
+        $this->unasked(fn () => $desk::sign($this->adviser, $v->fresh(), $desk::seen($v->fresh())));
+        $this->assertNull($desk::unapprovable($this->second, $v->fresh()));
+        $this->assertSame(2, \App\Models\LawSourceText::count());
     }
 
     public function test_a_line_that_shares_its_shape_with_an_article_is_not_marked(): void
