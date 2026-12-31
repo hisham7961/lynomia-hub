@@ -20,7 +20,15 @@ class KeyMigrationTest extends DigitalCase
     public function test_مكرّرٌ_على_العامّ_لا_يُحسب_مرّتين_ويحكم_الأخفض(): void
     {
         $mk = fn (int $lim) => AiBudget::create(['key' => 'all', 'label' => 'x', 'scope_type' => 'global', 'scope_id' => null, 'period' => 'total', 'limit_micro' => $lim, 'enforce' => true, 'enabled' => true]);
-        [$a, $b] = [$mk(1_000), $mk(3_000)];
+        // ما تكرّر قبل أن يقول العامُّ نطاقَه (000113) بقي فارغَ النطاق، ومن بعدها يمنعه القيد
+        $a = $mk(1_000);
+        DB::table('ai_budgets')->where('id', $a->id)->update(['scope_id' => null]);
+        $b = $mk(3_000);
+        try {
+            $mk(5_000);
+            $this->fail('كُتب المفتاحُ مرّتين');
+        } catch (\Illuminate\Database\UniqueConstraintViolationException) {
+        }
         $r = AiBudgets::reserve([], 600);
         $this->assertCount(2, $r['holds']);
         $e = AiLedger::open(['estimate_micro' => 600, 'reserved_micro' => 600, 'holds' => $r['holds']]);

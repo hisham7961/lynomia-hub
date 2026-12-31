@@ -4,6 +4,7 @@ namespace App\Support\Ai\Governance;
 
 use App\Models\AiBudget;
 use App\Models\AiBudgetPeriod;
+use App\Models\AiUsageEvent;
 use Illuminate\Support\Facades\DB;
 use App\Support\Ai\Ask\AskFailures;
 
@@ -308,6 +309,47 @@ final class AiBudgets
         }
 
         return $out;
+    }
+
+    /**
+     * **ما على سقف المهمّة هو دفترُ نداءاتها، متى وُضع السقف.** كلُّ نداءٍ لها لا يحمله بعد (سبق وضعَه، أو وقع وهو معطّل) يُضاف إليه مرّةً
+     * ويُكتب في حجوزاته، فجوابُه وفاتورتُه وانتهاؤه تبلغ السقفَ بعد ذلك كغيره. وما يحمله لا يُمسّ، فلا يُحسب نداءٌ مرّتين.
+     *
+     * يُقفل النداءُ قبل العدّاد، كما تفعل التسوية.
+     */
+    public static function adopt(AiBudget $b): void
+    {
+        if ($b->scope_type !== 'order' || ! $b->enabled || $b->trashed() || ! AiLedger::tracksWork()) return;
+        DB::transaction(static function () use ($b): void {
+            $id = (string) $b->id;
+            $key = self::periodKey((string) $b->period);
+            $add = ['reserved_micro' => 0, 'spent_micro' => 0, 'tokens' => 0, 'requests' => 0, 'unknown_cost_events' => 0];
+            $calls = AiUsageEvent::query()->tap(static fn ($q) => $q->where('order_id', $b->scope_id)->where('status', '!=', 'released')->orderBy('id')->lockForUpdate())->get();
+            foreach ($calls as $e) {
+                $holds = AiLedger::holdsOf($e);
+                if (in_array($id, array_column($holds, 'budget_id'), true) || self::periodKey((string) $b->period, $e->started_at ?? $e->created_at) !== $key) continue;
+                $guess = max(0, (int) ($e->estimate_micro ?? $e->reserved_micro));
+                $open = $e->status === 'reserved';
+                $away = $e->status === 'failed' && AiCost::turnedAway($e->http_status, $e->failure);
+                $add['requests']++;
+                $add['tokens'] += (int) $e->total_tokens;
+                $add[$open ? 'reserved_micro' : 'spent_micro'] += $open ? $guess : (int) ($e->cost_micro ?? ($away ? 0 : $guess));
+                $add['unknown_cost_events'] += (int) (! $open && ! AiCost::isActual((string) $e->cost_source));
+                $holds[] = ['budget_id' => $id, 'period_key' => $key, 'micro' => $guess] + ($e->status === 'expired' ? ['kept' => true] : []);
+                AiUsageEvent::query()->whereKey($e->id)->update(['holds' => json_encode($holds)]);
+            }
+            $row = self::periodRow($b);
+            if ($add['requests'] > 0) AiBudgetPeriod::query()->whereKey($row->id)->incrementEach($add);
+        });
+    }
+
+    /** سقفٌ وُضع للمهمّة بين حجز ندائها وفتح صفِّه في الدفتر: القراءةُ تنتظر من يكتبه */
+    public static function catchUp(AiUsageEvent $e): void
+    {
+        if (! AiLedger::tracksWork() || blank($e->order_id)) return;
+        $has = array_column(AiLedger::holdsOf($e), 'budget_id');
+        $caps = AiBudget::query()->tap(static fn ($q) => $q->where('scope_type', 'order')->where('scope_id', $e->order_id)->where('enabled', true)->whereNotIn('id', $has)->orderBy('id')->sharedLock())->get();
+        foreach ($caps as $b) self::adopt($b);
     }
 
     /** ما بقي محسوباً بعد انتهاء حجزه وتبيّن أن نداءه لم يقع @param list<array<string, mixed>> $holds */
