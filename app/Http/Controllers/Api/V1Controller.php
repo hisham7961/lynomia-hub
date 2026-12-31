@@ -441,7 +441,7 @@ class V1Controller extends ModuleController
                 }
 
                 if ($row->response !== null) {
-                    return response($row->response, $row->code)
+                    return response(\App\Support\Platform\Idempotency::again($r, (string) $row->response, (string) $row->created_at), $row->code)
                         ->header('Content-Type', 'application/json')
                         ->header('X-Idempotent-Replay', 'true');
                 }
@@ -450,7 +450,7 @@ class V1Controller extends ModuleController
                 // الاحتياطيّ — يُعاد كما هو، ولا يُعدّ الحجزُ «يتيماً» فيُنفَّذ مرّةً ثانية
                 $fallback = $this->idempotentFallbackGet($tokenId, $ikey);
                 if ($fallback && hash_equals((string) ($fallback['fp'] ?? ''), $fp)) {
-                    return response($fallback['response'], $fallback['code'])
+                    return response(\App\Support\Platform\Idempotency::again($r, (string) $fallback['response'], (string) $row->created_at), $fallback['code'])
                         ->header('Content-Type', 'application/json')
                         ->header('X-Idempotent-Replay', 'true');
                 }

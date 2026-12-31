@@ -53,4 +53,30 @@ class Idempotency
 
         return $uid !== null ? (string) $uid : null;
     }
+
+    /**
+     * الردُّ المحفوظُ كما قيل. وعلى الجوال، إن تغيّر دورُ الشخص أو حسابُه بعد أن حُفظ، أُعيدت معرّفاتُه وحالتُه وحدَها:
+     * فقد يكون فيه حقلٌ حُجب عنه
+     */
+    public static function again(Request $r, string $kept, string $at): string
+    {
+        $u = $r->attributes->get('mobile_session') ? auth()->user() : null;
+        $body = $u instanceof \App\Models\User ? json_decode($kept, true) : null;
+        if (! is_array($body)) return $kept;
+        if (max((string) $u->updated_at, (string) $u->role?->updated_at) <= $at) return $kept;
+
+        return (string) json_encode(self::bare($body), JSON_UNESCAPED_UNICODE);
+    }
+
+    /** المعرّفاتُ والحالاتُ بمواضعها، بلا قيمة @param array<array-key, mixed> $x @return array<array-key, mixed> */
+    private static function bare(array $x): array
+    {
+        $out = [];
+        foreach ($x as $k => $v) {
+            if (is_array($v)) $out[$k] = self::bare($v);
+            elseif (in_array($k, ['id', 'status', 'state', 'ok', 'request_id'], true)) $out[$k] = $v;
+        }
+
+        return $out;
+    }
 }

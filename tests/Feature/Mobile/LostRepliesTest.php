@@ -23,9 +23,9 @@ class LostRepliesTest extends TestCase
         return $this->mobileLoginRequest($this->owner->email)->assertOk()->json('data');
     }
 
-    private function turn(string $refresh): \Illuminate\Testing\TestResponse
+    private function turn(string $refresh, string $attempt = ''): \Illuminate\Testing\TestResponse
     {
-        return $this->postJson('/api/mobile/v1/auth/refresh', ['refresh_token' => $refresh]);
+        return $this->postJson('/api/mobile/v1/auth/refresh', ['refresh_token' => $refresh] + ($attempt === '' ? [] : ['attempt' => $attempt]));
     }
 
     private function me(string $access): \Illuminate\Testing\TestResponse
@@ -49,57 +49,57 @@ class LostRepliesTest extends TestCase
         $this->assertSame(2, Client::where('name', 'عميلُ الردّ الضائع')->count());
     }
 
-    public function test_a_refresh_whose_reply_was_lost_is_answered_again_with_a_new_pair_and_the_lost_one_dies(): void
+    public function test_a_refresh_whose_reply_was_lost_is_answered_again_to_who_knows_its_secret_and_the_lost_pair_dies(): void
     {
         $a = $this->in();
-        $lost = $this->turn($a['refresh_token'])->assertOk()->json('data');
-        $this->travel(20)->seconds();
-        $lost2 = $this->turn($a['refresh_token'])->assertOk()->json('data');
-        $this->travel(20)->seconds();
-        $got = $this->turn($a['refresh_token'])->assertOk()->json('data');
+        $try = str_repeat('s3cret-', 6);
+        $lost = $this->turn($a['refresh_token'], $try)->assertOk()->json('data');
+        $this->travel(3)->hours();
+        $lost2 = $this->turn($a['refresh_token'], $try)->assertOk()->json('data');
+        $got = $this->turn($a['refresh_token'], $try)->assertOk()->json('data');
         $this->assertSame(1, MobileSession::whereNull('revoked_at')->count());
         $this->me($lost['access_token'])->assertStatus(401);
         $this->me($lost2['access_token'])->assertStatus(401);
         $this->me($got['access_token'])->assertOk();
         $this->assertSame(0, DB::table('notifications_hub')->where('kind', 'sec')->where('user_id', $this->owner->id)->count());
-        $this->turn($got['refresh_token'])->assertOk();
-    }
-
-    public function test_it_is_a_replay_once_the_new_pair_was_used_or_a_minute_has_passed(): void
-    {
-        $a = $this->in();
-        $b = $this->turn($a['refresh_token'])->assertOk()->json('data');
-        $this->me($b['access_token'])->assertOk();
-        $this->turn($a['refresh_token'])->assertStatus(401)->assertJsonPath('code', 'REFRESH_TOKEN_INVALID');
-        $this->me($b['access_token'])->assertStatus(401);
-
-        $c = $this->mobileLoginRequest($this->owner->email)->json('data');
-        $d = $this->turn($c['refresh_token'])->assertOk()->json('data');
-        $this->travel(61)->seconds();
-        $this->turn($c['refresh_token'])->assertStatus(401);
-        $this->me($d['access_token'])->assertStatus(401);
+        $this->turn($got['refresh_token'], str_repeat('another-', 5))->assertOk();
+        // ووصله الزوجُ ودوّره: السرُّ القديمُ لا يفتح شيئاً
+        $this->turn($a['refresh_token'], $try)->assertStatus(401)->assertJsonPath('code', 'REFRESH_TOKEN_INVALID');
         $this->assertSame(0, MobileSession::whereNull('revoked_at')->count());
     }
 
-    public function test_whoever_replays_a_stolen_token_first_is_caught_when_the_other_uses_theirs(): void
+    public static function strangers(): array
+    {
+        return ['بلا سرّ' => [''], 'بسرٍّ غيره' => [str_repeat('guess---', 5)], 'بسرٍّ قصير' => ['x'], 'بعد يوم' => [str_repeat('s3cret-', 6), 25]];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('strangers')]
+    public function test_without_the_same_secret_it_is_a_replay(string $attempt, int $hours = 0): void
     {
         $a = $this->in();
-        $mine = $this->turn($a['refresh_token'])->assertOk()->json('data');
-        $thief = $this->turn($a['refresh_token'])->assertOk()->json('data');
-        $this->me($thief['access_token'])->assertOk();
-        // هاتفُ صاحبها يجد رمزَه ميتاً فيدوّر، فتنتهي العائلةُ كلُّها ويُنذَر
-        $this->me($mine['access_token'])->assertStatus(401);
-        $this->turn($mine['refresh_token'])->assertStatus(401)->assertJsonPath('code', 'REFRESH_TOKEN_INVALID');
-        $this->me($thief['access_token'])->assertStatus(401);
+        $b = $this->turn($a['refresh_token'], str_repeat('s3cret-', 6))->assertOk()->json('data');
+        if ($hours) $this->travel($hours)->hours();
+        $this->turn($a['refresh_token'], $attempt)->assertStatus(401)->assertJsonPath('code', 'REFRESH_TOKEN_INVALID');
+        $this->me($b['access_token'])->assertStatus(401);
+        $this->assertSame(0, MobileSession::whereNull('revoked_at')->count());
         $this->assertSame(1, DB::table('notifications_hub')->where('kind', 'sec')->where('user_id', $this->owner->id)->count());
     }
 
-    public function test_a_session_ended_by_someone_is_not_brought_back_by_the_minute(): void
+    public function test_a_short_secret_is_not_kept(): void
     {
         $a = $this->in();
-        $this->turn($a['refresh_token'])->assertOk();
+        $this->turn($a['refresh_token'], 'x')->assertOk();
+        $this->turn($a['refresh_token'], 'x')->assertStatus(401);
+        $this->assertSame(0, MobileSession::whereNotNull('attempt_hash')->count());
+    }
+
+    public function test_a_session_ended_by_someone_is_not_brought_back_by_the_secret(): void
+    {
+        $a = $this->in();
+        $try = str_repeat('s3cret-', 6);
+        $this->turn($a['refresh_token'], $try)->assertOk();
         MobileSessionService::revokeAllForUser($this->owner, 'خروجٌ من كلِّ الأجهزة');
-        $this->turn($a['refresh_token'])->assertStatus(401);
+        $this->turn($a['refresh_token'], $try)->assertStatus(401);
         $this->assertSame(0, MobileSession::whereNull('revoked_at')->count());
     }
 

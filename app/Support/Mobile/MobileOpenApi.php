@@ -312,7 +312,8 @@ class MobileOpenApi
             'mobile.auth.refresh' => [
                 'tag' => 'auth', 'bodyRequired' => false,
                 'summary' => 'تدويرُ الجلسة برمز التحديث (لمرّة — إعادةُ استعمالِ رمزٍ مُدوَّرٍ تُبطِل العائلةَ)',
-                'body' => $obj(['refresh_token' => ['type' => 'string', 'description' => 'أو في ترويسة Authorization: Bearer'], 'app_version' => $strN, 'platform' => $strN]),
+                'body' => $obj(['refresh_token' => ['type' => 'string', 'description' => 'أو في ترويسة Authorization: Bearer'],
+                    'attempt' => ['type' => 'string', 'minLength' => 32, 'maxLength' => 128, 'nullable' => true, 'description' => 'سرٌّ عشوائيٌّ يولّده الهاتفُ لكلِّ تدوير، ويحفظه مع الرموز قبل الإرسال حتى يصل الردّ. إن ضاع الردُّ أُعيد الطلبُ بالرمز والسرِّ نفسيهما خلال ٢٤ ساعةً فيُصدر زوجٌ جديد. وبلا السرِّ تُعدّ الإعادةُ هجوماً'], 'app_version' => $strN, 'platform' => $strN]),
                 'ok' => $env($ref('SessionTokens')),
                 'errors' => ['401', '403'],
             ],

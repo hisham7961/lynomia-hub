@@ -242,7 +242,7 @@ class MobileAuthController extends Controller
         }
 
         $res = MobileSessionService::rotate(
-            $plain, $r->ip(), $r->input('app_version'), $r->input('platform')
+            $plain, $r->ip(), $r->input('app_version'), $r->input('platform'), hub_str($r->input('attempt'))
         );
 
         if (($res['result'] ?? null) === 'reuse') {

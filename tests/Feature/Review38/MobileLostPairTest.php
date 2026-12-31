@@ -116,11 +116,14 @@ class MobileLostPairTest extends TestCase
         $u = $this->employee;
         $post = fn ($t) => $this->postJson('/api/mobile/v1/clients', ['name' => 'عميل', 'phone' => '0555918273'], ['Authorization' => 'Bearer ' . $t, 'Idempotency-Key' => 'k1']);
         $post($a['access_token'])->assertCreated();
+        $this->travel(1)->seconds();
         Role::whereKey($u->role_id)->firstOrFail()->update(['field_rules' => ['clients' => ['phone' => 'hide']]]);
         $this->travel(1)->days();
         $b = $this->turn($a['refresh_token'])->assertOk()->json('data');
         app('auth')->forgetGuards();
-        $this->assertMaskedValueAbsent($post($b['access_token'])->getContent(), '0555918273');
+        $again = $post($b['access_token'])->assertCreated();
+        $this->assertMaskedValueAbsent($again->getContent(), '0555918273');
+        $this->assertNotEmpty($again->json('data.id'));
     }
 
     public function test_e_keys_stay_with_their_person_and_body(): void
