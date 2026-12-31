@@ -451,7 +451,8 @@ class HubBackup extends Command
         };
 
         // أعمدةُ كلِّ جدولٍ يومَ النسخة: بها يعرف الاستيرادُ أن الغائبَ عن الصفّ كان فارغاً، لا أن النسخةَ أسقطته
-        $columns = array_map(fn ($def) => Schema::getColumnListing($def['table']), hub_modules());
+        // ووحدةٌ لم يُنشأ جدولُها بعد (النسخُ يسبق الترحيل) لا تُذكر
+        $columns = array_filter(array_map(fn ($def) => Schema::getColumnListing($def['table']), hub_modules()));
         $columns['users'] = array_values(array_diff($columns['users'], self::USER_LEFT_OUT));
         // والجداولُ الخامُ التي عرفها: فارغٌ منها لا يُكتب، والاستيرادُ يميّزه عن جدولٍ لم يكن
         $put('{"_meta":' . $enc(['app' => (string) setting('app.name', config('app.name')), 'version' => config('hub.version'), 'at' => now()->toIso8601String(),
@@ -528,7 +529,7 @@ class HubBackup extends Command
         // كل وحدات السجل — الأعمدة تعود مفاتيحَ (عكس خريطة الاستيراد)
         $total = 0;
         foreach (hub_modules() as $key => $def) {
-            if ($key === 'users') continue;
+            if ($key === 'users' || ! isset($columns[$key])) continue;
             $map = collect($def['fields'])->pluck('key', 'col')->all();   // col → key
             $lists = collect($def['fields'])->whereIn('type', ['tags', 'ref'])->pluck('key', 'col')->all();
             $rest = array_diff($columns[$key], array_keys($map), self::ROW_COLUMNS);

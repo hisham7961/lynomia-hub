@@ -3876,7 +3876,7 @@ if (! function_exists('hub_related')) {
         $u = auth()->user();
         $out = [];
         foreach (hub_children($module) as [$ck, $cf]) {
-            if (! hub_can($u, $ck, 'v')) continue;
+            if (! hub_can($u, $ck, 'v') || ! \App\Support\Platform\Modules\ModuleGate::isOn($u, $ck)) continue;
             // والرابطُ المحجوبُ لا يُسرَد أبناؤه هنا: ظهورُهم تحت السجلّ هو قيمتُه
             if (hub_field_mode($u, $ck, (string) $cf['key']) === 'hide') continue;
             $cd = hub_mod($ck);
