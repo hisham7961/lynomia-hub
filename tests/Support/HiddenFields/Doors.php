@@ -151,7 +151,10 @@ trait Doors
         // مبدّلُ مساحة العميل في رأس كلِّ صفحة: قائمتُه عملاءُ الارتباطات النشطة، لا بيانَ سجلّ
         $s = (string) preg_replace('~<select class="inp" id="klsw".*?</select>~s', '', $s);
 
-        return (string) preg_replace('/"(?:request_id|requestId|server_time|serverTime|generated_at|etag)"\s*:\s*"[^"]*"/', '""', $s);
+        // بصمةُ ما عُرض من الطلب مفتاحُها في الخادم: تتغيّر بتغيّر أيِّ حقلٍ فيه ولا يُستخرج منها شيء
+        $s = (string) preg_replace('~name="seen_digest" value="[^"]*"~', '', $s);
+
+        return (string) preg_replace('/"(?:content_digest|request_id|requestId|server_time|serverTime|generated_at|etag)"\s*:\s*"[^"]*"/', '""', $s);
     }
 
     private function cell(string $module, string $col, int $r = 0): string

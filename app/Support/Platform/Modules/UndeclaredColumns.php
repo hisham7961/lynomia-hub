@@ -18,7 +18,12 @@ final class UndeclaredColumns
     /** الوحدةُ ⇒ العمودُ ⇒ الحقولُ التي يقولها: مفاتيحُ من وحدته، أو وحدةٌ أخرى ⇒ مفاتيحُها */
     public const FROM = [
         'projects' => ['source_quote_id' => ['quotes' => ['projectId']]],
-        'tasks' => ['completed_at' => ['status']],
+        'tasks' => ['completed_at' => ['status'], 'assignee_deployment_id' => ['assigneeId']],
+        // ما أُغلق به الطلبُ وما كُتب عند حسمه يقولان حالتَه، وصاحبُ الدور من سلسلته
+        'approvals' => [
+            'decision_note' => ['status'], 'closed_as' => ['status'], 'closed_at' => ['status'], 'closed_by' => ['status'],
+            'closed_note' => ['status'], 'superseded_by' => ['status'], 'turn_id' => ['chain', 'approverId'],
+        ],
         'updates' => ['submitted_at' => ['workDate']],
         'vault' => ['rotated_at' => ['secret']],
         'visits' => ['territory_id' => ['hcpId']],
@@ -56,7 +61,9 @@ final class UndeclaredColumns
             'mod' => 'تعرضه صفحةُ الموافقة لكلِّ قارئها', 'record_id' => 'كسابقه', 'op' => 'كسابقه', 'requested_by' => 'كسابقه',
             'decided_by' => 'تقول الصفحةُ من حسم ومتى، والقرارُ نفسُه في الحالة', 'decided_at' => 'كسابقه',
             'payload' => 'صفحةُ الموافقة تعرضه بحقول السجلّ الذي يعدّله، وسجلُّ التدقيق بـ`folds`',
+            'expires_at' => 'مهلةُ الطلب تعرضها صفحتُه، وليست موعدَه (`due`)',
         ],
+        'budgets' => ['basis' => 'موازنةُ مالٍ أم مؤشّر، بلا رقمها', 'basis_key' => 'أيُّ مؤشّر، بلا رقمه'],
         'contracts' => ['parent_id' => 'سلسلةُ العقد تعرضها صفحتُه', 'kind' => 'كسابقه'],
         'products' => ['specs' => 'لا تكتبه شاشةٌ بعد'],
         'endpoints' => [

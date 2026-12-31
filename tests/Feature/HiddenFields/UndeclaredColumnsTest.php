@@ -64,6 +64,7 @@ class UndeclaredColumnsTest extends TestCase
         $rows = [
             'projects' => ['name' => 'مشروع', 'status' => 'نشط'],
             'tasks' => ['title' => 'مهمة', 'status' => 'منجزة'],
+            'approvals' => ['title' => 'طلب', 'type' => 'عام', 'status' => 'معلّق'],
             'updates' => ['done' => 'عمل', 'work_date' => '2026-03-04'],
             'vault' => ['title' => 'سر'],
             'visits' => ['name' => 'زيارة'],

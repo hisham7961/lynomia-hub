@@ -98,7 +98,7 @@
         <div><b>{{ $reqName ?? $apWho($row->created_by) ?? 'غير مسجَّل' }}</b><span>قدّم الطلب</span></div>
         <div class="{{ $row->decided_at ? '' : 'nil' }}"><b>{{ $row->decided_at ? ($apWho($row->decided_by) ?? '—') : ($apWait ?: 'المعتمِد') }}</b><span>{{ $row->decided_at ? 'حسمه ' . $row->decided_at->format('Y-m-d') : ($pending ? 'لم يوقّع بعد' : 'حُسم بلا توقيعٍ مسجَّل') }}</span></div>
     </div>
-    @if (filled($row->decision_note))<p class="sub"><b>سبب القرار:</b> {{ $row->decision_note }}</p>@endif
+    @if (filled($row->decision_note) && ! $apHid('status'))<p class="sub"><b>سبب القرار:</b> {{ $row->decision_note }}</p>@endif
     @if ($pending && $canJudge && $target)
         @include('partials._approval_decide', ['row' => $row, 'verb' => '✓ اعتماد وتنفيذ', 'digest' => $digest, 'chain' => $apTurn,
                                                'confirm' => 'اعتماد العملية وتنفيذها الآن؟'])
@@ -141,7 +141,7 @@
         <div><b>{{ $reqName ?? $apWho($row->created_by) ?? 'غير مسجَّل' }}</b><span>قدّم الطلب</span></div>
         <div class="{{ $row->decided_at ? '' : 'nil' }}"><b>{{ $row->decided_at ? ($apWho($row->decided_by) ?? '—') : ($apWait ?: 'المعتمِد') }}</b><span>{{ $row->decided_at ? 'حسمه ' . $row->decided_at->format('Y-m-d') : ($pending ? 'لم يوقّع بعد' : 'حُسم بلا توقيعٍ مسجَّل') }}</span></div>
     </div>
-    @if (filled($row->decision_note))<p class="sub"><b>سبب القرار:</b> {{ $row->decision_note }}</p>@endif
+    @if (filled($row->decision_note) && ! $apHid('status'))<p class="sub"><b>سبب القرار:</b> {{ $row->decision_note }}</p>@endif
     @if ($pending && $canJudge)
         @include('partials._approval_decide', ['row' => $row, 'verb' => '✓ اعتماد', 'digest' => $digest, 'chain' => $apTurn,
                                                'confirm' => 'اعتماد هذا الطلب؟'])
