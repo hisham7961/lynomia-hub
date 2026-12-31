@@ -3,6 +3,7 @@
 namespace App\Support\Metrics\Books\Tax;
 
 use App\Models\Mirror\OdooCompany;
+use App\Support\Metrics\Books\AccountKinds;
 use App\Support\Metrics\Books\Books;
 use App\Support\Metrics\Books\Ledger;
 use App\Support\Metrics\DateRange;
@@ -84,6 +85,8 @@ final class RecordedTax
             $lines[] = self::line("total:{$side}", 'total', $total, $b->text($sum[$side]), null, $of === [] ? null : ['section' => self::OPEN . $side, 'from' => $from, 'to' => $to]);
         }
 
+        array_push($lines, ...self::left($b, $to));
+
         ['asked' => $asked, 'off' => $off, 'rows' => $rows] = self::differences($b, $from, $to);
         $gaps = [];
         if ($rows !== []) {
@@ -93,6 +96,32 @@ final class RecordedTax
         }
 
         return ['figures' => array_map(fn (BigDecimal $v) => $b->text($v), $sum) + ['documents' => $asked, 'differ' => $off], 'gaps' => $gaps, 'lines' => $lines] + $out;
+    }
+
+    /**
+     * ما بقي في حسابات الضريبة في آخر يوم: ما سُجّل ناقصاً ما سُدّد أو قُوصّ، دائنٌ ناقص مدين. والحسابُ ما حمل سطرَ ضريبةٍ يوماً،
+     * ورصيدُه كلُّه كما في الدفتر.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private static function left(Books $b, string $to): array
+    {
+        if ($b->at('books', $to)->stop !== null) return [];
+        $lines = [];
+        $all = BigDecimal::zero();
+        foreach ($b->ledger->sources as $s) {
+            $of = self::taxed($s)->where('l.entry_day', '<', Ledger::after($to))->whereNotNull('l.account_odoo_id')->distinct()->pluck('l.account_odoo_id')->all();
+            // ضريبةٌ مُحمَّلةٌ على مصروفٍ ليست ديناً: حساباتُ النتيجة لا رصيدَ يبقى فيها
+            $of = array_values(array_filter($of, fn ($id) => ! AccountKinds::isResult($b->ledger->account((string) $s->id, (int) $id)['kind'])));
+            foreach (Ledger::posted($s)->whereIn('l.account_odoo_id', $of)->where('l.entry_day', '<', Ledger::after($to))->groupBy('l.account_odoo_id')->orderBy('l.account_odoo_id')
+                ->selectRaw('l.account_odoo_id as id, sum(' . Ledger::exactly('l.credit - l.debit') . ') as amount')->get() as $r) {
+                $a = $b->ledger->account((string) $s->id, (int) $r->id);
+                $all = $all->plus($v = Ledger::decimal($r->amount));
+                $lines[] = ['code' => $a['code'] ?? null] + self::line("left:{$s->id}:{$r->id}", 'account', (string) $a['name'], $b->text($v), null, ['account' => "{$s->id}:{$r->id}", 'to' => $to]);
+            }
+        }
+
+        return $lines === [] ? [] : [self::line('heading:left', 'heading', "ما بقي في حسابات الضريبة حتى {$to}"), ...$lines, self::line('total:left', 'total', 'مجموعُ ما بقي، والموجبُ علينا', $b->text($all))];
     }
 
     /** أقُرئت سطورُ الدفتر كلُّها بحقول الضريبة؟ إعادةُ قراءةٍ لم تنتهِ تعطي بعضَ الضريبة، وبعضُها رقمٌ كاذب */

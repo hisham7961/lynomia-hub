@@ -10,7 +10,7 @@
     <div class="tblwrap"><table class="tbl"><caption class="vh">المورّدون في أودو، المتأخّرُ أوّلاً ثم الأكبر</caption>
         <thead><tr><th scope="col">المورّد</th><th scope="col">اشترينا منه ({{ $cur }})</th><th scope="col">حصّته</th><th scope="col">متأخّر</th></tr></thead>
         <tbody>@foreach ($o['rows'] as $r)<tr><th scope="row">{{ $r['name'] }}</th><td class="mono">@if ($r['spend'] === null)<span class="nil">غير معلوم</span>@else<bdi dir="ltr">{{ Money::group($r['spend']) }}</bdi>@endif</td>
-            <td class="mono">@if ($r['share'] === null)—@else<bdi dir="ltr">{{ $r['share'] }}%</bdi>@endif</td><td>@if ($r['late']){{ \App\Support\Platform\Counted::of($r['late'], 'sale') }}<small class="sub">أقدمها كان يصل {{ $r['oldest'] }}</small>@else—@endif</td></tr>@endforeach</tbody></table></div>
+            <td class="mono">@if ($r['share'] === null)—@else<bdi dir="ltr">{{ $r['share'] }}%</bdi>@endif</td><td>@if ($r['late']){{ \App\Support\Platform\Counted::of($r['late'], 'sale') }}<small class="sub">، كان يصل {{ $r['oldest'] }}</small>@else—@endif</td></tr>@endforeach</tbody></table></div>
     @if ($o['vendors'] > count($o['rows']))<p class="sub">المعروض {{ count($o['rows']) }} من {{ $o['vendors'] }}.</p>@endif @endif
     <ul class="sl-notes">@foreach ($o['notes'] as $n)<li>{{ $n }}</li>@endforeach<li>هذه أوامر أودو وحدها. لا تُجمع إلى مشتريات Hub أعلاه، فقد يُكتب الأمر في الاثنين.</li></ul>
 </section>

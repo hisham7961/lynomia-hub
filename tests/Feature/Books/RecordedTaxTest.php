@@ -82,7 +82,7 @@ class RecordedTaxTest extends BooksCase
     {
         $s = $this->sheet();
         $this->assertSame(['17.000', '2.000', '0.250', 3, 0], [$s['figures']['sale'], $s['figures']['purchase'], $s['figures']['other'], $s['figures']['documents'], $s['figures']['differ']]);
-        $groups = collect($s['lines'])->where('level', 'account')->map(fn ($l) => [explode(':', $l['key'])[1], $l['label'], $l['amounts']['amount']])->values()->all();
+        $groups = collect($s['lines'])->filter(fn ($l) => str_starts_with($l['key'], 'group:'))->map(fn ($l) => [explode(':', $l['key'])[1], $l['label'], $l['amounts']['amount']])->values()->all();
         $this->assertSame([['sale', 'أساسية', '14.000'], ['sale', 'رسوم', '3.000'], ['purchase', 'أساسية', '2.000'], ['other', 'بلا مجموعةٍ في أودو', '0.250']], $groups);
         $this->assertSame([], $s['gaps']);
         $this->assertStringNotContainsString('واجبة السداد', (string) json_encode($s, JSON_UNESCAPED_UNICODE));
@@ -222,11 +222,16 @@ class RecordedTaxTest extends BooksCase
             if (($l['open'] ?? null) === null) continue;
             $opened++;
             $e = \App\Support\Metrics\Books\LedgerEvidence::page($b, $l['open']);
-            $sign = str_contains($l['open']['section'], 'purchase') ? 1 : -1;
+            $sign = str_contains($l['open']['section'] ?? '', 'purchase') ? 1 : -1;
             $this->assertTrue(\Brick\Math\BigDecimal::of($e['total'])->multipliedBy($sign)->isEqualTo($l['amounts']['amount']), $l['label'] . ': ' . $e['total']);
             $this->actingAs($this->clerk)->get(route('companybooks.lines', ['company' => $this->co->id] + $l['open']))->assertOk();
         }
-        $this->assertSame(7, $opened, 'أربعُ مجموعاتٍ وثلاثةُ مجاميع');
+        $this->assertSame(8, $opened, 'أربعُ مجموعاتٍ وثلاثةُ مجاميع، وحسابُ الضريبة');
+        // 5 أبريل، و5 + 10 + 3 − 1 − 2 + 0.250 في مايو، ثم سُدّد منها 12
+        $left = fn () => collect($this->sheet()['lines'])->firstWhere('key', 'total:left')['amounts']['amount'];
+        $this->assertSame('20.250', $left());
+        $this->entry('2026-05-28', [[70, '12', '0'], [1, '0', '12']]);
+        $this->assertSame('8.250', $left());
 
         $open = ['company' => $this->co->id, 'section' => 'tax:sale', 'from' => '2026-05-01', 'to' => '2026-05-31'];
         foreach ([['section' => 'tax:x'], ['section' => 'tax:sale:zz'], ['from' => '']] as $bad) $this->get(route('companybooks.lines', $bad + $open))->assertNotFound();
