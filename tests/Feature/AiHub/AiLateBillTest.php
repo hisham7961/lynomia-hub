@@ -28,6 +28,13 @@ use Tests\Feature\AskHub\LiteLlmFixtures;
  */
 class AiLateBillTest extends AiGuardCase
 {
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        // عشرون دقيقةً تُسافَر هنا: في آخر الشهر تعبر حدَّه، وللسقف الشهريِّ فترةٌ جديدة
+        $this->travelTo(now()->startOfMonth()->addDays(14)->setTime(12, 0));
+    }
     /** ثلاثُ ميزانيّاتٍ تحكم الطلبَ نفسَه @return list<AiBudget> */
     private function three(): array
     {
