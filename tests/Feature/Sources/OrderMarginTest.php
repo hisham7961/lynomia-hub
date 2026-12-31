@@ -76,6 +76,23 @@ class OrderMarginTest extends TestCase
         $this->actingAs($this->boss)->get('/pricing')->assertOk()->assertSee('هامش أوامر البيع');
     }
 
+    /** ما ينقص جملةٌ تُقرأ: الصفحةُ والملفُّ والجوال يطبعونها كما هي */
+    public function test_a_report_with_an_order_of_unknown_cost_opens_and_downloads(): void
+    {
+        $this->order('2026-05-03', [$this->line(1, '100', '1', '60')]);
+        $this->order('2026-05-04', [$this->line(1, '70', '2', null)]);
+        $q = ['company' => $this->co->id, 'period' => 'last_month'];
+        $gaps = ReportRun::open($this->boss, 'order_margin', $q)->answer()['gaps'];
+        $this->assertCount(1, $gaps);
+        $this->assertIsString($gaps[0]);
+        $this->assertStringContainsString('ناقصةُ التكلفة', $gaps[0]);
+        \Illuminate\Support\Facades\Storage::fake('local');
+        $u = $this->reader([$this->co->id], array_replace_recursive(self::SEES, ['plans' => ['export' => 1], 'fin' => ['export' => 1]]));
+        $this->actingAs($u)->get(route('reportcenter.show', ['key' => 'order_margin'] + $q))->assertOk()->assertSee($gaps[0]);
+        $to = $this->actingAs($u)->post(route('reportcenter.export', 'order_margin'), $q)->assertRedirect()->headers->get('Location');
+        $this->assertStringContainsString('ناقصةُ التكلفة', $this->actingAs($u)->get($to)->assertOk()->streamedContent());
+    }
+
     public function test_currencies_stand_apart_and_need_no_rate(): void
     {
         $this->order('2026-05-03', [$this->line(1, '100', '1', '60')]);
