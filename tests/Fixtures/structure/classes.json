@@ -40,6 +40,7 @@
     "App\\Console\\Commands\\HubOdooSync",
     "App\\Console\\Commands\\HubOpenApi",
     "App\\Console\\Commands\\HubOpsSnapshot",
+    "App\\Console\\Commands\\HubOutboundCheck",
     "App\\Console\\Commands\\HubOutbox",
     "App\\Console\\Commands\\HubOutlookWatch",
     "App\\Console\\Commands\\HubPayrollMonths",
