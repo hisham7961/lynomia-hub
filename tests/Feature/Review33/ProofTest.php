@@ -116,7 +116,7 @@ class ProofTest extends DigitalCase
     public function test_قبل_الهجرة_تعمل_الشاشاتُ_والدورةُ_والنسخة(): void
     {
         $files = array_reverse(glob(database_path('migrations/2027_01_12_0001*.php')) ?: []);
-        $this->assertCount(11, $files);
+        $this->assertCount(12, $files);
         foreach ($files as $f) (require $f)->down();
         SchemaCache::flush();
         Cache::flush();

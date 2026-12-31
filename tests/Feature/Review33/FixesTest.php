@@ -284,4 +284,49 @@ class FixesTest extends DigitalCase
             $this->assertSame([], \App\Support\Ai\Workforce\OfficeKnowledge::of($this->boss->fresh(), $co), $f);
         }
     }
+
+    /** «المفتاح مستعمل» لا تُقال إلا عن سقفٍ يراه: والمستعملُ في سقفٍ محجوبٍ كأيِّ مفتاحٍ لم يُستعمل */
+    public function test_مفتاحٌ_مستعملٌ_في_سقفٍ_محجوبٍ_لا_يُعرف_من_الردّ(): void
+    {
+        $budget = fn (array $x) => AiBudget::create($x + ['label' => 'x', 'period' => 'monthly', 'limit_micro' => 5]);
+        $budget(['key' => 'alpha-secret', 'scope_type' => 'company', 'scope_id' => (string) $this->alpha->id]);
+        $budget(['key' => 'all-secret', 'scope_type' => 'global']);
+        $far = $this->person('بعيد', [$this->beta->id], self::RIGHTS, ['aiAdmin' => 1]);
+        $this->actingAs($far->fresh())->identityConfirmed();
+        $say = function (string $key, string $company): array {
+            session()->forget(['errors', 'ok']);
+            $r = $this->post(route('ai.budgets.store'), ['key' => $key, 'label' => 'س', 'scope_type' => 'company', 'scope_id' => $company, 'period' => 'monthly', 'limit_amount' => '1']);
+
+            return [$r->status(), session('errors')?->getMessages(), session('ok')];
+        };
+        [$a, $b] = [(string) $this->alpha->id, (string) $this->beta->id];
+        // على شركةٍ لا يراها: المستعملُ والجديدُ جوابٌ واحد
+        $this->assertSame($say('fresh-1', $a), $say('alpha-secret', $a));
+        // وعلى شركته: كلُّها تُحفظ
+        $ok = $say('fresh-2', $b);
+        $this->assertNull($ok[1]);
+        $this->assertSame([$ok, $ok], [$say('alpha-secret', $b), $say('all-secret', $b)]);
+        $this->assertSame(3, AiBudget::query()->where('scope_id', $b)->count());
+        // ومرّتين على النطاق نفسِه: يُردّ، ولو حُذف الأوّل
+        $this->assertArrayHasKey('key', $say('fresh-2', $b)[1]);
+        AiBudget::query()->where('scope_id', $b)->where('key', 'fresh-2')->sole()->delete();
+        $this->assertArrayHasKey('key', $say('fresh-2', $b)[1]);
+        $this->assertSame('alpha-secret', AiBudget::query()->where('scope_id', $a)->sole()->key);
+    }
+
+    public function test_قبل_هجرة_المفتاح_يُردّ_المكرّرُ_ولا_تسقط_الشاشة(): void
+    {
+        $m = require database_path('migrations/2027_01_12_000112_budget_key_within_its_scope.php');
+        $m->down();
+        AiBudget::create(['key' => 'k', 'label' => 'x', 'scope_type' => 'global', 'period' => 'monthly', 'limit_micro' => 5]);
+        $this->actingAs($this->owner->fresh())->identityConfirmed();
+        $send = fn () => $this->post(route('ai.budgets.store'), ['key' => 'k', 'label' => 'س', 'scope_type' => 'company', 'scope_id' => (string) $this->alpha->id, 'period' => 'monthly', 'limit_amount' => '1']);
+        $send()->assertSessionHasErrors('key');
+        $m->up();
+        session()->forget('errors');
+        $send()->assertSessionHasNoErrors();
+        // والتراجعُ مع مفتاحٍ في نطاقين لا يسقط ولا يحذف
+        $m->down();
+        $this->assertSame(2, AiBudget::query()->where('key', 'k')->count());
+    }
 }
