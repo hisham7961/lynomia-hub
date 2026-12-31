@@ -91,6 +91,7 @@ class TwoAtOnceAnswerOneQuestionTest extends TestCase
         $was = config('database.default');
         config(['database.connections.race' => config("database.connections.{$was}")]);
         $db = DB::connection('race');
+        $head = $db->table('audit_chain')->where('id', 1)->value('head');
         [$company, $account, $user] = [(string) Str::uuid(), (string) Str::uuid(), (string) Str::uuid()];
         $sources = [(string) Str::uuid(), (string) Str::uuid()];
         try {
@@ -117,6 +118,8 @@ class TwoAtOnceAnswerOneQuestionTest extends TestCase
             foreach (['fabric_entity_changes', 'fabric_entity_links', 'fabric_entities', 'fabric_listings', 'fabric_records'] as $table) $db->table($table)->where('company_id', $company)->delete();
             $db->table('fabric_turns')->whereIn('connect_source_id', [...$sources, $company])->delete();
             foreach (['audits' => 'record_id', 'company_features' => 'company_id', 'connect_sources' => 'company_id'] as $table => $by) $db->table($table)->where($by, $company)->delete();
+            // ورأسُ السلسلة يعود مع قيودها، وإلا انكسر فحصُها في كلِّ اختبارٍ بعده
+            $db->table('audit_chain')->where('id', 1)->update(['head' => $head]);
             $db->table('connect_accounts')->where('id', $account)->delete();
             $db->table('users')->where('id', $user)->delete();
             $db->table('companies')->where('id', $company)->delete();
