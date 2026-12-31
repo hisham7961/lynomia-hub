@@ -27,6 +27,7 @@ final class Exceptions
             'security.index', 'security.tokens', 'security.secrets', 'security.blocks', 'integrations.index', 'integrations.guide', 'integrations.odoo', 'integrations.n8n',
             'integrations.messaging', 'hooks.index', 'webhooks.index', 'webhooks.log', 'endpoints.mdm', 'endpoints.releases', 'endpoints.releases.download',
             'api/v1/reports/health', 'mobile.push.admin.status', 'mobile.ops.flows.index', 'mobile.ops.flows.show', 'mobile.ops.integrations', 'mobile.ops.security',
+            'sourcerules.index',
         ],
         'بوّابةُ العميل: لحسابات العملاء وحدَها، بأعمدةٍ ثابتةٍ في `ClientPortalData`' => [
             'portal.home', 'portal.engagements', 'portal.projects', 'portal.project', 'portal.documents', 'portal.document', 'portal.document.download', 'portal.invoices',
@@ -88,6 +89,7 @@ final class Exceptions
             'connect.index', 'connect.catalogue', 'connect.provider', 'connect.account', 'connect.source',
             'mobile.ops.connect', 'mobile.ops.connect.catalogue', 'mobile.ops.connect.account', 'mobile.ops.connect.source',
         ],
+        'أسئلةُ الربط من جداول الحقائق، وبابُها حقُّ المبالغ (`FactScope`)' => ['mobile.ops.source_review.questions'],
         'ما كُتب في موازنة الدفاتر والخطّة نفسِهما، وعناوينُ الأهداف' => ['companyoutlook.budget', 'strategy.index', 'strategy.edit', 'mobile.ops.plans.index'],
         'الموظفُ الرقميّ: شروطُه ومهامُّه وما كتبه' => ['ai.workforce', 'ai.workforce.show', 'mobile.ops.workforce', 'mobile.ops.workforce.show', 'mobile.ops.workforce.task'],
         'من فتح السجلَّ ومتى' => ['mobile.reads.index'],
@@ -103,6 +105,14 @@ final class Exceptions
         'custody.label' => ['ملصقٌ يُطبع عليه الكود', ['assets.code']],
         'identity.labels' => ['ملصقاتٌ يُطبع عليها الكود', ['assets.code']],
         'identity.product.label' => ['ملصقٌ يُطبع عليه الكود', ['products.code']],
+        'storesales.index' => ['مبالغُ المصادر حقُّ من يرى مبالغَ المستندات الماليّة', ['fin.total', 'fin.amount']],
+        'sourcereview.index' => ['مبالغُ المصادر حقُّ من يرى مبالغَ المستندات الماليّة', ['fin.total', 'fin.amount']],
+        'sourcereview.record' => ['مبالغُ المصادر حقُّ من يرى مبالغَ المستندات الماليّة', ['fin.total', 'fin.amount']],
+        'sourcereview.case' => ['وحالةُ الطلب ودفعته لمن يرى الأرصدةَ كذلك', ['fin.total', 'fin.amount', 'banks.balance']],
+        'mobile.ops.store_sales' => ['مبالغُ المصادر حقُّ من يرى مبالغَ المستندات الماليّة', ['fin.total', 'fin.amount']],
+        'mobile.ops.source_review.cases' => ['مبالغُ المصادر حقُّ من يرى مبالغَ المستندات الماليّة', ['fin.total', 'fin.amount']],
+        'mobile.ops.source_review.record' => ['مبالغُ المصادر حقُّ من يرى مبالغَ المستندات الماليّة', ['fin.total', 'fin.amount']],
+        'mobile.ops.source_review.case' => ['وحالةُ الطلب ودفعته لمن يرى الأرصدةَ كذلك', ['fin.total', 'fin.amount', 'banks.balance']],
     ];
 
     /** يتغيّر بحقلٍ محجوبٍ بقصد: السببُ ⇒ [البابُ ⇒ الحقولُ التي تغيّره، بصفوفها] */

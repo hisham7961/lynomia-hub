@@ -44,6 +44,7 @@ final class Covered
      * @param  ?CarbonImmutable  $wholeAt  آخرُ ما بلغ آخرَه
      * @param  ?CarbonImmutable  $toldAt  أحدثُ لحظةٍ أعطاها المصدرُ لشيء
      * @param  ?int  $lag  ثوانٍ منذ `$to`
+     * @param  ?string  $clearedBefore  أوّلُ يومٍ بقي كلُّه بعد ما أزالته مدّةُ الحفظ. ما قبله ناقصٌ ولو قُرئ
      * @param  int  $keptAside  صفوفٌ رُدّت وتنتظر شخصاً
      */
     public function __construct(
@@ -60,12 +61,27 @@ final class Covered
         public readonly int $keptAside = 0,
         public readonly ?int $everyMinutes = null,
         public readonly ?string $why = null,
+        public readonly ?string $clearedBefore = null,
     ) {}
 
-    /** أقُرئ كلُّ ما في هذه الأيّام؟ null = لا أحدَ يقول */
+    /** قُرئ كذا، ثم أُزيل ما قبل ذلك اليوم */
+    public function clearedBefore(string $day): self
+    {
+        return new self($this->source, $this->dataset, $this->state, $this->from, $this->to, $this->holes, $this->askedAt, $this->wholeAt, $this->toldAt, $this->lag, $this->keptAside, $this->everyMinutes, $this->why, $day);
+    }
+
+    /** أأُزيل شيءٌ من هذه الأيّام؟ */
+    public function isCleared(CarbonImmutable $from): bool
+    {
+        return $this->clearedBefore !== null && $from->toDateString() < $this->clearedBefore;
+    }
+
+    /** أهنا كلُّ ما في هذه الأيّام؟ null = لا أحدَ يقول. بالثانية: من يقرأ يكتب آخرَ اليوم ٢٣:٥٩:٥٩ */
     public function has(CarbonImmutable $from, CarbonImmutable $to): ?bool
     {
+        if ($this->isCleared($from)) return false;
         if ($this->state === self::UNTOLD) return null;
+        $to = $to->startOfSecond();
         if ($this->to === null || $this->to->lessThan($to) || ($this->from !== null && $this->from->greaterThan($from))) return false;
         foreach ($this->holes as $hole) if (! $hole['to']->lessThan($from) && ! $hole['from']->greaterThan($to)) return false;
 

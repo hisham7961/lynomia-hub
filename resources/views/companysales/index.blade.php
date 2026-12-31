@@ -60,6 +60,17 @@
 @if ($a['notes'])<ul class="sl-notes">@foreach ($a['notes'] as $n)<li>{{ $n }}</li>@endforeach</ul>@endif
 </section>
 
+@if ($stores !== null)
+{{-- وبجانبه ما طُلب في المتاجر للأيّام نفسها: كلمةٌ أخرى عن البيع نفسه --}}
+<section class="sl-src" aria-labelledby="sl-h4"><h3 id="sl-h4">المطلوب في المتاجر للأيام نفسها</h3>
+    <dl><div><dt>المطلوب</dt><dd>@if ($stores['state'] !== 'told'){{ $stores['why'] }}. @elseif (! $stores['amounts']){{ $stores['missing'] || $stores['unsure'] ? 'غير معلوم: لا طلب فيما قُرئ من هذه الأيام.' : 'لا طلبات في هذه الأيام.' }} @else @foreach ($stores['amounts'] as $x)<b><bdi>{{ $x['text'] }}</bdi></b>@if (! $loop->last)، @endif @endforeach <small>{{ \App\Support\Platform\Counted::of($stores['orders'], 'order') }}</small>@if ($stores['asked'] > 0) <small>ينتظر {{ \App\Support\Platform\Counted::of($stores['asked'], 'order') }} منها جواباً عن ربطه، فقد يكون بيع معدوداً مرتين.</small>@endif @endif
+            <a href="{{ route('storesales.index', ['company' => $f['company'], 'period' => 'custom', 'from' => $a['period']['from'], 'to' => $a['period']['to']]) }}">ما قاله كل متجر</a></dd></div>
+        @if ($stores['missing'])<div><dt>ينقصه</dt><dd>{{ $stores['lacks'] }}@if ($stores['amounts'])، فالرقم أقل مما طُلب@endif.</dd></div>@endif
+        @if ($stores['unsure'])<div><dt>لا يُعرف</dt><dd>إلى أين قُرئ {{ implode('، و', $stores['unsure']) }}، فقد يكون طُلب أكثر.</dd></div>@endif
+        <div><dt>لا يُجمع</dt><dd>طلب المتجر ومستنده في أودو بيع واحد في وقتين. لا يُجمع هذا مع «{{ $def->label }}».</dd></div></dl>
+</section>
+@endif
+
 {{-- ٢: ما الذي صنع الفرق --}}
 @if ($a['state'] === 'ok')
 <section class="sl-why" aria-labelledby="sl-h2">

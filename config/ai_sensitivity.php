@@ -525,6 +525,8 @@ return [
         'hub_customers_stopped' => 'confidential',
         'hub_data_quality' => 'internal',             // إلى متى اكتمل كلُّ مصدر
         'hub_sources_health' => 'confidential',       // أسماءُ حساباتٍ كما سمّاها المزوّدُ أو شخص، وقد تحمل اسمَ أحد
+        'hub_stores_ordered' => 'confidential',       // مبالغُ كلِّ متجرٍ باسمه كما سمّاه المزوّدُ أو شخص
+        'hub_source_cases' => 'confidential',         // أرقامُ طلباتٍ وتحويلاتٍ وما نقص من مالها
         'hub_file' => 'confidential',                 // كلامٌ كتبه الناس
         'hub_find_report' => 'internal',              // أسماءُ تقاريرَ بلا أرقام
         'hub_run_report' => 'confidential',           // قد تكون سطورُه عملاءَ بأسمائهم

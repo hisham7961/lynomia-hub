@@ -43,6 +43,7 @@ trait MirrorReadsKeepTheirCompany
     {
         DB::listen(function (QueryExecuted $q) {
             if (str_contains($q->sql, 'fabric_')) $this->watchFacts($q->sql);
+            if (str_contains($q->sql, 'fabric_authorit') || str_contains($q->sql, 'reconciliation_')) $this->watchDecisions($q->sql);
             if (! preg_match('/^\s*(select|with)\b/i', $q->sql) || ! preg_match('/\b(from|join)\s+[`"]?odoo_(' . self::$mirrored . ')[`"]?/i', $q->sql) || str_contains($q->sql, 'odoo_company_id')) return;
             $by = null;
             foreach (debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS) as $f) {
@@ -69,6 +70,24 @@ trait MirrorReadsKeepTheirCompany
             if (str_starts_with($class, 'App\\') && ! str_starts_with($class, 'App\\Models\\')) $by ??= "{$class}::{$f['function']}";
         }
         if ($by === null || ($isTold && preg_match('/^App\\\\Support\\\\Fabric\\\\(Intake|Keep)\\\\/', $by))) return;
+        $this->mirrorReads[] = "{$by}  {$sql}";
+    }
+
+    /** من يتكلم وما لم يتّفق: تُقرأ بشركتها، ولا يكتبها إلا من يحكم فيها ويترك أثرَها */
+    private function watchDecisions(string $sql): void
+    {
+        if (! preg_match('/\b(from|join|into|update)\s+[`"]?(fabric_authorit\w+|reconciliation_\w+)/i', $sql, $of)) return;
+        $isWrite = ! preg_match('/^\s*(select|with)\b/i', $sql);
+        $isTold = (bool) preg_match(preg_match('/^\s*insert\b/i', $sql) ? '/\bcompany_id\b/' : '/\b(where|on)\b.*(\bcompany_id\b|\b0 = 1\b)/is', $sql);
+        $by = null;
+        foreach (debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS) as $f) {
+            $class = $f['class'] ?? '';
+            if (isset(self::$acrossTheFacts[$class])) return;
+            if (str_starts_with($class, 'App\\') && ! str_starts_with($class, 'App\\Models\\')) $by ??= "{$class}::{$f['function']}";
+        }
+        // أصواتُ القرار تُقرأ معه برقمه: قُرئ هو بشركته
+        $isWithIts = ! $isWrite && $of[2] === 'fabric_authority_voices' && str_contains($sql, 'fabric_authority_id');
+        if ($by === null || $isWithIts || ($isTold && ! $isWrite) || ($isTold && preg_match('/^App\\\\Support\\\\Fabric\\\\(Authority|Reconcile)\\\\/', $by))) return;
         $this->mirrorReads[] = "{$by}  {$sql}";
     }
 

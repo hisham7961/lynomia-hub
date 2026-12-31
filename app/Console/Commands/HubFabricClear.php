@@ -32,8 +32,9 @@ class HubFabricClear extends Command
                 $this->error("{$company} — تعذّرت الإزالة");
             }
         }
-        $this->line("ذهب من الحقائق {$facts}، ومن حالاتها {$records}.");
-        Health::beat('fabric-clear', (int) round((microtime(true) - $t0) * 1000), $failed ? 'fail' : 'ok', $failed ? "تعذّر في {$failed} شركة" : null);
+        $isCut = microtime(true) >= $t0 + max(1, (int) $this->option('seconds'));
+        $this->line("ذهب من الحقائق {$facts}، ومن حالاتها {$records}." . ($isCut ? ' وانتهى الوقت قبل أن يكتمل.' : ''));
+        Health::beat('fabric-clear', (int) round((microtime(true) - $t0) * 1000), $failed ? 'fail' : ($isCut ? 'partial' : 'ok'), $failed ? "تعذّر في {$failed} شركة" : ($isCut ? 'لم يكتمل في وقته' : null));
 
         return $failed ? self::FAILURE : self::SUCCESS;
     }

@@ -30,13 +30,15 @@ class NotificationLink
         'companycustomers.index' => ['customers', ['company', 'segment']],
         'companyoutlook.index' => ['outlook', ['company', 'basis', 'part', 'sales', 'price', 'delay', 'expense', 'once']],
         'connect.index' => ['connect', ['company']],
+        'storesales.index' => ['store_sales', ['company', 'period', 'from', 'to', 'source']],
+        'sourcereview.index' => ['source_review', ['company', 'tab', 'kind', 'show']],
     ];
 
     /** شاشةُ تقريرٍ من الكتالوج (`reportcenter.show`) */
     private const REPORT = 'report';
 
     /** بابُ كلِّ شاشة (`MirrorAudience`): إشعارٌ يسمّي عميلاً لا يُقرأ بباب المبيعات وحدَه */
-    private const AUDIENCE = ['sales' => 'sales', 'stock' => 'supply', 'stock_item' => 'supply', 'customers' => 'customers', 'books' => 'books', 'connect' => 'connect'];
+    private const AUDIENCE = ['sales' => 'sales', 'stock' => 'supply', 'stock_item' => 'supply', 'customers' => 'customers', 'books' => 'books', 'connect' => 'connect', 'store_sales' => 'fabric', 'source_review' => 'fabric'];
 
     /**
      * الوجهةُ القانونيّة للجوال `{module, id, action}` — أو `null` (يعود التطبيقُ

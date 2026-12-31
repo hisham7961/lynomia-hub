@@ -23,7 +23,7 @@ final class AskToolRegistry
         FindReportTool::class, RunReportTool::class,
         PlanStandingTool::class, PlanLateTool::class, DutiesLateTool::class, TopRisksTool::class, RecoveryPlansTool::class,
         SalesForecastTool::class, CashAheadTool::class, WhatIfTool::class,
-        WaitingTool::class, ProposalsTool::class, CompetitorsTool::class, ImpactTool::class, DataQualityTool::class, ReadAttachment::class, SourcesHealthTool::class];
+        WaitingTool::class, ProposalsTool::class, CompetitorsTool::class, ImpactTool::class, DataQualityTool::class, ReadAttachment::class, SourcesHealthTool::class, StoresOrderedTool::class, SourceCasesTool::class];
 
     public const MAX_ARG_CHARS = 120;
 

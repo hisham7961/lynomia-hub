@@ -83,7 +83,7 @@ class OpsController extends Controller
         $deps = \App\Support\Ops\Health::dependencies();
         $beats = [];
         foreach (($health['components']['scheduler']['data']['jobs'] ?? []) as $k => $j) {
-            $beats[] = ['key' => $k, 'label' => $j['label'], 'at' => $j['at'], 'late' => $j['late'],
+            $beats[] = ['key' => $k, 'label' => $j['label'], 'at' => $j['at'], 'late' => $j['late'], 'note' => $j['note'], 'idle' => $j['idle'],
                         'status' => $j['status'], 'ms' => $j['ms'], 'result' => $j['result'], 'every' => $j['every_min']];
         }
 

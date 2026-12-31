@@ -74,6 +74,19 @@ class FabricWritesTest extends TestCase
         foreach (["DB::table('fabric_orders')->where('id', 1)->get(); DB::table('tasks')->update([]);", "DB::table('fabric_links')->update([]);", "// DB::table('fabric_orders')->delete();"] as $code) $this->assertFalse($this->writes("<?php\n{$code}"), $code);
     }
 
+    /** وما رُبط وما قُرّر فيه يكتبه الربطُ وحدَه: بدوره وبسجلّ قراره */
+    public function test_nobody_else_in_the_code_writes_a_link(): void
+    {
+        $found = [];
+        foreach (['app' => app_path(), 'routes' => base_path('routes')] as $in => $path) foreach ($this->files($path) as $file => $code) {
+            $file = $in . substr($file, strlen($path));
+            if (str_starts_with($file, 'app/Support/Fabric/Identity/') || $file === 'app/Console/Commands/HubImportJson.php') continue;
+            if ($this->writes($code, 'fabric_entit(ies|y_links|y_changes)\b', '\bFabricEntity(Link|Change)?::')) $found[] = $file;
+        }
+        $this->assertSame([], $found);
+        $this->assertTrue($this->writes('<?php FabricEntityLink::query()->whereKey(1)->update(["state" => "linked"]);', 'fabric_entit(ies|y_links|y_changes)\b', '\bFabricEntity(Link|Change)?::'));
+    }
+
     /** وفي كلِّ اختبارٍ: استعلامٌ على الحقائق بلا شركةٍ في شرطه يُسقطه، وكتابةٌ من غير بابها */
     public function test_a_question_without_a_company_and_a_write_beside_the_intake_are_caught_as_they_run(): void
     {
@@ -120,13 +133,14 @@ class FabricWritesTest extends TestCase
     }
 
     /** أمرٌ واحدٌ يسمّي جدولَ حقائقَ ويكتب */
-    private function writes(string $code): bool
+    private function writes(string $code, ?string $names = null, ?string $doors = null): bool
     {
-        $names = 'fabric_(records|' . implode('|', array_merge(...array_values(array_map(static fn ($set): array => [$set->key, ...array_keys($set->children)], Datasets::all())))) . ')\b';
+        $names ??= 'fabric_(records|' . implode('|', array_merge(...array_values(array_map(static fn ($set): array => [$set->key, ...array_keys($set->children)], Datasets::all())))) . ')\b';
+        $doors ??= '->table\(\)|\bFactScope::(query|forCompany)|\bFabricRecord::';
         $code = implode('', array_map(static fn ($t) => is_array($t) ? (in_array($t[0], [T_COMMENT, T_DOC_COMMENT], true) ? '' : $t[1]) : $t, token_get_all($code)));
         foreach (explode(';', $code) as $statement) {
             if (preg_match("/\\b(insert\\s+into|update|delete\\s+from|truncate)\\s+[`\"]?{$names}/i", $statement)) return true;
-            if (preg_match('/' . self::WRITING . '/', $statement) && preg_match("/['\"]{$names}|->table\\(\\)|\\bFactScope::(query|forCompany)|\\bFabricRecord::/", $statement)) return true;
+            if (preg_match('/' . self::WRITING . '/', $statement) && preg_match("/['\"]{$names}|{$doors}/", $statement)) return true;
         }
 
         return false;

@@ -8,17 +8,17 @@ use App\Support\Fabric\Datasets\Dataset;
 use App\Support\Fabric\Datasets\Datasets;
 use App\Support\Fabric\Datasets\Words;
 use App\Support\Fabric\FactScope;
+use App\Support\Fabric\Intake\Conflicts;
 use App\Support\Fabric\Intake\Reads;
 use App\Support\Fabric\Intake\Tables;
 use App\Support\Platform\BusinessDate;
-use App\Support\Platform\CompanyFeatures;
-use App\Support\Platform\SchemaCache;
 use Carbon\CarbonImmutable;
+use Closure;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 
 /**
- * **يزيل ما انتهت مدّةُ حفظه.** بلا مدّةٍ اختارها المالكُ لا يذهب شيء، وما دامت القدرةُ مطفأةً عند الشركة ينتظر كلُّه.
+ * **يزيل ما انتهت مدّةُ حفظه.** بلا مدّةٍ اختارها المالكُ لا يذهب شيء. وتسري والقدرةُ مطفأة: ما دخل قبلها ما زال محفوظاً.
  *
  * ما وقع في يومٍ يذهب بكلِّ حالاته. وما يقوم كعرضٍ لا يذهب إلا بعد أن يذهب من مصدره، وتذهب قبلها حالاتُه التي لا يُسأل
  * عنها. وما يدوم كاشتراكٍ أو نزاعٍ يبقى ما دام، وعمرُه من نهايته. وما تقوم عليه حالةٌ مفتوحةٌ يبقى مهما قالت المدّة.
@@ -35,13 +35,10 @@ final class Clearing
     /** @param iterable<HoldsFacts> $holders */
     public function __construct(private readonly Retention $retention, private readonly Tables $tables, private readonly iterable $holders = []) {}
 
-    /** الشركاتُ التي اختير لها شيءٌ وقدرتُها مفعَّلة @return list<string> */
+    /** الشركاتُ التي اختير لها شيء @return list<string> */
     public static function due(): array
     {
-        if (! SchemaCache::hasTable('fabric_keep_rules')) return [];
-        $asked = FabricKeepRule::query()->whereNotNull('days')->distinct()->orderBy('company_id')->pluck('company_id')->map('strval')->all();
-
-        return $asked === [] ? [] : CompanyFeatures::onlyEnabled(FactScope::FEATURE, $asked);
+        return ! FactScope::isReady() ? [] : FabricKeepRule::query()->whereNotNull('days')->distinct()->orderBy('company_id')->pluck('company_id')->map('strval')->all();
     }
 
     /**
@@ -51,7 +48,6 @@ final class Clearing
     public function clear(string $company, ?float $until = null): array
     {
         $done = [];
-        if (! FactScope::isOn($company)) return $done;
         foreach ($this->retention->limits($company) as $limit) {
             if ($limit->days === null || self::isLate($until)) continue;
             $went = $this->clearOne($company, Datasets::get($limit->dataset), $limit, $until);
@@ -72,27 +68,32 @@ final class Clearing
             : DB::table($set->table())->where('company_id', $company)->where('on_day', '<', $before);
         $columns = ['id', 'connect_source_id as source', 'key', 'on_day', 'seen_at', 'gone_at', ...($set->goesOn === null ? [] : [$set->goesOn->field, ...$set->goesOn->ends])];
 
-        [$went, $heldBy, $after] = [['facts' => 0, 'records' => 0, 'held' => 0], [], 0];
+        // يُقال قبل أوّل شريحة: من انقطع أزال بعضَه. وما لم يذهب منه شيءٌ لا يدخل ما قبله ثانيةً كذلك (`Intake`)
+        if (! $set->isStanding()) Cleared::note($company, $set->key, $before);
+        $write = static function (array $went, array $heldBy = []) use ($company, $set, $limit, $before): void {
+            if ($went['facts'] + $went['records'] > 0) hub_audit(self::AUDIT_ACTION, 'companies', $company, Words::dataset($set->key), ['after' => ['dataset' => $set->key, 'before' => $before, 'days' => $limit->days, 'whose' => $limit->whose, 'rule' => $limit->version, 'held_by' => $heldBy] + $went]);
+        };
+        [$went, $after] = [['facts' => 0, 'records' => 0, 'held' => 0], 0];
         do {
             $some = $past()->where('id', '>', $after)->orderBy('id')->limit(self::SLICE)->get(['id', 'connect_source_id as source'])->all();
             if ($some === []) break;
             $after = (int) $some[count($some) - 1]->id;
-            $one = $this->inTurn($set, array_column($some, 'source'), function () use ($company, $set, $past, $columns, $some, $before): array {
+            $one = $this->inTurn($set, array_column($some, 'source'), function () use ($company, $set, $past, $columns, $some, $before, $write): array {
                 // تُقرأ ثانيةً بعد الدور: ما قيل عنها للتوّ يُعدّ
                 $facts = array_values(array_filter($past()->whereIn('id', array_column($some, 'id'))->orderBy('id')->get($columns)->all(), static fn (object $fact): bool => $set->isStanding() || self::isOver($set, $fact, $before)));
                 [$held, $by] = $this->held($company, $set->key, $facts);
                 $free = array_values(array_filter($facts, static fn (object $fact): bool => ! isset($held[(int) $fact->id])));
 
-                return ['facts' => count($free), 'records' => $this->remove($company, $set, $free), 'held' => count($held), 'by' => $by];
+                $one = ['facts' => count($free), 'records' => $this->remove($company, $set, $free), 'held' => count($held)];
+                // في معاملتها: ما ذهب مكتوبٌ ولو انقطع ما بعدها
+                $write($one, $by);
+
+                return $one;
             });
             foreach (['facts', 'records', 'held'] as $what) $went[$what] += $one[$what];
-            foreach ($one['by'] as $why => $many) $heldBy[$why] = ($heldBy[$why] ?? 0) + $many;
         } while (count($some) === self::SLICE && ! self::isLate($until));
 
-        $went['records'] += $this->clearStates($company, $set, $edge, $until);
-        if ($went['facts'] + $went['records'] > 0) {
-            hub_audit(self::AUDIT_ACTION, 'companies', $company, Words::dataset($set->key), ['after' => ['dataset' => $set->key, 'before' => $before, 'days' => $limit->days, 'whose' => $limit->whose, 'rule' => $limit->version, 'held_by' => $heldBy] + $went]);
-        }
+        $went['records'] += $this->clearStates($company, $set, $edge, $until, static fn (int $records) => $write(['facts' => 0, 'records' => $records, 'held' => 0]));
 
         return $went;
     }
@@ -110,8 +111,10 @@ final class Clearing
     /**
      * حالاتُ ما يقوم التي انقضت قبل أوّل يومٍ يُحفظ، وما لا يُذكر منه إلا أنه ذهب. والحالةُ التي كانت قائمةً في ذلك اليوم
      * تبقى: بلاها لا يقول أحدٌ ما كان السعرُ حينها.
+     *
+     * @param  Closure(int): void  $write
      */
-    private function clearStates(string $company, Dataset $set, string $edge, ?float $until): int
+    private function clearStates(string $company, Dataset $set, string $edge, ?float $until, Closure $write): int
     {
         [$went, $after] = [0, 0];
         do {
@@ -126,11 +129,15 @@ final class Clearing
                 ->orderBy('r.id')->limit(self::SLICE)->get(['r.id as record', 'r.connect_source_id as source', 'r.key', 'f.id', 'f.on_day'])->all();
             if ($some === []) break;
             $after = (int) $some[count($some) - 1]->record;
-            $went += $this->inTurn($set, array_column($some, 'source'), function () use ($company, $set, $some): int {
+            $went += $this->inTurn($set, array_column($some, 'source'), function () use ($company, $set, $some, $write): int {
                 [$held] = $this->held($company, $set->key, array_values(array_filter($some, static fn (object $one): bool => $one->id !== null)));
                 $free = array_column(array_filter($some, static fn (object $one): bool => $one->id === null || ! isset($held[(int) $one->id])), 'record');
 
-                return $free === [] ? 0 : DB::table('fabric_records')->whereIn('id', $free)->where('company_id', $company)->delete();
+                if ($free === []) return 0;
+                Conflicts::drop($company, array_map(intval(...), $free));
+                $write($gone = DB::table('fabric_records')->whereIn('id', $free)->where('company_id', $company)->delete());
+
+                return $gone;
             });
         } while (count($some) === self::SLICE && ! self::isLate($until));
 
@@ -144,7 +151,10 @@ final class Clearing
         $ids = array_column($facts, 'id');
         $keys = $records = [];
         foreach ($facts as $fact) $keys[$fact->source][] = (string) $fact->key;
-        foreach ($keys as $source => $its) $records[] = DB::table('fabric_records')->where('company_id', $company)->where('connect_source_id', $source)->where('dataset', $set->key)->whereIn('key', $its)->delete();
+        foreach ($keys as $source => $its) {
+            $records[] = DB::table('fabric_records')->where('company_id', $company)->where('connect_source_id', $source)->where('dataset', $set->key)->whereIn('key', $its)->delete();
+            Conflicts::dropOf($company, (string) $source, $set->key, $its);
+        }
         // لا قيدَ في القاعدة يحذف التوابع مع أصلها
         foreach ($set->children as $part) DB::table($part->table())->where('company_id', $company)->whereIn('parent_id', $ids)->delete();
         DB::table($set->table())->where('company_id', $company)->whereIn('id', $ids)->delete();

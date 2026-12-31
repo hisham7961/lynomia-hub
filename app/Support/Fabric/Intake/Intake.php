@@ -402,9 +402,12 @@ final class Intake implements TakesFactsIn
             );
         }
         $about = $set->person();
-        if ($about !== null && isset($its[$about]) && $person !== null && $person[0] === 'x') $its[$about] = $person;
+        if ($about === null || $person === null || $person[0] !== 'x') return new Told($row->key, $row->at, $its, $row->sealed + array_intersect_key($sealed, $its), workedOutFrom: $row->workedOutFrom);
 
-        return new Told($row->key, $row->at, $its, $row->sealed + array_intersect_key($sealed, $its), workedOutFrom: $row->workedOutFrom);
+        if (isset($its[$about])) $its[$about] = $person;
+
+        // وما كتبه البنكُ بجانبه قد يقول اسمَه
+        return new Told($row->key, $row->at, array_diff_key($its, array_flip(Tables::closedFields($set))), workedOutFrom: $row->workedOutFrom);
     }
 
     /**
