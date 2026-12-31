@@ -156,7 +156,10 @@ final class SampleCompany
             $rows = array_values(array_filter($rows, fn (array $r) => self::holds($r[$field] ?? '', $op, trim((string) $value))));
         }
 
-        return $tool === 'hub_count' ? self::ok($tool, $module, [], ['count' => count($rows), 'by' => AskTools::spell(array_map(fn (array $f) => ['field' => (string) $f['field'], 'op' => (string) $f['op'], 'value' => (string) $f['value']], array_values($filters)), hub_mod($module) ?? [])]) : self::ok($tool, $module, $rows);
+        $by = array_map(fn (array $f) => ['field' => (string) $f['field'], 'op' => (string) $f['op'], 'value' => (string) $f['value']], array_values($filters));
+
+        return $tool === 'hub_count' ? self::ok($tool, $module, [], ['count' => count($rows), 'by' => AskTools::spell($by, hub_mod($module) ?? []), 'filters' => $by])
+            : self::ok($tool, $module, $rows, ['filters' => $by]);
     }
 
     private static function holds(string $have, string $op, string $want): bool
