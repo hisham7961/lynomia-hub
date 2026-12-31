@@ -114,7 +114,8 @@ class WhatCanBeReadTwoWaysIsAskedTest extends TestCase
     {
         $this->takeFile($this->read($this->source, 'morning.csv', "Date,Description,Amount\n2026-03-02,Coffee,-20.500\n2026-03-02,Rent,-7.000\n"));
         self::assertSame(['rows' => 1, 'day' => '2026-03-02'], self::with($this->read($this->source, 'evening.csv', "Date,Description,Amount\n2026-03-02,Coffee,-20.500\n2026-03-02,Sale,9.000\n"), 'may_be_another'));
-        self::assertNull(self::with($this->read($this->source, 'day.csv', "Date,Description,Amount\n2026-03-02,Coffee,-20.500\n2026-03-02,Rent,-7.000\n2026-03-02,Sale,9.000\n"), 'may_be_another'));
+        // وما يعيد اليومَ كلَّه ويزيد عليه كذلك: لا شيءَ فيه يقول إنّ قهوتَه هي تلك (المراجعة الثانية)
+        self::assertSame(['rows' => 2, 'day' => '2026-03-02'], self::with($this->read($this->source, 'day.csv', "Date,Description,Amount\n2026-03-02,Coffee,-20.500\n2026-03-02,Rent,-7.000\n2026-03-02,Sale,9.000\n"), 'may_be_another'));
     }
 
     /** CAMT أوّلاً ثم MT940 بيوم القيمة وحدَه: واحدةٌ، ويومُ قيدها يبقى */

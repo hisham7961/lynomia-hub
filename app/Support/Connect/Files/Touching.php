@@ -29,7 +29,7 @@ final class Touching
     /**
      * أرقامُ حركاتٍ قالها كشفٌ ينتهي حيث يبدأ هذا، أو يبدأ حيث ينتهي، في يومٍ يجمعهما، بمبالغها. ليس شيءٌ منها في هذا الكشف.
      *
-     * وأرقامُ البنك منها حيث تحرّك الرصيدُ في ذلك اليوم: ما بدأ حيث انتهى قد يكون اليومَ نفسَه أُحضر ثانيةً إن لم يتحرّك. والجدولُ
+     * وأرقامُ البنك منها حيث تحرّك الرصيدُ في ذلك اليوم في كليهما: وإلا فما بدأ حيث انتهى قد يكون اليومَ نفسَه أُحضر ثانية. والجدولُ
      * كذلك، فلكلِّ سطرٍ منه رصيدُه.
      *
      * @param  Section|Told  $section  كشفٌ، أو ما قالته أرصدةُ جدول ({@see Seen::stretch()})
@@ -44,8 +44,9 @@ final class Touching
 
         $keys = [];
         foreach ([['opening', 'from', 'closing', 'to'], ['closing', 'to', 'opening', 'from']] as [$edge, $end, $other, $otherEnd]) {
-            $hasMoved = isset($its['moved'][$its[$end]]) && ! BigDecimal::of($its['moved'][$its[$end]])->isZero();
-            if ($section instanceof Section || $hasMoved) $keys += $this->stands->madeOn($this->source, $this->beyond($its, $all, $edge, $end, $other, $otherEnd), (string) $its[$end], $hasMoved);
+            [$day, $beyond] = [(string) $its[$end], $this->beyond($its, $all, $edge, $end, $other, $otherEnd)];
+            $moved = ! self::hasMoved($its, $day) ? [] : array_values(array_unique(array_column(array_filter($this->others($all), static fn (array $one): bool => in_array($one['id'], $beyond, true) && $one['its'] !== null && self::hasMoved($one['its'], $day)), 'id')));
+            $keys += $this->stands->madeOn($this->source, $moved, $day, true) + ($section instanceof Section ? $this->stands->madeOn($this->source, $beyond, $day, false) : []);
         }
 
         return $this->met[(string) $mark] = $keys;
@@ -112,6 +113,12 @@ final class Touching
         foreach (['opening', 'closing'] as $edge) if (! isset($its[$edge], $other[$edge]) || ! BigDecimal::of($its[$edge]['amount'])->isEqualTo($other[$edge]['amount'])) return false;
 
         return ([$its['from'], $its['to']] === [$other['from'], $other['to']] || self::movedOf($its) === self::movedOf($other)) && ! ($one['format'] === $this->import->format && isset($its['statement'], $other['statement']) && $its['statement'] !== $other['statement']);
+    }
+
+    /** @param  Told  $its */
+    private static function hasMoved(array $its, string $day): bool
+    {
+        return isset($its['moved'][$day]) && ! BigDecimal::of($its['moved'][$day])->isZero();
     }
 
     /** @param  Section|Told  $one  @return Told */

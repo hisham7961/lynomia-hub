@@ -84,6 +84,12 @@ final readonly class Reading
         return $this->numbered->near();
     }
 
+    /** @return array<string, int> أسطرٌ عاد رصيدُها إلى ما كان فلا يُعرف أيُّ القائمات هي، بيومها، متى قيلت الصفوف */
+    public function unsure(): array
+    {
+        return $this->numbered->unsure();
+    }
+
     /** @return array{rows: int, line: ?int} حركاتٌ هي بالرقم والمبلغ واليوم ما دخل قبلها، ويقول الرصيدُ غيرَ ذلك، متى قيلت الصفوف */
     public function numberedApart(): array
     {

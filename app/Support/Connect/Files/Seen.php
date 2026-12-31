@@ -92,8 +92,8 @@ final class Seen
     /** @var array<string, int> ما يقوم منها الآن، بيومه */
     private array $madeThere = [];
 
-    /** @var array<string, int> وكلُّ ما يقوم ممّا في الملفّ مقيّداً، بيومه */
-    private array $bookedThere = [];
+    /** @var array<string, array{rows: int, at: int}> وما يقوم منها برقم البنك، بيومه */
+    private array $numberedThere = [];
 
     private int $apart = 0;
 
@@ -152,6 +152,10 @@ final class Seen
             $this->pending += ($told->body['state'] ?? null) === 'pending' ? 1 : 0;
             if (isset($told->body['balance_after'])) $this->goesOn($found->line, $told->body);
             if ($found->isApart || (MadeKey::isMade($told->key) && ! $found->isProven)) $this->made[$told->key] = $found->isApart ? 'apart' : 'made';
+            if ($found->stands !== null && ! $found->stands['gone'] && $found->stands['state'] !== 'pending' && ! $found->isApart && ! $found->isReversal && ! MadeKey::isMade($told->key)) {
+                $day = substr((string) ($told->body['booked_on'] ?? ''), 0, 10);
+                $this->numberedThere[$day] = ['rows' => ($this->numberedThere[$day]['rows'] ?? 0) + 1, 'at' => $this->numberedThere[$day]['at'] ?? $found->line];
+            }
             if (isset($told->body['balance_after']) && MadeKey::isMade($told->key)) $this->standsBehind((string) ($told->body['booked_on'] ?? ''), $found);
         }
 
@@ -234,21 +238,15 @@ final class Seen
         return array_filter(array_map(static fn (array $one): int => $way === null ? max($one['down'], $one['up']) : $one[$way], $this->behind));
     }
 
-    /** أكلُّ ما فيه قائمٌ في يومٍ واحدٍ بلا رقمٍ ولا رصيد؟ إمّا الملفُّ نفسُه وإمّا أخرى مثلُها */
-    public function provesNothing(): bool
+    /** @return array<string, array{rows: int, at: int}> حركاتٌ يقوم مثلُها برقم البنك نفسِه فلا تُعدّ ثانية، بيومها */
+    public function numberedThere(): array
     {
-        return $this->chain['rows'] === 0 && count($this->days) === 1 && array_sum(array_column($this->datasets, 'rows')) === array_sum($this->madeThere);
+        return $this->numberedThere;
     }
 
     public function lessFees(): int
     {
         return $this->lessFees;
-    }
-
-    /** أيقوم في هذا اليوم ما ليس في الملفّ؟ فلا يقول الملفُّ اليومَ كلَّه، وقد يكون ما يشبه ما قبله غيرَه */
-    public function leavesOut(string $day): bool
-    {
-        return ($this->stands->bookedOn($this->source, [$day])[$day] ?? 0) > ($this->bookedThere[$day] ?? 0);
     }
 
     /** أسطرُ خصمٍ كُتبت كلُّها بلا سالب، فتزيد التحويلَ بدل أن تنقصه */
@@ -426,7 +424,6 @@ final class Seen
                 [$made, $its, $day, $value] = [$this->made[$key] ?? null, $there[$key] ?? null, substr((string) ($body['booked_on'] ?? ''), 0, 10), substr((string) ($body['value_on'] ?? ''), 0, 10)];
                 unset($this->made[$key]);
                 if ($its !== null && $made === 'made') $this->madeThere[$day] = ($this->madeThere[$day] ?? 0) + 1;
-                if ($its !== null && $its['state'] !== 'pending') $this->bookedThere[(string) $its['day']] = ($this->bookedThere[(string) $its['day']] ?? 0) + 1;
                 if ($its === null && $made === 'apart') {
                     $this->apart++;
 

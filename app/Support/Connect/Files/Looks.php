@@ -95,7 +95,7 @@ final readonly class Looks
             ...$this->ofTheAccount($its, $source), ...$this->ofTheBalances($sections, $reading->repeated() > 0), ...$this->ofItsNeighbours($sections, $source), ...$this->ofTheRows($rows, $source),
             ...($reading->repeated() === 0 ? [] : [self::finding('statements_overlap', ['rows' => $reading->repeated()])]),
             ...$this->ofWhatStands($seen, $reading, Arr::every($sections, static fn (Section $one): bool => $one->fits() === true)),
-            ...$this->ofWhatLooksTheSame($seen, new Touching($source, $import, $this->stands), $sections),
+            ...$this->ofWhatLooksTheSame($import, 'movements', $seen, $reading, new Touching($source, $import, $this->stands), $sections),
         ];
 
         return [
@@ -172,7 +172,7 @@ final readonly class Looks
             ...($break === null ? [] : [self::finding('balances_break', $break)]),
             ...($seen->linesOff() === 0 ? [] : [self::finding('lines_do_not_add_up', ['lines' => $seen->linesOff()])]),
             ...$this->ofTheWays($import, $source, $mapping, $shape, $proposal, $heard),
-            ...$this->ofTheSides($import, $source, $mapping, $sides, $seen), ...$this->ofWhatStands($seen, $reading, false), ...$this->ofWhatLooksTheSame($seen, $touching, $its === null ? [] : [$its]), ...$this->ofTheirColumns($import, $source, $shape, $seen),
+            ...$this->ofTheSides($import, $source, $mapping, $sides, $seen), ...$this->ofWhatStands($seen, $reading, false), ...$this->ofWhatLooksTheSame($import, $shape->dataset, $seen, $reading, $touching, $its === null ? [] : [$its]), ...$this->ofTheirColumns($import, $source, $shape, $seen),
             ...($others === [] ? [] : [self::finding('other_sheets', ['sheets' => $others])]),
             ...($proposal->leftOut() === [] ? [] : [self::finding('cards_left_out', ['columns' => $proposal->leftOut()])]),
             ...($unread === [] ? [] : [self::finding('columns_not_read', ['columns' => $unread])]),
@@ -231,7 +231,6 @@ final readonly class Looks
             ...($fits || $again['rows'] === 0 ? [] : [self::finding('number_used_again', ['rows' => $again['rows'], 'at' => $again['line']])]),
             ...($near['rows'] === 0 ? [] : [self::finding('number_on_another_day', ['rows' => $near['rows'], 'at' => $near['line']])]),
             ...($seen->apart() === 0 ? [] : [self::finding('alike_but_apart', ['rows' => $seen->apart()])]),
-            ...($reading->numberedApart()['rows'] === 0 ? [] : [self::finding('number_with_another_balance', ['rows' => $reading->numberedApart()['rows'], 'at' => $reading->numberedApart()['line']])]),
             ...($seen->lessFees() === 0 ? [] : [self::finding('fee_with_a_minus', ['rows' => $seen->lessFees()])]),
             ...($seen->costsWithoutTheirSign() === 0 ? [] : [self::finding('costs_without_their_sign', ['rows' => $seen->costsWithoutTheirSign()])]),
             ...($others === 0 ? [] : [self::finding('stand_under_another_number', ['rows' => $others])]),
@@ -240,23 +239,31 @@ final readonly class Looks
     }
 
     /**
-     * حركاتٌ بلا رقمٍ من البنك تشبه ما دخل من قبل فلا تُعدّ ثانية. لا يُسأل عنها حيث توافق الأرصدةُ ما قيل عن يومها، أو حيث لا
-     * أرصدةَ ويقول الملفُّ كلَّ ما في اليوم ومعه غيرُه. ورصيدٌ عاد إلى ما كان لا يقول أيُّها هي ({@see Seen::behind()}).
+     * حركاتٌ بلا رقمٍ من البنك تشبه ما دخل من قبل فلا تُعدّ ثانية. لا يُترك شيءٌ منها بلا سؤالٍ إلا حيث توافق الأرصدةُ ما قيل عن
+     * يومها، أو حيث هو الملفُّ نفسُه حرفاً بحرف (ويُقال ذلك: `brought_before`). ورصيدٌ عاد إلى ما كان لا يقول أيُّها هي
+     * ({@see Seen::behind()} و{@see LookAlikes::unsure()}).
      *
      * @param  list<Section|array<string, mixed>>  $sections
      * @return list<array{code: string, level: string, with: array<string, mixed>}>
      */
-    private function ofWhatLooksTheSame(Seen $seen, Touching $touching, array $sections): array
+    private function ofWhatLooksTheSame(ConnectImport $import, string $dataset, Seen $seen, Reading $reading, Touching $touching, array $sections): array
     {
-        [$all, $isUnproven] = [$seen->behind(), $sections === [] && $seen->provesNothing()];
-        foreach ($seen->madeThere() as $day => $many) {
-            $agrees = $touching->agreesOn((string) $day, $sections);
-            if ($agrees === false || ($agrees === null && ($isUnproven || $seen->leavesOut((string) $day)))) $all[$day] = ($all[$day] ?? 0) + $many;
-        }
+        if ($this->broughtBefore($import, $dataset) !== null) return [];
+
+        $all = $seen->behind();
+        foreach ($reading->unsure() as $day => $many) $all[$day] = max($all[$day] ?? 0, $many);
+        foreach ($seen->madeThere() as $day => $many) if ($touching->agreesOn((string) $day, $sections) !== true) $all[$day] = ($all[$day] ?? 0) + $many;
         ksort($all);
         [$rows, $first] = [array_sum($all), array_key_first($all)];
 
-        return $rows === 0 ? [] : [self::finding('may_be_another', ['rows' => $rows, 'day' => $first])];
+        // وبعضُ البنوك تعيد أرقامَها: رقمٌ يقوم مثلُه في يومٍ لا يلتقي فيه رصيدُ الملفّ برصيد ما قبله
+        ['rows' => $numbered, 'line' => $line] = $reading->numberedApart();
+        foreach ($numbered > 0 ? [] : $seen->numberedThere() as $day => $one) if ($touching->agreesOn((string) $day, $sections) === false) [$numbered, $line] = [$numbered + $one['rows'], min($line ?? $one['at'], $one['at'])];
+
+        return [
+            ...($rows === 0 ? [] : [self::finding('may_be_another', ['rows' => $rows, 'day' => $first])]),
+            ...($numbered === 0 ? [] : [self::finding('number_with_another_balance', ['rows' => $numbered, 'at' => $line])]),
+        ];
     }
 
     /**
@@ -494,6 +501,14 @@ final readonly class Looks
         ];
     }
 
+    /** الملفُّ نفسُه حرفاً بحرف، دخل من هذا المصدر وما زال ما جاء به يقوم */
+    private function broughtBefore(ConnectImport $import, ?string $dataset): ?ConnectImport
+    {
+        return ConnectImport::where('connect_source_id', $import->connect_source_id)->where('file_sha256', $import->file_sha256)->where('id', '<>', $import->id)
+            ->whereIn('state', [ConnectImport::TAKING, ConnectImport::TAKEN, ConnectImport::UNDOING])->orderBy('id')->get()
+            ->first(static fn (ConnectImport $one): bool => $dataset === null || $one->dataset === $dataset);
+    }
+
     /**
      * @param  array<string, mixed>  $about
      * @param  list<array{code: string, level: string, with: array<string, mixed>}>  $findings
@@ -501,8 +516,7 @@ final readonly class Looks
      */
     private function told(ConnectImport $import, ?string $dataset, ?string $kind, ?ConnectMapping $mapping, array $about, array $findings): array
     {
-        $before = ConnectImport::query()->where('connect_source_id', $import->connect_source_id)->where('file_sha256', $import->file_sha256)->where('id', '<>', $import->id)
-            ->whereIn('state', [ConnectImport::TAKING, ConnectImport::TAKEN, ConnectImport::UNDOING])->where(static fn ($its) => $dataset === null ? $its : $its->where('dataset', $dataset))->orderBy('id')->first();
+        $before = $this->broughtBefore($import, $dataset);
         if ($before !== null) array_unshift($findings, self::finding('brought_before', ['day' => $before->taken_at?->toDateString()]));
 
         $found = [...$about, 'findings' => $findings];

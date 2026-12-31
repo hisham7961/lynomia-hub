@@ -52,6 +52,9 @@ final class Statements
     /** @var array<int, array<array-key, string>> بالكشف، أرقامٌ قالها كشفٌ يليه أو يسبقه في اليوم نفسِه فليست له، ومبلغُ كلٍّ منها */
     private array $taken = [];
 
+    /** @var array<int, array<string, bool>> بالكشف: أفي ما قبلها ما ليس له؟ */
+    private array $after = [];
+
     /**
      * @param  Closure(): iterable<int, array<string, mixed>>  $read  الملفُّ من أوّله كما في {@see Said}
      * @param  Closure(string): string  $account  ما يُحفظ من رقم الحساب
@@ -123,7 +126,7 @@ final class Statements
     public function rows(?string $account = null): Generator
     {
         $sections = $this->sections();
-        $this->repeated = 0;
+        [$this->repeated, $this->after] = [0, []];
         $at = -1;
         /** @var array<int, array<string, int>> $places بالكشف */
         $places = [];
@@ -294,13 +297,16 @@ final class Statements
         $before = 0;
         foreach ($others as $other => $goesOn) if ($goesOn) $before = max($before, $places[$other][$mark] ?? 0);
 
-        $place = $first = max($before, $places[$at][$mark] ?? 0) + 1;
+        $place = max($before, $places[$at][$mark] ?? 0) + 1;
         $isTaken = fn (int $one): bool => isset($this->taken[$at][MadeKey::placed($made, $one)]) || ($number !== null && ($this->taken[$at][MadeKey::placed($number, $one)] ?? null) === $amount);
-        while ($isTaken($place)) $place++;
+        // يُذكر ما لُقي منها فلا يُمرّ على ما قبله لكلِّ مثيلة
+        $isAfter = $this->after[$at][$mark] ?? ($this->taken[$at] !== [] && $before > 0 && Arr::some(range(1, $before), $isTaken));
+        for (; $isTaken($place); $place++) $isAfter = true;
+        $this->after[$at][$mark] = $isAfter;
         $places[$at][$mark] = $place;
         if (Arr::some(array_keys($others, false, true), static fn (int $other): bool => ($places[$other][$mark] ?? 0) >= $place)) $this->repeated++;
 
-        return [$place, $place !== $first || ($this->taken[$at] !== [] && $place > 1 && Arr::some(range(1, $place - 1), $isTaken))];
+        return [$place, $isAfter];
     }
 
     /**

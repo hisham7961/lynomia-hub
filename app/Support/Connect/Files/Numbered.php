@@ -34,8 +34,10 @@ final class Numbered
     /** كم يوماً على الأكثر بين يوم قيد الحركة ويوم قيمتها حيث لا يُعرف أيُّهما كُتب. وما يلي كلَّ أسبوعٍ أبعدُ من هذا */
     private const DAYS_OF_ONE_WITHIN = 5;
 
-    /** @var array<string, true> ما قامت به حركاتُ الملفّ التي لا رقمَ لها، علاماتٍ قصيرة */
-    private array $places = [];
+    /** ما لا رقمَ له وبجانبه رصيدُه */
+    private ?LookAlikes $alike = null;
+
+    private ?Ceiling $ceiling = null;
 
     /** @var array{rows: int, line: ?int} حركاتٌ برقم أخرى دخلت من قبلُ ومبلغِها، في يومٍ قريبٍ من يومها */
     private array $near = ['rows' => 0, 'line' => null];
@@ -67,13 +69,20 @@ final class Numbered
         return $this->near;
     }
 
+    /** @return array<string, int> أسطرٌ عاد رصيدُها إلى ما كان فلا يُعرف أيُّ القائمات هي، بيومها. يُعرف متى قيلت الصفوف */
+    public function unsure(): array
+    {
+        return $this->alike?->unsure() ?? [];
+    }
+
     /**
      * @param  iterable<Found>  $all
      * @return Generator<int, Found>
      */
     public function settle(iterable $all): Generator
     {
-        [$this->are, $this->met, $this->again, $this->places, $this->near, $this->apart] = [[], [], ['rows' => 0, 'line' => null], [], ['rows' => 0, 'line' => null], ['rows' => 0, 'line' => null]];
+        [$this->are, $this->met, $this->again, $this->near, $this->apart] = [[], [], ['rows' => 0, 'line' => null], ['rows' => 0, 'line' => null], ['rows' => 0, 'line' => null]];
+        [$this->alike, $this->ceiling] = [new LookAlikes($this->source, $this->stands, $this->taken), new Ceiling];
         $page = [];
         foreach ($all as $found) {
             $page[] = $found;
@@ -92,17 +101,21 @@ final class Numbered
      */
     private function page(array $page): Generator
     {
-        $keys = [];
-        foreach ($page as $found) {
+        $keys = $lines = [];
+        foreach ($page as $at => $found) {
             if ($found->otherwise !== null && $found->row !== null) array_push($keys, $found->row->key, $found->otherwise);
-            elseif (self::hasItsBalance($found)) $keys[] = self::madeOf($found);
+            elseif (self::hasItsBalance($found)) $lines[$at] = ['made' => MadeKey::withoutItsPlace((string) $found->row?->key), 'balance' => Stands::plain((string) ($found->row->values['balance_after'] ?? '')), 'day' => (string) ($found->row->values['booked_on'] ?? '')];
         }
-        $stands = $this->stands->among($this->source, 'movements', array_values(array_unique($keys))) + array_fill_keys($keys, null);
+        $settled = $this->alike?->settle($lines) ?? [];
+        $keys = [...$keys, ...array_column($settled, 'key')];
+        $stands = $this->stands->among($this->source, 'movements', array_values(array_unique($keys)), $this->ceiling) + array_fill_keys($keys, null);
 
-        foreach ($page as $found) {
+        foreach ($page as $at => $found) {
+            $this->ceiling?->step($found->line);
             $row = $found->row;
-            if (self::hasItsBalance($found)) {
-                yield $this->byItsBalance($found, $stands);
+            if ($row !== null && isset($settled[$at])) {
+                ['key' => $key, 'isApart' => $isApart, 'isProven' => $isProven] = $settled[$at];
+                yield $found->with($key === $row->key ? $row : new Row($key, $row->seenAt, $row->values, $row->children, $row->isGone), true, $stands[$key], $isApart, $isProven);
 
                 continue;
             }
@@ -151,55 +164,6 @@ final class Numbered
     private static function hasItsBalance(Found $found): bool
     {
         return $found->dataset === 'movements' && $found->otherwise === null && $found->takesBack === null && isset($found->row?->values['balance_after']) && MadeKey::isMade($found->row->key);
-    }
-
-    private static function madeOf(Found $found): string
-    {
-        return MadeKey::withoutItsPlace((string) $found->row?->key);
-    }
-
-    /**
-     * حركةٌ لا رقمَ لها وبجانبها رصيدُها: هي التي تقوم بالرصيد نفسِه من مثيلاتها. وحيث لا تقوم بغير أرصدةٍ أخرى فهي غيرُها كلِّها.
-     *
-     * @param  array<array-key, ?array{gone: bool, revision: int, seen: string, state: ?string, day: ?string, amount: ?string, currency: ?string, value: ?string, balance: ?string}>  $stands
-     */
-    private function byItsBalance(Found $found, array &$stands): Found
-    {
-        /** @var Row $row */
-        $row = $found->row;
-        [$made, $balance] = [self::madeOf($found), BigDecimal::of((string) $row->values['balance_after'])];
-        [$open, $first, $others] = [null, null, 0];
-        for ($place = 1; ; $place++) {
-            $key = MadeKey::placed($made, $place);
-            if (isset($this->places[hash('xxh128', $key, true)])) continue;
-            if (! array_key_exists($key, $stands)) $stands[$key] = $this->stands->among($this->source, 'movements', [$key])[$key] ?? null;
-            $its = $stands[$key];
-            if ($its !== null && isset($this->taken[$key])) {
-                $others++;
-
-                continue;
-            }
-            if ($its === null || $its['gone']) {
-                $first ??= $key;
-                if ($its === null) break;
-
-                continue;
-            }
-            if ($its['balance'] !== null && $balance->isEqualTo($its['balance'])) return $this->placed($found, $row, $key, $its, isProven: true);
-            if ($its['balance'] === null) $open ??= $key;
-            else $others++;
-        }
-        $key = $open ?? $first;
-
-        return $this->placed($found, $row, $key, $stands[$key], isApart: $open === null && $others > 0);
-    }
-
-    /** @param  ?array{gone: bool, revision: int, seen: string, state: ?string, day: ?string, amount: ?string, currency: ?string, value: ?string, balance: ?string}  $its */
-    private function placed(Found $found, Row $row, string $key, ?array $its, bool $isApart = false, bool $isProven = false): Found
-    {
-        $this->places[hash('xxh128', $key, true)] = true;
-
-        return $found->with($key === $row->key ? $row : new Row($key, $row->seenAt, $row->values, $row->children, $row->isGone), true, $its, $isApart, $isProven);
     }
 
     /**

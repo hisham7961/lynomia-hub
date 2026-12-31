@@ -28,13 +28,15 @@ final class Stands
      * أيُّ هذه الأرقام يقوم.
      *
      * @param  list<string>  $keys
+     * @param  ?Ceiling  $ceiling  ساعةٌ تُسأل بين سؤالٍ وسؤال
      * @return array<array-key, array{gone: bool, revision: int, seen: string, state: ?string, day: ?string, amount: ?string, currency: ?string, value: ?string, balance: ?string}> وآخرُ ستّةٍ لحركة
      */
-    public function among(ConnectSource $source, string $dataset, array $keys): array
+    public function among(ConnectSource $source, string $dataset, array $keys, ?Ceiling $ceiling = null): array
     {
         $stands = [];
         $fields = ['key', 'gone_at', 'revision', 'seen_at', ...($dataset === 'movements' ? ['state', 'booked_on', 'amount', 'currency', 'value_on', 'balance_after'] : [])];
         foreach (array_chunk($keys, self::AT_ONCE) as $some) {
+            $ceiling?->time();
             foreach ($this->named($source, $dataset, $some)->get($fields) as $one) {
                 $stands[(string) $one->key] = [
                     'gone' => $one->gone_at !== null, 'revision' => (int) $one->revision, 'seen' => (string) $one->seen_at,
@@ -107,19 +109,20 @@ final class Stands
     }
 
     /**
-     * كم حركةً مقيّدةً تقوم في كلٍّ من هذه الأيّام.
+     * أين وقفت هذه الحركاتُ في الملفّات الباقية: الاستيرادُ وسطورُه.
      *
-     * @param  list<string>  $days
-     * @return array<string, int>
+     * @param  list<string>  $keys
+     * @return array<string, array<int, list<int>>>
      */
-    public function bookedOn(ConnectSource $source, array $days): array
+    public function linesOf(ConnectSource $source, array $keys, Ceiling $ceiling): array
     {
-        $rows = [];
-        foreach (array_chunk($days, self::AT_ONCE) as $some) {
-            foreach ($this->of($source, 'movements')->whereNull('gone_at')->where('state', '<>', 'pending')->whereIn('booked_on', $some)->groupBy('booked_on')->select('booked_on')->selectRaw('count(*) as n')->get() as $one) $rows[substr((string) $one->booked_on, 0, 10)] = (int) $one->n;
+        $lines = [];
+        foreach (array_chunk($keys, self::AT_ONCE) as $some) {
+            $ceiling->time();
+            foreach ($this->toldOf($source, 'movements', $some)->whereIn('its.state', ConnectImport::HOLDS)->orderBy('told.id')->get(['told.key', 'told.connect_import_id', 'told.line']) as $one) $lines[(string) $one->key][(int) $one->connect_import_id][] = (int) $one->line;
         }
 
-        return $rows;
+        return $lines;
     }
 
     /**

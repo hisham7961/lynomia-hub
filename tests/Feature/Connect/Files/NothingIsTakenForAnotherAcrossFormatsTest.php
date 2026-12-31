@@ -4,7 +4,13 @@ namespace Tests\Feature\Connect\Files;
 
 use App\Models\Connect\ConnectImport;
 use App\Models\Connect\ConnectSource;
+use App\Support\Connect\Files\Ceiling;
+use App\Support\Connect\Files\FileRefused;
+use App\Support\Connect\Files\LookAlikes;
+use App\Support\Connect\Files\Looks;
+use App\Support\Connect\Files\Stands;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use Tests\Concerns\FilesWorld;
@@ -127,8 +133,73 @@ class NothingIsTakenForAnotherAcrossFormatsTest extends TestCase
     {
         $this->takeFile($this->read($this->source, 'morning.csv', "Date,Description,Amount\n2026-03-02,Coffee,-20.500\n"));
         self::assertSame(['rows' => 1, 'day' => '2026-03-02'], self::with($this->read($this->source, 'evening.csv', "Date,Description,Amount\n2026-03-02,Coffee,-20.500\n\n"), 'may_be_another'));
-        // وما يعيد اليومَ كلَّه ويزيد يوماً بعده لا يُسأل عنه
-        self::assertNull(self::with($this->read($this->source, 'both.csv', "Date,Description,Amount\n2026-03-02,Coffee,-20.500\n2026-03-03,Sale,9.000\n"), 'may_be_another'));
+        // ويومٌ جديدٌ بعده لا يقول إنّ قهوةَ هذا هي قهوةُ ذاك
+        self::assertSame(['rows' => 1, 'day' => '2026-03-02'], self::with($this->read($this->source, 'both.csv', "Date,Description,Amount\n2026-03-02,Coffee,-20.500\n2026-03-03,Sale,9.000\n"), 'may_be_another'));
+    }
+
+    /** الملفُّ نفسُه حرفاً بحرفٍ يُقال إنّه أُدخل، ولا يُسأل عنه شيء. وبعد استرجاعه يدخل بلا سؤال */
+    #[Test]
+    public function the_very_same_file_is_told_and_not_asked_about(): void
+    {
+        $said = "Date,Description,Amount\n2026-03-02,Coffee,-20.50\n2026-03-03,Sale,9.00\n";
+        $this->takeFile($first = $this->read($this->source, 'a.csv', $said));
+        $again = $this->read($this->source, 'b.csv', $said);
+        self::assertContains('brought_before', self::codes($again));
+        self::assertSame([], Looks::asked($again->found['findings']));
+        $this->undoFile($first->refresh());
+        self::assertSame([], self::codes($this->read($this->source, 'c.csv', $said)));
+    }
+
+    /** كشفٌ بلا رصيدٍ يوافق ما قبله، أو جدولٌ بعد كشفٍ بلا أرصدة: ما يُترك لأنه يشبه غيرَه يُسأل عنه بأيِّ صيغةٍ كان */
+    #[Test]
+    public function what_is_left_out_of_a_statement_or_a_table_without_balances_is_asked_about(): void
+    {
+        $this->takeFile($this->bring($this->source, 'a.sta', self::mt940('2026-03-01', '100.000', '2026-03-02', '80.000', [['2026-03-02', '-20.000', '']])));
+        self::assertSame(['rows' => 1, 'day' => '2026-03-02'], self::with($this->read($this->source, 'b.csv', "Date,Description,Amount\n2026-03-02,Invented payment,-20.000\n2026-03-03,Sale,9.000\n"), 'may_be_another'));
+    }
+
+    /** بنكٌ أعاد رقمَه وبين الكشفين ما لم يُحضَر: الرقمُ والمبلغُ واليومُ أنفسُها، والرصيدان لا يلتقيان */
+    #[Test]
+    public function a_number_that_stands_where_the_balances_do_not_meet_is_asked_about(): void
+    {
+        $one = static fn (string $opening, string $closing, string $number): string => self::mt940('2026-03-02', $opening, '2026-03-02', $closing, [['2026-03-02', '-20.000', '1']], number: $number);
+        $this->takeFile($this->bring($this->source, 'a.sta', $one('100.000', '80.000', '1')));
+        self::assertNull(self::with($this->bring($this->source, 'again.sta', $one('100.000', '80.000', '1') . "\r\n"), 'number_with_another_balance'));
+        self::assertSame(1, self::with($this->bring($this->source, 'b.sta', $one('60.000', '40.000', '3')), 'number_with_another_balance')['rows'] ?? null);
+    }
+
+    /** رصيدٌ قامت به اثنتان: تُعرف كلٌّ بجارتها، نزولاً وصعوداً. وسطرٌ وحدَه لا يُعرف فيُسأل عنه */
+    #[Test]
+    public function of_two_at_one_balance_each_is_known_by_what_stands_beside_it(): void
+    {
+        $lines = ['-20.500,79.500', '20.500,100.000', '20.500,120.500', '-20.500,100.000', '-20.500,79.500'];
+        $table = static fn (array $some): string => "Date,Description,Amount,Balance\n" . implode('', array_map(static fn (string $one): string => "2026-03-02,Invented payment,{$one}\n", $some));
+        $keys = static fn (ConnectImport $one): array => DB::table('connect_import_rows')->where('connect_import_id', $one->id)->orderBy('line')->pluck('key')->all();
+        $this->takeFile($whole = $this->read($this->source, 'whole.csv', $table($lines)));
+        foreach ([[0, 3], [1, 4], [2, 3], [3, 2]] as [$from, $many]) foreach ([false, true] as $isUp) {
+            $some = array_slice($lines, $from, $many);
+            $part = $this->read($this->source, "part{$from}.csv", $table($isUp ? array_reverse($some) : $some));
+            self::assertNull(self::with($part, 'may_be_another'), "{$from}+{$many} " . ($isUp ? 'صعوداً ' : 'نزولاً ') . implode(' ', self::codes($part)));
+            $this->takeFile($part);
+            $its = array_slice($keys($whole), $from, $many);
+            self::assertSame($isUp ? array_reverse($its) : $its, $keys($part), "{$from}+{$many}");
+        }
+        self::assertSame(['rows' => 1, 'day' => '2026-03-02'], self::with($this->read($this->source, 'alone.csv', $table([$lines[4]])), 'may_be_another'));
+        self::assertNull(self::with($this->read($this->source, 'again.csv', $table($lines) . "\n"), 'may_be_another'));
+    }
+
+    /** ألوفٌ متشابهةٌ بلا نهايةٍ لوقتها: الساعةُ تُسأل داخل الصفحة */
+    #[Test]
+    public function the_clock_is_asked_between_one_look_alike_and_another(): void
+    {
+        $ceiling = 'takes_too_long';
+        $line = ['made' => 'f:' . str_repeat('a', 40), 'balance' => '1', 'day' => '2026-03-02'];
+        try {
+            Ceiling::within(-1, fn (): array => (new LookAlikes($this->source, app(Stands::class), []))->settle([$line]));
+            self::fail('لم تُسأل الساعة');
+        } catch (FileRefused $refused) {
+            self::assertSame($ceiling, $refused->why);
+        }
     }
 
     /** @return iterable<string, array{string}> */
@@ -217,7 +288,7 @@ class NothingIsTakenForAnotherAcrossFormatsTest extends TestCase
         $import = $take("Tracking number,COD,Delivery fee,Net\nAWB-1,18.500,-1.250,17.250\nAWB-2,10.000,1.000,9.000\n");
         self::assertSame([], array_intersect(['fee_with_a_minus', 'lines_do_not_add_up'], self::codes($import)), implode(' ', self::codes($import)));
         $this->takeFile($import);
-        self::assertSame(['1.250000', '1.000000'], array_map(static fn (object $one): string => self::amount($one->fee, 6), \Illuminate\Support\Facades\DB::table('fabric_payout_items')->orderBy('id')->get()->all()));
+        self::assertSame(['1.250000', '1.000000'], array_map(static fn (object $one): string => self::amount($one->fee, 6), DB::table('fabric_payout_items')->orderBy('id')->get()->all()));
     }
 
     private function read(ConnectSource $source, string $name, string $said): ConnectImport
