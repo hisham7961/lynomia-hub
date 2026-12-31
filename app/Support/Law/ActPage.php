@@ -34,7 +34,7 @@ final class ActPage
             'approved' => $a->approved_at === null ? null : ['by' => $people[$a->approved_by] ?? null, 'on' => $a->approved_at->toDateString()],
             'cancelled' => $a->cancelled_at === null ? null : ['by' => $people[$a->cancelled_by] ?? null, 'on' => $a->cancelled_at->toDateString(), 'why' => $a->cancel_reason],
             'waits' => $now === null ? null : ['cancels' => $now['to'] === GovernanceAct::CANCELLED, 'by' => $people[$now['ap']->requested_by] ?? null, 'on' => $now['ap']->created_at?->toDateString(), 'why' => $now['to'] === GovernanceAct::CANCELLED ? $a->cancel_reason : null,
-                'stale' => $now['stale'], 'noApprove' => ActDesk::whyNotApprove($u, $a, $now['ap']), 'noReject' => ActDesk::whyNotReject($u, $now['ap']), 'seen' => ActDesk::seen($a)],
+                'stale' => $now['stale'], 'noApprove' => ActDesk::whyNotApprove($u, $a, $now['ap']), 'noReject' => ActDesk::whyNotReject($u, $now['ap']), 'seen' => ActDesk::seen($a), 'asked' => (string) $now['ap']->id],
             'refused' => $no === null ? null : ['by' => $people[$no->decided_by] ?? null, 'on' => $no->decided_at?->toDateString(), 'why' => $no->decision_note],
             'writes' => $e === null || ! EntityScope::mayWrite($u, $e) || ! EntityScope::seesPrivate($u, $e) ? null : ['label' => $a->kind, 'entity' => (string) $e->id, 'key' => self::CHANGES[$a->kind], 'url' => route('law.fact', ['of' => 'entity', 'id' => $e->id, 'key' => self::CHANGES[$a->kind], 'source' => GovernanceAct::MODULE . ':' . $a->id])],
             'dividend' => ! $a->isDividend() || $a->status === GovernanceAct::CANCELLED ? null : (Dividends::sees($u) ? Dividends::of($u, $a) : ['hidden' => true]),
