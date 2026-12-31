@@ -16,50 +16,9 @@
 @php $dflt = \App\Support\Ops\Odoo::for(null); @endphp
 <section class="tc-links tc-oneway">
     <h3>الخوادم <small>السهمُ باتجاهٍ واحد: من أودو إلى الهَب</small></h3>
-    <article class="{{ $defaultReady ? 't-ok' : 't-wn off' }}">
-        <div class="from"><b>الافتراضي</b><small class="mono ltr">{{ $dflt->host() ?: '—' }}</small><small class="mono ltr">{{ $dflt->database() ?: '—' }}</small></div>
-        <div class="cable"><span>@if ($defaultReady)<span class="bdg ok">مكتمل</span>@else<span class="bdg wn">ناقص</span>@endif</span></div>
-        <div class="to"><b>كل ما لم يختر خادماً</b><small>من مشاريع النظام</small></div>
-        <p>يُختبَر من زره أدناه.</p>
-        @if ($clear = \App\Support\Ops\Odoo::clearKeyWarning($dflt->host()))<p class="txt-bad">⚠️ {{ $clear }}</p>@endif
-        <div class="crow"><a class="btn ghost xs" href="#dflt">⚙️ إدارته أدناه</a></div>
-    </article>
+    @include('integrations.odoo_connection', ['id' => 'default', 'c' => $default])
     @forelse ($rows as $c)
-        <article class="{{ ! $c->active ? 't-g off' : ($c->last_ok_at ? 't-ok' : 't-wn off') }}">
-            <div class="from"><b>{{ $c->name }}</b><small class="mono ltr">{{ $c->url }}</small><small class="mono ltr">{{ $c->db }}</small></div>
-            <div class="cable"><span>
-                @if (! $c->active)<span class="bdg bad">معطّل</span>
-                @elseif ($c->last_ok_at)<span class="bdg ok">يعمل · أودو {{ $c->last_version }}</span>
-                @else<span class="bdg wn">لم يُختبر</span>@endif</span></div>
-            <div class="to"><b>{{ $uses[$c->id] ?? 0 }} مشاريع</b>@if ($c->notes)<small>{{ \Illuminate\Support\Str::limit($c->notes, 60) }}</small>@endif</div>
-            <p>آخر اختبار ناجح: {{ $c->last_ok_at?->diffForHumans() ?? '—' }}</p>
-            @if ($clear = \App\Support\Ops\Odoo::clearKeyWarning($c->url))<p class="txt-bad">⚠️ {{ $clear }}</p>@endif
-            <div class="crow">
-                <form method="POST" action="{{ route('integrations.odoo.test', $c->id) }}" class="inline">@csrf
-                    <button class="btn ghost xs">🔌 اختبار</button></form>
-                <form method="POST" action="{{ route('integrations.odoo.toggle', $c->id) }}" class="inline">@csrf
-                    <button class="btn ghost xs">{{ $c->active ? '⏸ تعطيل' : '▶️ تفعيل' }}</button></form>
-                <form method="POST" action="{{ route('integrations.odoo.destroy', $c->id) }}" class="inline"
-                      data-confirm="حذف اتصال «{{ $c->name }}»؟ المشاريع المرتبطة به سترى «اتصال محذوف» حتى تختار غيره.">
-                    @csrf @method('DELETE')
-                    <button class="btn ghost xs danger" aria-label="حذف الربط" title="حذف الربط">🗑</button>
-                </form>
-            </div>
-                            <details class="edit">
-                                <summary class="btn ghost xs">✏️ تعديل</summary>
-                                <form method="POST" action="{{ route('integrations.odoo.update', $c->id) }}">
-                                    @csrf @method('PUT')
-                                    <label>الاسم<input class="inp" name="name" value="{{ $c->name }}" required maxlength="120"></label>
-                                    <label>الرابط<input class="inp ltr" name="url" value="{{ $c->url }}" required maxlength="300" dir="ltr"></label>
-                                    <label>القاعدة<input class="inp ltr" name="db" value="{{ $c->db }}" required maxlength="120" dir="ltr"></label>
-                                    <label>مستخدم القراءة<input class="inp ltr" name="username" value="{{ $c->username }}" required maxlength="200" dir="ltr"></label>
-                                    <label>مفتاح API (فارغٌ = يبقى المخزون، ويلزم إن بدّلت الخادم)
-                                        <input class="inp ltr" type="password" name="key" value="" maxlength="500" dir="ltr" placeholder="••••"></label>
-                                    <label>ملاحظات<input class="inp" name="notes" value="{{ $c->notes }}" maxlength="2000"></label>
-                                    <button class="btn">حفظ</button>
-                                </form>
-                            </details>
-        </article>
+        @include('integrations.odoo_connection', ['id' => $c->id, 'c' => $c])
     @empty
         <p class="tc-none">لا خوادم إضافية — كل المشاريع على الاتصال الافتراضي. أضف خادماً أدناه إن كان لمشروعٍ أودو خاص.</p>
     @endforelse
@@ -69,16 +28,20 @@
 
 <div class="tc-pair">
     {{-- ═ الاتصال الافتراضي — إدارته هنا لا في شاشةٍ أخرى ═ --}}
+    @php $was = fn (string $field, $value = null) => old('_form') === 'default' ? old($field) : $value; $back = old('_form') === 'default' && $errors->any(); @endphp
     <section class="tc-form" id="dflt">
         <h3>الاتصال الافتراضي <small>المفاتيحُ نفسُها في شاشة الإعدادات — البابان يكتبان الشيءَ ذاته</small></h3>
         @error('odoo')<div class="ferr">{{ $message }}</div>@enderror
         <form method="POST" action="{{ route('integrations.odoo.defaults') }}">
             @csrf
-            <label>رابط الخادم<input class="inp ltr" name="url" value="{{ old('url', $dflt->host()) }}" required maxlength="300" dir="ltr" placeholder="https://mycompany.odoo.com"></label>
-            <label>اسم القاعدة<input class="inp ltr" name="db" value="{{ old('db', $dflt->database()) }}" required maxlength="120" dir="ltr"></label>
-            <label>بريد مستخدم القراءة<input class="inp ltr" name="username" value="{{ old('username', $dflt->account()) }}" required maxlength="200" dir="ltr" placeholder="readonly@mycompany.com"></label>
+            <input type="hidden" name="_form" value="default">
+            @if ($back)<div class="ferr">{{ $errors->first() }}</div>@endif
+            <label>رابط الخادم<input class="inp ltr" name="url" value="{{ $was('url', $dflt->host()) }}" required maxlength="300" dir="ltr" placeholder="https://mycompany.odoo.com"></label>
+            <label>اسم القاعدة<input class="inp ltr" name="db" value="{{ $was('db', $dflt->database()) }}" required maxlength="120" dir="ltr"></label>
+            <label>بريد مستخدم القراءة<input class="inp ltr" name="username" value="{{ $was('username', $dflt->account()) }}" required maxlength="200" dir="ltr" placeholder="readonly@mycompany.com"></label>
             <label>مفتاح API <span class="sub">(اتركه فارغاً للإبقاء على المخزون، ويلزم إن بدّلت الخادم)</span>
-                <input class="inp ltr" type="password" name="key" value="" maxlength="500" dir="ltr" placeholder="••••"></label>
+                <input class="inp ltr" type="password" name="key" value="" maxlength="500" dir="ltr" placeholder="••••" autocomplete="new-password"></label>
+            @include('integrations.odoo_details', ['c' => $default])
             <button class="btn">حفظ الافتراضي</button>
         </form>
         <form method="POST" action="{{ route('settings.odoo.test') }}">@csrf
@@ -86,18 +49,20 @@
     </section>
 
     {{-- ═ إضافة اتصال ═ --}}
+    @php $was = fn (string $field, $value = null) => old('_form') === 'new' ? old($field) : $value; $back = old('_form') === 'new' && $errors->any(); @endphp
     <section class="tc-form">
         <h3>خادم أودو جديد</h3>
         <form method="POST" action="{{ route('integrations.odoo.store') }}">
             @csrf
-            <label>الاسم<input class="inp" name="name" value="{{ old('name') }}" required maxlength="120" placeholder="أودو متجر كذا"></label>
-            <label>رابط الخادم<input class="inp ltr" name="url" value="{{ old('url') }}" required maxlength="300" dir="ltr" placeholder="https://mycompany.odoo.com"></label>
-            <label>اسم القاعدة<input class="inp ltr" name="db" value="{{ old('db') }}" required maxlength="120" dir="ltr" placeholder="mycompany"></label>
-            <label>بريد مستخدم القراءة<input class="inp ltr" name="username" value="{{ old('username') }}" required maxlength="200" dir="ltr" placeholder="readonly@mycompany.com"></label>
-            <label>مفتاح API<input class="inp ltr" type="password" name="key" required maxlength="500" dir="ltr"></label>
-            <label>ملاحظات<input class="inp" name="notes" value="{{ old('notes') }}" maxlength="2000" placeholder="أودو مشروع كذا — نسخة 17"></label>
-            @error('url')<div class="ferr">{{ $message }}</div>@enderror
-            @error('conn')<div class="ferr">{{ $message }}</div>@enderror
+            <input type="hidden" name="_form" value="new">
+            @if ($back)<div class="ferr">{{ $errors->first() }}</div>@endif
+            <label>الاسم<input class="inp" name="name" value="{{ $was('name') }}" required maxlength="120" placeholder="أودو متجر كذا"></label>
+            <label>رابط الخادم<input class="inp ltr" name="url" value="{{ $was('url') }}" required maxlength="300" dir="ltr" placeholder="https://mycompany.odoo.com"></label>
+            <label>اسم القاعدة<input class="inp ltr" name="db" value="{{ $was('db') }}" required maxlength="120" dir="ltr" placeholder="mycompany"></label>
+            <label>بريد مستخدم القراءة<input class="inp ltr" name="username" value="{{ $was('username') }}" required maxlength="200" dir="ltr" placeholder="readonly@mycompany.com"></label>
+            <label>مفتاح API<input class="inp ltr" type="password" name="key" required maxlength="500" dir="ltr" autocomplete="new-password"></label>
+            <label>ملاحظات<input class="inp" name="notes" value="{{ $was('notes') }}" maxlength="2000" placeholder="أودو مشروع كذا — نسخة 17"></label>
+            @include('integrations.odoo_details', ['c' => null])
             <button class="btn">إضافة الاتصال</button>
         </form>
     </section>
@@ -154,13 +119,22 @@
             الرابط جذرُ خادمك بلا مسارات: <span class="mono ltr">https://mycompany.odoo.com</span> (سحابة أودو)
             أو عنوانُ خادمك الذاتي. اسمُ القاعدة على Odoo.sh والسحابة هو غالباً اسمُ النطاق الفرعي،
             وعلى الخادم الذاتي تجده في شاشة اختيار القاعدة أو من مديرك.
-            إن كان أودو خلف وكيلٍ (proxy) فتأكد أن مسار <span class="mono ltr">/jsonrpc</span> مسموحٌ فيه.
+            إن كان أودو خلف وكيلٍ (proxy) فتأكد أن مسارَ البروتوكول المختار مسموحٌ فيه: <span class="mono ltr">/jsonrpc</span>، أو <span class="mono ltr">/json/2</span> و<span class="mono ltr">/web/version</span> لـJSON-2.
+        </div>
+    </details>
+
+    <details><summary>أيُّ بروتوكولٍ تختار؟ وماذا لو كان الخادمُ داخل شبكتك؟</summary>
+        <div>
+            <b>JSON-RPC</b> يعمل على الإصدارات القائمة كلِّها. ومن أودو 19 اختر <b>JSON-2</b>: القديمُ في طريقه إلى الإزالة عند أودو. القراءةُ نفسُها والأرقامُ نفسُها على الاثنين.<br>
+            وخادمٌ على شبكةٍ خاصة (Tailscale مثلاً) لا يُنادى حتى تأذن بوجهته: علّم «الخادمُ داخل شبكةٍ خاصة» عند الحفظ، ثم راجع المضيفَ والمنفذَ والعناوينَ وائذن بها لهذا الاتصال وحدَه.
+            وإن كانت شهادتُه من سلطة شركتك فالصقها مع الإذن: التحقّقُ من الشهادة لا يُعطَّل.
         </div>
     </details>
 
     <details><summary>٤) أضف الاتصال واختبره</summary>
         <div>
             بعد الإضافة اضغط <b>🔌 اختبار</b>: النجاح يسجّل إصدار الخادم وتاريخَ آخر نجاح، والفشل يقول سببه بلسانٍ عربي.
+            ويُسأل أودو معه: أيملك هذا المفتاحُ أن يكتب؟ فإن ملك ظهر التحذيرُ في بطاقته وفي مركز الأمن، ولا يتوقّف شيء.
             لا تربط مشروعاً بخادمٍ لم يخضرّ اختبارُه.
         </div>
     </details>
@@ -189,11 +163,12 @@
             <table class="tbl">
                 <thead><tr><th>العرَض</th><th>السبب الغالب</th><th>العلاج</th></tr></thead>
                 <tbody>
-                    <tr><td class="sub">تعذر الوصول (404/301)</td><td class="sub">الرابط ليس الجذر، أو الوكيل يحجب /jsonrpc</td><td class="sub">اكتب الجذر بلا مسار، واسمح بـ/jsonrpc في الوكيل</td></tr>
+                    <tr><td class="sub">تعذر الوصول (404/301)</td><td class="sub">الرابط ليس الجذر، أو الوكيل يحجب مسارَ البروتوكول، أو اختير JSON-2 لإصدارٍ قبل 19</td><td class="sub">اكتب الجذر بلا مسار، واسمح بـ/jsonrpc أو /json/2 في الوكيل، وراجع البروتوكول</td></tr>
                     <tr><td class="sub">فشل الدخول</td><td class="sub">اسم قاعدةٍ خاطئ، أو كلمةُ مرورٍ مكانَ مفتاح API</td><td class="sub">تحقق من القاعدة، وولّد مفتاح API لا كلمة المرور</td></tr>
                     <tr><td class="sub">Access Denied على موديل</td><td class="sub">مستخدم القراءة بلا صلاحيةٍ عليه</td><td class="sub">أعطه قراءةَ المبيعات/المحاسبة في أودو</td></tr>
                     <tr><td class="sub">قناة «تعذّر» والبقية تعمل</td><td class="sub">موديل المميِّز غائب (قاعدة بلا تطبيق مبيعات/مواقع)</td><td class="sub">بدّل المميِّز لما هو مثبّت في تلك القاعدة</td></tr>
-                    <tr><td class="sub">الاتصال الافتراضي فرغ فجأة</td><td class="sub">تبديل APP_KEY أفشل فكَّ تشفير المفتاح صامتاً</td><td class="sub">أعد إدخال مفتاح API في الإعدادات</td></tr>
+                    <tr><td class="sub">رُفض الرابط عند الحفظ</td><td class="sub">http:// إلى خادمٍ على الإنترنت، أو خادمٌ داخل شبكةٍ بلا إذن</td><td class="sub">فعّل https على الخادم، أو علّم «الخادمُ داخل شبكةٍ خاصة» وائذن بوجهته</td></tr>
+                    <tr><td class="sub">تعذّر فكُّ تشفير مفتاح أودو</td><td class="sub">تبدّل مفتاحُ التطبيق APP_KEY بعد حفظه</td><td class="sub">أعد إدخال مفتاح API في الاتصال</td></tr>
                 </tbody>
             </table>
         </div>

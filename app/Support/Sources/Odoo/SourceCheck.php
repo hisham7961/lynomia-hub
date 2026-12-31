@@ -12,6 +12,7 @@ use App\Models\User;
 use App\Support\Ops\AlertEngine;
 use App\Support\Platform\CompanyFeatures;
 use App\Support\Sources\MirrorScope;
+use App\Support\Sources\RemovedSource;
 use Brick\Math\BigDecimal;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
@@ -280,10 +281,14 @@ final class SourceCheck
         $this->save($c, $measure, $month, ['status' => 'unavailable', 'reason' => mb_substr($why, 0, 300)]);
     }
 
+    /** والكتابةُ مشروطةٌ ببقاء الاتصال: ما مُسح أثناء المقارنة لا تعود له نتيجة */
     private function save(OdooCompany $c, string $measure, CarbonImmutable $month, array $row): void
     {
-        OdooCheck::query()->updateOrCreate(['odoo_company_id' => $c->id, 'measure' => $measure, 'from_day' => $month->toDateString()],
-            $row + ['connection_id' => $c->connection_id, 'to_day' => $month->endOfMonth()->toDateString(), 'checked_at' => now()]);
+        DB::transaction(function () use ($c, $measure, $month, $row): void {
+            if (OdooConnection::query()->whereKey($c->connection_id)->lockForUpdate()->value('id') === null) return;
+            OdooCheck::query()->updateOrCreate(['odoo_company_id' => $c->id, 'measure' => $measure, 'from_day' => $month->toDateString()],
+                $row + ['connection_id' => $c->connection_id, 'to_day' => $month->endOfMonth()->toDateString(), 'checked_at' => now()]);
+        });
     }
 
     /* ───────────── التنبيه ───────────── */
@@ -318,7 +323,8 @@ final class SourceCheck
                 $raised++;
             }
             foreach ($open as $key) {
-                if (str_starts_with($key, self::key($part, '')) && ! isset($bad[substr($key, strlen(self::key($part, '')))])) AlertEngine::settle($key);
+                $companyId = str_starts_with($key, self::key($part, '')) ? substr($key, strlen(self::key($part, ''))) : null;
+                if ($companyId !== null && ! isset($bad[$companyId])) AlertEngine::settle($key, RemovedSource::note($companyId));
             }
         }
 

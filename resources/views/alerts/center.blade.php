@@ -51,7 +51,7 @@
                 {{-- عمرُ النوبة ثلاثُ محطات: أُطلق ← أُقرّ ← تعافى --}}
                 <ol><li class="on">{{ $acStatuses['triggered'] }} <small>{{ \Illuminate\Support\Carbon::parse($ai->first_at)->diffForHumans() }}</small></li>
                     <li class="{{ $ai->acknowledged_at ? 'on' : '' }}">{{ $acStatuses['acknowledged'] }} <small>{{ $ai->acknowledged_at ? \Illuminate\Support\Carbon::parse($ai->acknowledged_at)->diffForHumans() : '—' }}</small></li>
-                    <li class="{{ $ai->resolved_at ? 'on' : '' }}">{{ $acStatuses['resolved'] }} <small>{{ $ai->resolved_at ? \Illuminate\Support\Carbon::parse($ai->resolved_at)->diffForHumans() : 'آخر رصد ' . \Illuminate\Support\Carbon::parse($ai->last_at)->diffForHumans() }}</small></li></ol></div>
+                    <li class="{{ $ai->resolved_at ? 'on' : '' }}">{{ \App\Support\Ops\AlertFindings::endedUnrecovered($ai) ? 'أُغلق بلا تعافٍ' : $acStatuses['resolved'] }} <small>{{ $ai->resolved_at ? \Illuminate\Support\Carbon::parse($ai->resolved_at)->diffForHumans() : 'آخر رصد ' . \Illuminate\Support\Carbon::parse($ai->last_at)->diffForHumans() }}</small></li></ol></div>
             <div class="se-act">
                 @if (! empty($isOwner))
                     @if ($ai->status === 'triggered')

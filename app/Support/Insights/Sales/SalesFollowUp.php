@@ -14,6 +14,7 @@ use App\Support\Metrics\SalesMetrics;
 use App\Support\Metrics\SalesQuestion;
 use App\Support\Ops\Remediation;
 use App\Support\Sources\MirrorScope;
+use App\Support\Sources\RemovedSource;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -150,7 +151,7 @@ final class SalesFollowUp implements ActionProposal
 
     public function stale(AiProposal $p): ?string
     {
-        if (! SalesWatch::watched((string) $p->record_id)) return 'أُوقف رصدُ مبيعات هذه الشركة';
+        if (! SalesWatch::watched((string) $p->record_id)) return RemovedSource::note((string) $p->record_id) ?? 'أُوقف رصدُ مبيعات هذه الشركة';
 
         return SalesWatch::episode((string) $p->record_id) === (string) $p->current_value ? null : 'زال الانخفاضُ الذي بُني عليه الاقتراح';
     }

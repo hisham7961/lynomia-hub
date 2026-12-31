@@ -29,6 +29,9 @@ final class AlertFindings
      */
     public const REOPEN_AFTER_MIN = 1440;
 
+    /** أوّلُ نصِّ ما أُغلق ولم يتعافَ (حُذف مصدرُه مثلاً) */
+    private const CLOSED = 'أُغلق بلا تعافٍ: ';
+
     /** فعلُ الإقرار في التدقيق، من مركز التنبيهات ومن صفحة الإشعار */
     public const ACKNOWLEDGED = 'إقرار تنبيه';
 
@@ -112,22 +115,32 @@ final class AlertFindings
         }, 3);
     }
 
-    /** زال الشرط: يصير «تعافى» بلا إشعار. يعيد true إن كان مفتوحاً فأُغلق. */
-    public static function settle(string $key): bool
+    /** أُغلق هذا الصفُّ ولم يتعافَ ما نبّه عنه؟ */
+    public static function endedUnrecovered(object $row): bool
+    {
+        return ($row->status ?? null) === 'resolved' && str_starts_with((string) ($row->body ?? ''), self::CLOSED);
+    }
+
+    /**
+     * زال الشرط: يصير «تعافى» بلا إشعار. يعيد true إن كان مفتوحاً فأُغلق.
+     *
+     * @param ?string $why سببُ الإغلاق حين لم يتعافَ شيء: يُكتب أوّلَ النصّ وفي خطّ الحادثة
+     */
+    public static function settle(string $key, ?string $why = null): bool
     {
         $key = self::key($key);
-        $incident = DB::transaction(function () use ($key) {
+        $incident = DB::transaction(function () use ($key, $why) {
             $cur = DB::table('alert_instances')->where('dedup_key', $key)->whereNull('rule_id')
                 ->lockForUpdate()->orderBy('id')->first();
             if (! $cur || $cur->status === 'resolved') return false;
-            DB::table('alert_instances')->where('id', $cur->id)
-                ->update(['status' => 'resolved', 'resolved_at' => now(), 'updated_at' => now()]);
+            DB::table('alert_instances')->where('id', $cur->id)->update(['status' => 'resolved', 'resolved_at' => now(), 'updated_at' => now()]
+                + ($why === null ? [] : ['body' => mb_substr(trim(self::CLOSED . $why . '. ' . $cur->body), 0, 4000)]));
 
             return [(string) $cur->incident_id, (string) $cur->title];
         }, 3);
         if ($incident === false) return false;
         if ($incident[0] !== '') {
-            AlertEngine::noteRecovery($incident[0], 'زال شرطُ التنبيه: ' . mb_substr($incident[1], 0, 180));
+            AlertEngine::noteRecovery($incident[0], ($why === null ? 'زال شرطُ التنبيه: ' : 'أُغلق التنبيهُ بلا تعافٍ (' . $why . '): ') . mb_substr($incident[1], 0, 180));
         }
 
         return true;

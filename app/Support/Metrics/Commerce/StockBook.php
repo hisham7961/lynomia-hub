@@ -11,6 +11,7 @@ use App\Support\Metrics\Unavailable;
 use App\Support\Money\CurrencyConverter;
 use App\Support\Money\HubExchangeRates;
 use App\Support\Sources\MirrorScope;
+use App\Support\Sources\RemovedSource;
 use Brick\Math\BigDecimal;
 use Brick\Math\RoundingMode;
 use Carbon\CarbonImmutable;
@@ -77,15 +78,20 @@ final class StockBook
 
     public static function forReader(?User $u, string $companyId): self
     {
-        $why = fn (string $area) => MirrorScope::deniedArea($area, $u) === null ? Unavailable::NO_SUPPLY : Unavailable::NOT_PERMITTED;
+        return PerRequest::once("stock:{$u?->id}:{$companyId}", function () use ($u, $companyId) {
+            [$stock, $buying] = [MirrorScope::areaSources('stock', $u, [$companyId]), MirrorScope::areaSources('purchases', $u, [$companyId])];
+            $why = fn (string $area, Collection $has) => MirrorScope::deniedArea($area, $u) === null ? RemovedSource::codeFor($u, $companyId, $has, Unavailable::NO_SUPPLY, $area) : Unavailable::NOT_PERMITTED;
 
-        return PerRequest::once("stock:{$u?->id}:{$companyId}", fn () => new self(MirrorScope::areaSources('stock', $u, [$companyId]), MirrorScope::areaSources('purchases', $u, [$companyId]), $why('stock'), $why('purchases')));
+            return new self($stock, $buying, $why('stock', $stock), $why('purchases', $buying));
+        });
     }
 
     /** للعمل المجدول: الناتجُ لا يُعرض إلا على من يقرأ المجالَ لهذه الشركة */
     public static function forCompany(string $companyId): self
     {
-        return new self(MirrorScope::areaForCompany('stock', $companyId), MirrorScope::areaForCompany('purchases', $companyId));
+        [$stock, $buying] = [MirrorScope::areaForCompany('stock', $companyId), MirrorScope::areaForCompany('purchases', $companyId)];
+
+        return new self($stock, $buying, RemovedSource::code($companyId, $stock, Unavailable::NO_SUPPLY), RemovedSource::code($companyId, $buying, Unavailable::NO_SUPPLY));
     }
 
     /** أيُحكم به اليوم؟ مصدرٌ متوقّفٌ لا يُنبّه ولا يُشفي */

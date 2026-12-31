@@ -43,7 +43,8 @@ class HubImportJson extends Command
         $truncate = (bool) $this->option('truncate');
         $back = new \App\Support\Ops\BackupReturn($db);
 
-        DB::transaction(function () use ($db, $modules, &$total, $truncate, &$rejected, $back) {
+        $odoo = new \App\Support\Sources\Odoo\ConnectionRestore((array) ($db['_tables'] ?? []), (array) ($db['settings'] ?? []));
+        $write = function () use ($db, $modules, &$total, $truncate, &$rejected, $back, $odoo) {
             if ($truncate) {
                 foreach ($modules as $key => $def) {
                     if ($key === 'users') continue;
@@ -150,7 +151,7 @@ class HubImportJson extends Command
             }
 
             // الجداول التشغيلية الخام (قيود اليومية، المرفقات، سلسلة التواقيع...)
-            foreach ((array) ($db['_tables'] ?? []) as $t => $rows) {
+            foreach ($odoo->rows() as $t => $rows) {
                 if (! Schema::hasTable($t) || ! $rows) continue;
                 $cols = array_flip(Schema::getColumnListing($t));
                 $clean = $back->ready($t, array_values(array_map(fn ($r) => array_intersect_key((array) $r, $cols), (array) $rows)));
@@ -164,24 +165,21 @@ class HubImportJson extends Command
             // يقلب سياسةَ أمنٍ في الاستعادة و**لا يعرف أحدٌ أن شيئاً تغيّر**.
             // الآن على الكاتب الواحد: تحقّقٌ، وتشفيرٌ للحسّاس، وإبطالُ خبيئة،
             // وقيدُ تدقيقٍ واحد، وصفُّ تاريخٍ لكل مفتاح.
-            \App\Support\Platform\Settings::batch('import', function () use ($db, &$rejected, $back) {
-                foreach ((array) ($db['settings'] ?? []) as $k => $v) {
-                    if (! $back->setting((string) $k, $v)) continue;
-                    try {
-                        \App\Support\Platform\Settings::put((string) $k, $v, 'import', 'استعادة نسخة (hub:import)');
-                    } catch (\InvalidArgumentException $e) {
-                        // قيمةٌ لا تسري لا تُخزَّن بصمت: تُذكر في المخرَج ويُكمَل
-                        $rejected[] = $k . ' — ' . $e->getMessage();
-                    }
-                }
-            }, ['name' => 'استعادة الإعدادات من نسخة (hub:import)']);
-        });
+            $rejected = \App\Support\Platform\Settings::returning(array_filter((array) ($db['settings'] ?? []), fn ($v, $k) => $back->setting((string) $k, $v), ARRAY_FILTER_USE_BOTH));
+            $odoo->finish();
+        };
+        if (! \App\Support\Sources\Odoo\ConnectionRestore::alone(fn () => DB::transaction($write), fn (string $name) => $this->warn("استيرادٌ جارٍ من أودو («{$name}»): يُنتظر انتهاؤه قبل الاستعادة"))) {
+            $this->error('لم تبدأ الاستعادة ولم يُكتب شيء: لم ينتهِ الاستيرادُ الجاري من أودو. أعد الأمرَ بعد دقائق');
+
+            return 1;
+        }
 
         // ولا `Cache::forget('settings:all')` هنا: الكاتبُ الواحد يُبطلها عند كل كتابة
 
         $this->info("تم الاستيراد: $total سجل.");
         foreach ($rejected as $why) $this->warn('⚠️ إعدادٌ مرفوض ولم يُستعَد: ' . $why);
         foreach ($back->notes as $why) $this->warn('⚠️ ' . $why);
+        foreach ($odoo->notes as $why) $this->warn('⚠️ أودو: ' . $why);
         $back->mark($path, $total);
         if (empty($db['_meta']['columns'])) $this->warn('⚠️ نسخةٌ أُخذت قبل v2.635.4 لا تحمل أعمدةً خارج النماذج (عمليّةُ طلب الموافقة، ومفتاحُ القيد المرحَّل، وأوقاتُ الحضور): بقي منها ما في القاعدة، وما لم يكن فيها عاد فارغاً');
 

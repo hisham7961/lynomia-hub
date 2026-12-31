@@ -11,6 +11,7 @@ final class Unavailable
 {
     public const NOT_PERMITTED = 'not_permitted';
     public const NO_SOURCE = 'no_source';
+    public const SOURCE_REMOVED = 'source_removed';
     public const NEVER_SYNCED = 'never_synced';
     public const BEFORE_COVERAGE = 'before_coverage';
     public const SOURCE_BEHIND = 'source_behind';
@@ -33,6 +34,7 @@ final class Unavailable
     private const TEXT = [
         self::NOT_PERMITTED => 'لا تملك صلاحيةَ هذا الرقم',
         self::NO_SOURCE => 'لا مصدرَ مبيعاتٍ مربوطاً ومفعَّلاً لهذه الشركة ضمن ما تراه',
+        self::SOURCE_REMOVED => 'المصدرُ حُذف: لم تعد هذه الشركةُ مربوطةً باتصال أودو الذي جاءت منه أرقامُها، فالرقمُ مجهولٌ لا صفر',
         self::NEVER_SYNCED => 'لم يكتمل أوّلُ استيرادٍ من المصدر بعد، فالرقمُ مجهولٌ لا صفر',
         self::BEFORE_COVERAGE => 'الفترةُ تبدأ قبل أوّلِ يومٍ مستورد',
         self::SOURCE_BEHIND => 'لم يُستورد شيءٌ من أيّام هذه الفترة كاملاً بعد',

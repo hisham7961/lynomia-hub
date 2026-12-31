@@ -4,15 +4,19 @@ namespace App\Support\Ops;
 
 use App\Casts\EncryptedOrPlain;
 use App\Models\OdooConnection;
+use App\Support\Sources\Odoo\ConnectionHealth;
 use App\Support\Sources\Odoo\MethodAllowlist;
+use App\Support\Sources\Odoo\OdooAddress;
 use App\Support\Sources\Odoo\OdooFailure;
 use App\Support\Sources\Odoo\OdooValue;
 use Brick\Math\BigDecimal;
+use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 
 /**
- * عميل أودو للعرض فقط — JSON-RPC بلا أي اعتماديات.
+ * عميل أودو للعرض فقط — بلا أي اعتماديات، وببروتوكولٍ من اثنين لكلِّ اتصال: JSON-RPC (وهو ما كان)،
+ * وJSON-2 لأودو 19 وما بعده. الاستعلامُ واحدٌ والنتيجةُ واحدة، ولا يعرف المستدعي أيَّهما يُستعمل.
  *
  * **اتصالاتٌ متعددة**: الاتصالُ الافتراضي من الإعدادات
  * (odoo.url · odoo.db · odoo.user · odoo.key — تُقرأ هنا وحدها، يحرسها
@@ -27,18 +31,41 @@ use Illuminate\Support\Facades\Http;
  * وكلُّ عطلٍ يخرج `OdooFailure` بنوعه: ما لم يُقرأ ليس صفراً.
  * والمستوردُ (`App\Support\Sources\Odoo`) يستعمل هذا العميلَ نفسَه.
  * ومفاتيحُ الكاش تحمل معرّفَ الاتصال: لا تسرّبَ أرقامٍ بين خادمين.
+ *
+ * الأصل (JSON-2): premier-dash bcbd06372 backend/app/Domain/Odoo/Wire/{Json2Wire,JsonRpcWire,VersionQuestion}.php
  */
 class Odoo
 {
+    /** بروتوكولا القراءة كما يُخزَّنان على صفّ الاتصال. والفارغُ هو الأوّل، فالقائمُ يبقى كما كان */
+    public const RPC = 'json_rpc';
+    public const JSON2 = 'json_2';
+    public const PROTOCOLS = [self::RPC => 'JSON-RPC (الافتراضي)', self::JSON2 => 'JSON-2 (أودو 19 وما بعده)'];
+
+    private const USER_AGENT = 'LynomiaHub/1.0 (read-only)';
+
+    /** أكبرُ ردٍّ يُقرأ بالبايت. أكبرُ صفحةِ استيرادٍ ألفُ سجلّ، ولا يبلغ السجلُّ منها 16 كيلوبايت */
+    private const MAX_REPLY = 16 * 1024 * 1024;
+
+    /** أسماءُ ما يُرسل بموضعه في JSON-RPC: JSON-2 لا يعرف إلا الأسماء */
+    private const NAMES = [
+        'search' => ['domain'], 'search_read' => ['domain', 'fields'], 'search_count' => ['domain'], 'name_search' => ['name'],
+        'read' => ['ids', 'fields'], 'fields_get' => ['allfields', 'attributes'],
+        'read_group' => ['domain', 'fields', 'groupby'], 'formatted_read_group' => ['domain', 'groupby', 'aggregates'],
+        'has_access' => ['ids', 'operation'], 'check_access_rights' => ['operation', 'raise_exception'], 'context_get' => [],
+    ];
+
     protected function __construct(
         protected string $connId,
         protected string $connName,
         protected string $url,
         protected string $db,
         protected string $user,
-        protected string $key,
+        #[\SensitiveParameter] protected string $key,
         protected ?string $err = null,
     ) {}
+
+    /** صفُّ الاتصال بتفاصيله، ولاتصال الإعدادات صفُّه المُتبنّى يُقرأ عند أوّل حاجة. false = لم يُسأل بعد */
+    private OdooConnection|false|null $row = false;
 
     /**
      * قاطعٌ داخل النسخة الواحدة: أول فشل اتصالٍ (خادمٌ لا يستجيب) يوسم الاتصال
@@ -83,11 +110,20 @@ class Odoo
 
     protected static function fromRow(OdooConnection $row): self
     {
-        $locked = EncryptedOrPlain::locked($row->key_cipher);
+        if ($row->fromSettings()) {
+            // صفُّ الاتصال الافتراضيّ في المرآة: بياناتُ دخوله من الإعدادات كما هي الآن، لا نسخةٌ منها
+            $self = self::for(null);
+            $self->row = $row;
 
-        return new self($row->id, (string) $row->name, (string) $row->url,
+            return $self;
+        }
+        $locked = EncryptedOrPlain::locked($row->key_cipher);
+        $self = new self($row->id, (string) $row->name, (string) $row->url,
             (string) $row->db, (string) $row->username, $locked ? '' : (string) $row->key_cipher,
             $locked ? self::lockedMessage((string) $row->name) : null);
+        $self->row = $row;
+
+        return $self;
     }
 
     protected static function lockedMessage(string $name): string
@@ -145,7 +181,7 @@ class Odoo
             'id' => 'default', 'name' => 'الافتراضي — من الإعدادات',
             'ready' => self::for(null)->ready(),
         ]];
-        foreach (OdooConnection::where('active', true)->orderBy('name')->orderBy('id')->get() as $c) {
+        foreach (OdooConnection::servers()->where('active', true)->orderBy('name')->orderBy('id')->get() as $c) {
             $out[] = ['id' => $c->id, 'name' => (string) $c->name, 'ready' => true];
         }
 
@@ -168,6 +204,13 @@ class Odoo
 
     public function account(): string { return $this->user; }
 
+    public function protocol(): string
+    {
+        if ($this->row === false) $this->row = $this->connId === 'default' ? OdooConnection::adopted() : null;
+
+        return $this->row?->protocol === self::JSON2 ? self::JSON2 : self::RPC;
+    }
+
     /** ما يُقال حين يُبدَّل الخادمُ بلا مفتاحٍ يُكتب معه */
     public const KEY_OF_ANOTHER = 'تبدّل الخادم، والمفتاحُ المحفوظ للخادم السابق ولا يُرسل إلى غيره. اكتب مفتاحَ الخادم الجديد مع رابطه';
 
@@ -179,7 +222,8 @@ class Odoo
      */
     public function needsKey(string $url, ?string $was = null): ?string
     {
-        if ($this->key === '') return null;
+        // ومفتاحٌ محفوظٌ لا يُفكّ الآن قد يُفكّ غداً (`APP_PREVIOUS_KEYS`)
+        if ($this->key === '' && $this->err === null) return null;
 
         return self::sameServer($was ?? $this->url, $url) ? null : self::KEY_OF_ANOTHER;
     }
@@ -209,7 +253,7 @@ class Odoo
      * الاتصالُ القائمُ يبقى يعمل حتى يُصلحه صاحبُه.
      *
      * ولا يُحَلّ اسمٌ هنا (الشاشةُ تسأل عن كلِّ صفّ): الداخليُّ ما كُتب عنواناً غيرَ عامّ أو اسماً
-     * محليّاً، وما عداه إنترنت — والاسمُ الذي يُحَلّ إلى الداخل لا يُحفَظ أصلاً بلا `monitor.allow_private`.
+     * محليّاً، وما عداه إنترنت. ولاتصالٍ بعينه يُسأل {@see OdooAddress::inClear()}: يعرف ما أُذن بوجهته الخاصة.
      */
     public static function clearKeyWarning(?string $url): ?string
     {
@@ -232,6 +276,12 @@ class Odoo
             && $this->url !== '' && $this->db !== '' && $this->user !== '' && $this->key !== '';
     }
 
+    /** لم تُكتب بياناتُه كلُّها، أو فُرّغت. وما كُتب ولا يُقرأ (مفتاحٌ لا يُفكّ) ليس فراغاً، بل عطلٌ له سببُه */
+    public function incomplete(): bool
+    {
+        return $this->err === null && ! $this->ready();
+    }
+
     /**
      * مفتاح كاش يحمل معرّفَ الاتصال **وبصمةَ اعتماده**: تعديلُ بيانات اتصالٍ
      * (توجيهُه لخادمٍ آخر أو تدويرُ مفتاحه) يُدوّر كلَّ مفاتيحه تلقائياً —
@@ -247,10 +297,15 @@ class Odoo
 
     /* ───────────── النداء ───────────── */
 
-    /** نداء JSON-RPC خام */
-    protected function rpc(string $service, string $method, array $args)
+    /**
+     * طلبٌ واحدٌ إلى خادم الاتصال: الحارسُ والعنوانُ المثبَّت والقاطعُ هنا وحدَها، أيّاً كان البروتوكول.
+     *
+     * @param  array<string, mixed>|null  $json  جسمُ الطلب، وnull = GET
+     * @param  array<string, string>  $headers
+     * @return array{0: Response, 1: int} الردُّ وزمنُه بالمللي ثانية
+     */
+    private function send(string $path, #[\SensitiveParameter] ?array $json, #[\SensitiveParameter] array $headers = []): array
     {
-        MethodAllowlist::assertCall($service, $method, $args);
         if (! $this->ready()) {
             throw new OdooFailure(OdooFailure::CONFIG, $this->err ?? 'بيانات الاتصال بأودو ناقصة');
         }
@@ -259,37 +314,57 @@ class Odoo
             throw new OdooFailure(OdooFailure::TRANSPORT, $this->down);
         }
 
-        $url = rtrim($this->url, '/') . '/jsonrpc';
-
         // بوابة SSRF عند النداء نفسه لا وقت الحفظ وحده: رابطٌ عامٌّ يُبدّله DNS
         // متقلّبٌ إلى داخليٍّ (169.254.169.254/127.0.0.1) وقت النداء، أو يردّ 302
         // نحو الداخل فيُتّبع. نُعيد الفحص، ونثبّت العنوان (CURLOPT_RESOLVE) على ما
-        // أجازه الحارس، ولا نتّبع إعادة التوجيه — كنمط مسبار Uptime.
-        $gate = hub_outbound_ok($url);
-        if (! $gate['ok']) {
-            $this->down = 'رابط أودو مرفوض: ' . $gate['why'];
+        // أجازه الحارس، ولا نتّبع إعادة التوجيه — كنمط مسبار Uptime. ولا وسيطَ من بيئة
+        // الخادم (`proxy`): الوسيطُ يحلّ الاسمَ بنفسه، فيصير العنوانُ المفحوصُ غيرَ المستعمل.
+        $way = OdooAddress::way($this->connId, $this->url);
+        if (! $way['ok']) {
+            $this->down = 'رابط أودو مرفوض: ' . $way['why'];
             throw new OdooFailure(OdooFailure::TRANSPORT, $this->down);
         }
+        $url = OdooAddress::at($this->url, $path);
+        // ردٌّ بلا سقفٍ يملأ الذاكرةَ فتسقط العمليّةُ بلا سبب. ويُعدّ ما فُكّ ضغطُه، ويُوقَف وهو يصل
+        $into = fopen('php://temp', 'w+');
+        $fits = static function () use ($into): void {
+            if ((fstat($into)['size'] ?? 0) > self::MAX_REPLY) {
+                throw new OdooFailure(OdooFailure::REJECTED, 'ردُّ أودو أكبرُ من ' . intdiv(self::MAX_REPLY, 1024 * 1024) . ' ميغابايت، فأُوقف ولم يُقرأ منه شيء. إن كان في الاستيراد فقلّل «سجلاتٌ في الصفحة» في هذا الاتصال');
+            }
+        };
         // (WP-2.6) مدّةُ النداء تُقاس هنا وتُكتب مع النبضة — بطاقةُ الاعتمادية في
         // مركز التشغيل تعرض «زمن آخر نداء» من قياسٍ حقيقيّ لا من انطباع.
         $t0 = microtime(true);
-        $pulse = Integrations::odooPulse($this->connId);   // نبضةٌ لكلِّ خادم: السليمُ لا يستر الميت
         try {
             // connectTimeout منفصلٌ قصير: خادمٌ لا يقبل الاتصال (جدارٌ ناريّ يُسقط
             // الحزم) يفشل بعد ٣ث لا ينتظر المهلة الكلية حاجزاً العامل.
-            $resp = Http::connectTimeout(3)->timeout($this->timeout)
-                ->withOptions(['allow_redirects' => false, 'curl' => hub_resolve_pin($url, $gate['ip'])])
-                ->post($url, [
-                    'jsonrpc' => '2.0', 'method' => 'call', 'id' => rand(1, 99999),
-                    'params' => ['service' => $service, 'method' => $method, 'args' => $args],
-                ]);
+            $http = Http::connectTimeout(3)->timeout($this->timeout)->withUserAgent(self::USER_AGENT)->withHeaders($headers)
+                ->withOptions(['allow_redirects' => false, 'proxy' => '', 'verify' => $way['verify'], 'curl' => hub_resolve_pin($url, $way['ip']), 'sink' => $into, 'progress' => $fits]);
+            $resp = $json === null ? $http->get($url)
+                : $http->withBody((string) json_encode($json === [] ? new \stdClass() : $json, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE), 'application/json')->post($url);
+            $fits();
+        } catch (OdooFailure $e) {
+            Integrations::pulse(Integrations::odooPulse($this->connId), false, $e->getMessage(), (int) round((microtime(true) - $t0) * 1000));
+            throw $e;
         } catch (\Illuminate\Http\Client\ConnectionException $e) {
             // فشل اتصالٍ (لا استجابة/مهلة): افتح القاطع فلا تُحجب بقيةُ القنوات
-            $this->down = 'تعذّر الوصول لخادم أودو — لا استجابة، تحقق من الرابط والشبكة';
-            Integrations::pulse($pulse, false, $this->down, (int) round((microtime(true) - $t0) * 1000));
+            $this->down = OdooAddress::whyTlsFailed($e->getMessage()) ?? 'تعذّر الوصول لخادم أودو — لا استجابة، تحقق من الرابط والشبكة';
+            Integrations::pulse(Integrations::odooPulse($this->connId), false, $this->down, (int) round((microtime(true) - $t0) * 1000));
             throw new OdooFailure(OdooFailure::TRANSPORT, $this->down, $e);
         }
-        $ms = (int) round((microtime(true) - $t0) * 1000);
+
+        return [$resp, (int) round((microtime(true) - $t0) * 1000)];
+    }
+
+    /** نداء JSON-RPC خام */
+    protected function rpc(string $service, string $method, #[\SensitiveParameter] array $args)
+    {
+        MethodAllowlist::assertCall($service, $method, $args);
+        [$resp, $ms] = $this->send('/jsonrpc', [
+            'jsonrpc' => '2.0', 'method' => 'call', 'id' => rand(1, 99999),
+            'params' => ['service' => $service, 'method' => $method, 'args' => $args],
+        ]);
+        $pulse = Integrations::odooPulse($this->connId);   // نبضةٌ لكلِّ خادم: السليمُ لا يستر الميت
 
         if (! $resp->successful()) {
             Integrations::pulse($pulse, false, 'HTTP ' . $resp->status(), $ms);
@@ -308,42 +383,142 @@ class Odoo
         }
         // نداءٌ وصل وأجاب: أثرُ نجاحٍ (مخنوقٌ كل خمس دقائق) — به يُعرف «آخرُ نجاح» في سجل التكاملات
         Integrations::pulse($pulse, true, null, $ms);
-        if (isset($j['error'])) throw OdooFailure::fromReply((array) $j['error']);
+        if (isset($j['error'])) throw OdooFailure::fromReply((array) $j['error'], $this->key);
 
         return $j['result'];
     }
 
-    /** هوية المستخدم — مخبأة ١٠ دقائق لكل اتصال */
-    public function login(): int
+    /**
+     * نداءُ JSON-2: وسائطُ الطريقة بأسمائها، والمفتاحُ في ترويسةٍ لا في الجسم، وجسمُ الردّ هو النتيجةُ نفسُها.
+     *
+     * ولأن الردَّ بلا غلاف فلا شيءَ فيه يقول «هذا جوابٌ سليم»: ما ليس JSON، وغلافُ البروتوكول الآخر، يُردّان
+     * بأسمائهما ولا يُقرآن «لا سجلات».
+     */
+    private function json2(string $model, string $method, array $args = [], array $kw = []): mixed
     {
-        return Cache::remember($this->cacheKey('uid'), 600, function () {
+        MethodAllowlist::assertCall('object', 'execute_kw', ['', 0, '', $model, $method, $args, $kw]);
+        $names = self::NAMES[$method] ?? [];
+        if (count($args) > count($names) || preg_match('/^[a-z0-9_]+(\.[a-z0-9_]+)*$/D', $model) !== 1) {
+            throw new \LogicException("لا يُعرف كيف يُرسل {$model}.{$method} في JSON-2");
+        }
+        // قيمةٌ لا تصلح ترويسةً يذكرها عميلُ HTTP في رسالة خطئه: لا يبلغه المفتاحُ أصلاً. و`D`: ‏`$` وحدَها تقبل سطراً جديداً في الآخر
+        if (preg_match('/^[\x21-\x7E]+$/D', $this->key) !== 1 || preg_match('/[\x00-\x1F\x7F]/', $this->db) === 1) {
+            throw new OdooFailure(OdooFailure::CONFIG, 'مفتاحُ أودو أو اسمُ القاعدة فيه محارفُ لا تُرسل — أعد إدخاله');
+        }
+        [$resp, $ms] = $this->send("/json/2/{$model}/{$method}", array_combine(array_slice($names, 0, count($args)), array_values($args)) + $kw,
+            ['Authorization' => 'Bearer ' . $this->key, 'X-Odoo-Database' => $this->db, 'Accept' => 'application/json']);
+        $pulse = Integrations::odooPulse($this->connId);
+        $body = $resp->json();
+
+        if (! $resp->successful()) {
+            $e = OdooFailure::fromJson2($resp->status(), $body, $this->key);
+            if ($e->kind === OdooFailure::TRANSPORT) $this->down = $e->getMessage();
+            Integrations::pulse($pulse, ! $e->isOfTheConnection(), $e->isOfTheConnection() ? 'HTTP ' . $resp->status() : null, $ms);
+            throw $e;
+        }
+        $wrapped = is_array($body) && isset($body['jsonrpc']) && array_diff(array_keys($body), ['jsonrpc', 'id', 'result', 'error']) === [];
+        if ($body === null || $wrapped) {
+            Integrations::pulse($pulse, false, 'ردٌّ ليس من أودو', $ms);
+            throw new OdooFailure(OdooFailure::NOT_ODOO, 'أجاب الرابطُ بشيءٍ غيرِ JSON-2 (صفحةُ دخولٍ أو صيانة أو وسيط) — تحقق من الرابط');
+        }
+        Integrations::pulse($pulse, true, null, $ms);
+
+        return $body;
+    }
+
+    /**
+     * يكتب على صفّ الاتصال آخرَ قراءةٍ نجحت، أو آخرَ عطلٍ يخصّه كلَّه بسببه.
+     *
+     * @param  bool  $proves  النجاحُ يثبت أن المفتاحَ يقرأ. وسؤالُ الإصدار لا يثبته: يُجاب بلا مفتاح
+     */
+    private function watched(callable $ask, bool $proves = true): mixed
+    {
+        try {
+            $out = $ask();
+        } catch (OdooFailure $e) {
+            // مفتاحٌ أُبطل والهويّةُ ما زالت مخبأة: تُسأل من جديد في النداء التالي
+            if ($e->kind === OdooFailure::AUTH) Cache::forget($this->cacheKey('uid'));
+            ConnectionHealth::note($this->connId, $this->cacheKey('health:' . $this->protocol()), $e);
+            throw $e;
+        }
+        if ($proves) ConnectionHealth::note($this->connId, $this->cacheKey('health:' . $this->protocol()));
+
+        return $out;
+    }
+
+    /** هوية المستخدم — مخبأة ١٠ دقائق لكل اتصال. و`$fresh` لزرّ الاختبار: مفتاحٌ أُبطل قبل دقيقةٍ لا تستره هويّةٌ مخبأة */
+    public function login(bool $fresh = false): int
+    {
+        if ($fresh) Cache::forget($this->cacheKey('uid'));
+
+        return Cache::remember($this->cacheKey('uid'), 600, fn () => $this->watched(function () {
+            if ($this->protocol() === self::JSON2) return $this->whoseKey();
             $uid = $this->rpc('common', 'authenticate', [$this->db, $this->user, $this->key, []]);
             if (! $uid) throw new OdooFailure(OdooFailure::AUTH, 'فشل الدخول لأودو — تحقق من اسم القاعدة والمستخدم ومفتاح الـ API');
 
             return (int) $uid;
-        });
+        }));
+    }
+
+    /**
+     * لا «دخولَ» في JSON-2: المفتاحُ وحدَه يحدّد صاحبَه. فيُسأل لمن هو، ويُقابَل بالمستخدم المكتوب في الاتصال:
+     * مفتاحٌ لمديرٍ تحت اسم مستخدم القراءة يقرأ بغير الصلاحية التي يظنّها المالك.
+     */
+    private function whoseKey(): int
+    {
+        $me = null;
+        try {
+            $me = $this->json2('res.users', 'context_get');
+        } catch (OdooFailure $e) {
+            if ($e->isOfTheConnection()) throw $e;
+        }
+        $uid = is_array($me) && is_int($me['uid'] ?? null) ? $me['uid'] : null;
+        $rows = $this->json2('res.users', 'search_read', [[$uid === null ? ['login', '=', $this->user] : ['id', '=', $uid]]], ['fields' => ['login'], 'limit' => 1]);
+        $user = is_array($rows) && is_array($rows[0] ?? null) ? $rows[0] : [];
+        if (! is_int($user['id'] ?? null)) throw new OdooFailure(OdooFailure::AUTH, 'لم يُعرف في أودو صاحبُ هذا المفتاح — تحقق من مستخدم القراءة');
+        if (mb_strtolower(trim((string) ($user['login'] ?? ''))) !== mb_strtolower(trim($this->user))) {
+            throw new OdooFailure(OdooFailure::AUTH, 'المفتاحُ في أودو لمستخدمٍ آخر غيرِ المكتوب في الاتصال — ولّد المفتاحَ من حساب مستخدم القراءة');
+        }
+
+        return $user['id'];
     }
 
     /** إصدار الخادم — لاختبار الاتصال */
     public function serverVersion(): string
     {
-        $v = $this->rpc('common', 'version', []);
+        $v = $this->watched(fn () => $this->protocol() === self::JSON2 ? $this->saidVersion() : ($this->rpc('common', 'version', [])['server_version'] ?? '؟'), false);
 
         // ردٌّ **خارجيّ لا نتحكّم به** يُخزَّن في عمودٍ بعرض ٦٠: خادمٌ مُعطَّل أو
         // وسيطٌ يردّ نصّاً طويلاً يُسقط الحفظ بـ1406 على MySQL **بعد نجاح
         // الاختبار** — أي بعد أن يقول الحارسُ «سليم». القصُّ عند المصدر يخدم
         // كلَّ مستدعٍ لا موضعَ الحفظ وحده.
-        return hub_fit((string) ($v['server_version'] ?? '؟'), 60) ?: '؟';
+        return hub_fit(OdooFailure::withoutKey((string) $v, $this->key), 60) ?: '؟';
     }
 
-    /** تنفيذ قراءة على موديل */
+    /** صفحةُ الإصدار العامّة: لا مفتاحَ معها ولا اسمَ قاعدة. ومن لا يجيب عنها فإصدارُه مجهولٌ لا عطل */
+    private function saidVersion(): string
+    {
+        [$resp] = $this->send('/web/version', null, ['Accept' => 'application/json']);
+        $said = $resp->json();
+        if ($resp->successful()) return is_array($said) && is_string($v = $said['server_version'] ?? $said['version'] ?? null) ? $v : '؟';
+        $e = OdooFailure::fromJson2($resp->status(), $said, $this->key);
+        if ($e->kind !== OdooFailure::TRANSPORT) return '؟';
+        $this->down = $e->getMessage();
+        throw $e;
+    }
+
+    /** تنفيذ قراءة على موديل — والاستعلامُ واحدٌ أيّاً كان البروتوكول */
     public function call(string $model, string $method, array $args = [], array $kw = [])
     {
         // قبل الدخول أيضاً: المرفوضُ لا يفتح اتصالاً
         MethodAllowlist::assertCall('object', 'execute_kw', ['', 0, '', $model, $method, $args, $kw]);
 
-        return $this->rpc('object', 'execute_kw',
-            [$this->db, $this->login(), $this->key, $model, $method, $args, $kw]);
+        return $this->watched(function () use ($model, $method, $args, $kw) {
+            $uid = $this->login();
+
+            return $this->protocol() === self::JSON2 ? $this->json2($model, $method, $args, $kw)
+                : $this->rpc('object', 'execute_kw', [$this->db, $uid, $this->key, $model, $method, $args, $kw]);
+        });
     }
 
     /** بحث شركاء بالاسم — للربط الذكي */

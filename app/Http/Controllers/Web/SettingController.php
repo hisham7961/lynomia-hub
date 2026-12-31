@@ -189,16 +189,9 @@ class SettingController extends Controller
             // الصورةُ خارج الخطّة المقصودة: قيمتُها ملفٌّ يُخزَّن على القرص، فلا
             // تُعاين ولا تُسلَّم في جلسة — وتُحفظ من الطلب المباشر وحدَه
             if (! $confirming) $this->storeImages($r, $errors, $changed);
-            foreach ($map as $key => $value) {
-                // الكاتبُ يتحقّق مرّةً أخرى **عند الكتابة** (وهو موضعُ الحقّ)، ورفضُه
-                // يُجمع كسائر الأخطاء لا يُرمى: خطّةٌ صحّت عند المعاينة وبطلت عند
-                // التأكيد (تبدّلت قاعدةُ الكتالوج بينهما) تستحقّ رسالةً لا صفحةَ ٥٠٠.
-                try {
-                    if (Settings::put($key, $value, 'screen')) $changed[] = $key;
-                } catch (\InvalidArgumentException $e) {
-                    $errors[str_replace('.', '_', $key)] = $e->getMessage();
-                }
-            }
+            [$written, $refused] = self::write($map, 'screen');
+            $changed = [...$changed, ...$written];
+            foreach ($refused as $key => $why) $errors[str_replace('.', '_', $key)] = $why;
         }, ['writes' => array_keys($map)]);
 
         if ($errors) {
@@ -213,7 +206,34 @@ class SettingController extends Controller
             : 'حُفظت الإعدادات وطُبّقت فوراً — ' . count($changed) . ' مفتاحاً')
             // البابُ الثاني لرابطِ أودو الافتراضيّ — والتحذيرُ تحذيرُه نفسُه في مركز التكاملات
             ->with('warn', array_intersect(['odoo.url', 'odoo.key'], $changed)
-                ? \App\Support\Ops\Odoo::clearKeyWarning(\App\Support\Ops\Odoo::for(null)->host()) : null);
+                ? \App\Support\Sources\Odoo\OdooAddress::inClear('default', \App\Support\Ops\Odoo::for(null)->host()) : null);
+    }
+
+    /**
+     * كتابةُ خطّةٍ في الدفعة المفتوحة. الكاتبُ يتحقّق مرّةً أخرى **عند الكتابة** (وهو موضعُ الحقّ)، ورفضُه يُجمع كسائر
+     * الأخطاء لا يُرمى: خطّةٌ صحّت عند المعاينة وبطلت عند التأكيد تستحقّ رسالةً لا صفحةَ ٥٠٠.
+     *
+     * ورابطُ أودو أوّلاً: إن رُدّ ساعتَها لم تُكتب بقيّةُ بياناته على خادم اليوم.
+     *
+     * @param  array<string, mixed>  $map
+     * @return array{0: list<string>, 1: array<string, string>} ما تبدّل، وما رُدّ وسببُه
+     */
+    private static function write(array $map, string $source, ?string $reason = null): array
+    {
+        $changed = $refused = [];
+        foreach (array_intersect_key($map, ['odoo.url' => true]) + $map as $key => $value) {
+            if (isset($refused['odoo.url']) && in_array($key, Settings::DEPENDS['odoo']['keys'], true)) {
+                $refused[$key] = 'رُدّ رابطُ أودو، وبياناتُه تُكتب معاً أو لا يُكتب منها شيء';
+                continue;
+            }
+            try {
+                if (Settings::put($key, $value, $source, $reason)) $changed[] = $key;
+            } catch (\InvalidArgumentException $e) {
+                $refused[$key] = $e->getMessage();
+            }
+        }
+
+        return [$changed, $refused];
     }
 
     /**
@@ -466,10 +486,10 @@ class SettingController extends Controller
     public function odooTest()
     {
         $this->gate();
-        $res = ConnectionProbe::odoo(null);
+        [$res, $warn] = \App\Support\Sources\Odoo\ConnectionTest::run(null);
 
         return $res['up'] === true
-            ? back()->with('ok', ConnectionProbe::line($res))
+            ? back()->with('ok', ConnectionProbe::line($res))->with('warn', $warn)
             : back()->withErrors(['odoo' => ConnectionProbe::line($res)]);
     }
 
@@ -568,28 +588,16 @@ class SettingController extends Controller
         if (! empty($plan['risky']) && ($resp = hub_require_stepup())) return $resp;
         LooserApproval::confirm(array_column($rows, 'after', 'key'));
 
-        $allowed = array_flip(Settings::exportableKeys());
-        $applied = [];
-        $refused = [];
-
-        Settings::batch('import', function () use ($rows, $allowed, &$applied, &$refused) {
-            foreach ($rows as $row) {
-                $key = trim((string) ($row['key'] ?? ''));
-                $val = (string) ($row['after'] ?? '');
-
-                if ($key === '' || ! isset($allowed[$key]) || Settings::isSecret($key)
-                    || Settings::isState($key) || Settings::validate($key, $val) !== null) {
-                    $refused[] = $key;
-                    continue;
-                }
-                if (Settings::put($key, $val, 'import', 'استيراد ملفّ إعدادات')) $applied[] = $key;
-            }
-        }, ['name' => 'استيراد إعدادات · ' . implode(' · ', array_column($rows, 'key'))]);
+        // الخطّةُ من أوّلها على ما في القاعدة **الآن**، ومعها ما لم يتبدّل من بيانات أودو: قد يكون تبدّل هنا منذ قُرئ الملفّ
+        $now = Settings::importPlan(array_column($rows, 'after', 'key') + (array) ($plan['with'] ?? []));
+        [$applied, $refused] = Settings::batch('import', fn () => self::write(array_column($now['ok'], 'after', 'key'), 'import', 'استيراد ملفّ إعدادات'),
+            ['name' => 'استيراد إعدادات · ' . implode(' · ', array_column($now['ok'], 'key'))]);
+        $refused += array_column($now['bad'], 'why', 'key');
 
         $r->session()->forget(self::IMPORT_SESSION);
 
         return back()->with($refused ? 'warn' : 'ok',
             'طُبّق الاستيراد: ' . count($applied) . ' مفتاحاً'
-            . ($refused ? ' — ورُدَّ ' . count($refused) . ' عند الكتابة (تغيّر الكتالوج بعد قراءة الملف)' : ''));
+            . ($refused ? ' — ورُدَّ ' . count($refused) . ' عند الكتابة: ' . implode('؛ ', array_map(fn ($k, $why) => $k . ' — ' . $why, array_keys($refused), $refused)) : ''));
     }
 }

@@ -18,6 +18,7 @@ use App\Support\Money\MissingExchangeRateException;
 use App\Support\Money\Money;
 use App\Support\Money\MoneySum;
 use App\Support\Sources\MirrorScope;
+use App\Support\Sources\RemovedSource;
 use Brick\Math\BigDecimal;
 use Brick\Math\RoundingMode;
 use Illuminate\Support\Collection;
@@ -63,9 +64,9 @@ final class CustomerBook
     private readonly ?Kept $kept;
 
     /** @param Collection<int, OdooCompany> $sources */
-    private function __construct(private readonly Collection $sources, public readonly bool $names, ?string $denied = null)
+    private function __construct(private readonly Collection $sources, public readonly bool $names, string $none)
     {
-        $this->coverage = Coverage::of($sources, ['orders'], $denied ?? Unavailable::NO_SOURCE, ['customers']);
+        $this->coverage = Coverage::of($sources, ['orders'], $none, ['customers']);
         $this->currency = $sources->isEmpty() ? null : SalesMetrics::currencyOf($sources);
         $this->converter = new CurrencyConverter(new HubExchangeRates());
         $this->facts = $this->currency === null ? null : new SalesFacts(MetricRegistry::get(MetricRegistry::CONFIRMED), $sources, $this->currency, $this->converter);
@@ -74,13 +75,14 @@ final class CustomerBook
 
     public static function forReader(?User $u, string $companyId): self
     {
-        return PerRequest::once("customers:{$u?->id}:{$companyId}", fn () => new self(MirrorScope::sources($u, [$companyId]), MirrorScope::seesCustomers($u), MirrorScope::denied($u) === null ? null : Unavailable::NOT_PERMITTED));
+        return PerRequest::once("customers:{$u?->id}:{$companyId}", fn () => new self($s = MirrorScope::sources($u, [$companyId]), MirrorScope::seesCustomers($u),
+            MirrorScope::denied($u) === null ? RemovedSource::codeFor($u, $companyId, $s, Unavailable::NO_SOURCE) : Unavailable::NOT_PERMITTED));
     }
 
     /** للعمل المجدول: الناتجُ لا يُعرض إلا على من يجتاز `seesCustomers` لهذه الشركة */
     public static function forCompany(string $companyId): self
     {
-        return new self(MirrorScope::forCompany($companyId), true);
+        return new self($s = MirrorScope::forCompany($companyId), true, RemovedSource::code($companyId, $s, Unavailable::NO_SOURCE));
     }
 
     /** @return Collection<int, OdooCompany> */

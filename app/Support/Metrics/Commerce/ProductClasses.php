@@ -12,6 +12,7 @@ use App\Support\Money\CurrencyConverter;
 use App\Support\Money\HubExchangeRates;
 use App\Support\Money\Money;
 use App\Support\Sources\MirrorScope;
+use App\Support\Sources\RemovedSource;
 use Illuminate\Support\Collection;
 
 /** **أيُّ الأصناف يصنع المبيعات؟** — ABC على `sales.confirmed` لآخر سنةٍ مكتملة، لمن يقرأ المبيعات. الحسابُ في `AbcRanking`.
@@ -25,7 +26,7 @@ final class ProductClasses
      */
     public static function forReader(?User $u, string $companyId): array
     {
-        return PerRequest::once("classes:{$u?->id}:{$companyId}", fn () => self::of(MirrorScope::sources($u, [$companyId]), MirrorScope::denied($u) === null ? Unavailable::NO_SOURCE : Unavailable::NOT_PERMITTED));
+        return PerRequest::once("classes:{$u?->id}:{$companyId}", fn () => self::of($s = MirrorScope::sources($u, [$companyId]), MirrorScope::denied($u) === null ? RemovedSource::codeFor($u, $companyId, $s, Unavailable::NO_SOURCE) : Unavailable::NOT_PERMITTED));
     }
 
     /** أسماءُ أصنافٍ خرجت من `entries` لهذا القارئ @param list<string> $keys @return array<string, string> */
@@ -39,7 +40,7 @@ final class ProductClasses
     /** للعمل المجدول @return array<string, mixed> */
     public static function forCompany(string $companyId): array
     {
-        return self::of(MirrorScope::forCompany($companyId), Unavailable::NO_SOURCE);
+        return self::of($s = MirrorScope::forCompany($companyId), RemovedSource::code($companyId, $s, Unavailable::NO_SOURCE));
     }
 
     /** @param Collection<int, OdooCompany> $sources */

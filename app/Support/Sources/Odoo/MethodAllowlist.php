@@ -11,9 +11,9 @@ namespace App\Support\Sources\Odoo;
  */
 final class MethodAllowlist
 {
-    /** طرقٌ لا أثرَ لها في أودو */
+    /** طرقٌ لا أثرَ لها في أودو. و`context_get` يقول لمن المفتاح: لا «دخولَ» في JSON-2 يقوله */
     public const READ_ONLY = ['search', 'search_read', 'search_count', 'read', 'read_group', 'formatted_read_group',
-        'fields_get', 'name_search', 'has_access', 'check_access_rights'];
+        'fields_get', 'name_search', 'has_access', 'check_access_rights', 'context_get'];
 
     /** خدمةُ الدخول والإصدار — لا تمسّ سجلّاً */
     private const COMMON = ['version', 'authenticate'];

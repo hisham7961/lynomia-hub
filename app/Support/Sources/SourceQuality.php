@@ -33,8 +33,12 @@ final class SourceQuality
     public static function companies(?User $u): array
     {
         if (MirrorScope::denied($u) !== null || ! SchemaCache::hasTable('odoo_companies')) return [];
-        $ids = hub_is_owner($u) ? OdooCompany::query()->whereNull('removed_at')->whereNotNull('company_id')->whereIn('connection_id', \App\Models\OdooConnection::query()->select('id'))
-            ->distinct()->orderBy('company_id')->pluck('company_id')->all() : MirrorScope::hubCompanies($u);
+        $ids = MirrorScope::hubCompanies($u);
+        if (hub_is_owner($u)) {
+            $linked = OdooCompany::query()->whereNull('removed_at')->whereNotNull('company_id')->whereIn('connection_id', \App\Models\OdooConnection::query()->select('id'))
+                ->distinct()->orderBy('company_id')->pluck('company_id')->map('strval')->all();
+            $ids = [...$linked, ...array_filter($ids, fn (string $id) => ! in_array($id, $linked, true) && RemovedSource::at($id) !== null)];
+        }
 
         return Company::query()->whereIn('id', $ids)->get(['id', 'name_ar', 'name_en'])->sortBy([['name_ar', 'asc'], ['id', 'asc']])
             ->mapWithKeys(fn ($c) => [(string) $c->id => trim((string) ($c->name_ar ?: $c->name_en))])->all();
@@ -60,7 +64,7 @@ final class SourceQuality
             $sources = $area === null ? MirrorScope::sources($u, [$companyId]) : MirrorScope::areaSources($area, $u, [$companyId]);
             if ($sources->isEmpty()) {
                 $waits = $area !== null && ! $live && CompanyFeatures::on(MirrorScope::AREAS[$area]['feature'], $companyId);
-                $out[] = ['key' => $key, 'label' => $label, 'on' => false, 'tone' => 'g', 'state' => $waits ? 'متوقّفٌ مع المبيعات' : 'غيرُ مفعَّل', 'through' => null, 'since' => null, 'gaps' => [], 'check' => null];
+                $out[] = ['key' => $key, 'label' => $label, 'on' => false, 'tone' => 'g', 'state' => $waits ? 'متوقّفٌ مع المبيعات' : (RemovedSource::toldTo($u, $companyId, $area) ? RemovedSource::NOTE : 'غيرُ مفعَّل'), 'through' => null, 'since' => null, 'gaps' => [], 'check' => null];
                 continue;
             }
             $f = MirrorFreshness::for($sources, $group);

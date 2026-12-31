@@ -244,7 +244,7 @@ class Integrations
         // حكمٌ لكلِّ خادمٍ مفعَّل، والأسوأُ يحكم: نبضةٌ واحدةٌ للجميع كانت تستر الميتَ بالسليم
         $servers = Odoo::configured() ? ['default' => 'الافتراضي'] : [];
         try {
-            $servers += \App\Models\OdooConnection::where('active', true)->orderBy('name')->orderBy('id')->pluck('name', 'id')->all();
+            $servers += \App\Models\OdooConnection::servers()->where('active', true)->orderBy('name')->orderBy('id')->pluck('name', 'id')->all();
         } catch (\Throwable $e) {}
         $extra = count(array_diff_key($servers, ['default' => 1]));
         $ok = $servers !== [];

@@ -9086,6 +9086,41 @@
     },
     {
         "methods": "POST",
+        "uri": "admin/integrations/odoo/{id}/route",
+        "name": "integrations.odoo.route",
+        "action": "App\\Http\\Controllers\\Web\\OdooAccessController@allow",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan",
+            "throttle:10,1"
+        ]
+    },
+    {
+        "methods": "DELETE",
+        "uri": "admin/integrations/odoo/{id}/route",
+        "name": "integrations.odoo.route.close",
+        "action": "App\\Http\\Controllers\\Web\\OdooAccessController@close",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "admin/integrations/odoo/{id}/purge",
+        "name": "integrations.odoo.purge",
+        "action": "App\\Http\\Controllers\\Web\\OdooAccessController@purge",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan",
+            "throttle:10,1"
+        ]
+    },
+    {
+        "methods": "POST",
         "uri": "admin/integrations/odoo/feature",
         "name": "integrations.odoo.feature",
         "action": "App\\Http\\Controllers\\Web\\OdooSourceController@feature",
