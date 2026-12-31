@@ -104,6 +104,26 @@ class WhatIsAskedAndTakenBackTest extends TestCase
         self::assertCount(5, $this->standing($this->source, 'movements'), 'ضاع إيداعٌ بلا سؤال: ' . implode(' ', self::codes($next)));
     }
 
+    /** بينهما كشفٌ لم يُحضر، والخطوةُ نفسُها (+7 إلى 114) قامت من قبلُ بكلامٍ آخر: يضيع إيداعٌ بلا سؤال، لأنّ الخطوات تُقاس بلا كلامها */
+    #[Test]
+    public function the_same_step_with_other_words_does_not_prove_it_is_the_same_movement(): void
+    {
+        $statement = static fn (string $opening, array $its, string $number): string => str_replace('Invented payment ', '', self::mt940('2026-03-02', $opening, '2026-03-02', '114.000', array_map(static fn (string $one): array => ['2026-03-02', '7.000', ''], $its), number: $number));
+        $words = static function (string $said, array $its): string {
+            foreach ($its as $one) $said = (string) preg_replace('/^:86:(?!~).*$/m', ":86:~{$one}", $said, 1);
+
+            return str_replace(':86:~', ':86:', $said);
+        };
+        $first = ['Rent', 'Rent', 'Gift'];
+        $this->takeFile($this->bring($this->source, 'first.sta', $words($statement('93.000', $first, '1'), $first)));
+        $this->travel(1)->hours();
+        $third = $this->bring($this->source, 'third.sta', $words($statement('107.000', ['Rent'], '3'), ['Rent']));
+
+        if ($this->asked($third) !== []) return;
+        $this->takeFile($third);
+        self::assertCount(4, $this->standing($this->source, 'movements'), 'ضاع إيداعٌ بلا سؤال: ' . implode(' ', self::codes($third)));
+    }
+
     private function explained(ConnectImport $import): ConnectImport
     {
         return in_array('shape_needed', self::codes($import), true) ? $this->readAsProposed($import, ['amounts' => 'point']) : $import;
