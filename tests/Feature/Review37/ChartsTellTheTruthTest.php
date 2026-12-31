@@ -1,0 +1,99 @@
+<?php
+
+namespace Tests\Feature\Review37;
+
+use App\Models\User;
+use App\Support\Metrics\Commerce\OrderMargins;
+use App\Support\Metrics\DateRange;
+use App\Support\Platform\CompanyFeatures;
+use App\Support\Reports\Charts\Funnel;
+use App\Support\Reports\Charts\Points;
+use App\Support\Reports\Charts\Tiles;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
+use Tests\Feature\Books\BooksCase;
+
+/** مراجعةُ الدفعة ٣٧ — ما تقوله الرسومُ عن أرقامها */
+class ChartsTellTheTruthTest extends BooksCase
+{
+    private const SEES = ['fin' => ['v' => 1], 'plans' => ['v' => 1]];
+
+    private function sold(array $rows): void
+    {
+        CompanyFeatures::set($this->owner, OrderMargins::FEATURE, $this->co->id, true, 'تجربة');
+        foreach ($rows as [$id, $name, $sum, $cost]) {
+            $this->product($id, $name);
+            $this->order('2026-05-10', [[$id, $sum, ['quantity' => '1', 'unit_cost' => $cost]]]);
+        }
+    }
+
+    private function page(User $u): string
+    {
+        return (string) $this->actingAs($u)->get("/pricing?view=orders&company={$this->co->id}&period=last_month")->assertOk()->getContent();
+    }
+
+    public function test_a_product_sold_just_below_its_cost_is_marked_as_sold_below_its_cost(): void
+    {
+        $this->sold([[1, 'خاسرٌ بقليل', '10000', '10004'], [2, 'ب', '200', '80'], [3, 'ج', '50', '30']]);
+        $u = $this->reader([$this->co->id], self::SEES);
+        $read = OrderMargins::read($u, $this->co->id, DateRange::of('2026-05-01', '2026-05-31'));
+        $this->assertSame(1, $read['sums'][0]['losing'], 'والشاشةُ نفسُها تعدّه خاسراً');
+        $marks = array_column(Points::of(OrderMargins::products($u, $this->co->id, $read)['items'])['marks'], null, 'name');
+        $this->assertSame('-4.000', $marks['خاسرٌ بقليل']['margin']);
+        $this->assertTrue($marks['خاسرٌ بقليل']['loss'], 'بيع بأقلَّ من تكلفته ورُسم «بقي منه»');
+    }
+
+    public function test_a_product_given_free_is_a_loss_not_a_missing_cost(): void
+    {
+        $this->sold([[1, 'أ', '100', '40'], [2, 'ب', '70', '20'], [3, 'ج', '30', '10'], [4, 'أُعطي مجّاناً', '0', '45']]);
+        $page = $this->page($this->reader([$this->co->id], self::SEES));
+        $this->assertStringContainsString('ch-points', $page);
+        $this->assertStringNotContainsString('ليس في الرسم لأن في بنوده ما لا تكلفةَ له: أُعطي مجّاناً', $page, 'تكلفتُه معلومة: 45');
+    }
+
+    public function test_when_the_caption_says_every_loser_is_here_every_loser_is_here(): void
+    {
+        $rows = array_map(fn (int $i) => [$i, "صنف {$i}", (string) (1000 + $i), '500'], range(1, OrderMargins::PRODUCTS));
+        foreach (range(1, 13) as $i) $rows[] = [900 + $i, "يخسر {$i}", '5', (string) (9 + $i)];
+        $this->sold($rows);
+        $page = $this->page($this->reader([$this->co->id], self::SEES));
+        $this->assertStringContainsString('الأكثرُ مبيعاً وما خسر. وغيرُها ممّا بيع أقلَّ من الأصناف: 3', $page);
+        $this->assertStringContainsString('يخسر 1<', $page, 'خاسرٌ أُخفي والسطرُ يقول إن ما خسر هنا');
+    }
+
+    public function test_a_part_is_never_all_of_it_and_a_step_reached_by_one_has_a_bar(): void
+    {
+        $t = Tiles::of([['key' => 'a', 'label' => 'أ', 'value' => '99990.000', 'open' => null], ['key' => 'b', 'label' => 'ب', 'value' => '30.000', 'open' => null]]);
+        $this->assertGreaterThan(0.0, Funnel::of([['key' => 'a', 'name' => 'أ', 'value' => 5000], ['key' => 'b', 'name' => 'ب', 'value' => 1]])[1]['width'], 'خطوةٌ بلغها واحدٌ بلا عمود كأن أحداً لم يبلغها');
+        $this->assertNotSame('100.0', $t['tiles'][0]['share']);
+    }
+
+    public function test_the_picture_costs_the_same_for_three_products_and_three_hundred(): void
+    {
+        $u = $this->reader([$this->co->id], self::SEES);
+        $this->sold(array_map(fn (int $i) => [$i, "صنف {$i}", (string) (100 + $i), '50'], range(1, 3)));
+        $n = function () use ($u): int {
+            Cache::flush();
+            $this->page($u);
+            Cache::flush();
+            DB::flushQueryLog();
+            DB::enableQueryLog();
+            $this->page($u);
+
+            return count(DB::getQueryLog());
+        };
+        $few = $n();
+        $this->sold(array_map(fn (int $i) => [$i, 'صنفٌ طويلُ الاسم جدّاً من أصناف المستودع الرئيسيّ ' . $i, (string) (100 + $i), '50'], range(10, 300)));
+        $this->assertLessThanOrEqual($few + 3, $n());
+    }
+
+    public function test_one_who_sees_only_his_own_is_not_shown_the_margins(): void
+    {
+        $this->sold([[1, 'صنف سرّي', '100', '40'], [2, 'ب', '70', '20'], [3, 'ج', '30', '10']]);
+        foreach ([[self::SEES, ['scope' => 'proj']], [self::SEES, ['field_rules' => ['fin' => ['total' => 'hide']]]], [self::SEES, ['field_rules' => ['services' => ['cost' => 'hide']]]]] as $i => [$m, $role]) {
+            $html = (string) $this->actingAs($this->reader([$this->co->id], $m, $role))->get("/pricing?view=orders&company={$this->co->id}&period=last_month")->getContent();
+            $this->assertStringNotContainsString('ch-points', $html, "قارئ {$i}");
+            $this->assertStringNotContainsString('صنف سرّي', $html, "قارئ {$i}");
+        }
+    }
+}
