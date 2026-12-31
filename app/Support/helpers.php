@@ -231,7 +231,7 @@ if (! function_exists('hub_scope')) {
          * ويسقط `ScopeFailsClosedTest` على أوّلِ وحدةٍ لا تُعلن.
          */
         if (($cids = hub_company_ids($user)) !== null) \App\Support\Platform\Modules\ModuleTenancy::within($q, $module, $cids);
-
+        \App\Support\Platform\Modules\ModuleGate::within($q, $module, $user);   // وحدةٌ وراء قدرة: شركاتُها المفعَّلةُ وحدَها، وللمالك أيضاً. وخاصّةٌ: بصلاحيتها
         // عزلُ العملاء الصارم — نظيرُ عزل الشركات حرفياً: من له قائمةُ عملاء
         // مسموحين لا يرى سجلات غيرهم في أي وحدةٍ لها عمودُ عميل. (وحدةٌ بلا
         // عمودِ عميلٍ تبقى محكومةً بمصفوفة الصلاحيات — فدورُ «مستخدم عميل»
@@ -403,7 +403,7 @@ if (! function_exists('hub_can')) {
         if (! $role) return false;
         if ($role->is_owner) return true;
         $matrix = is_array($role->matrix) ? $role->matrix : (json_decode($role->matrix ?? '[]', true) ?: []);
-        return (bool) (($matrix[$module][$op] ?? 0));
+        return (bool) (($matrix[$module][$op] ?? 0)) && (! ($also = hub_mod($module)['also'] ?? null) || ! empty($matrix[$also[0]][$also[1]]));   // ووحدةٌ خاصّةٌ بمفتاحها أيضاً (ModuleGate)
     }
 }
 
@@ -443,7 +443,7 @@ if (! function_exists('hub_nav')) {
             $items = [];
             foreach ($g['items'] as $k) {
                 if (! hub_mod($k) || ! hub_can($user, $k, 'v')) continue;
-                if (in_array($k, $hidden, true) || ! \App\Support\Platform\Modules\ModuleDependencies::met($user, $k)) continue;
+                if (in_array($k, $hidden, true) || ! \App\Support\Platform\Modules\ModuleDependencies::met($user, $k) || ! \App\Support\Platform\Modules\ModuleGate::isOn($user, $k)) continue;
                 $alias = trim((string) ($names[$k] ?? ''));
                 $items[] = ['key' => $k, 'label' => $alias !== '' ? $alias : hub_mod($k)['label']];
             }
@@ -600,7 +600,7 @@ if (! function_exists('hub_top_links')) {
             ['key' => 'okrb',      'label' => '🎯 لوحة الأهداف',     'route' => 'okrs.board',      'group' => 'analytics', 'ok' => hub_can($user, 'okrs', 'v')],
             ['key' => 'polb',      'label' => '📜 السياسات والإقرارات', 'route' => 'policies.board', 'group' => 'centers',   'ok' => hub_can($user, 'policies', 'v')],
             ['key' => 'social',    'label' => '📣 مركز السوشال',     'route' => 'social.index',    'group' => 'analytics', 'ok' => hub_can($user, 'social', 'v')],
-
+            ['key' => 'lawc',      'label' => '🏛️ الكيانات القانونية', 'route' => 'law.index',      'group' => 'centers',   'ok' => ! $user instanceof \App\Models\User || \App\Support\Law\EntityScope::denied($user) === null],
             ['key' => 'legal',     'label' => '⚖️ القانوني',         'route' => 'legal',           'group' => 'centers',   'ok' => hub_can($user, 'contracts', 'v')],
             ['key' => 'esign',     'label' => '✍️ توقيع العقود',     'route' => 'esign.index',     'group' => 'centers',   'ok' => hub_can($user, 'contracts', 'v')],
             ['key' => 'support',   'label' => '🎫 لوحة الدعم',       'route' => 'support',         'group' => 'centers',   'ok' => hub_can($user, 'tickets', 'v')],
@@ -628,7 +628,7 @@ if (! function_exists('hub_pin_targets')) {
             $out[$l['key']] = ['token' => $l['key'], 'label' => $l['label'], 'route' => $l['route'], 'args' => []];
         }
         foreach (hub_modules() as $mk => $md) {
-            if (! hub_can($user, $mk, 'v') || $mk === 'users') continue;
+            if (! hub_can($user, $mk, 'v') || $mk === 'users' || ! \App\Support\Platform\Modules\ModuleGate::isOn($user, $mk)) continue;
             $look = hub_mod_look($mk);
             $out['m:' . $mk] = ['token' => 'm:' . $mk,
                 'label' => ($look['icon'] ?? '📄') . ' ' . ($md['label'] ?? $mk),
@@ -759,7 +759,7 @@ if (! function_exists('hub_ref_labels')) {
         $ids = array_values(array_unique(array_filter($ids)));
         $table = hub_ref_table($ref);
         if (! $ids || ! $table) return [];
-        return \Illuminate\Support\Facades\DB::table($table)
+        return \Illuminate\Support\Facades\DB::table($table)->when($ref === 'files', fn ($w) => \App\Support\Documents\DocumentPolicy::known($w, auth()->user(), 'documents'))
             ->whereIn('id', $ids)
             ->pluck(hub_ref_display($ref), 'id')
             ->all();
@@ -781,7 +781,7 @@ if (! function_exists('hub_ref_options')) {
         if (! $table) return [];
 
         $disp = hub_ref_display($ref);
-        $q = \Illuminate\Support\Facades\DB::table($table)->when(hub_has_col($table, 'deleted_at'), fn ($w) => $w->whereNull('deleted_at'));
+        $q = \Illuminate\Support\Facades\DB::table($table)->when(hub_has_col($table, 'deleted_at'), fn ($w) => $w->whereNull('deleted_at'))->when($ref === 'files', fn ($w) => \App\Support\Documents\DocumentPolicy::known($w, auth()->user(), 'documents'));
 
         /*
          * حساباتُ العملاء ليست «أشخاصاً داخليّين» (الجولة 1 · F32): مرجعُ `users`
@@ -807,7 +807,7 @@ if (! function_exists('hub_ref_options')) {
 
         $need = array_filter(array_diff(array_map('strval', array_filter((array) $ensure)), array_map('strval', array_keys($rows))));
         if ($need) {
-            $rows += \Illuminate\Support\Facades\DB::table($table)
+            $rows += \Illuminate\Support\Facades\DB::table($table)->when($ref === 'files', fn ($w) => \App\Support\Documents\DocumentPolicy::known($w, auth()->user(), 'documents'))
                 ->whereIn('id', $need)->pluck($disp, 'id')->all();
         }
 
@@ -1509,7 +1509,7 @@ if (! function_exists('hub_mod_look')) {
             'leaves' => '🗓️', 'apps' => '📱', 'domains' => '🌐', 'servers' => '🖥️',
             'vault' => '🔐', 'kb' => '📚', 'meetings' => '🪑', 'assets' => '📦',
             'hcps' => '🩺', 'facilities' => '🏥', 'territories' => '🗺️',
-            'cycles' => '🔄', 'visits' => '📋',
+            'cycles' => '🔄', 'visits' => '📋', 'cases' => '⚖️', 'letters' => '✉️', 'acts' => '🖊️',
         ];
 
         $icon = $icons[$module] ?? '📁';
@@ -2229,7 +2229,7 @@ if (! function_exists('hub_field_mode')) {
                 }
             }
         }
-        $lock = isset($locked[$module][$fieldKey]);   // والقفلُ لا يكشف محجوباً: «مخفي» يسبقه لغير المالك
+        $lock = isset($locked[$module][$fieldKey]) && ! \App\Support\Platform\Modules\RecordDesk::writes($module);   // والقفلُ لا يكشف محجوباً: «مخفي» يسبقه لغير المالك. ومكتبُ السجلّ يكتبه وحدَه
         $user = $user ?? auth()->user();
         if (! $user || $user->role?->is_owner) return $lock ? 'ro' : '';
 
@@ -3225,7 +3225,7 @@ if (! function_exists('hub_closed_states')) {
                  'مرتجع',                    // أمر شراء: أُغلق بالإرجاع
                  'متوقفة عن البيع',          // باقة: انتهى بيعها
                  'مُقرّة',                   // إقرار سياسة: وقّعه صاحبه
-                 'منتهية بتحديث النسخة'];    // إقرار سياسة: نسخته تجاوزتها
+                 'منتهية بتحديث النسخة', ...\App\Models\LegalCase::ENDED];    // إقرار سياسة: نسخته تجاوزتها؛ وقضيةٌ انتهت
 
     /*
      * وحالاتٌ **لم** تُدرج عمداً رغم أن حدثها انتهى:
@@ -3348,7 +3348,7 @@ if (! function_exists('hub_notification_text')) {
             return '🔒 إشعارٌ عن سجلٍّ في وحدةٍ لم تعد تملك رؤيتَها';
         }
 
-        if (\App\Support\Collaboration\NotificationLink::withheld($user, $n, $once)) return '🔒 إشعارٌ عن أرقامٍ لم تعد تملك رؤيتَها';
+        if (($shut = \App\Support\Collaboration\NotificationLink::masked($user, $n, $once)) !== null) return $shut;
 
         return \App\Support\Platform\Modules\FieldMask::note($module, is_array($n) ? ($n['kind'] ?? null) : ($n->kind ?? null), $text, $user);
     }
@@ -4685,7 +4685,7 @@ if (! function_exists('hub_dossier')) {
         $files = collect();
         try {
             if (\Illuminate\Support\Facades\Schema::hasTable('attachments')) {
-                $files = \App\Models\Attachment::whereNull('deleted_at')
+                $files = \App\Support\Documents\DocumentPolicy::known(\App\Models\Attachment::whereNull('deleted_at'), auth()->user(), 'attachments')
                     ->where('module', $module)->where('record_id', $recordId)
                     ->orderByDesc('created_at')->get();
             }
@@ -4759,7 +4759,7 @@ if (! function_exists('hub_doc_expiry')) {
         // القصّ يقع **بعد** الترشيح بالنطاق لا قبله: سقفٌ من ٣٠٠ صفٍّ كان
         // يُستهلك بوثائق سجلاتٍ خارج نطاق القارئ فتُقصى وثائقه هو. السقف هنا
         // حارس ذاكرةٍ واسع، والحدّ الحقيقي (٢٠٠) يقع في hub_expiry بعد الترتيب.
-        $rows = \App\Models\Attachment::whereNull('deleted_at')->whereNotNull('expires_at')
+        $rows = \App\Support\Documents\DocumentPolicy::outward(\App\Models\Attachment::whereNull('deleted_at'), 'attachments')->whereNotNull('expires_at')
             ->whereBetween('expires_at', [now()->subDays(hub_radar_lookback())->toDateString(),
                                           now()->addDays(hub_radar_window())->toDateString()])
             ->orderBy('expires_at')->limit(5000)->get(['id', 'module', 'record_id', 'kind', 'expires_at', 'doc_no']);

@@ -53,7 +53,7 @@
             @if (hub_can(auth()->user(), $module, 'a'))
                 <a class="btn ghost sm" href="{{ route('m.create', [$module, 'from' => $row->id]) }}">⎘ نسخ كسجل جديد</a>
             @endif
-            @if (hub_can(auth()->user(), $module, 'e') && ! $row->trashed())
+            @if (hub_can(auth()->user(), $module, 'e') && ! $row->trashed() && ! \App\Support\Platform\Modules\RecordDesk::settled($module, $row))
                 <a class="btn p sm" href="{{ route('m.edit', [$module, $row->id]) }}">تعديل</a>
             @endif
         </div>
@@ -172,7 +172,7 @@
                         <span class="mono sub">{{ optional($v->created_at)->format('Y-m-d H:i') }}</span>
                         <span class="sub">{{ $verUsers[$v->changed_by] ?? '—' }}</span>
                         <span class="spacer"></span>
-                        @if (! $loop->first && ! $verShut && hub_can(auth()->user(), $module, 'e') && ! $row->trashed())
+                        @if (! $loop->first && ! $verShut && hub_can(auth()->user(), $module, 'e') && ! $row->trashed() && ! \App\Support\Platform\Modules\RecordDesk::settled($module, $row))
                             <form method="POST" action="{{ route('m.version.restore', [$module, $row->id, $v->version]) }}" class="inline" data-confirm="استعادة النسخة {{ $v->version }}؟ الحالية تُحفظ قبلها.">
                                 @csrf<button class="btn ghost xs">استعادة</button>
                             </form>

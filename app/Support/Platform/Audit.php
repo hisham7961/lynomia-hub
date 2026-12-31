@@ -3,6 +3,7 @@
 namespace App\Support\Platform;
 
 use App\Models\AuditEntry;
+use App\Support\Documents\Privilege;
 use App\Support\Platform\Modules\FieldMask;
 use App\Support\Platform\Modules\UndeclaredColumns;
 use Illuminate\Support\Facades\DB;
@@ -128,7 +129,8 @@ class Audit
             }
         }
 
-        return $q;
+        // ٥) والورقةُ السريةُ مهنياً: قيدٌ يسمّيها لا يقرؤه من لا يعرف بها
+        return Privilege::audits($q, $user);
     }
 
     /** سببُ القيد كما يُقرأ. وسببُ طلب الموافقة حقلٌ منه، فيُحجب بحجبه */

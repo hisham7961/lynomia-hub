@@ -31,6 +31,7 @@ final class KeyRotation
         'ask_turns' => ['question', 'answer'],
         'carriers' => ['portal_password'],
         'inbound_hooks' => ['secret'],
+        'legal_entity_facts' => ['value'],
         'odoo_connections' => ['key_cipher'],
         'phone_numbers' => ['pin', 'puk'],
         'users' => ['totp_secret_cipher'],

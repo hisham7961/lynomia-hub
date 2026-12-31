@@ -9,9 +9,14 @@ use App\Models\ComplianceItem;
 use App\Models\Contract;
 use App\Models\ContractApprovalStep;
 use App\Models\Decision;
+use App\Models\Document;
 use App\Models\Employee;
+use App\Models\GovernanceAct;
 use App\Models\Idea;
 use App\Models\LeaveRequest;
+use App\Models\LegalCase;
+use App\Models\LegalEntity;
+use App\Models\LegalEntityGrant;
 use App\Models\Policy;
 use App\Models\SignRequest;
 use App\Models\WorkUpdate;
@@ -21,6 +26,7 @@ use App\Support\Insights\Duties\Written;
 use App\Support\Insights\Strategy\ChanceScore;
 use App\Support\Insights\Strategy\PlanAccess;
 use App\Support\Insights\Strategy\PlanDesk;
+use App\Support\Law\EntityScope;
 use App\Support\Platform\CompanyFeatures;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Str;
@@ -98,7 +104,7 @@ class WritingRoutesAuthzRound7Test extends TestCase
     private function real(): array
     {
         $co = Company::create(['name_ar' => 'شركةُ الواحة', 'country' => 'الكويت', 'status' => 'نشطة'])->id;
-        foreach ([DutyBook::FEATURE, PlanBook::FEATURE, PlanAccess::FEATURE] as $f) CompanyFeatures::set($this->owner, $f, $co, true, 'تجربة');
+        foreach ([DutyBook::FEATURE, PlanBook::FEATURE, PlanAccess::FEATURE, EntityScope::FEATURE] as $f) CompanyFeatures::set($this->owner, $f, $co, true, 'تجربة');
         $at = fn (string $model, array $a) => $model::create($a + ['company_id' => $co]);
         $plan = PlanDesk::start($this->owner, $co, 'خطةُ النمو', '2026-01-01', '2026-12-31');
         $said = Comment::create(['module' => 'clients', 'record_id' => $c = Client::create(['name' => 'عميلُ الواحة'])->id, 'user_id' => $this->owner->id, 'body' => 'قولُ المالك', 'created_at' => now()]);
@@ -106,8 +112,17 @@ class WritingRoutesAuthzRound7Test extends TestCase
         ContractApprovalStep::create(['request_id' => $paper->id, 'stage' => 1, 'status' => 'بانتظار', 'approver_id' => $this->owner->id]);
         $staff = Employee::create(['name' => 'موظّفُ الواحة', 'status' => 'نشط', 'company_id' => $co]);
         $leave = LeaveRequest::create(['emp_id' => $staff->id, 'type' => 'إجازة سنوية', 'status' => 'مقدّم', 'date_from' => '2026-06-01', 'date_to' => '2026-06-03']);
+        // كيانٌ يقرؤه المشاهدُ بمنحةٍ باسمه: فيُسأل حارسُ الكتابة لا حارسُ الوصول
+        $entity = LegalEntity::query()->create(['kind' => 'registered', 'status' => 'active', 'name_ar' => 'كيانُ الواحة', 'country' => 'KW']);
+        LegalEntityGrant::query()->create(['legal_entity_id' => $entity->id, 'user_id' => $this->viewer->id, 'purpose' => 'قراءةٌ وحدَها', 'areas' => [], 'starts_on' => today()->toDateString(), 'granted_by' => $this->owner->id]);
 
         return [
+            'law.store' => [route('law.store'), ['name_ar' => 'كيانٌ آخر', 'country' => 'KW', 'kind' => 'registered']],
+            'law.act' => [route('law.act', $entity->id), ['do' => 'save', 'name_ar' => 'غيرُ اسمه', 'country' => 'KW']],
+            'law.case.cost' => [route('law.case.cost', $at(LegalCase::class, ['title' => 'دعوى', 'kind' => 'دعوى', 'status' => 'قيد النظر'])->id), ['do' => 'add', 'kind' => 'ترجمة', 'amount' => '5', 'currency' => 'د.ك', 'spent_on' => today()->toDateString()]],
+            'law.minute' => [route('law.minute', $at(GovernanceAct::class, ['title' => 'محضر', 'kind' => 'أخرى'])->id), ['do' => 'ask']],
+            'law.paper' => [route('law.paper', ['document', $at(Document::class, ['name' => 'مذكرةُ المكتب', 'doc_status' => 'فعال'])->id]), ['do' => 'mark', 'reason' => 'رأيُ المحامي في النزاع']],
+            'law.fact.save' => [route('law.fact.save', ['entity', $entity->id]), ['do' => 'new', 'key' => 'branch', 'value' => ['label' => 'فرعُ حولي'], 'from' => '2026-01-01']],
             'compliance.proof' => [route('compliance.proof', ['compliance', $at(ComplianceItem::class, ['title' => 'رخصة', 'kind' => 'ضريبة', 'status' => 'مطلوب إجراء'])->id]), ['do' => 'link', 'link' => route('m.show', ['clients', $c])]],
             'compliance.written' => [route('compliance.written', $at(Policy::class, ['title' => 'خطّةُ المتجر', 'cat' => Written::PLAN, 'status' => 'مسودة'])->id), ['do' => 'write', 'body' => 'نصّ', 'covers' => 'المتجر']],
             'strategy.act' => [route('strategy.act', $plan->id), ['do' => 'cancel', 'why' => 'لا يحقّ له']],

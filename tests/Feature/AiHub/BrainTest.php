@@ -7,6 +7,7 @@ use App\Models\AiProfile;
 use App\Models\AiProvider;
 use App\Models\AskTurn;
 use App\Models\Company;
+use App\Models\Document;
 use App\Models\Role;
 use App\Models\User;
 use App\Support\Ai\Ask\AskContext;
@@ -16,6 +17,9 @@ use App\Support\Ai\Ask\AskTools;
 use App\Support\Ai\Brain\Brain;
 use App\Support\Ai\Gateway\AiGateway;
 use App\Support\Ai\Routing\AiProfiles;
+use App\Support\Documents\Privilege;
+use App\Support\Law\EntityScope;
+use App\Support\Platform\CompanyFeatures;
 use App\Support\Platform\FeatureRegistry;
 use App\Support\Platform\Settings;
 use Illuminate\Support\Facades\DB;
@@ -185,6 +189,32 @@ class BrainTest extends TestCase
             'work_date' => now()->toDateString(), 'created_by' => $u->id, 'created_at' => now(), 'updated_at' => now()]);
         Brain::index();
         $this->assertGreaterThan(0, DB::table('ai_embeddings')->where('module', 'updates')->count(), 'التقريرُ فُهرس فعلاً');
+    }
+
+    public function test_الورقةُ_السريةُ_مهنياً_تُمحى_عند_وسمها_ولا_تعود_حتى_تُرفع(): void
+    {
+        Settings::put('brain.scope', 'all', 'test');
+        CompanyFeatures::set($this->owner, EntityScope::FEATURE, (string) $this->alpha->id, true, 'تجربة');
+        [$paper, $other] = array_map(fn (string $n) => Document::create(['name' => $n, 'company_id' => $this->alpha->id]), ['مذكرةُ المحامي في نزاع المورّد', 'ترخيصُ البلدية']);
+        $in = fn (): array => DB::table('ai_embeddings')->where('module', 'files')->orderBy('record_id')->pluck('record_id')->unique()->values()->all();
+        Brain::index();
+        $this->assertEqualsCanonicalizing([$paper->id, $other->id], $in());
+
+        $this->actingAs($this->owner);
+        Privilege::mark($this->owner, $paper, 'رأيُ المحامي في النزاع');
+        $this->assertSame([$other->id], $in(), 'مع القرار نفسِه، لا في جولةٍ تأتي');
+        $this->sent = [];
+        Brain::index();
+        $this->assertSame([$other->id], $in());
+        $this->assertStringNotContainsString('مذكرةُ المحامي', (string) json_encode($this->sent, JSON_UNESCAPED_UNICODE), 'ولم يُرسل اسمُها إلى مزوّد');
+        // وما وُسم من غير هذا الباب يُمحى في الجولة
+        DB::table('documents')->where('id', $other->id)->update(['privileged_at' => now()]);
+        Brain::index();
+        $this->assertSame([], $in());
+
+        Privilege::lift($this->owner, $paper->fresh(), 'لم تعد مشورة');
+        Brain::index();
+        $this->assertSame([$paper->id], $in());
     }
 
     public function test_المعاينةُ_لا_تنادي_ولا_تكتب(): void

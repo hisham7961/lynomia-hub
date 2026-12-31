@@ -2,10 +2,13 @@
 
 namespace App\Support\Ai\Ask;
 
+use App\Models\Document;
 use App\Support\Ai\Ask\Tools\AskToolRegistry;
 use App\Support\Ai\Privacy\Classification;
 use App\Support\Ai\Privacy\Sensitivity;
+use App\Support\Documents\DocumentPolicy;
 use Illuminate\Support\Str;
+use App\Support\Platform\Modules\ModuleGate;
 use App\Support\Platform\Redactor;
 
 /**
@@ -98,7 +101,7 @@ final class AskTools
         $out = [];
 
         foreach (hub_modules() as $key => $def) {
-            if (! is_array($def) || ! hub_can($u, $key, 'v')) continue;
+            if (! is_array($def) || ! hub_can($u, $key, 'v') || ! ModuleGate::isOn($u, $key) || ModuleGate::isPrivate($key)) continue;
             if (! self::modelOf($key)) continue;
 
             $fields = array_values(array_unique(array_map(
@@ -747,10 +750,13 @@ final class AskTools
         $class = self::modelOf($module);
         if ($class === null) return null;
 
+        // والورقةُ السريةُ مهنياً لا يسمع بها نموذج، ولو كان السائلُ يقرؤها
+        $rows = $module === Document::MODULE ? DocumentPolicy::outward($class::query(), 'documents') : $class::query();
+
         // **وعدسةُ الجوال فوق النطاق** (`X-Lynomia-Company`/`X-Lynomia-Client`) كما في البحث: تضييقٌ
         // لا توسيع، ولا أثرَ لها على الويب ولا في الطرفيّة (سماتُ الطلب غائبة)
         return \App\Http\Middleware\MobileContext::apply(
-            hub_client_scope(hub_scope($class::query(), $module, $u), $module), $module);
+            hub_client_scope(hub_scope($rows, $module, $u), $module), $module);
     }
 
     /**

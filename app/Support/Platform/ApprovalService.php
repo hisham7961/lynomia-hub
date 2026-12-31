@@ -388,6 +388,10 @@ class ApprovalService
      */
     public static function submit(array $def, string $module, string $op, Model $m, Request $r, ?array $onlyKeys = null): Approval
     {
+        // وحدةٌ خاصّة: لا يُنسخ ما فيها إلى طلبٍ يقرؤه من لا يقرؤها. وحالُها يطلبها مكتبُها بمفتاحها وحدَه
+        if ($onlyKeys === null && Modules\ModuleGate::isPrivate($module)) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['approval' => 'التعديلُ والحذفُ في «' . $def['label'] . '» محميّان بموافقة، وما فيها خاصٌّ لا يُكتب في طلبٍ يقرؤه غيرُ أهلها. يفعلهما من يحمل رايةَ الاعتماد.']);
+        }
         $payload = null;
         if ($op === 'e') {
             $u = auth()->user();

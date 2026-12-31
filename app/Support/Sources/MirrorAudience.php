@@ -6,12 +6,14 @@ use App\Models\User;
 use App\Support\Insights\Strategy\Market\MarketWatch;
 use App\Support\Insights\Strategy\PlanAccess;
 use App\Support\Insights\Strategy\PlanWatch;
+use App\Support\Insights\Strategy\Presence\PresenceWatch;
+use App\Support\Insights\Strategy\SectionAccess;
+use App\Support\Insights\Strategy\Worth\WorthWatch;
+use App\Support\Law\EntityScope;
+use App\Support\Law\LawWatch;
 use App\Support\Metrics\Books\Books;
 use App\Support\Metrics\Planning\BudgetPlan;
 use App\Support\Metrics\Planning\Commitments;
-use App\Support\Insights\Strategy\Presence\PresenceWatch;
-use App\Support\Insights\Strategy\Worth\WorthWatch;
-use App\Support\Insights\Strategy\SectionAccess;
 
 /**
  * **من يقرأ ما كُتب عن أرقام المرآة؟** التنبيهُ والإشعارُ يحملان نصّاً من شاشةٍ لها بابُها، فيُقرآن بالباب نفسِه الآن
@@ -19,7 +21,7 @@ use App\Support\Insights\Strategy\SectionAccess;
  */
 final class MirrorAudience
 {
-    public const DOMAINS = ['sales', 'supply', 'customers', 'books', PlanWatch::DOMAIN, 'cash_ahead', 'budget_ahead', MarketWatch::DOMAIN, PresenceWatch::DOMAIN, WorthWatch::DOMAIN];
+    public const DOMAINS = ['sales', 'supply', 'customers', 'books', PlanWatch::DOMAIN, 'cash_ahead', 'budget_ahead', MarketWatch::DOMAIN, PresenceWatch::DOMAIN, WorthWatch::DOMAIN, LawWatch::TERMS];
 
     /** شركاتُ Hub التي يقرأ فيها هذا المجالَ الآن @param list<string>|null $only @return list<string> */
     public static function companies(string $domain, ?User $u, ?array $only = null): array
@@ -36,6 +38,7 @@ final class MirrorAudience
             MarketWatch::DOMAIN => SectionAccess::companyIds(SectionAccess::MARKET, $u, $only),
             PresenceWatch::DOMAIN => SectionAccess::companyIds(SectionAccess::PRESENCE, $u, $only),
             WorthWatch::DOMAIN => SectionAccess::companyIds(SectionAccess::VALUE, $u, $only),
+            LawWatch::TERMS => EntityScope::privateCompanyIds($u, $only),   // ونهايةُ ولاية مديرٍ لمن يقرأ الخاصَّ من الملف القانوني
             default => throw new \InvalidArgumentException("مجالٌ غيرُ معروف: {$domain}"),
         };
     }

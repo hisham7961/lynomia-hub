@@ -23,12 +23,16 @@
     $aRoleNames = $aRoles->pluck('name', 'id');
     $aPeopleNames = $aPeople->pluck('name', 'id');
     $aScan = \App\Support\Security\Scanning\FileScans::on();
+    // السريةُ المهنية: لحامل إذنها وحدَه، وما ليس له لم يصل إلى هنا أصلاً
+    $aPriv = \App\Support\Documents\Privilege::panel(auth()->user(), $aModule, (string) $aRecordId, $attachments);
+    $aHeld = $attachments->filter(fn ($a) => \App\Support\Documents\DocumentPolicy::privileged($a))->pluck('id')->flip();
+    $aLeave = $attachments->count() - $aHeld->count();
 @endphp
 <section class="wq-att" id="attachments">
     <header class="wq-h"><h3>المرفقات <small>{{ $attachments->count() }}</small></h3>
         {{-- حزمةٌ واحدةٌ بدل اثنتي عشرة ضغطة — بالأسماء الأصلية كما رُفعت --}}
-        @if ($attachments->count() > 1 && class_exists(\ZipArchive::class))
-            <a class="btn ghost xs" href="{{ route('att.zip', [$aModule, $aRecordId]) }}" title="تنزيل كل مرفقات هذا السجل في ملف مضغوط">تحميل الكل (ZIP)</a>
+        @if ($aLeave > 1 && class_exists(\ZipArchive::class))
+            <a class="btn ghost xs" href="{{ route('att.zip', [$aModule, $aRecordId]) }}" title="تنزيل مرفقات هذا السجل في ملف مضغوط{{ $aHeld->count() ? '، بلا السريّ منها مهنياً' : '' }}">{{ $aHeld->count() ? 'تحميل غير السريّ (ZIP)' : 'تحميل الكل (ZIP)' }}</a>
         @endif
     </header>
 
@@ -50,6 +54,7 @@
             <div class="wq-fi">
                 @if ($aBad)<b>{{ \Illuminate\Support\Str::limit($a->original_name, 60) }}</b><p><span class="late">وجد فيه فحص الملفات برنامجاً خبيثاً، فلا يُفتح.</span></p>
                 @else<a href="{{ route('att.dl', $a->id) }}" title="تنزيل بصيغته الأصلية"><b>{{ \Illuminate\Support\Str::limit($a->original_name, 60) }}</b></a>@endif
+                @if ($aHeld->has($a->id))<p><span class="bdg wn">سرية مهنية</span></p>@endif
                 @if ($a->kind)<p>{{ hub_doc_label($aModule, $a->kind) }}@if (hub_doc_sensitive($aModule, $a->kind)) <em title="بياناتٌ شخصيّة أو ماليّة — يُنصَح بضبطِ وصولٍ صريح">حسّاس</em>@endif</p>@endif
                 <p>{{ hub_bytes($a->size) }}، {{ $aUsers[$a->uploaded_by] ?? '—' }}، <bdi>{{ optional($a->created_at)->format('Y-m-d H:i') }}</bdi>@if ($a->downloads)، نُزّل {{ $a->downloads }}@endif{{ $aUnseen }}</p>
                 @if ($a->doc_no || $a->expires_at)<p>@if ($a->doc_no)رقم {{ $a->doc_no }} @endif @if ($a->expires_at)<span class="{{ $aGone ? 'late' : '' }}">ينتهي {{ $a->expires_at->toDateString() }}</span>@endif</p>@endif
@@ -98,7 +103,7 @@
                             <div>
                                 <label class="sub" for="acl-effect-{{ $a->id }}">القرار</label>
                                 <select class="inp" id="acl-effect-{{ $a->id }}" name="effect">
-                                    <option value="allow">سماح</option>
+                                    @unless ($aHeld->has($a->id))<option value="allow">سماح</option>@endunless
                                     <option value="deny">منع</option>
                                 </select>
                             </div>
@@ -107,6 +112,11 @@
                         <div class="sub">اختر أكثر من دورٍ أو شخصٍ معاً (Ctrl/⌘ أو السحب) ثمّ «حفظ للمحدَّدين».</div>
                     </div>
                 </details>
+            @endif
+            @if ($aPriv['mark'] || $aHeld->has($a->id))
+                <details class="wq-acl" @if (old('paper') === (string) $a->id) open @endif><summary>السرية المهنية</summary><div>
+                    @if ($aHeld->has($a->id) && ! $a->privileged_at)<p class="wq-nil">سريتُها من الوثيقة التي هي ملفُّها، فتُرفع عنها.</p>
+                    @else @include('law._privilege', ['paper' => $a, 'of' => 'attachment', 'p' => $aPriv])@endif</div></details>
             @endif
             </div>
             {{-- المعاينةُ داخل الصفحة نفسها بلا منبثقات --}}
