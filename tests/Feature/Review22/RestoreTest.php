@@ -11,8 +11,8 @@ use Tests\Concerns\LivesWithAnAccount;
 use Tests\TestCase;
 
 /**
- * «استرجع نسخةَ الأمس» على قاعدةٍ فيها بيانات. جداولُ الموصلات تُكتب بمعرّفاتها وفيها فريدٌ آخر (`live_key`، `live_source`…)
- * يحمله اليومَ صفٌّ لم يكن في النسخة، والاستعادةُ كلُّها معاملةٌ واحدة.
+ * «استرجع نسخةَ الأمس» على قاعدةٍ فيها بيانات. جداولُ الموصلات وما قرأته تُكتب بمعرّفاتها وفيها فريدٌ آخر (`live_key`،
+ * `live_source`…) يحمله اليومَ صفٌّ لم يكن في النسخة، والاستعادةُ كلُّها معاملةٌ واحدة.
  */
 class RestoreTest extends TestCase
 {
@@ -52,6 +52,18 @@ class RestoreTest extends TestCase
             $this->fail('لم يُستعد شيءٌ من النسخة كلِّها: '.mb_substr($e->getMessage(), 0, 160));
         }
         $this->assertNotSame('اسمٌ كُتب بعد النسخة', DB::table('companies')->where('id', $this->ours->id)->value('name_ar'));
+    }
+
+    /** أكثرُ الثلاثة وقوعاً: حالةُ الطلب صفٌّ جديدٌ في `fabric_records`، و`live_key` ينتقل إليه من الذي في النسخة */
+    public function test_نسخة_الامس_لا_يستعاد_منها_شيء_ان_تغيرت_حالة_طلب_واحد_بعدها(): void
+    {
+        [, $source] = $this->shopThatIsRead();
+        $order = static fn (string $at, string $state): array => ['key' => '1', 'seen_at' => $at, 'state' => $state, 'placed_at' => '2026-12-20T10:00:00Z', 'currency' => 'KWD', 'total' => '5'];
+        $this->assertSame([], $this->takeIn($source, 'orders', [$order('2026-12-20T10:00:00Z', 'placed')])->refused);
+        $this->backedUp();
+        $this->assertSame([], $this->takeIn($source, 'orders', [$order('2026-12-21T10:00:00Z', 'shipped')])->refused);
+        $this->restored();
+        $this->assertSame('placed', DB::table('fabric_orders')->where('connect_source_id', $source->id)->value('state'));
     }
 
     public function test_نسخة_الامس_لا_يستعاد_منها_شيء_ان_بدل_مفتاح_موصل_بعدها(): void
