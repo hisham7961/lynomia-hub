@@ -5,7 +5,10 @@ namespace App\Support\Law\Rules;
 use App\Models\LawPack;
 use App\Models\LawRule;
 use App\Models\LawRuleVersion;
+use App\Models\LawSource;
+use App\Models\LawSourceChange;
 use App\Models\User;
+use App\Support\Law\Sources\SourceWatch;
 
 /** ما يُفعل من صفحات القواعد: الفعلُ، والصفحةُ بعده، وما يُقال. الحقُّ والمنطقُ في `RuleDesk` و`QualifiedDesk` */
 final class RuleActions
@@ -15,11 +18,18 @@ final class RuleActions
     {
         $s = fn (string $f): string => hub_str($in[$f] ?? null);
         $pack = fn (): LawPack => LawPack::findOr($s('pack'), fn () => abort(404));
+        $source = fn (): LawSource => LawSource::findOr($s('source'), fn () => abort(404));
         $v = fn (): LawRuleVersion => LawRuleVersion::with('rule.pack')->findOr($s('version'), fn () => abort(404));
 
         switch ($do) {
             case 'pack': return ['pack', RuleDesk::pack($u, $s('country'))->id, 'بدأت قواعدُ الدولة. اكتب أولاً ما تغطّيه وما لا تغطّيه.'];
             case 'source': return ['pack', RuleDesk::source($u, $pack(), $in, $s('source') ?: null)->pack_id, 'حُفظ المصدر'];
+            case 'watch': return ['pack', ($s1 = $source())->pack_id, SourceWatch::set($u, $s1, $s('on') === '1')->state === 'on' ? 'تُتابَع صفحتُه من الآن. اضغط «اقرأها الآن» لتبدأ.' : 'أُوقفت متابعتُه، ولا نعرف بعدها إن تغيّر نصُّه'];
+            case 'look':
+                abort_unless(RuleScope::writes($u), 403, RuleScope::denied($u) ?? 'متابعةُ النصوص لمن يكتب القواعد');
+
+                return ['pack', ($s1 = $source())->pack_id, SourceWatch::answer(SourceWatch::look($s1->id, true), $s1)];
+            case 'changed': return ['pack', SourceWatch::done($u, LawSourceChange::findOr($s('change'), fn () => abort(404)), $s('note'))->pack_id, 'كُتب ما وجدتَه. والقواعدُ التي تحتاج نظراً باقيةٌ في قائمتها.'];
             case 'rule': return ['edit', RuleDesk::start($u, $pack(), $s('kind'))->id, 'بدأت مسودةُ القاعدة'];
             case 'next': return ['edit', RuleDesk::next($u, LawRule::findOr($s('rule'), fn () => abort(404)))->id, 'بدأت نسخةٌ جديدةٌ بما في السابقة. السابقةُ تسري حتى تُعتمد هذه.'];
             case 'write':

@@ -34,6 +34,7 @@ final class BackupStopped
         'legal_entity_companies' => [['id'], ['proposed', 'verified'], ['state', 'live_key', 'ended_by', 'ended_at', 'end_reason'], 'company_id', 'ربط الملفات القانونية بالشركات'],
         // قاعدةٌ سُحبت أو حلّت غيرُها محلَّها: عودتُها حكمٌ قانونيٌّ نُقض
         'law_rule_versions' => [['id'], ['draft', 'signed', 'active'], ['state', 'ended_by', 'ended_at', 'end_reason', 'capped_to'], 'title', 'القواعد القانونية'],
+        'law_source_watches' => [['id'], ['on'], ['state', 'set_by', 'next_at'], 'url', 'متابعة النصوص القانونية'],
         'file_scans' => [['path_hash'], ['clean', 'too_large'], ['state', 'finding', 'engine', 'version', 'scanned_at'], 'path', 'الملفات المصابة'],
     ];
 

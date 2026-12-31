@@ -11,6 +11,7 @@ use App\Support\Insights\Strategy\Market\PageAddress;
 use App\Support\Law\Countries;
 use App\Support\Law\Facts\FactBook;
 use App\Support\Law\Facts\FactShape;
+use App\Support\Law\Sources\SourceWatch;
 use App\Support\Platform\Approvals\ApprovalWords;
 use App\Support\Platform\TwoPeople;
 use App\Support\Security\StepUp;
@@ -75,6 +76,7 @@ final class RuleDesk
             // ما وُقّع على قاعدةٍ تستند إليه صار جزءاً مما وُقّع عليه
             self::refuse(self::citing($s)->contains(fn (LawRuleVersion $x) => $x->state !== 'draft'), 'title', 'استندت إليه قاعدةٌ موقَّعة، فلا يتغيّر. سجّل المصدرَ الجديدَ وحدَه.');
             $s->update($v);
+            SourceWatch::moved($s);
             self::log("تعديلُ مصدرٍ في قواعد {$p->country}: {$s->title}");
 
             return $s;
@@ -84,7 +86,7 @@ final class RuleDesk
     /** النسخُ التي تستند إليه، إلا ما انتهى @return Collection<int, LawRuleVersion> */
     public static function citing(LawSource $s): Collection
     {
-        return LawRuleVersion::query()->with('rule.pack')->whereIn('rule_id', LawRule::where('pack_id', $s->pack_id)->select('id'))->whereIn('state', ['draft', 'signed', 'active'])->orderBy('id')->get()
+        return LawRuleVersion::query()->with('rule.pack')->where(fn ($q) => $q->whereIn('rule_id', LawRule::where('pack_id', $s->pack_id)->select('id'))->whereIn('state', ['draft', 'signed', 'active']))->oldest('id')->get()
             ->filter(fn (LawRuleVersion $v) => in_array((string) $s->id, array_column((array) $v->cites, 'source'), true))->values()->toBase();
     }
 
@@ -267,7 +269,7 @@ final class RuleDesk
             $v->state !== 'draft' => 'وُقّعت من قبل.',
             ! TwoPeople::isPerson($u) || RuleScope::qualification($u, (string) $v->rule?->pack?->country) === null => 'يوقّعها مؤهَّلٌ مسجَّلٌ لهذه الدولة.',
             self::lacks($v) !== [] => 'ينقصها: ' . implode('، ', self::lacks($v)) . '.',
-            default => null,
+            default => SourceWatch::standsInTheWay($v),
         };
     }
 
@@ -301,6 +303,7 @@ final class RuleDesk
             ($one = TwoPeople::samePerson($u, $others)) !== null => ApprovalWords::of($one),
             // من سُحب تأهيلُه بعد أن وقّع وقبل الاعتماد لا يقوم توقيعُه
             $signer === null || RuleScope::qualification($signer, (string) $v->rule?->pack?->country)?->id !== $v->qualified_id => 'لم يعد تأهيلُ من وقّعها قائماً. تُعاد، ويوقّعها مؤهَّل.',
+            ($changed = SourceWatch::standsInTheWay($v)) !== null => $changed,
             default => self::clash($v),
         };
     }

@@ -6,6 +6,7 @@ use App\Models\ComplianceItem;
 use App\Models\Document;
 use App\Models\FinDocument;
 use App\Models\GovernanceAct;
+use App\Models\LawSourceChange;
 use App\Models\LegalCase;
 use App\Models\LegalCaseCost;
 use App\Models\LegalDividendPayment;
@@ -28,7 +29,7 @@ use Tests\TestCase;
 /** الملفُّ القانوني من الهاتف: ما يُجاب به هو ما وُصف، ولا يقول أكثرَ ممّا في الشاشة */
 class LawMobileTest extends TestCase
 {
-    use LawFixture;
+    use RuleFixture;
 
     private const B = '/api/mobile/v1/ops/law';
 
@@ -50,8 +51,11 @@ class LawMobileTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        $this->bootLaw();
+        $this->bootRules();
         $this->fill();
+        $this->coverage();
+        $this->passed($this->ready());
+        LawSourceChange::create(['source_id' => $this->text->id, 'pack_id' => $this->pack->id, 'kind' => 'text', 'since' => now()->subDay(), 'seen_at' => now(), 'added' => [[1, 'سطرٌ تجريبيّ']], 'added_count' => 1, 'rules' => []]);
     }
 
     /** ملفٌّ فيه من كلِّ شيءٍ شيء */
@@ -106,6 +110,8 @@ class LawMobileTest extends TestCase
             'mobile.ops.law' => [self::B],
             'mobile.ops.law.new' => [self::B . '/entities/new', self::B . '/entities/new?company=' . $this->co->id],
             'mobile.ops.law.entity' => [$e, $e . '?on=2025-01-01', self::B . '/entities/' . $this->parent->id],
+            'mobile.ops.law.rules' => [$e . '/rules', $e . '/rules?on=2020-01-01'],
+            'mobile.ops.law.changes' => [self::B . '/changes'],
             'mobile.ops.law.edit' => [$e . '/edit'],
             'mobile.ops.law.access' => [$e . '/access'],
             'mobile.ops.law.company' => [self::B . '/companies/' . $this->co->id, self::B . '/companies/' . $this->co->id . '?on=2025-01-01', self::B . '/companies/' . $this->sister->id],
@@ -144,7 +150,7 @@ class LawMobileTest extends TestCase
         }
         $this->assertCount(count($gets), $met['owner']);
         $this->assertCount(count($gets), $met['private']);
-        $this->assertEqualsCanonicalizing(['mobile.ops.law', 'mobile.ops.law.entity', 'mobile.ops.law.company', 'mobile.ops.law.log', 'mobile.ops.law.case', 'mobile.ops.law.letter'], array_keys($met['plain']), 'والمحاضرُ من الخاصّ');
+        $this->assertEqualsCanonicalizing(['mobile.ops.law', 'mobile.ops.law.entity', 'mobile.ops.law.company', 'mobile.ops.law.log', 'mobile.ops.law.rules', 'mobile.ops.law.case', 'mobile.ops.law.changes', 'mobile.ops.law.letter'], array_keys($met['plain']), 'والمحاضرُ من الخاصّ');
     }
 
     /** كلُّ مفتاحٍ وُصف موجود، ولا مفتاحَ لم يوصف، والنوعُ والغيابُ كما وُصفا @param array<string, mixed> $of */

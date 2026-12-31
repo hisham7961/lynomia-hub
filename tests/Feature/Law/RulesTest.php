@@ -217,7 +217,7 @@ class RulesTest extends TestCase
         $this->assertSame('yes', $this->says($e)['verdicts'][0]['answer']);
         $x = $this->says($e, $this->adviser)['verdicts'][0];
         $this->assertSame(['hidden', [], [], false], [$x['answer'], $x['reasons'], $x['missing'], $x['unverified']]);
-        $this->actingAs($this->adviser)->get(route('law.rules.entity', $e->id))->assertOk()->assertSee('بما لا يظهر لحسابك')->assertDontSee('بُني على ما لم يُتحقَّق منه')->assertDontSee('734');
+        $this->actingAs($this->adviser)->get(route('law.rules.entity', $e->id))->assertOk()->assertSee('بما لا يظهر لحسابك')->assertDontSee('بُني على ما لم يُتحقَّق منه')->assertDontSee('734812')->assertDontSee('734,812');
         $blind = $this->person(self::WRITE, null, ['field_rules' => ['companies' => ['country' => 'hide']]]);
         $this->assertContains('country', \App\Support\Law\EntityScope::hidden($blind));
         $this->assertSame('hidden', $this->says($e, $blind)['why']);

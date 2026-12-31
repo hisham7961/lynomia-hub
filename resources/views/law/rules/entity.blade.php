@@ -3,7 +3,7 @@
 @section('content')
 @php
     use App\Support\Law\Rules\{RuleKinds, RuleScope, RuleValue, RuleWords, Verdicts};
-    $tone = ['yes' => 'wn', 'no' => '', 'unknown' => 'bad', 'hidden' => '']; $country = $of['country'] ? Verdicts::country($of['country']) : null; $reads = RuleScope::reads(auth()->user());
+    $tone = ['yes' => 'wn', 'no' => '', 'unknown' => '', 'hidden' => '']; $country = $of['country'] ? Verdicts::country($of['country']) : null; $reads = RuleScope::reads(auth()->user());
 @endphp
 <div class="lx-head" style="--mh:var(--teal)"><span class="lx-ico" aria-hidden="true">⚖️</span><div><h2>{{ $name }}</h2><p>ما تقوله القواعدُ المعتمدةُ{{ $country ? ' في ' . $country : '' }} عن هذا الكيان، في <bdi>{{ $of['day'] }}</bdi>.</p></div><div class="spacer"></div><a class="btn ghost" href="{{ route('law.entity', $e->id) }}">عُد إلى الملفّ</a></div>
 @if ($of['why'])

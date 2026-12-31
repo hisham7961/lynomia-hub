@@ -2,10 +2,13 @@
 
 namespace Tests\Feature\Law;
 
+use App\Models\LawSourceChange;
+use App\Models\LawSourceWatch;
 use App\Support\Law\Rules\QualifiedDesk;
 use App\Support\Law\Rules\RuleDesk;
 use App\Support\Law\Rules\RuleScope;
 use App\Support\Law\Rules\Verdicts;
+use App\Support\Law\Sources\SourceWatch;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -45,10 +48,7 @@ class RuleBackupTest extends TestCase
         $this->coverage();
         $kept = $this->passed($this->ready());
         $gone = $this->passed($this->ready());
-        $this->artisan('hub:backup')->assertExitCode(0);
-        $files = glob(storage_path('app/backups/hub-*.json')) ?: [];
-        usort($files, fn ($a, $b) => filemtime($b) <=> filemtime($a));
-        rename($files[0], $this->file = storage_path('app/backups/rules-' . Str::random(8) . '.json'));
+        $this->backup();
 
         RuleDesk::withdraw($this->second, $gone, 'نُقض مصدرُها');
         QualifiedDesk::revoke($this->second, (string) $gone->qualified_id, 'انتهى ترخيصُه');
@@ -70,5 +70,30 @@ class RuleBackupTest extends TestCase
         foreach (['law_rule_versions', 'law_rules', 'law_sources', 'law_packs', 'law_qualified'] as $t) DB::table($t)->delete();
         $this->assertSame(0, Artisan::call('hub:import', ['file' => $this->file]), Artisan::output());
         $this->assertSame([(string) $kept->id, (string) $gone->id], array_values(array_diff($live(), [(string) Verdicts::inForce('KW', '2027-03-10')->get(0)?->id])));
+    }
+
+    /** @param array<string, mixed> $with */
+    #[DataProvider('ways')]
+    public function test_yesterdays_backup_does_not_start_reading_a_page_that_was_stopped(array $with): void
+    {
+        SourceWatch::set($this->writer, $this->text, true);
+        $c = LawSourceChange::create(['source_id' => $this->text->id, 'pack_id' => $this->pack->id, 'kind' => 'text', 'seen_at' => now(), 'added' => [[1, 'سطرٌ تجريبيّ']], 'added_count' => 1, 'rules' => []]);
+        $this->backup();
+        SourceWatch::set($this->writer, $this->text->fresh(), false);
+        $this->assertSame(0, Artisan::call('hub:import', ['file' => $this->file] + $with), Artisan::output());
+        $this->assertSame('off', LawSourceWatch::where('source_id', $this->text->id)->sole()->state);
+        // وعلى قاعدةٍ فارغة تعود المتابعةُ وما رُصد
+        foreach (['law_source_changes', 'law_source_watches'] as $t) DB::table($t)->delete();
+        $this->assertSame(0, Artisan::call('hub:import', ['file' => $this->file]), Artisan::output());
+        $this->assertSame('on', LawSourceWatch::where('source_id', $this->text->id)->sole()->state);
+        $this->assertSame([[1, 'سطرٌ تجريبيّ']], LawSourceChange::query()->findOrFail($c->id)->added);
+    }
+
+    private function backup(): void
+    {
+        $this->artisan('hub:backup')->assertExitCode(0);
+        $files = glob(storage_path('app/backups/hub-*.json')) ?: [];
+        usort($files, fn ($a, $b) => filemtime($b) <=> filemtime($a));
+        rename($files[0], $this->file = storage_path('app/backups/rules-' . Str::random(8) . '.json'));
     }
 }

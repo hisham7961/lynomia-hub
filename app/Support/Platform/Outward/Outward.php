@@ -69,7 +69,7 @@ final class Outward
     public static function adopt(): void
     {
         foreach ([Webhook::query()->where('active', true), Flow::query()->where('enabled', true)] as $q) {
-            foreach ($q->orderBy('id')->get() as $m) {
+            foreach ($q->oldest('id')->get() as $m) {
                 if (self::runs($m) && self::standing($m) === null) self::write(Decision::BEFORE, self::RUNS[$m::class], self::label($m), null, self::destination($m), self::digest($m), $m);
             }
         }
@@ -125,7 +125,7 @@ final class Outward
 
     private static function last(Model $m): ?Decision
     {
-        return Decision::query()->where('subject_type', self::RUNS[$m::class])->where('subject_id', $m->getKey())->where('basis', '!=', Decision::PERSON)->orderByDesc('id')->limit(1)->get()->get(0);
+        return Decision::query()->where('subject_type', self::RUNS[$m::class])->where('subject_id', $m->getKey())->where('basis', '!=', Decision::PERSON)->latest('id')->first();
     }
 
     private static function said(Model $m): ?Decision

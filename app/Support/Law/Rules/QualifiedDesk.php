@@ -62,7 +62,7 @@ final class QualifiedDesk
             $q = LawQualified::whereKey($q->id)->lockForUpdate()->firstOrFail();
             self::refuse($q->revoked_at !== null, 'reason', 'سُحب من قبل.');
             $q->update(['revoked_at' => now(), 'revoked_by' => $by->id, 'revoked_reason' => hub_fit(trim($reason), 500)]);
-            if ($pack !== null) foreach (LawRuleVersion::query()->with('rule.pack')->whereIn('rule_id', LawRule::where('pack_id', $pack->id)->select('id'))->where('state', 'active')->where('qualified_id', $q->id)->orderBy('id')->get() as $v) RuleDesk::flag($v, 'سُحب تأهيلُ من وقّعها.');
+            if ($pack !== null) foreach (LawRuleVersion::query()->with('rule.pack')->where('state', 'active')->where('qualified_id', $q->id)->where(fn ($w) => $w->whereIn('rule_id', LawRule::where('pack_id', $pack->id)->select('id')))->oldest('id')->get() as $v) RuleDesk::flag($v, 'سُحب تأهيلُ من وقّعها.');
             hub_audit(self::AUDIT, null, null, 'سحب تأهيل ' . User::withTrashed()->whereKey($q->user_id)->value('name') . " لقواعد {$q->country}", ['reason' => hub_fit($reason, 300)]);
 
             return $q;
@@ -74,7 +74,7 @@ final class QualifiedDesk
     /** من يُسجَّل: حسابٌ قائمٌ يقرأ القواعد، غيرُ من يسجّله @return Collection<int, User> */
     public static function candidates(User $by): Collection
     {
-        return User::query()->with('role')->where('status', User::STATUS_ACTIVE)->whereKeyNot($by->id)->orderBy('name')->orderBy('id')->get()->filter(fn (User $u) => RuleScope::reads($u))->values()->toBase();
+        return User::query()->with('role')->where('status', User::STATUS_ACTIVE)->whereKeyNot($by->id)->oldest('name')->oldest('id')->get()->filter(fn (User $u) => RuleScope::reads($u))->values()->toBase();
     }
 
     private static function refuse(bool $when, string $field, string $why): void

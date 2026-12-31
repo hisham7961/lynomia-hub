@@ -37,8 +37,8 @@ final readonly class PageLook
     /** صفحةُ حارسٍ تطلب إثباتَ أنك إنسان، وقد تأتي بجوابٍ سليم */
     private const GUARDED = '~just a moment|attention required|verify (?:that )?you are|are you (?:a )?(?:human|robot)|captcha|access denied~i';
 
-    /** @param array<string, string> $lines */
-    private function __construct(public string $state, public array $lines = [], public ?string $title = null, public ?string $landed = null)
+    /** @param array<string, string> $lines @param ?string $text النصُّ كاملاً، لمن يقارن السطورَ بتمامها */
+    private function __construct(public string $state, public array $lines = [], public ?string $title = null, public ?string $landed = null, public ?string $text = null)
     {
     }
 
@@ -59,7 +59,7 @@ final readonly class PageLook
         $landed = PageAddress::of($got['url']);
         $asked = PageAddress::of($url);
 
-        return new self('read', $words === null ? $all : PageLines::of($text, $words), $title === '' ? null : $title, $landed instanceof PageAddress && $asked instanceof PageAddress && $landed->key !== $asked->key ? $landed->url : null);
+        return new self('read', $words === null ? $all : PageLines::of($text, $words), $title === '' ? null : $title, $landed instanceof PageAddress && $asked instanceof PageAddress && $landed->key !== $asked->key ? $landed->url : null, $text);
     }
 
     private static function miss(string $error, ?int $status, string $url): self

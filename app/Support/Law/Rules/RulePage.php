@@ -8,6 +8,7 @@ use App\Models\LawRule;
 use App\Models\LawRuleVersion;
 use App\Models\LawSource;
 use App\Models\User;
+use App\Support\Law\Sources\SourceWatch;
 use App\Support\Law\Countries;
 use Illuminate\Support\Collection;
 
@@ -40,7 +41,11 @@ final class RulePage
         $cited = [];
         foreach ($rules as $r) foreach ($r->versions as $v) if (in_array($v->state, ['signed', 'active'], true)) foreach ((array) $v->cites as $c) $cited[$c['source']][$r->id] = true;
 
-        return ['p' => $p, 'name' => Countries::name($p->country), 'rules' => $rules->reject(fn (LawRule $r) => $r->kind === RuleKinds::COVERAGE), 'coverage' => $rules->first(fn (LawRule $r) => $r->kind === RuleKinds::COVERAGE), 'sources' => $sources, 'cited' => array_map('count', $cited), 'day' => today()->toDateString()];
+        $changes = SourceWatch::changes($p->id);
+        $names = self::names($changes->pluck('done_by')->all());
+        $hit = LawRuleVersion::with('rule.pack')->whereIn('id', $changes->pluck('rules')->flatten()->filter()->unique()->values()->all())->orderBy('id')->get()->keyBy('id');
+
+        return ['watches' => SourceWatch::all($sources->pluck('id')->all()), 'changes' => $changes, 'done' => $names, 'hit' => $hit, 'p' => $p, 'name' => Countries::name($p->country), 'rules' => $rules->reject(fn (LawRule $r) => $r->kind === RuleKinds::COVERAGE), 'coverage' => $rules->first(fn (LawRule $r) => $r->kind === RuleKinds::COVERAGE), 'sources' => $sources, 'cited' => array_map('count', $cited), 'day' => today()->toDateString()];
     }
 
     /** @return array<string, mixed> */
