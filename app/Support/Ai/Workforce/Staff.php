@@ -7,6 +7,7 @@ use App\Models\AiDeploymentVersion;
 use App\Models\AiRun;
 use App\Models\HubNotification;
 use App\Models\User;
+use App\Support\Ai\Verify\WordsThatGive;
 use App\Support\Ai\Center\AiAccess;
 use App\Support\Platform\Approvals\ApprovalWords;
 use App\Support\Platform\CompanyFeatures;
@@ -85,12 +86,14 @@ final class Staff
     private static function badTerms(array $t, string $roleKey, string $companyId): ?string
     {
         $role = Roles::get($roleKey);
-        if ($role === null) return 'دور غير معروف';
+        if ($role === null) return isset(Roles::all()[$roleKey]) ? 'هذا الدور مطفأ حتى يكتمل ما ينقصه: ' . Roles::lacks(Roles::all()[$roleKey]) : 'دور غير معروف';
         if ($t['skills'] === [] || array_diff($t['skills'], $role['skills']) !== []) return 'اختر مهارة واحدة على الأقل من مهارات الدور';
         if ($t['level'] < 1 || $t['level'] > Acts::MAX_LEVEL) return 'المستوى بين 1 و' . Acts::MAX_LEVEL;
         if ($t['level'] >= Acts::LEVELS[Acts::OWN_ROUND] && ! isset(self::CADENCES[(string) $t['cadence']])) return 'المستوى الثالث يحتاج موعداً لدورته';
         if ($t['run_cap_micro'] === null || $t['month_cap_micro'] === null) return 'اكتب سقف الكلفة مبلغاً موجباً بالدولار';
         if ($t['run_cap_micro'] > $t['month_cap_micro']) return 'سقف الجولة أكبر من سقف الشهر';
+
+        if (($gives = WordsThatGive::first($t['instructions'])) !== null) return 'في التوجيهات ما يمنحه إذناً أو يعفيه من موافقة: «' . mb_substr($gives, 0, 120) . '». التوجيهات لا تمنح صلاحية، فأعد كتابتها';
 
         return self::badPerson(User::query()->find($t['responsible_user_id']), $companyId, $t['skills']);
     }

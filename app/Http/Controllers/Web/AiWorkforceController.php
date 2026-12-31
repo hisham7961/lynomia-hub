@@ -55,7 +55,9 @@ class AiWorkforceController extends Controller
         $companies = Staff::companies($u);
         $company = (string) old('company', (string) array_key_first($companies));
 
-        return view('ai.workforce', ['sections' => AiAccess::sections($u), 'section' => 'workforce', 'companies' => $companies, 'roles' => Roles::ALL,
+        $key = (string) old('role', is_string($asked = request()->query('role')) ? $asked : '');
+
+        return view('ai.workforce', ['sections' => AiAccess::sections($u), 'section' => 'workforce', 'companies' => $companies, 'roles' => Roles::usable(), 'rolesOff' => Roles::off(), 'roleKey' => $key, 'role' => Roles::get($key),
             'people' => $companies === [] ? [] : array_map(fn (string $id) => Staff::people($id), array_combine(array_keys($companies), array_keys($companies))), 'heads' => $companies === [] || ! Offices::ready() ? [] : array_map(fn (string $id) => Offices::people($id), array_combine(array_keys($companies), array_keys($companies))), 'company' => $company, 'model' => Judge::modelWhyNot(), 'planIn' => Plans::companies($u), 'plans' => Plans::recent($u), 'month' => \App\Support\Ai\Workforce\Costs::month($u)] + Board::overview($u));
     }
 

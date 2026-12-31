@@ -127,7 +127,7 @@ class GovernanceTest extends DigitalCase
         }
         foreach (array_keys(Roles::skills()) as $s) $this->assertContains($s, AskToolRegistry::current()->keys());
         $this->assertSame([], AskTools::WRITE_TOOLS);
-        foreach (Roles::ALL as $k => $role) {
+        foreach (Roles::usable() as $k => $role) {
             $this->assertSame([], array_diff($role['skills'], array_keys(Roles::skills())), $k);
             $this->assertSame([], array_diff(array_column($role['plan'], 0), $role['skills']), $k);
         }

@@ -61,16 +61,22 @@
 @endif
 
 @if ($companies)
-<section class="ai-form" aria-labelledby="wf-h2"><h3 id="wf-h2">موظف رقمي جديد</h3>
-    @foreach ($roles as $key => $role)
-    <details class="wf-role" @if (old('role') === $key) open @endif><summary><b>{{ $role['title'] }}</b> <span>{{ $role['about'] }}</span></summary>
-        <form method="POST" action="{{ route('ai.workforce.store') }}">@csrf<input type="hidden" name="role" value="{{ $key }}">
-            <div class="row"><label>اسمه<input class="inp" name="name" required maxlength="80" value="{{ old('role') === $key ? old('name') : $role['title'] }}"></label>
-                <label>الشركة<select class="inp" name="company">@foreach ($companies as $id => $c)<option value="{{ $id }}" @selected($id === $company)>{{ $c }}</option>@endforeach</select></label>
-                @if ($offices)<label>المكتب (اختياري)<select class="inp" name="office"><option value="">بلا مكتب</option>@foreach ($offices as $o)<option value="{{ $o['id'] }}" @selected(old('office') === $o['id'])>{{ $o['name'] }}، {{ $o['company']['name'] }}</option>@endforeach</select></label>@endif</div>
-            @include('ai.workforce._terms', ['key' => $key, 'role' => $role, 'people' => $people, 'names' => $companies])
-            <div><button class="btn p">اكتب شروطه</button></div></form></details>
+<section class="ai-form" id="new" aria-labelledby="wf-h2"><h3 id="wf-h2">موظف رقمي جديد@if ($role): {{ $role['title'] }}@endif</h3>
+    @if ($role)<p class="tk-hint">{{ $role['about'] }}</p>
+    <div class="wf-role"><form method="POST" action="{{ route('ai.workforce.store') }}">@csrf<input type="hidden" name="role" value="{{ $roleKey }}">
+        <div class="row"><label>اسمه<input class="inp" name="name" required maxlength="80" value="{{ old('name', $role['title']) }}"></label>
+            <label>الشركة<select class="inp" name="company">@foreach ($companies as $id => $c)<option value="{{ $id }}" @selected($id === $company)>{{ $c }}</option>@endforeach</select></label>
+            @if ($offices)<label>المكتب (اختياري)<select class="inp" name="office"><option value="">بلا مكتب</option>@foreach ($offices as $o)<option value="{{ $o['id'] }}" @selected(old('office') === $o['id'])>{{ $o['name'] }}، {{ $o['company']['name'] }}</option>@endforeach</select></label>@endif</div>
+        @include('ai.workforce._terms', ['key' => $roleKey, 'role' => $role, 'people' => $people, 'names' => $companies])
+        <div><button class="btn p">اكتب شروطه</button></div></form></div>
+    @endif
+    @foreach (\App\Support\Ai\Workforce\Roles::DIVISIONS as $div => $divName)
+    @php $of = array_filter($roles, fn (array $r) => $r['division'] === $div); @endphp
+    @if ($of)<details class="wf-role"><summary><b>{{ $divName }}</b> <span>{{ implode('، ', array_column($of, 'title')) }}</span></summary>
+        <ul class="wf-roles">@foreach ($of as $key => $r)<li><a href="{{ route('ai.workforce', ['role' => $key]) }}#new">{{ $r['title'] }}</a> {{ $r['about'] }}</li>@endforeach</ul></details>@endif
     @endforeach
+    <details class="wf-role"><summary><b>أدوار مطفأة</b> <span>{{ \App\Support\Platform\Counted::of(count($rolesOff), 'role') }}، ومع كل منها ما ينقصه</span></summary>
+        <ul class="wf-roles">@foreach ($rolesOff as $r)<li><b>{{ $r['title'] }}</b> ينقصه: {{ $r['lacks'] }}</li>@endforeach</ul></details>
 </section>
 @endif
 
