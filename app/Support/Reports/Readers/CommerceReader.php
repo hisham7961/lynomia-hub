@@ -98,7 +98,7 @@ final class CommerceReader implements ReportReader
             $some = $this->whole ? array_slice($this->read()['rows']->items(), ($page - 1) * $per, $per) : StockScreen::read($this->u, $this->f->company, $this->f->f['state'], $page, '', $per)['rows']->items();
 
             return array_map(fn (array $r) => ReportRun::row(['name' => $r['name'], 'state' => StockBook::STATES[$r['state']], 'free' => $r['free'], 'unit' => $r['unit'], 'rate' => $r['rate'], 'cover' => $r['cover'], 'incoming' => $r['incoming'],
-                'arrives' => $r['arrives'], 'suggest' => $r['suggest'], 'why' => $r['why'] ?? $r['suggest_why']], route('companystock.item', ['company' => $this->f->company, 'item' => $r['key']], false)), $some);
+                'arrives' => $r['arrives'], 'suggest' => $r['suggest'], 'why' => $r['why'] ?? $r['suggest_why'] ?? $r['rate_why']], route('companystock.item', ['company' => $this->f->company, 'item' => $r['key']], false)), $some);
         }
         $part = array_slice($this->all(), ($page - 1) * $per, $per, true);
         if ($this->d->key === 'customers') return array_values(array_map(fn (array $x) => ReportRun::row(['label' => $x['label'], 'customers' => $x['customers'], 'amount' => $x['amount'], 'share' => $x['share']]), $part));

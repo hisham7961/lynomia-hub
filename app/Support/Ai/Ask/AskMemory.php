@@ -296,9 +296,15 @@ final class AskMemory
     /** هل يُعرَض هذا الجوابُ المحفوظُ لصاحبه **الآن**؟ — كلُّ مصدرٍ يجتاز الحارسَ من جديد */
     public static function answerVisible(User $u, AskTurn $x): bool
     {
+        return self::stillReads($u, (array) $x->sources);
+    }
+
+    /** أيقرأ هذا كلَّ ما في هذه المصادر الآن؟ لجوابٍ محفوظ، ولسؤالٍ يجري (`AskWatch`) @param array<array-key, mixed> $sources `sourcesOf` */
+    public static function stillReads(User $u, array $sources): bool
+    {
         if (! AskPolicy::canAsk($u)) return false;
         $liveFindings = null;
-        foreach ((array) $x->sources as $s) {
+        foreach ($sources as $s) {
             $fields = (array) ($s['fields'] ?? []);
             // ملاحظاتُ المدقّق: كلُّ ملاحظةٍ بُني عليها الجوابُ يجب أن تبقى ظاهرةً له الآن بحارس المدقّق
             // (الشاهدُ كلُّه · الحقول · ليست عملَه · بوّابةُ المراجعة · لم تُرفَض ولم تُؤجَّل)

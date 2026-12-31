@@ -388,4 +388,56 @@ class FollowUpTest extends TestCase
         $this->manager->forceFill(['role_id' => $role->id])->save();
         $this->actingAs($this->manager->fresh())->get(route('followups.team'))->assertOk()->assertDontSee('تسليم التصميم النهائيّ')->assertSee('محجوب عن دورك')->assertDontSee($c->due_on->toDateString());
     }
+
+    public function test_a_client_or_deleted_record_or_old_meeting_is_not_read_and_reports_follow_the_same_rule(): void
+    {
+        $this->hubSetting('followup.minutes', '1');
+        $this->hubSetting('followup.comments', '1');
+        $client = $this->user('عميلٌ حاضر');
+        $client->forceFill(['account_type' => 'client'])->save();
+        $project = (string) Str::uuid();
+        DB::table('projects')->insert(['id' => $project, 'name' => 'محذوف', 'deleted_at' => now(), 'created_at' => now(), 'updated_at' => now()]);
+        DB::table('comments')->insert(['id' => (string) Str::uuid(), 'module' => 'projects', 'record_id' => $project, 'user_id' => $this->worker->id, 'body' => 'سأنهي الأمر غداً', 'created_at' => now()->subDays(2)]);
+        $this->minutes('أتولى أنا التحويل غداً.', ['created_by' => $client->id]);
+        $this->minutes('محضرٌ قديمٌ صُحّح أمس.', ['dt' => now()->subDays(60), 'updated_at' => now()->subDay()]);
+        $this->assertSame(0, $this->elsewhere([])['read']);
+        $this->assertSame(0, $this->calls);
+
+        $this->report(['next' => 'سأحوّل الدفعة غداً', 'created_by' => $client->id]);
+        $this->assertCount(0, CommitmentExtractor::pending());
+    }
+
+    public function test_one_broken_step_or_source_does_not_stop_the_rest(): void
+    {
+        $this->hubSetting('followup.minutes', '1');
+        $this->hubSetting('followup.comments', '1');
+        $this->minutes('يتولى الموظّف الملتزم تجهيزَ العرض.');
+        $task = (string) Str::uuid();
+        DB::table('tasks')->insert(['id' => $task, 'title' => 'م', 'status' => 'جديدة', 'assignee_id' => $this->worker->id, 'created_at' => now(), 'updated_at' => now()]);
+        DB::table('comments')->insert(['id' => (string) Str::uuid(), 'module' => 'tasks', 'record_id' => $task, 'user_id' => $this->worker->id, 'body' => 'سأسلّم التصميم غداً', 'created_at' => now()->subDays(5)]);
+        // حفظُ ما في المحضر يتعطّل
+        AiCommitment::creating(fn (AiCommitment $c) => $c->source_module === 'meetings' ? throw new \RuntimeException('عطل') : null);
+        [$this->at, $this->replies] = [0, [['commitments' => [['who' => 'الموظّف الملتزم', 'what' => 'تجهيز العرض', 'due' => null, 'quote' => 'يتولى الموظّف الملتزم تجهيزَ العرض']]],
+            ['commitments' => [['n' => 1, 'what' => 'تسليم التصميم', 'due' => null, 'quote' => 'سأسلّم التصميم غداً']]]]];
+        $this->artisan('hub:followup')->assertSuccessful();
+        $this->assertSame('comments', AiCommitment::query()->sole()->source_module);
+        $this->assertSame(1, HubNotification::query()->where('user_id', $this->worker->id)->where('kind', 'followup')->count(), 'والسؤالُ مضى');
+    }
+
+    public function test_what_was_assigned_in_a_meeting_is_not_said_to_be_his_words_and_goes_with_his_right_to_it(): void
+    {
+        $this->hubSetting('followup.minutes', '1');
+        $this->minutes('يتولى الموظّف الملتزم تجهيزَ العرض.');
+        $this->elsewhere([['who' => 'الموظّف الملتزم', 'what' => 'تجهيز العرض', 'due' => null, 'quote' => 'يتولى الموظّف الملتزم تجهيزَ العرض']]);
+        $pages = fn () => array_map(fn (string $r) => (string) $this->actingAs($this->worker->fresh())->get(route($r))->assertOk()->getContent(), ['followups.mine', 'morning']);
+        foreach ($pages() as $html) {
+            $this->assertStringContainsString('تجهيز العرض', $html);
+            $this->assertStringContainsString('أُسند إليك في اجتماعِ', $html);
+            $this->assertStringNotContainsString('قلتَه', $html);
+        }
+        $this->worker->role->forceFill(['field_rules' => ['meetings' => ['notes' => 'hide']]])->save();
+        [$mine, $morning] = $pages();
+        $this->assertStringNotContainsString('تجهيز العرض', $mine . $morning);
+        $this->assertStringContainsString('محجوبٌ عنك', $mine);
+    }
 }

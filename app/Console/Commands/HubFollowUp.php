@@ -32,20 +32,43 @@ class HubFollowUp extends Command
         if ($dry) $this->warn('وضعُ المعاينة — لا نداءَ ولا كتابة');
 
         $gc = null;
-        $x = CommitmentExtractor::run($gc, $dry);
-        $this->line("الاستخراج: {$x['reports']} تقريراً · {$x['found']} التزاماً جديداً · {$x['calls']} نداءً"
-            . ($x['code'] ? " · توقّف: {$x['code']}" : ''));
+        $ok = $this->step('الاستخراج', function () use (&$gc, $dry) {
+            $x = CommitmentExtractor::run($gc, $dry);
+            $this->line("الاستخراج: {$x['reports']} تقريراً · {$x['found']} التزاماً جديداً · {$x['calls']} نداءً"
+                . ($x['code'] ? " · توقّف: {$x['code']}" : ''));
+        });
 
-        $e = CommitmentsElsewhere::run($gc, $dry);
-        $this->line("المحاضر والتعليقات: {$e['read']} قُرئ · {$e['found']} التزاماً جديداً · {$e['calls']} نداءً" . ($e['code'] ? " · توقّف: {$e['code']}" : ''));
+        $ok = $this->step('المحاضر والتعليقات', function () use (&$gc, $dry) {
+            $e = CommitmentsElsewhere::run($gc, $dry);
+            $this->line("المحاضر والتعليقات: {$e['read']} قُرئ · {$e['found']} التزاماً جديداً · {$e['calls']} نداءً" . ($e['code'] ? " · توقّف: {$e['code']}" : ''));
+        }) && $ok;
 
-        $r = CommitmentResolver::run($gc, $dry);
-        $this->line("الإغلاقُ بالدليل: {$r['closed']} أُغلق · {$r['deferred']} أُمهل · {$r['calls']} نداءً"
-            . ($r['code'] ? " · توقّف: {$r['code']}" : ''));
+        $ok = $this->step('الإغلاقُ بالدليل', function () use (&$gc, $dry) {
+            $r = CommitmentResolver::run($gc, $dry);
+            $this->line("الإغلاقُ بالدليل: {$r['closed']} أُغلق · {$r['deferred']} أُمهل · {$r['calls']} نداءً"
+                . ($r['code'] ? " · توقّف: {$r['code']}" : ''));
+        }) && $ok;
 
-        $s = FollowUpSender::run($dry);
-        $this->info("الأسئلة: {$s['asked']} التزاماً لـ{$s['users']} موظّفاً · مُصعَّد: {$s['escalated']}");
+        $ok = $this->step('الأسئلة', function () use ($dry) {
+            $s = FollowUpSender::run($dry);
+            $this->info("الأسئلة: {$s['asked']} التزاماً لـ{$s['users']} موظّفاً · مُصعَّد: {$s['escalated']}");
+        }) && $ok;
 
-        return self::SUCCESS;
+        return $ok ? self::SUCCESS : self::FAILURE;
+    }
+
+    /** خطوةٌ تعطّلت تُبلَّغ وتُقال، ولا تمنع ما بعدها */
+    private function step(string $name, \Closure $do): bool
+    {
+        try {
+            $do();
+
+            return true;
+        } catch (\Throwable $e) {
+            report($e);
+            $this->error("{$name}: تعطّلت، وسُجّل السبب");
+
+            return false;
+        }
     }
 }

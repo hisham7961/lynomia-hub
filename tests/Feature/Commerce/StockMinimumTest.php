@@ -89,6 +89,28 @@ class StockMinimumTest extends TestCase
         $this->assertNull($this->row(12)[1]);
     }
 
+    public function test_والحدُّ_لا_يمحو_لماذا_لا_معدّلَ_في_الأداة_والقائمة_والتقرير(): void
+    {
+        $this->order('2026-12-30', [[12, '1', ['quantity' => '3', 'uom_odoo_id' => 9]]]);
+        $this->item(13, 'ثالثٌ لم يُبع');
+        $this->stock(13, '1');
+        $this->write(12, '10');
+        $this->write(13, '10');
+        $u = $this->reader([$this->co->id], self::EDITS);
+        $rows = StockBook::forReader($u, $this->co->id)->rows();
+        [$mixed, $none] = [$rows[$this->key(12)], $rows[$this->key(13)]];
+        $this->assertSame(['reorder', false, null, 'reorder', true, StockBook::NO_SALES], [$mixed['state'], $mixed['no_sales'], $mixed['sold'], $none['state'], $none['no_sales'], $none['rate_why']]);
+        $this->assertStringContainsString('وحدةُ القياس', $mixed['rate_why']);
+        $this->assertSame([true, null], [$rows[$this->key(11)]['rate'] !== null, $rows[$this->key(11)]['rate_why']]);
+        $this->actingAs($u)->get(route('companystock.index', ['company' => $this->co->id, 'state' => 'reorder']))->assertOk()->assertSee($mixed['rate_why'])->assertSee(StockBook::NO_SALES);
+
+        $u->role->forceFill(['flags' => [AskPolicy::FLAG => 1] + (array) $u->role->flags])->save();
+        $say = fn (string $item) => AskTools::run('hub_stock_cover', ['item' => $item], $u->fresh())['rows'][0];
+        $this->assertStringContainsString('ومعدّلُ البيع غيرُ معلوم: وحدةُ القياس', $say('راكد')['why']);
+        $this->assertNull($say('راكد')['sold']);
+        $this->assertSame('0 في 90 يوماً', $say('ثالث')['sold']);
+    }
+
     public function test_وما_طُلب_من_المورّد_إن_جُهل_فلا_اقتراح(): void
     {
         $this->write(12, '10');

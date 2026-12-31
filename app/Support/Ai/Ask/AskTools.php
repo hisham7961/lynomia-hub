@@ -375,7 +375,7 @@ final class AskTools
         $truncated = $rows->count() > self::MAX_ROWS;
         self::read($u, $module, $rows->take(self::MAX_ROWS)->pluck('id'), $fields);
 
-        return ['level' => self::askedBy($u, $module, $filters, $fields)] + self::ok('hub_list', $module,
+        return ['level' => self::askedBy($u, $module, $filters, $fields), 'filters' => $filters] + self::ok('hub_list', $module,
             self::project($rows->take(self::MAX_ROWS), $fields), $truncated);
     }
 
@@ -438,6 +438,7 @@ final class AskTools
         $r['count'] = (int) $q->count();
         $r['level'] = self::askedBy($u, $module, $filters, $fields);
         $r['by'] = self::spell($filters, $def);
+        $r['filters'] = $filters;
 
         return $r;
     }
@@ -822,6 +823,10 @@ final class AskTools
             $k = (string) ($f['key'] ?? '');
             if ($k === '') continue;
             $map[$k] = (string) ($f['col'] ?? $k);
+        }
+        // الصفُّ يُقصّ بعد حقولٍ معدودة: عملتُه تُقدَّم كي لا يصل مبلغُه بلا عملة
+        if (isset($map['currency']) && array_search('currency', array_keys($map), true) >= AskContext::MAX_FIELDS_PER_ROW) {
+            $map = array_slice($map, 0, 3, true) + ['currency' => $map['currency']] + $map;
         }
 
         return $map;

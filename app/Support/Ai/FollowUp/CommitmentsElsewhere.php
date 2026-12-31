@@ -36,6 +36,9 @@ final class CommitmentsElsewhere
 
     private const PER_SOURCE = 5;
 
+    /** عمرُ الاجتماع بيومه هو لا بيوم تعديل محضره: محضرٌ كُتب متأخّراً يُقرأ، وتصحيحُ محضرٍ قديمٍ لا يوقظ وعودَه */
+    private const MEETING_DAYS = 45;
+
     /** الوعدُ نفسُه من مصدرين في هذه الأيّام وعدٌ واحد */
     private const SAME_DAYS = 30;
 
@@ -70,9 +73,19 @@ final class CommitmentsElsewhere
                 $res = $source === 'meetings' ? self::askMinutes($gc, $chunk[0]) : self::askComments($gc, $chunk);
                 $out['calls']++;
                 // المؤشّرُ لا يتقدّم فوق ما لم يُقرأ
-                if (! $res['ok']) return ['code' => $res['code']] + $out;
+                if (! $res['ok']) {
+                    $out['code'] = $res['code'];
+                    if ($gc->stopsBatch((string) $res['code'])) return $out;
+                    continue 2;   // عيبٌ في هذا المصدر وحدَه: الآخرُ يُقرأ
+                }
                 $found = array_filter((array) ($res['json']['commitments'] ?? []), 'is_array');
-                $out['found'] += $source === 'meetings' ? self::fromMinutes($chunk[0], $found) : self::fromComments($chunk, $found);
+                try {
+                    $out['found'] += $source === 'meetings' ? self::fromMinutes($chunk[0], $found) : self::fromComments($chunk, $found);
+                } catch (\Throwable $e) {
+                    // قُرئ ودُفع ثمنُه: يُبلَّغ عن عطبه ويمضي المؤشّر، فلا يحبس نصٌّ واحدٌ ما بعده في كلِّ جولة
+                    report($e);
+                    $out['code'] = 'STORE_FAILED';
+                }
                 $last = $chunk[$chunk->count() - 1];
                 Settings::put(self::CURSORS[$source], $last->at . '|' . $last->id, 'followup');
             }
@@ -97,14 +110,19 @@ final class CommitmentsElsewhere
     /** @return Collection<int, \stdClass> محاضرُ كُتبت أو عُدّلت بعد المؤشّر */
     private static function minutes(): Collection
     {
-        return self::after('meetings', DB::table('meetings')->whereNull('deleted_at')->whereRaw("TRIM(COALESCE(notes, '')) <> ''")
+        return self::after('meetings', DB::table('meetings')
+            // محضرٌ قديمٌ بلا كاتبٍ مسجَّلٍ يُقرأ، وما كتبه عميلٌ لا
+            ->where(fn ($w) => $w->whereNull('created_by')->orWhere(fn ($x) => FollowUp::byStaff($x, 'meetings.created_by')))->whereNull('deleted_at')->whereRaw('COALESCE(dt, created_at) >= ?', [today()->subDays(self::MEETING_DAYS)->toDateTimeString()])->whereRaw("TRIM(COALESCE(notes, '')) <> ''")
             ->where(fn ($w) => $w->whereNull('status')->orWhere('status', '!=', 'مُلغى')), 'updated_at', self::MINUTES_PER_RUN, ['id', 'dt', 'notes', 'parts', 'created_by', 'project_id', 'company_id', 'updated_at as at']);
     }
 
     /** @return Collection<int, \stdClass> */
     private static function comments(): Collection
     {
-        return self::after('comments', DB::table('comments')->whereNull('deleted_at')->whereIn('module', self::ON)->whereNotNull('record_id')
+        // سجلٌّ محذوفٌ لا يُقرأ تعليقُه، ولا تعليقُ عميل
+        $live = fn ($w) => array_map(fn (string $m) => $w->orWhere(fn ($x) => $x->where('module', $m)->whereExists(fn ($q) => $q->selectRaw('1')->from($t = (string) hub_mod($m)['table'])->whereColumn($t . '.id', 'comments.record_id')->whereNull($t . '.deleted_at'))), self::ON);
+
+        return self::after('comments', FollowUp::byStaff(DB::table('comments'), 'comments.user_id')->whereNull('comments.deleted_at')->where(function ($w) use ($live) { $live($w); })
             ->when(hub_has_col('tasks', 'private'), fn ($q) => $q->where(fn ($w) => $w->where('module', '!=', 'tasks')->orWhereNotExists(fn ($q) => $q->selectRaw('1')->from('tasks')->whereColumn('tasks.id', 'comments.record_id')->where('tasks.private', true)))),
             'created_at', self::COMMENTS_PER_RUN, ['id', 'module', 'record_id', 'user_id', 'body', 'created_at as at']);
     }
@@ -182,7 +200,9 @@ final class CommitmentsElsewhere
     {
         $words = fn (?string $s) => array_unique(array_filter(explode(' ', Text::norm($s)), fn (string $w) => $w !== ''));
         $quote = $words($quote);
-        foreach (FollowUp::models(AiCommitment::query()->where('user_id', $userId)->where('said_on', '>=', today()->subDays(self::SAME_DAYS)->toDateString())->orderBy('id')->get()) as $c) {
+        foreach (FollowUp::models(AiCommitment::query()->where('user_id', $userId)
+            // والمصدرُ نفسُه بلا حدٍّ لعمره، كما يمنع المفتاحُ الفريد (`dedupe`)
+            ->where(fn ($w) => $w->where('said_on', '>=', today()->subDays(self::SAME_DAYS)->toDateString())->orWhere(fn ($x) => $x->where('source_module', $source)->where('source_id', $id)))->orderBy('id')->get()) as $c) {
             // تقريران يذكران الوعدَ نفسَه: كما كان، يُتابع كلٌّ منهما
             if (! ($source === 'updates' && $c->source_module === 'updates') && Text::norm($c->what) === Text::norm($what)) return true;
             if ($source === 'updates' || $c->source_module !== $source || (string) $c->source_id !== $id) continue;
@@ -203,6 +223,18 @@ final class CommitmentsElsewhere
         $c = DB::table('comments')->whereNull('deleted_at')->where('id', $id)->first(['module', 'record_id', 'internal']);
 
         return $c !== null && in_array($c->module, self::ON, true) && AskTools::sees($u, (string) $c->module, (string) $c->record_id);
+    }
+
+    /** أيُقال نصُّه لهذا القارئ الآن؟ يُسأل في كلِّ موضعٍ يُطبع فيه `what`: شاشةٌ وصباحٌ وإشعار */
+    public static function reads(User $u, AiCommitment $c): bool
+    {
+        return self::sees($u, (string) $c->source_module, (string) $c->source_id);
+    }
+
+    /** كيف صار عليه: قاله، أو أُسند إليه */
+    public static function how(AiCommitment $c): string
+    {
+        return $c->source_module === 'meetings' ? 'أُسند إليك في اجتماعِ' : 'قلتَه في';
     }
 
     /** @return array{said: string, link: string, url: ?string} أين قيل، ورابطُه لمن يراه */

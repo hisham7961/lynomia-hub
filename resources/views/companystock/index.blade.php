@@ -33,7 +33,7 @@
             <div class="who"><b><a href="{{ route('companystock.item', ['company' => $company, 'item' => $r['key']]) }}">{{ $r['name'] }}</a></b>
                 <small><em>{{ \App\Support\Metrics\Commerce\StockBook::STATES[$r['state']] }}</em>@if (($r['class'] ?? '-') !== '-')، فئة {{ $abc[$r['class']] }}@endif<br>المتاح {{ $n($r['free']) }}@if ($r['unit']) {{ $r['unit'] }}@endif{{ '' }}@if ($r['rate'] !== null)، يُباع {{ $n($r['rate']) }} كلَّ يوم@endif{{ '' }}@if ($r['incoming'] !== null && $r['incoming'] !== '0')، وفي الطريق {{ $n($r['incoming']) }}@if ($r['late']) فات موعدُها@elseif ($r['arrives']) تصل <bdi>{{ $r['arrives'] }}</bdi>@endif{{ '' }}@endif</small></div>
             <div class="track" aria-hidden="true">@if ($r['cover'] !== null)<i style="--w:{{ min(100, (int) round($r['cover'] * 100 / 60)) }}%"></i>@endif @if ($reach !== null)<s style="--w:{{ min(100, (int) round($reach * 100 / 60)) }}%"></s>@endif</div>
-            <div class="val">@if ($r['cover'] === null)<small>{{ $r['why'] ?? 'لا بيعَ في 90 يوماً' }}</small>@else{{ $r['cover'] === 0 ? 'لا رصيد' : \App\Support\Platform\Counted::of((int) $r['cover'], 'day') }} @endif
+            <div class="val">@if ($r['cover'] === null)<small>{{ $r['rate_why'] }}</small>@else{{ $r['cover'] === 0 ? 'لا رصيد' : \App\Support\Platform\Counted::of((int) $r['cover'], 'day') }} @endif
                 <small>@if ($r['suggest'] !== null)اطلب نحو {{ $n($r['suggest']) }}@elseif ($r['cover'] !== null){{ $r['suggest_why'] }}@endif</small></div></li>@endforeach</ol>
     @include('partials.pagination', ['paginator' => $s['rows']])
 @endif

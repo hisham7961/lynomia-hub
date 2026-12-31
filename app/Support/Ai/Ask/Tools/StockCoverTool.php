@@ -57,7 +57,7 @@ final class StockCoverTool implements AskTool
         $s = StockScreen::read($u, $c->id, $find === '' ? (string) ($args['state'] ?? 'needs') : 'all', 1, $find, self::rows());
         if ($s['state'] !== 'ok') return AskToolResult::unavailable((string) $s['reason']);
 
-        $rows = array_map(fn (array $r) => ['item' => $r['name'], 'state' => StockBook::STATES[$r['state']], 'unit' => $r['unit'], 'available' => $r['free'], 'sold_per_day' => $r['rate'], 'sold' => $r['sold'] === null || $r['rate_days'] === null ? $r['sold'] : "{$r['sold']} في {$r['rate_days']} يوماً", 'days_of_cover' => $r['cover'], 'runs_out' => $r['runs_out'],
+        $rows = array_map(fn (array $r) => ['item' => $r['name'], 'state' => StockBook::STATES[$r['state']], 'unit' => $r['unit'], 'available' => $r['free'], 'sold_per_day' => $r['rate'], 'sold' => $r['sold'] === null && $r['no_sales'] ? '0 في ' . StockBook::RATE_DAYS . ' يوماً' : ($r['sold'] === null || $r['rate_days'] === null ? $r['sold'] : "{$r['sold']} في {$r['rate_days']} يوماً"), 'days_of_cover' => $r['cover'], 'runs_out' => $r['runs_out'],
             'ordered_not_received' => $r['incoming'], 'arrives' => $r['arrives'], 'suggested_quantity' => $r['suggest'], 'why' => self::why($r)], $s['rows']->items());
         $link = route('companystock.index', ['company' => $c->id]);
         // الأصنافُ تُصنَّف من المخزون والبيع والشراء معاً، فعمرُها عمرُ أقدمها
@@ -95,6 +95,8 @@ final class StockCoverTool implements AskTool
     private static function why(array $r): string
     {
         return implode('، ', array_filter([$r['why'] ?? $r['suggest_why'] ?? self::BASIS[$r['suggest_from'] ?? ''] ?? null,
+            // الحالُ من الحدّ الأدنى، والبيعُ غيرُ معلوم: يُقالان معاً
+            $r['rate_why'] === null || in_array($r['rate_why'], [$r['why'], $r['suggest_why']], true) || $r['no_sales'] ? null : 'ومعدّلُ البيع غيرُ معلوم: ' . $r['rate_why'],
             $r['lead'] === null ? null : 'مهلةُ التوريد المخطَّطة ' . \App\Support\Platform\Counted::of((int) $r['lead'], 'day'), $r['minimum'] === null ? null : 'والحدُّ الأدنى ' . $r['minimum']]));
     }
 

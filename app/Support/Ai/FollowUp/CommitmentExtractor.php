@@ -87,7 +87,7 @@ final class CommitmentExtractor
     {
         $floor = now()->subDays(FollowUp::lookbackDays())->toDateTimeString();
         [$at, $id] = array_pad(explode('|', (string) setting(self::CURSOR, ''), 2), 2, '');
-        $q = DB::table('work_updates')->whereNull('deleted_at')->whereNotNull('created_by')
+        $q = FollowUp::byStaff(DB::table('work_updates'), 'work_updates.created_by')->whereNull('deleted_at')
             ->where('created_at', '<', now()->toDateTimeString())
             ->where(fn ($w) => $w->whereRaw("TRIM(COALESCE(next, '')) <> ''")->orWhereRaw("TRIM(COALESCE(doing, '')) <> ''"));
 

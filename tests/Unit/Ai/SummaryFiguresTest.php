@@ -104,4 +104,19 @@ class SummaryFiguresTest extends TestCase
         $this->assertNotNull(FiguresFromTheData::note($line, self::data('kpi')), 'والسطرُ نفسُه روايةً يُنبَّه عليه');
         $this->assertNotNull(FiguresFromTheData::note($x = 'خسرنا 900 د.ك فارفع الرضا.', self::data('kpi'), [], [$x]));
     }
+
+    public function test_two_currencies_are_never_added_or_compared_and_each_still_adds_up_alone(): void
+    {
+        $said = ['reports' => [['done' => 'صرفنا 140 دينار'], ['done' => 'صرفنا 260 دولار'], ['done' => 'صرفنا 110 دولار'], ['done' => 'ودفعنا 65 د.ك للمورد']]];
+        $rows = ['rows' => [['amount' => 140, 'hours' => 120, 'currency' => 'KWD'], ['amount' => 260, 'hours' => 90, 'currency' => 'USD'], ['amount' => 110, 'hours' => 30, 'currency' => 'USD']], 'total' => 510];
+        $facts = ['by_currency' => ['KWD' => 140, 'USD' => 260]];
+        foreach ([[$said, 'المجموع 400 دولار.'], [$said, 'المجموع 250 دينار.'], [$rows, 'المجموع 400 دولار.'], [$rows, 'الأوّل 53.8% من الثاني.'], [$facts, 'الفرق 120 دولار.'], [$facts, 'حصّة الدينار 35%.'],
+            // ومجموعُ عملةٍ لا يُقال بغيرها، ولا ما يجمعه السطرُ نفسُه
+            [$said, 'المجموع 370 دينار.'], [$said, 'صرفنا 140 دينار و260 دولار، والمجموع 400 دولار.'], [$said, 'صرفنا 140 دينار و$260، أي $400.']] as [$data, $line]) {
+            $this->assertNotNull(FiguresFromTheData::note($line, $data), $line);
+        }
+        foreach ([[$said, 'المجموع 370 دولار.'], [$said, 'المجموع 205 دينار.'], [$said, 'صرفنا 260 دولار و110 دولار، أي 370 دولار.'], [$rows, 'المجموع 370 دولار.'], [$rows, 'عملوا 240 ساعة.']] as [$data, $line]) {
+            $this->assertNull(FiguresFromTheData::note($line, $data), $line);
+        }
+    }
 }

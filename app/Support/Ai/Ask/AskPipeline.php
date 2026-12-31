@@ -246,6 +246,7 @@ final class AskPipeline
             if ($opened['stop'] !== null) {
                 return self::fail($opened['stop'], $correlation, $started, $gen, ['ctx' => $ctx, 'profile' => (string) $profile->key]);
             }
+            $watch?->read($ctx->sources());
             $history   = $opened['history'];
             $requested = array_column($history, 'tool');
             $executed  = $read = count($history);
@@ -367,6 +368,7 @@ final class AskPipeline
             $executed++;
             $result = $sample === null ? AskTools::run($tool, $args, $u) : $sample->read($tool, $args);
             $added  = $ctx->addResult($result);
+            $watch?->read($ctx->sources());
             if ($added['accepted']) $read++;
             if ($progress) {
                 $mod = is_string($result['module'] ?? null) ? hub_mod((string) $result['module']) : null;

@@ -18,14 +18,15 @@
     <div class="pe-say"><span class="bdg">مكتوم</span> <span class="sub">كتمتَ إشعاراتِ المتابعة من تفضيلاتك — الالتزاماتُ تظهر هنا، ولا تصلك أسئلة.</span></div>
 @endif
 
+@php $reads = fn ($c) => \App\Support\Ai\FollowUp\CommitmentsElsewhere::reads(auth()->user(), $c); $veiled = 'نصُّه محجوبٌ عنك: لم يعد مصدرُه مفتوحاً لك'; @endphp
 <div class="pe-chase">
 @forelse ($open->sortBy(fn ($c) => (string) $c->due_on) as $c)
     @php $dl = $c->due_on ? (int) today()->diffInDays($c->due_on, false) : null; @endphp
     <article class="{{ $dl !== null && $dl < 0 ? 'late' : ($dl === 0 ? 'now' : '') }}"><div class="when"><b>{{ $dl === null ? '—' : abs($dl) }}</b><span>{{ $dl === null ? 'بلا موعد' : ($dl < 0 ? 'يوماً تأخّراً' : ($dl === 0 ? 'الموعدُ اليوم' : 'يوماً باقية')) }}</span></div>
         <div class="what">
-            <b>{{ $c->what }}</b>
+            <b>{{ $reads($c) ? $c->what : $veiled }}</b>
             <span class="bdg {{ $c->status === 'escalated' ? 'bad' : '' }}">{{ \App\Support\Ai\FollowUp\FollowUp::STATUS_LABELS[$c->status] ?? $c->status }}</span>
-            <span class="sub">قلتَه في {{ $c->said_on?->toDateString() }} · الموعد {{ $c->due_on?->toDateString() }}
+            <span class="sub">{{ \App\Support\Ai\FollowUp\CommitmentsElsewhere::how($c) }} {{ $c->said_on?->toDateString() }} · الموعد {{ $c->due_on?->toDateString() }}
                 @if ($c->asked_count) · سُئلتَ {{ $c->asked_count }} مرّة @endif</span>
         </div>
         @php $at = \App\Support\Ai\FollowUp\CommitmentsElsewhere::where(auth()->user(), $c); @endphp
@@ -56,7 +57,7 @@
             <thead><tr><th>الالتزام</th><th>الحالة</th><th>أغلقه</th><th>متى</th></tr></thead>
             <tbody>
             @foreach ($closed->take(20) as $c)
-                <tr><td>{{ $c->what }}</td><td>{{ \App\Support\Ai\FollowUp\FollowUp::STATUS_LABELS[$c->status] ?? $c->status }}</td>
+                <tr><td>{{ $reads($c) ? $c->what : $veiled }}</td><td>{{ \App\Support\Ai\FollowUp\FollowUp::STATUS_LABELS[$c->status] ?? $c->status }}</td>
                     <td>{{ ['ai' => '🤖 بالدليل', 'user' => 'أنت', 'manager' => 'مديرك'][$c->closed_by] ?? '—' }}</td>
                     <td class="sub">{{ $c->closed_at?->diffForHumans() }}</td></tr>
             @endforeach

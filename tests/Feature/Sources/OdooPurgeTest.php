@@ -163,7 +163,7 @@ class OdooPurgeTest extends TestCase
             if (Schema::hasColumn($t['name'], 'connection_id')) $has[] = $t['name'];
         }
         sort($has);
-        $listed = [...array_keys(ConnectionData::TABLES), 'odoo_private_routes'];   // والإذنُ يسقط مع الاتصال لا مع بياناته
+        $listed = [...array_keys(ConnectionData::TABLES), ...ConnectionData::WRITTEN, 'odoo_private_routes'];   // والإذنُ يسقط مع الاتصال لا مع بياناته
         sort($listed);
         $this->assertSame($listed, $has);
     }
