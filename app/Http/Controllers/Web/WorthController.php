@@ -18,7 +18,7 @@ class WorthController extends StrategySectionController
 {
     protected const SECTION = SectionAccess::VALUE;
 
-    protected const NAMES = ['name' => 'اسم التحسين', 'on' => 'السجل', 'gauge' => 'المقياس', 'days' => 'أيام القياس', 'expected' => 'كم ننتظر', 'note' => 'السبب', 'why' => 'السبب', 'amount' => 'القيمة', 'cost' => 'الكلفة', 'cost_currency' => 'عملة الكلفة', 'beside' => 'ما حدث غيره'];
+    protected const NAMES = ['name' => 'اسم التحسين', 'on' => 'السجل', 'gauge' => 'المقياس', 'days' => 'أيام القياس', 'expected' => 'كم ننتظر', 'note' => 'السبب', 'why' => 'السبب', 'amount' => 'القيمة', 'cost' => 'الكلفة', 'cost_currency' => 'عملة الكلفة', 'beside' => 'ما حدث غيره', 'lesson' => 'ما تعلّمناه'];
 
     /** قواعدُ الكتابة، يقرؤها الجوال @return array<string, list<mixed>> */
     public static function rules(string $of): array
@@ -29,6 +29,7 @@ class WorthController extends StrategySectionController
         return match ($of) {
             'open' => ['name' => ['required', 'string', 'max:160'], 'on' => ['required', 'string', 'regex:/^(' . implode('|', array_keys(Work::KINDS)) . '):[0-9a-f-]{36}$/i'], 'gauge' => ['required', 'string', 'max:80'], 'days' => ['required', Rule::in(array_keys(WorthDesk::DAYS))]] + $hope,
             'expect' => ['expected' => ['required', 'string', $number]] + $hope,
+            'learn' => ['lesson' => ['required', 'string', 'max:600']],
             'drop' => ['why' => ['required', 'string', 'max:300']],
             'attest' => ['amount' => ['required', 'string', 'regex:/^-?\d{1,15}(\.\d{1,6})?$/'], 'cost' => ['nullable', 'string', 'regex:/^\d{1,14}(\.\d{1,3})?$/'], 'cost_currency' => ['nullable', Rule::in(RivalDesk::CURRENCIES)], 'beside' => ['required', 'string', 'max:2000'], 'note' => ['nullable', 'string', 'max:600'], 'seen' => ['required', 'string', 'size:64']],
             default => throw new \InvalidArgumentException($of),
@@ -42,7 +43,7 @@ class WorthController extends StrategySectionController
         $writes = $company !== null && SectionAccess::mayWrite(self::SECTION, $u, $company);
         [$module, $record] = explode(':', hub_str($r->input('on')), 2) + [1 => ''];
 
-        return view('value.index', ['companies' => $companies, 'company' => $company, 'mayWrite' => $writes, 'attests' => hub_flag($u, 'approve') && $writes, 'on' => "{$module}:{$record}",
+        return view('value.index', ['companies' => $companies, 'company' => $company, 'mayWrite' => $writes, 'attests' => hub_flag($u, 'approve') && $writes, 'on' => "{$module}:{$record}", 'lessons' => $writes ? WorthBook::lessons($u, (string) $company) : [],
             'choices' => $writes ? WorthBook::choices($u, (string) $company, $module, $record) : ['records' => [], 'cut' => false, 'gauges' => []]] + ($company === null ? ['groups' => [], 'counts' => [], 'more' => 0] : WorthBook::all($u, $company)));
     }
 
@@ -76,6 +77,10 @@ class WorthController extends StrategySectionController
                 WorthDesk::drop($u, $i, $this->read($r, self::rules('drop'))['why']);
 
                 return $this->back($i, 'تُرك التحسين، ويبقى ما كُتب عنه');
+            case 'learn':
+                WorthDesk::learn($u, $i, $this->read($r, self::rules('learn'))['lesson']);
+
+                return $this->back($i, 'حُفظ. يظهر لمن يعلّق تحسيناً بعده.');
             case 'measure':
                 WorthDesk::measure($u, $i);
 

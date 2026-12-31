@@ -29,6 +29,9 @@ final class WorthBook
 
     private const ENDED = ['attested', 'stopped', 'dropped'];
 
+    /** متى يُكتب ما تعلّمناه؟ وما صُدِّق ثم تغيّر مصدرُه صُدِّق */
+    public const LEARNS = [...self::ENDED, 'moved'];
+
     public static function one(User $u, string $id): Improvement
     {
         $i = Improvement::query()->find($id);
@@ -81,7 +84,7 @@ final class WorthBook
         $q = ImprovementValue::query()->where('improvement_id', $i->id);
         $q->orderByDesc('id');
         $values = $q->get();
-        $people = User::withTrashed()->whereIn('id', [$i->created_by, $i->dropped_by, ...$values->pluck('written_by')->filter()->all()])->pluck('name', 'id')->all();
+        $people = User::withTrashed()->whereIn('id', [$i->created_by, $i->dropped_by, $i->lesson_by, ...$values->pluck('written_by')->filter()->all()])->pluck('name', 'id')->all();
         $by = fn (?string $id) => $id === null ? null : ($people[$id] ?? 'حسابٌ لم يعد قائماً');
         $see = $row['numbers'];
         $told = [];
@@ -90,6 +93,7 @@ final class WorthBook
         }
 
         return $row + ['base' => $see ? ['said' => Words::value($i->base, $i->unit), 'from' => $i->base_from?->toDateString(), 'to' => $i->base_to->toDateString()] : null,
+            'lesson' => $see && filled($i->lesson) ? ['said' => $i->lesson, 'by' => $by($i->lesson_by), 'on' => $i->lesson_on?->toDateString()] : null, 'may_learn' => $see && in_array($s->name, self::LEARNS, true),
             'by' => $by($i->created_by), 'on' => $i->created_at?->toDateString(), 'begun' => $s->work->state !== 'waiting', 'values' => $told,
             'blocked' => $s->name === 'unread' ? WorthWatch::blocked($i, $s) : null, 'near' => $s->from === null || ! $see ? [] : self::near($u, $i, $s),
             'most' => $row['amounts']['measured'] ?? null, 'seen' => $s->measured === null ? null : self::sum($i, $s), 'bar' => WorthDesk::bar($u, $i)] + self::meanwhile($u, $i, $s);
@@ -128,6 +132,17 @@ final class WorthBook
         }
 
         return ['records' => $records, 'cut' => $cut, 'gauges' => Gauge::offers($u, $companyId)];
+    }
+
+    /** آخرُ ما تعلّمته هذه الشركة، ممّا يقرأ هذا الحسابُ سجلَّه ومقياسَه @return list<array{id: string, name: string, said: string}> */
+    public static function lessons(User $u, string $companyId, int $most = 5): array
+    {
+        $q = Improvement::query()->where('company_id', $companyId);
+        $q->whereNotNull('lesson')->orderByDesc('lesson_on')->orderByDesc('id')->limit(50);
+        $all = $q->get();
+        $seen = Work::seen($u, self::records($all));
+
+        return array_values($all->filter(fn (Improvement $i) => $seen["{$i->module}:{$i->record_id}"] && self::seesNumbers($u, $i))->take($most)->map(fn (Improvement $i) => ['id' => $i->id, 'name' => $i->name, 'said' => (string) $i->lesson])->all());
     }
 
     /** بصمةُ ما كان أمام من صدّق. تتغيّر إن قيس من جديد أو تغيّر رقمُ المصدر */

@@ -53,6 +53,11 @@
         <button class="btn p">صدّق القيمة</button></form></section>
 @elseif ($stage === 'measured')<section class="sl-next"><h3>ينتظر من يصدّقه</h3><p>{{ $i['bar'] }}.</p></section>@endif
 
+@if ($i['lesson'] || ($i['may_learn'] && $mayWrite))<section class="sl-src" aria-labelledby="im-learn"><h3 id="im-learn">ماذا تعلّمنا؟</h3>
+    @if ($i['lesson'])<p>{{ $i['lesson']['said'] }} <small class="sub">كتبه {{ $i['lesson']['by'] }} في <bdi>{{ $i['lesson']['on'] }}</bdi>.</small></p>@endif
+    @if ($i['may_learn'] && $mayWrite)<details class="wq-more" @if (! $i['lesson'] || old('do') === 'learn') open @endif><summary>{{ $i['lesson'] ? 'غيّره' : 'اكتبه لمن يأتي بعدك' }}</summary><form method="POST" action="{{ $post }}" class="wq-invite">@csrf<input type="hidden" name="do" value="learn"><input type="hidden" name="improvement" value="{{ $i['id'] }}">
+        <label class="wide">ما الذي نكرّره، وما الذي لا نكرّره؟<textarea class="inp" name="lesson" rows="2" maxlength="600" required>{{ $was('learn')('lesson', $i['lesson']['said'] ?? '') }}</textarea></label>@error('lesson')<p class="wq-say bad">{{ $message }}</p>@enderror<button class="btn">احفظ</button></form></details>@endif</section>@endif
+
 <section class="sl-src" aria-labelledby="im-days"><h3 id="im-days">أيامُه</h3>
     <div class="wq-log">@foreach ($story as $on => $that)<div><time class="mono" datetime="{{ $on }}">{{ $on }}</time><ol>@foreach ($that->reverse() as [, $what, $more])<li><b>{{ $what }}</b>@if ($more)<small>{{ $more }}</small>@endif</li>@endforeach</ol></div>@endforeach</div>
     @if ($mayWrite && in_array($stage, ['unread', 'measured', 'moved', 'attested'], true))<div class="wq-do"><form method="POST" action="{{ $post }}">@csrf<input type="hidden" name="do" value="measure"><input type="hidden" name="improvement" value="{{ $i['id'] }}"><button class="btn">{{ $measured ? 'اقرأ المقياسَ من جديد' : 'اقرأ المقياسَ الآن' }}</button></form>

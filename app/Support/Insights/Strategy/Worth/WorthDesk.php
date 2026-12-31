@@ -79,6 +79,18 @@ final class WorthDesk
         });
     }
 
+    /** ما تعلّمناه ممّا انتهى أمرُه: يُقرأ حين يُعلَّق تحسينٌ بعده. وما يُكتب ثانيةً يحلُّ محلَّ الأول */
+    public static function learn(User $u, Improvement $i, string $lesson): void
+    {
+        self::locked($u, $i, function (Improvement $i) use ($u, $lesson) {
+            self::refuse(! WorthBook::seesNumbers($u, $i), 'لا تقرأ ما قيس به هذا التحسين.', 'lesson');
+            self::refuse(! in_array(Stage::of($i)->name, WorthBook::LEARNS, true), 'يُكتب ما تعلّمناه بعد أن تُصدَّق القيمةُ أو يُترك التحسين.', 'lesson');
+            if ($i->lesson === $lesson) return;
+            $i->update(['lesson' => $lesson, 'lesson_by' => $u->id, 'lesson_on' => today()->toDateString()]);
+            self::log($i, 'ما تعلّمناه');
+        });
+    }
+
     /** يقرأ المقياسَ الآن. لا يكتب أحدٌ رقماً بيده */
     public static function measure(User $u, Improvement $i): void
     {
