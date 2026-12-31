@@ -127,8 +127,9 @@ class AuditCompanyIsTheRecordsTest extends TestCase
         // والموظّفُ الرقميُّ وإيقافُه: اسمُه وشركتُه في صفِّه
         DB::table('ai_deployments')->insert(['id' => $bot = (string) \Illuminate\Support\Str::uuid(), 'name' => 'محلّل ب', 'role_key' => 'analyst', 'company_id' => $this->b->id]);
         DB::table('ai_holds')->insert(['id' => $hold = (string) \Illuminate\Support\Str::uuid(), 'scope' => 'everything', 'company_id' => null, 'why' => 'صيانة']);
+        DB::table('ai_holds')->insert(['id' => $held = (string) \Illuminate\Support\Str::uuid(), 'scope' => 'company', 'company_id' => $this->b->id, 'why' => 'مراجعة']);
         foreach ([['tracks', $track->id, $this->b->id], ['conversations', $room->id, $this->b->id], ['oversight', $room->id, $this->b->id], ['conversations', $free->id, null], ['custody', $this->a->id, null],
-            ['ai_workforce', $bot, $this->b->id], ['ai_workforce', $hold, null]] as [$module, $id, $co]) {
+            ['ai_workforce', $bot, $this->b->id], ['ai_workforce', $hold, null], ['ai_workforce', $held, $this->b->id]] as [$module, $id, $co]) {
             $this->assertSame($co === null ? null : (string) $co, hub_audit('فعلٌ خارج السجلّ', $module, (string) $id)->company_id, $module);
         }
     }

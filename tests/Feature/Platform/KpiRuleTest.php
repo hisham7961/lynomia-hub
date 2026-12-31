@@ -168,6 +168,23 @@ class KpiRuleTest extends TestCase
         $this->assertSame([0.0, 1000.0], array_column(KpiCentre::inCurrency(KpiCentre::series([$k->refresh()], KpiInsights::HISTORY_DAYS)[$k->id], $r['cur']), 'value'));
     }
 
+    /** مستندٌ بصفرٍ ليس مبلغاً، فلا يُشكّك في عملة ما قبله. ولقطةٌ لا تُعرف عملتُها تقطع الخطَّ ولو كان الرقمُ القائمُ بلا عملة */
+    public function test_ما_لا_مبلغَ_فيه_لا_يقطع_وما_لا_تُعرف_عملتُه_يقطع(): void
+    {
+        $this->seedCore();
+        foreach ([['K1', 900, 'KWD'], ['U0', 0, 'USD']] as [$no, $total, $cur]) {
+            \App\Models\FinDocument::create(['doc_no' => $no, 'kind' => 'فاتورة مبيعات', 'total' => $total, 'paid' => 0, 'state' => 'مرسلة', 'date' => now()->toDateString(), 'currency' => $cur]);
+        }
+        $k = $this->kpi(['name' => 'المستحقّ', 'unit' => 'د.ك', 'target' => null, 'formula' => ['a' => ['agg' => 'sum', 'module' => 'fin', 'col' => 'total', 'st' => 'مرسلة'], 'combine' => 'none']]);
+        foreach ([5 => 800.0, 4 => 850.0] as $days => $v) hub_metric_put('kpis', $k->id, 'value', $v, now()->subDays($days), 'auto');
+        $this->assertSame('د.ك', \App\Support\Insights\KpiMath::onlyCurrency((array) $k->formula));
+        $r = $this->row($k);
+        $this->assertSame([2, false], [$r['trend']['points'], $r['trend_restarts']]);
+
+        $at = fn (float $v, ?string $cur) => ['at' => now(), 'value' => $v, 'source' => 'auto', 'cur' => $cur];
+        $this->assertSame([0.0], array_column(KpiCentre::inCurrency([$at(800, null), $at(0, '')], ''), 'value'));
+    }
+
     public function test_النسخةُ_ترتفع_حين_تتغيّر_القاعدةُ_وحدَها(): void
     {
         $this->seedCore();

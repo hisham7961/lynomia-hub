@@ -3,10 +3,12 @@
 namespace Tests\Feature;
 
 use App\Models\Decision;
+use App\Support\Platform\SchemaCache;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Routing\Middleware\ThrottleRequests;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Schema;
@@ -90,7 +92,45 @@ class DeployWithoutMigrateTest extends TestCase
         if ($new === []) $this->markTestSkipped('لا هجرةَ بعد النسخة المنشورة');
         rsort($new);
         foreach ($new as $f) (require $f)->down();
+
+        // وتراجعُ بعضها فارغٌ عمداً («لا هدمَ في الرجوع»)، فكانت جداولُه تبقى ويُظنّ أن الشاشات جُرّبت بلاها: يُزال كلُّ ما ليس في المنشورة
+        $was = self::publishedSchema();
+        Schema::disableForeignKeyConstraints();
+        foreach (Schema::getTableListing(Schema::getCurrentSchemaName(), false) as $table) {
+            if (! isset($was[$table])) {
+                Schema::drop($table);
+                continue;
+            }
+            if (($late = array_diff(Schema::getColumnListing($table), $was[$table])) === []) continue;
+            foreach (Schema::getIndexes($table) as $i) if (array_intersect($late, $i['columns'])) Schema::table($table, fn ($t) => $t->dropIndex($i['name']));
+            Schema::dropColumns($table, array_values($late));
+        }
+        Schema::enableForeignKeyConstraints();
+        SchemaCache::flush();
         Cache::flush();
+    }
+
+    /** جداولُ النسخة المنشورة وأعمدتُها كما تبنيها هجراتُها، في قاعدةٍ جانبيّةٍ بالذاكرة @return array<string, list<string>> */
+    private static function publishedSchema(): array
+    {
+        static $was = null;
+        if ($was !== null) return $was;
+        $here = DB::getDefaultConnection();
+        config(['database.connections.published' => ['driver' => 'sqlite', 'database' => ':memory:', 'prefix' => '', 'foreign_key_constraints' => false]]);
+        try {
+            DB::setDefaultConnection('published');
+            Schema::clearResolvedInstances();
+            SchemaCache::flush();
+            foreach (glob(database_path('migrations/*.php')) ?: [] as $f) if (basename($f, '.php') <= self::PUBLISHED) (require $f)->up();
+            foreach (Schema::getTableListing(Schema::getCurrentSchemaName(), false) as $table) $tables[$table] = Schema::getColumnListing($table);
+        } finally {
+            DB::setDefaultConnection($here);
+            Schema::clearResolvedInstances();
+            SchemaCache::flush();
+            DB::purge('published');
+        }
+
+        return $was = ($tables ?? []) + ['migrations' => ['id', 'migration', 'batch']];
     }
 
     /** جداولُ الدفعة كلُّها لم تُنشأ بعد: تنقص الشاشاتُ ما أضافته الدفعة، ولا تسقط منها واحدة */
@@ -152,5 +192,22 @@ class DeployWithoutMigrateTest extends TestCase
             foreach (array_diff(glob(storage_path('app/backups/*')) ?: [], $kept) as $f) @unlink($f);
         }
         $this->assertSame([], $fell, "أوامرُ مجدولةٌ تسقط إلى أن يُشغَّل الترحيل:\n" . implode("\n", $fell));
+    }
+
+    /** وما تناديه الشاشاتُ من بابٍ له معرّفٌ أو قدرةٌ مُفعَّلة يجيب كذلك: «لا شيءَ بعد»، لا خطأ */
+    public function test_every_reader_answers_before_the_new_tables_exist(): void
+    {
+        $this->seedCore();
+        \App\Models\Company::create(['name_ar' => 'شركة', 'status' => 'نشط']);
+        $decision = Decision::create(['title' => 'قرار', 'status' => 'لم يبدأ', 'date' => '2026-12-01']);
+        $this->beforeMigrating();
+        $this->actingAs($this->owner);
+
+        $this->assertNull(\App\Support\Insights\Decisions\DecisionCase::current((string) $decision->id));
+        $this->assertNull(\App\Support\Insights\Decisions\DecisionCase::page($this->owner, $decision));
+        $this->assertSame(0, \App\Support\Insights\Decisions\DecisionCase::toReview($this->owner));
+        $this->assertCount(0, \App\Support\Insights\Strategy\PlanPage::plans($this->owner));
+        $this->assertSame([false], array_column(\App\Support\Platform\CompanyFeatures::board('strategy.plans'), 'enabled'));
+        $this->assertSame(40, strlen(\App\Support\Access\AuthorityMark::of($this->owner)));
     }
 }
