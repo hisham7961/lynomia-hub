@@ -111,7 +111,6 @@ class PasskeyController extends Controller
 
     public function stepupOptions(Request $r)
     {
-        $r->session()->keep(['_old_input']);      // نموذجٌ ينتظر التأكيد (`StepUpController::keepForm`)
         abort_unless($this->on(), 404);
         $u = $r->user();
         $challenge = Webauthn::challenge();
@@ -128,7 +127,6 @@ class PasskeyController extends Controller
 
     public function stepupVerify(Request $r)
     {
-        $r->session()->keep(['_old_input']);      // نموذجٌ ينتظر التأكيد (`StepUpController::keepForm`)
         abort_unless($this->on(), 404);
         $u = $r->user();
         $challenge = (string) session('wa.stepup', '');

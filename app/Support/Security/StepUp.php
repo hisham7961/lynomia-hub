@@ -8,7 +8,6 @@ use App\Support\Platform\Api;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
 
@@ -26,7 +25,7 @@ class StepUp
     /** مفتاح ختم النافذة في الجلسة */
     protected const KEY = 'stepup.ok_until';
 
-    /** ما كُتب في النموذج قبل السؤال: `demand` يحفظه و`typed` يعيده */
+    /** ما كُتب في النموذج قبل السؤال: `keep` يحفظه و`typed` يعيده */
     private const TYPED = 'stepup.typed';
 
     /**
@@ -86,10 +85,22 @@ class StepUp
         else return;
 
         if ($stop instanceof RedirectResponse) {
-            session([self::TYPED => ['id' => $id = Str::random(16), 'input' => $keep ?? Arr::except($r->input(), ['password', 'password_confirmation', 'current_password'])]]);
-            $stop->setTargetUrl($stop->getTargetUrl() . '&typed=' . $id);
+            $stop->setTargetUrl($stop->getTargetUrl() . '&typed=' . self::keep($keep ?? $r->input()));
         }
         if ($stop !== null) throw new IdentityNeeded($stop);
+    }
+
+    /**
+     * يحفظ ما كُتب في النموذج قبل السؤال ويعيد معرّفَه، يحمله رابطُ التأكيد. ولا تُحفظ كلمةُ مرورٍ ولا ملفّ.
+     *
+     * @param  array<string, mixed>  $input
+     */
+    public static function keep(array $input): string
+    {
+        $secret = ['password', 'password_confirmation', 'current_password', '_token'];
+        session([self::TYPED => ['id' => $id = Str::random(16), 'input' => array_diff_key($input, array_flip($secret))]]);
+
+        return $id;
     }
 
     /**
