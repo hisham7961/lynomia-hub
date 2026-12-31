@@ -92,7 +92,8 @@ class RelationshipProjection
 
         // المفتاحُ ببصمة القارئ الكاملة (hub_scope_key) + معاملات الإسقاط —
         // فتغيّرُ سقفٍ أو عمقٍ أو وضعِ التاريخ مفتاحٌ آخر، وقارئان لا يتقاسمان نسخة
-        $key = hub_scope_key("graph:{$module}:{$id}:h{$hops}:n{$maxNodes}:hist" . ($history ? 1 : 0));
+        // وختمُ `documents`: ورقةٌ صارت سريةً مهنياً تخرج من الخريطة من ساعتها
+        $key = hub_scope_key("graph:{$module}:{$id}:h{$hops}:n{$maxNodes}:hist" . ($history ? 1 : 0)) . hub_data_stamp(['documents']);
 
         return hub_cached($key, self::TTL, $fresh,
             fn () => self::build($module, $root, $hops, $maxHops, $maxNodes, $history));

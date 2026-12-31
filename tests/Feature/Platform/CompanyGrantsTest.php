@@ -184,6 +184,7 @@ class CompanyGrantsTest extends TestCase
 
     public function test_only_who_manages_users_gives_and_only_what_they_see(): void
     {
+        $this->travelTo(now()->startOfMinute());   // ثانيةٌ تمرّ بين المنحتين تجعل الموعدَ نفسَه «أبعدَ من موعدك»
         $u = $this->person('to@test.local', [], [$this->a->id]);
         $this->assertSame('not_yours', $this->give($u, $this->b, by: $this->employee));
         $this->actingAs($this->employee)->post(route('users.grants.store', $u), ['company_ids' => [$this->b->id], 'ends_on' => now()->addDay()->toDateString(), 'reason' => self::WHY])->assertForbidden();

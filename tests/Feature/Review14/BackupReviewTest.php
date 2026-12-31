@@ -30,11 +30,11 @@ class BackupReviewTest extends TestCase
         $a = $this->workRequest($this->employee, $second, ['chain' => [$first->id, $second->id]]);
         $this->assertSame(403, ApprovalService::decide($a->id, 'approve', $second)->status, 'المقدّمة: الدورُ للأوّل');
 
-        $files = fn () => glob(storage_path('app/backups') . '/hub-*.json') ?: [];
-        $was = $files();
+        // اسمُ النسخة بدقيقتها، وقد يكتب اختبارٌ قبله في الدقيقة نفسها فلا يزيد عددُ الملفّات: يُسأل عنها باسمها
+        $this->travelTo(now()->startOfMinute());
+        $this->made = [storage_path('app/backups/hub-' . now()->format('Y-m-d-Hi') . '.json')];
         $this->artisan('hub:backup')->assertExitCode(0);
-        $this->made = array_values(array_diff($files(), $was));
-        $this->assertCount(1, $this->made);
+        $this->assertFileExists($this->made[0]);
         DB::table('approvals')->delete();
         $this->artisan('hub:import', ['file' => $this->made[0]])->assertExitCode(0);
         $back = $a->fresh();

@@ -201,7 +201,7 @@ class TeamDirectory
     {
         $photos = [];
         if ($ids && Schema::hasTable('attachments')) {
-            foreach (\App\Models\Attachment::whereNull('deleted_at')->where('module', 'hr')
+            foreach (\App\Support\Documents\DocumentPolicy::known(\App\Models\Attachment::whereNull('deleted_at'), auth()->user(), 'attachments')->where('module', 'hr')
                 ->where('kind', 'photo')->whereIn('record_id', $ids)
                 ->orderByDesc('created_at')->orderByDesc('id')->get(['record_id', 'path']) as $a) {
                 $photos[$a->record_id] ??= $a->path;
@@ -312,7 +312,7 @@ class TeamDirectory
     {
         // المفتاح يحمل نطاقَ القارئ وختمَ دوره (فحجبُ حقلٍ عنه يسري في لحظته) **وختم جداوله**:
         // موظفٌ جديد أو مهارةٌ مُضافة يظهران فوراً لا بعد انقضاء المهلة (الختم يسبق المهلة).
-        $key = hub_scope_key('team:dir') . hub_data_stamp(['employees', 'skills', 'users']);
+        $key = hub_scope_key('team:dir') . hub_data_stamp(['employees', 'skills', 'users', 'attachments']);
         if ($fresh) Cache::forget($key);
 
         return Cache::remember($key, self::TTL, function () {

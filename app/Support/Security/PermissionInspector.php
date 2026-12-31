@@ -2,6 +2,7 @@
 
 namespace App\Support\Security;
 
+use App\Support\Platform\Modules\ModuleGate;
 use App\Http\Middleware\PortalGuard;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
@@ -93,12 +94,16 @@ class PermissionInspector
 
         // 6) قرارُ المصفوفةِ الحاسم — من hub_can نفسِه (لا قرارَ محلّيّ)
         $allowed = hub_can($user, $module, $op);
+        // وحدةٌ خاصّة: لا صلاحيةَ عليها بلا مفتاحٍ آخر، فيُسمّى ما ينقص
+        $also = $def['also'] ?? null;
+        $lacks = $also && ! hub_can($user, (string) $also[0], (string) $also[1]) ? "، ولا صلاحيةَ على هذه الوحدة بلا {$also[0]}.{$also[1]} أيضاً («" . (hub_fine_perms()[$also[1]]['label'] ?? $also[1]) . '»)' : '';
+        if (! empty($def['whole']) && ! ModuleGate::isWhole($user)) $lacks .= '، والوحدةُ على مستوى الشركة فلا تُفتح لحسابٍ مقيَّدٍ بمشاريعَ أو عملاء';
         $add("المصفوفة [{$module}][{$op}]", $allowed,
-            $allowed ? 'مضبوطٌ في مصفوفةِ الدور' : 'غيرُ مضبوطٍ في مصفوفةِ الدور');
+            $allowed ? 'مضبوطٌ في مصفوفةِ الدور' : ($lacks === '' ? 'غيرُ مضبوطٍ في مصفوفةِ الدور' : 'غيرُ ممنوح' . $lacks));
 
         if (! $allowed) {
             return self::verdict(false, 'DENIED_ROLE',
-                "الدور «{$user->role->name}» لا يمنح {$module}.{$op}", $module, $op, $chain);
+                "الدور «{$user->role->name}» لا يمنح {$module}.{$op}{$lacks}", $module, $op, $chain);
         }
 
         // 7) ملاحظاتٌ لا حواجز: النطاقُ والحقول (تُميّز «مسموحٌ بلا سجلّات» عن «ممنوع» · §39)

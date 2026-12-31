@@ -7,6 +7,7 @@ use App\Models\Attachment;
 use App\Support\Platform\Api;
 use App\Support\Collaboration\AttachmentService;
 use App\Support\Collaboration\ChunkedUpload;
+use App\Support\Documents\DocumentPolicy;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
@@ -259,7 +260,7 @@ class MobileFileController extends V1Controller
     {
         $this->tagMobile($r);
 
-        $att = Attachment::findOrFail($id);
+        $att = DocumentPolicy::find($id);
         // حسابُ العميل: مرفقُ وحدةٍ خارج سطحه 404 قبل أيّ بايت (منعٌ فوق المصفوفة)
         $this->guardClientModule((string) $att->module);
 
@@ -279,7 +280,7 @@ class MobileFileController extends V1Controller
     {
         $this->tagMobile($r);
 
-        $att = Attachment::findOrFail($id);
+        $att = DocumentPolicy::find($id);
         $this->guardClientModule((string) $att->module);   // سطحُ العميل فقط
 
         return AttachmentService::stream($att);
@@ -306,9 +307,9 @@ class MobileFileController extends V1Controller
         AttachmentService::guardRecord($d['module'], $d['record_id'], 'v');
 
         $u = auth()->user();
-        $items = Attachment::where('module', $d['module'])->where('record_id', $d['record_id'])
+        $items = DocumentPolicy::known(Attachment::where('module', $d['module']), $u, 'attachments')->where('record_id', $d['record_id'])
             ->orderByDesc('created_at')->orderByDesc('id')->get();
-        $items = \App\Support\Documents\DocumentPolicy::filterListable($u, $items);
+        $items = DocumentPolicy::filterListable($u, $items);
         $users = \App\Models\User::whereIn('id', $items->pluck('uploaded_by')->filter()->unique()->values())
             ->pluck('name', 'id');
 
@@ -366,7 +367,7 @@ class MobileFileController extends V1Controller
     public function deleteFile(Request $r, string $id): Response
     {
         $this->tagMobile($r);
-        $a = Attachment::findOrFail($id);
+        $a = DocumentPolicy::find($id);
         AttachmentService::authorizeDelete($a);
         AttachmentService::delete($a);
 

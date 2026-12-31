@@ -97,6 +97,9 @@ final class Exceptions
         'من فتح السجلَّ ومتى' => ['mobile.reads.index'],
         'أسماءُ التقارير لا أرقامُها' => ['reportcenter.index', 'mobile.ops.reports', 'mobile.ops.reports.saved'],
         'جلساتٌ وأعدادٌ لا حقولَ فيها' => ['mobile.inventory.index', 'inventory.center', 'field.sessions', 'field.route', 'custody.wallet.center'],
+        'هويّةُ الكيان ومن يصل إليه وما كُتب فيه، من جداوله لا من حقول الوحدات. وحجبُه بحقول الشركة في `EntityFileTest`' => [
+            'law.index', 'law.edit', 'law.company', 'mobile.ops.law.edit', 'mobile.ops.law.access', 'mobile.ops.law.log',
+        ],
     ];
 
     /** يُغلَق كلُّه إن حُجب أصلُه، فيُفحص وأصلُه وحدَه ظاهر: البابُ ⇒ [السبب، الحقول] */
@@ -106,6 +109,9 @@ final class Exceptions
         'custody.category' => ['صفحةُ صنفٍ واحد، والصنفُ هو النوع', ['assets.type']],
         'custody.label' => ['ملصقٌ يُطبع عليه الكود', ['assets.code']],
         'identity.labels' => ['ملصقاتٌ يُطبع عليها الكود', ['assets.code']],
+        'm.edit' => ['المحضرُ المعتمدُ لا يُعدّل، فمن حُجبت عنه حالُه لا يُفتح له نموذجُه', ['acts.status']],
+        'law.create' => ['ملفُّ كيانٍ جديدٍ يُملأ من شركته، ولا يكتبه من حُجبت عنه الدولةُ والاسم', ['companies.country', 'companies.nameAr']],
+        'mobile.ops.law.new' => ['ملفُّ كيانٍ جديدٍ يُملأ من شركته، ولا يكتبه من حُجبت عنه الدولةُ والاسم', ['companies.country', 'companies.nameAr']],
         'identity.product.label' => ['ملصقٌ يُطبع عليه الكود', ['products.code']],
         'storesales.index' => ['مبالغُ المصادر حقُّ من يرى مبالغَ المستندات الماليّة', ['fin.total', 'fin.amount']],
         'sourcereview.index' => ['مبالغُ المصادر حقُّ من يرى مبالغَ المستندات الماليّة', ['fin.total', 'fin.amount']],

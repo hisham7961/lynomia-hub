@@ -9,7 +9,7 @@
             @if ($x->text('by'))<span class="pr-by"><small>{{ $x->label('by') }}</small>{{ $x->text('by') }}</span>@endif
             <span class="pr-lines" aria-hidden="true"><i></i><i></i><i></i></span>
             @if (($m = $x->money()) !== null)<span class="pr-amt"><b>{{ $m }}</b> {{ $x->cur() }}</span>@endif
-            @if ($x->text('seal'))<span class="pr-seal">{{ $x->text('seal') }}</span>@endif
+            @if ($x->row->privileged_at ?? null)<span class="pr-seal">سرية مهنية</span>@elseif ($x->text('seal'))<span class="pr-seal">{{ $x->text('seal') }}</span>@endif
             @if ($x->status())<span class="pr-stamp">{{ $x->status() }}</span>@endif
         </a>
         @if ($dl !== null || $x->date('from'))

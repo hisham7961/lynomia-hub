@@ -502,7 +502,13 @@ return [
                 'compliance' => ['label' => 'الملكية والامتثال', 'order' => 4, 'destinations' => [
                     ['type' => 'module', 'module' => 'ip', 'importance' => 'primary'],
                     ['type' => 'module', 'module' => 'compliance', 'importance' => 'primary'],
+                    ['type' => 'module', 'module' => 'cases', 'importance' => 'primary', 'synonyms' => ['cases', 'قضية', 'دعوى', 'نزاع', 'محكمة', 'جلسة', 'مخالفة', 'محام']],
+                    ['type' => 'module', 'module' => 'letters', 'importance' => 'primary', 'synonyms' => ['letters', 'correspondence', 'مراسلة', 'كتاب رسمي', 'خطاب', 'وارد', 'صادر', 'إشعار', 'غرامة', 'استدعاء', 'رد على جهة']],
+                    ['type' => 'module', 'module' => 'acts', 'importance' => 'secondary', 'synonyms' => ['minutes', 'محضر', 'جمعية', 'مجلس الإدارة', 'أرباح', 'توزيعات', 'رأس المال', 'نقل حصص']],
                     ['type' => 'center', 'center' => 'compb', 'importance' => 'primary'],
+                    ['type' => 'center', 'center' => 'lawc', 'importance' => 'primary',
+                        'route_prefix' => 'law', 'routes' => ['law.index', 'law.create', 'law.entity', 'law.edit', 'law.company', 'law.fact'],
+                        'synonyms' => ['legal entity', 'كيان', 'كيان قانوني', 'ملاك', 'مساهمون', 'مدير', 'رأس المال', 'سجل تجاري', 'مستفيد نهائي']],
                 ]],
             ],
         ],

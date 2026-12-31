@@ -2792,6 +2792,258 @@
     },
     {
         "methods": "GET|HEAD",
+        "uri": "api/mobile/v1/ops/law",
+        "name": "mobile.ops.law",
+        "action": "App\\Http\\Controllers\\Api\\MobileLawController@overview",
+        "middleware": [
+            "api",
+            "throttle:api",
+            "mobile.session",
+            "mobile.portal",
+            "mobile.context",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
+        "uri": "api/mobile/v1/ops/law/entities/new",
+        "name": "mobile.ops.law.new",
+        "action": "App\\Http\\Controllers\\Api\\MobileLawController@fresh",
+        "middleware": [
+            "api",
+            "throttle:api",
+            "mobile.session",
+            "mobile.portal",
+            "mobile.context",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "api/mobile/v1/ops/law/entities",
+        "name": "mobile.ops.law.start",
+        "action": "App\\Http\\Controllers\\Api\\MobileLawController@start",
+        "middleware": [
+            "api",
+            "throttle:api",
+            "mobile.session",
+            "mobile.portal",
+            "mobile.context",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
+        "uri": "api/mobile/v1/ops/law/entities/{id}",
+        "name": "mobile.ops.law.entity",
+        "action": "App\\Http\\Controllers\\Api\\MobileLawController@entity",
+        "middleware": [
+            "api",
+            "throttle:api",
+            "mobile.session",
+            "mobile.portal",
+            "mobile.context",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "api/mobile/v1/ops/law/entities/{id}",
+        "name": "mobile.ops.law.act",
+        "action": "App\\Http\\Controllers\\Api\\MobileLawController@act",
+        "middleware": [
+            "api",
+            "throttle:api",
+            "mobile.session",
+            "mobile.portal",
+            "mobile.context",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
+        "uri": "api/mobile/v1/ops/law/entities/{id}/edit",
+        "name": "mobile.ops.law.edit",
+        "action": "App\\Http\\Controllers\\Api\\MobileLawController@identity",
+        "middleware": [
+            "api",
+            "throttle:api",
+            "mobile.session",
+            "mobile.portal",
+            "mobile.context",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
+        "uri": "api/mobile/v1/ops/law/entities/{id}/access",
+        "name": "mobile.ops.law.access",
+        "action": "App\\Http\\Controllers\\Api\\MobileLawController@accessTo",
+        "middleware": [
+            "api",
+            "throttle:api",
+            "mobile.session",
+            "mobile.portal",
+            "mobile.context",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
+        "uri": "api/mobile/v1/ops/law/companies/{id}",
+        "name": "mobile.ops.law.company",
+        "action": "App\\Http\\Controllers\\Api\\MobileLawController@company",
+        "middleware": [
+            "api",
+            "throttle:api",
+            "mobile.session",
+            "mobile.portal",
+            "mobile.context",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
+        "uri": "api/mobile/v1/ops/law/{of}/{id}/log",
+        "name": "mobile.ops.law.log",
+        "action": "App\\Http\\Controllers\\Api\\MobileLawController@log",
+        "middleware": [
+            "api",
+            "throttle:api",
+            "mobile.session",
+            "mobile.portal",
+            "mobile.context",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
+        "uri": "api/mobile/v1/ops/law/{of}/{id}/fact",
+        "name": "mobile.ops.law.fact",
+        "action": "App\\Http\\Controllers\\Api\\MobileLawController@factForm",
+        "middleware": [
+            "api",
+            "throttle:api",
+            "mobile.session",
+            "mobile.portal",
+            "mobile.context",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "api/mobile/v1/ops/law/{of}/{id}/fact",
+        "name": "mobile.ops.law.fact.save",
+        "action": "App\\Http\\Controllers\\Api\\MobileLawController@fact",
+        "middleware": [
+            "api",
+            "throttle:api",
+            "mobile.session",
+            "mobile.portal",
+            "mobile.context",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
+        "uri": "api/mobile/v1/ops/law/cases/{id}",
+        "name": "mobile.ops.law.case",
+        "action": "App\\Http\\Controllers\\Api\\MobileLawController@lawsuit",
+        "middleware": [
+            "api",
+            "throttle:api",
+            "mobile.session",
+            "mobile.portal",
+            "mobile.context",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "api/mobile/v1/ops/law/cases/{id}/cost",
+        "name": "mobile.ops.law.case.cost",
+        "action": "App\\Http\\Controllers\\Api\\MobileLawController@cost",
+        "middleware": [
+            "api",
+            "throttle:api",
+            "mobile.session",
+            "mobile.portal",
+            "mobile.context",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
+        "uri": "api/mobile/v1/ops/law/acts/{id}",
+        "name": "mobile.ops.law.minute",
+        "action": "App\\Http\\Controllers\\Api\\MobileLawController@minute",
+        "middleware": [
+            "api",
+            "throttle:api",
+            "mobile.session",
+            "mobile.portal",
+            "mobile.context",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "api/mobile/v1/ops/law/acts/{id}",
+        "name": "mobile.ops.law.minute.act",
+        "action": "App\\Http\\Controllers\\Api\\MobileLawController@decide",
+        "middleware": [
+            "api",
+            "throttle:api",
+            "mobile.session",
+            "mobile.portal",
+            "mobile.context",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
+        "uri": "api/mobile/v1/ops/law/letters/{id}",
+        "name": "mobile.ops.law.letter",
+        "action": "App\\Http\\Controllers\\Api\\MobileLawController@letter",
+        "middleware": [
+            "api",
+            "throttle:api",
+            "mobile.session",
+            "mobile.portal",
+            "mobile.context",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
+        "uri": "api/mobile/v1/ops/law/papers/{of}/{id}",
+        "name": "mobile.ops.law.paper",
+        "action": "App\\Http\\Controllers\\Api\\MobileLawController@paper",
+        "middleware": [
+            "api",
+            "throttle:api",
+            "mobile.session",
+            "mobile.portal",
+            "mobile.context",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "api/mobile/v1/ops/law/papers/{of}/{id}",
+        "name": "mobile.ops.law.paper.act",
+        "action": "App\\Http\\Controllers\\Api\\MobileLawController@hold",
+        "middleware": [
+            "api",
+            "throttle:api",
+            "mobile.session",
+            "mobile.portal",
+            "mobile.context",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
         "uri": "api/mobile/v1/ops/workforce",
         "name": "mobile.ops.workforce",
         "action": "App\\Http\\Controllers\\Api\\MobileWorkforceController@overview",
@@ -8698,6 +8950,144 @@
             "web",
             "auth",
             "files.scan"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
+        "uri": "law",
+        "name": "law.index",
+        "action": "App\\Http\\Controllers\\Web\\LawController@index",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
+        "uri": "law/new",
+        "name": "law.create",
+        "action": "App\\Http\\Controllers\\Web\\LawController@create",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "law",
+        "name": "law.store",
+        "action": "App\\Http\\Controllers\\Web\\LawController@store",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan",
+            "throttle:60,1,law"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
+        "uri": "law/entities/{id}",
+        "name": "law.entity",
+        "action": "App\\Http\\Controllers\\Web\\LawController@entity",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
+        "uri": "law/entities/{id}/edit",
+        "name": "law.edit",
+        "action": "App\\Http\\Controllers\\Web\\LawController@edit",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "law/entities/{id}",
+        "name": "law.act",
+        "action": "App\\Http\\Controllers\\Web\\LawController@act",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan",
+            "throttle:60,1,law"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
+        "uri": "law/companies/{id}",
+        "name": "law.company",
+        "action": "App\\Http\\Controllers\\Web\\LawFactController@company",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
+        "uri": "law/{of}/{id}/fact",
+        "name": "law.fact",
+        "action": "App\\Http\\Controllers\\Web\\LawFactController@form",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "law/{of}/{id}/fact",
+        "name": "law.fact.save",
+        "action": "App\\Http\\Controllers\\Web\\LawFactController@save",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan",
+            "throttle:60,1,law"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "law/cases/{id}/cost",
+        "name": "law.case.cost",
+        "action": "App\\Http\\Controllers\\Web\\LawCaseController@cost",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan",
+            "throttle:60,1,law"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "law/papers/{of}/{id}",
+        "name": "law.paper",
+        "action": "App\\Http\\Controllers\\Web\\LawPaperController@act",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan",
+            "throttle:60,1,law"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "law/acts/{id}",
+        "name": "law.minute",
+        "action": "App\\Http\\Controllers\\Web\\LawActController@act",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan",
+            "throttle:60,1,law"
         ]
     },
     {

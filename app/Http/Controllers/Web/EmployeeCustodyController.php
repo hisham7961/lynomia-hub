@@ -10,6 +10,7 @@ use App\Models\EmployeeCustodyMove;
 use App\Models\PayrollLine;
 use App\Support\Assets\CustodyPostingService;
 use App\Support\Finance\Currency;
+use App\Support\Documents\DocumentPolicy;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -206,7 +207,7 @@ class EmployeeCustodyController extends Controller
         $receiptId = (string) $r->input('receipt_id');
 
         // الإيصالُ إلزاميٌّ ومُنطَّق: مرفقٌ على ملفّ هذا الموظف (لا رابطٌ يُخمَّن)
-        $receipt = Attachment::where('id', $receiptId)->where('module', 'hr')
+        $receipt = DocumentPolicy::known(Attachment::where('id', $receiptId), $r->user(), 'attachments')->where('module', 'hr')
             ->where('record_id', $emp->id)->first();
         abort_unless($receipt, 422, 'المصروفُ باعتمادٍ يتطلب إيصالاً مرفقاً على ملفّ الموظف');
 

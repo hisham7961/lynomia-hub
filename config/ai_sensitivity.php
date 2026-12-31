@@ -246,6 +246,20 @@ return [
             'internal' => 'serviceId planId type companyId projectId currency start end renewal notice status alerts',
             'confidential' => 'title doc_no clientId engagementId party value ownerId obligations att notes',
         ],
+        // القضايا والنزاعات. لا «داخليَّ» فيها: مجرَّدُ وجود النزاع سرّ. وما قد يحمل رأيَ المحامي أو ما اتُّفق عليه في تسويةٍ مقيد
+        'cases' => [
+            'confidential' => 'title companyId kind stance opponent forum authority caseNo aboutId lawyerId ownerId claimed currency status filedOn nextHearing stepBy decidedOn outcome tags',
+            'restricted' => 'summary decision notes',
+        ],
+        // المحاضر الرسمية: عن الملّاك والمديرين ومالهم، ولا يقرؤها إلا من يحمل إذنَ الخاصّ، فلا تخرج إلى مزوّد
+        'acts' => [
+            'restricted' => 'title companyId kind status body minuteNo decidedOn effectiveOn attended resolution documentId meetingId decisionId amount currency notes tags',
+        ],
+        // المراسلات الرسمية
+        'letters' => [
+            'confidential' => 'title companyId direction authority kind status refNo letterOn handedOn proof replyBy answersId caseId documentId ownerId asks tags',
+            'restricted' => 'notes',
+        ],
         // سجل المنتجات
         'products' => [
             'internal' => 'code name brand manufacturer model type barcode mpn origin companyId descr status tags',

@@ -4,6 +4,7 @@ namespace App\Support\Apps;
 
 use App\Models\Application;
 use App\Models\Attachment;
+use App\Support\Documents\DocumentPolicy;
 use App\Support\Platform\Modules\FieldMask;
 
 /**
@@ -44,7 +45,7 @@ class AppStudio
      */
     public static function shots(Application $app)
     {
-        return Attachment::where('module', 'apps')->where('record_id', $app->id)
+        return DocumentPolicy::known(Attachment::where('module', 'apps'), auth()->user(), 'attachments')->where('record_id', $app->id)
             ->where(fn ($w) => $w->whereNull('kind')->orWhere('kind', self::SHOT_KIND))
             ->where('mime', 'like', 'image/%')
             // المصابُ لا يُعرض: بطاقةُ المعرض تُحمّل الصورة تلقائياً في <img>
