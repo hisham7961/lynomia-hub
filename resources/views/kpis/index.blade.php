@@ -362,7 +362,7 @@
 
         <div class="eq">
         <section><h4>المقياس الأول <b class="req">*</b></h4>
-        @include('kpis._metric', ['p' => 'a', 'catalog' => $catalog, 'sel' => $selA])</section>
+        @include('kpis._metric', ['p' => 'a', 'catalog' => $catalog, 'figures' => $figures, 'sel' => $selA])</section>
 
         <section class="op"><h4>العملية</h4>
         <select class="inp" name="combine" id="k-combine" aria-label="العملية بين المقياسين" data-toggle-display="#bwrap" data-hide-value="none">
@@ -377,7 +377,7 @@
 
         <section id="bwrap" @style(['display:none' => $combine === 'none'])>
             <h4>المقياس الثاني</h4>
-            @include('kpis._metric', ['p' => 'b', 'catalog' => $catalog, 'sel' => $selB])
+            @include('kpis._metric', ['p' => 'b', 'catalog' => $catalog, 'figures' => $figures, 'sel' => $selB])
         </section>
         </div>
 

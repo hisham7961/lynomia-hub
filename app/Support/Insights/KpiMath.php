@@ -53,6 +53,7 @@ final class KpiMath
     {
         $mk = hub_str($m['module'] ?? '');
         if (! hub_can($user, $mk, 'v')) return '';
+        if (FigureKpi::is($m)) return FigureKpi::bar($m, $user);
 
         $keys = [];
         if (in_array(hub_str($m['agg'] ?? ''), ['sum', 'avg'], true)) $keys[] = hub_str($m['col'] ?? '');
@@ -79,6 +80,7 @@ final class KpiMath
         if (! $def) return $none;
         // احترام الصلاحية — على الوحدة وعلى الحقل
         if ($user && ($bar = self::bar($m, $user)) !== null) return ['why' => $bar ?: null] + $none;
+        if (FigureKpi::is($m)) return FigureKpi::metric($m, $company);
 
         $aggIn = hub_str($m['agg'] ?? '');
         $agg = in_array($aggIn, ['count', 'sum', 'avg'], true) ? $aggIn : 'count';
@@ -190,7 +192,7 @@ final class KpiMath
             $op = hub_str($f['combine'] ?? 'none', 'none');
             $out = [$op];
             foreach ($op === 'none' ? ['a'] : ['a', 'b'] as $side) {
-                foreach (['agg' => 'count', 'module' => '', 'col' => '', 'st' => ''] as $key => $empty) {
+                foreach (['agg' => 'count', 'module' => '', 'col' => '', 'st' => '', 'company' => '', 'span' => ''] as $key => $empty) {
                     $v = trim(hub_str($f[$side][$key] ?? ''));
                     $out[] = $v === '' ? $empty : $v;
                 }
@@ -226,6 +228,7 @@ final class KpiMath
     public static function isMoney(array $formula): bool
     {
         $is = function ($m): bool {
+            if (FigureKpi::is($m)) return true;
             if (! is_array($m) || ! in_array(hub_str($m['agg'] ?? ''), ['sum', 'avg'], true)) return false;
             $def = hub_mod(hub_str($m['module'] ?? ''));
 

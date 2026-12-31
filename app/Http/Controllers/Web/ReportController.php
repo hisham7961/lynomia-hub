@@ -45,6 +45,11 @@ class ReportController extends Controller
             'expY' => $sum($this->expense, now()->startOfYear()->toDateString()),
         ];
 
+        // ما فُوتر غيرُ ما قُبض: كلٌّ وحدَه، ومجموعُهما فوقُ كما كان (القرار 25)
+        foreach (['billed' => 'فاتورة مبيعات', 'got' => 'دفعة واردة', 'owed' => ['مصروف', 'فاتورة مشتريات'], 'sent' => 'دفعة صادرة'] as $part => $kinds) {
+            $cards[$part] = $sum((array) $kinds, $mStart);
+        }
+
         $months = [];
         for ($i = 5; $i >= 0; $i--) {
             // NoOverflow: من 31 أغسطس subMonths(2) يفيض إلى 1 يوليو فيتكرر شهر ويختفي آخر

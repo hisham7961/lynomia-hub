@@ -19,8 +19,13 @@
     <div class="net {{ $net < 0 ? 'neg' : '' }}"><span>صافي الشهر</span><b>{{ $mf($net) }}</b><small>{{ $currency }}</small>
         <p>صافي السنة <b class="{{ $netY < 0 ? 'txt-bad' : '' }}">{{ $mf($netY) }}</b></p></div>
     <dl><div><dt>دخل هذا الشهر ({{ $currency }})</dt><dd>{{ $mf($cards['inc']) }}</dd><i class="in" style="--w:{{ round($cards['inc'] / $fMax * 100) }}%"></i></div>
-        <div><dt>مصروف هذا الشهر</dt><dd>{{ $mf($cards['exp']) }}</dd><i class="out" style="--w:{{ round($cards['exp'] / $fMax * 100) }}%"></i></div></dl>
+        <div><dt>مصروف هذا الشهر</dt><dd>{{ $mf($cards['exp']) }}</dd><i class="out" style="--w:{{ round($cards['exp'] / $fMax * 100) }}%"></i></div>
+        <div><dt>فواتير المبيعات هذا الشهر</dt><dd>{{ $mf($cards['billed']) }}</dd></div>
+        <div><dt>دفعات واردة هذا الشهر</dt><dd>{{ $mf($cards['got']) }}</dd></div>
+        <div><dt>مصروفات وفواتير مشتريات</dt><dd>{{ $mf($cards['owed']) }}</dd></div>
+        <div><dt>دفعات صادرة هذا الشهر</dt><dd>{{ $mf($cards['sent']) }}</dd></div></dl>
 </section>
+@if (($cards['billed'] && $cards['got']) || ($cards['owed'] && $cards['sent']))<p class="sub">الدخل والمصروف يجمعان الفواتير والدفعات. دفعة سُجّلت مستنداً مستقلاً عن فاتورة هنا تُحسب فيهما مرتين.</p>@endif
 @else
 <section class="pe-state"><div class="net"><span>صافي الشهر والسنة، ودخلُه ومصروفُه</span><b>•••</b><p>{{ FieldMask::TEXT }}</p></div></section>
 @endif
