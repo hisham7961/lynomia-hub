@@ -8,7 +8,6 @@ use App\Models\Purchase;
 use App\Models\Supplier;
 use App\Support\Assets\PurchaseFlow;
 use App\Support\Platform\TwoPeople;
-use App\Support\Security\StepUp;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -99,7 +98,6 @@ class PurchaseController extends Controller
         // اعتمادُ المشترياتِ الدقيق (purchases.approve) أو رايةُ الاعتمادِ الجامعة (توافقٌ خلفيّ)
         abort_unless(hub_can(auth()->user(), 'purchases', 'approve') || hub_approver(), 403,
             'اعتماد المشتريات للمالكين وحاملي صلاحية اعتماد المشتريات');
-        if (StepUp::forApprovals() && TwoPeople::whyNot(auth()->user(), $p) === null && ($stop = hub_require_stepup())) return $stop;
 
         // قفلٌ وإعادةُ فحص: اعتمادان متزامنان، أو اعتمادٌ وإلغاء، لا يكتبان معاً — ومن طلب لا يعتمد
         return DB::transaction(function () use ($p) {

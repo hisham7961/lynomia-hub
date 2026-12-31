@@ -10,6 +10,7 @@
     <form method="POST" action="{{ route('stepup.verify') }}">
         @csrf
         <input type="hidden" name="next" value="{{ $next }}">
+        <input type="hidden" name="typed" value="{{ $typed }}">
         <div class="se-ans">
             <label for="answer">{{ $method === 'totp' ? 'رمز التطبيق (٦ أرقام)' : 'كلمة المرور الحالية' }}</label>
             @if ($method === 'totp')
@@ -22,7 +23,7 @@
             @endif
         </div>
         <button class="btn p">تأكيد ومتابعة</button>
-        <a class="btn ghost" href="{{ $next }}">إلغاء</a>
+        <a class="btn ghost" href="{{ $typed === '' ? $next : route('stepup.show', ['next' => $next, 'typed' => $typed, 'cancel' => 1]) }}">إلغاء</a>
     </form>
     @if (! empty($hasPasskeys))
         <p class="se-or">أو</p>
@@ -41,7 +42,7 @@
         err.style.display = 'none'; btn.disabled = true; btn.textContent = '… بانتظار جهازك';
         try {
             var res = await LynPasskey.assert('{{ route('passkey.stepup.options') }}', '{{ route('passkey.stepup.verify') }}');
-            if (res.ok && res.data.ok) { location.href = @json($next); return; }
+            if (res.ok && res.data.ok) { location.href = @json(route('stepup.show', ['next' => $next, 'typed' => $typed])); return; }
             err.textContent = res.data.error || 'تعذّر التأكيد'; err.style.display = 'block';
         } catch (e) { err.textContent = 'أُلغيت العملية أو تعذّرت'; err.style.display = 'block'; }
         btn.disabled = false; btn.textContent = '🔑 أكّد بمفتاح المرور';

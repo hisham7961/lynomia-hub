@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Web;
 
 use App\Http\Controllers\Controller;
 use App\Support\Platform\Sheet;
+use App\Support\Security\IdentityNeeded;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -29,10 +30,15 @@ class ImportController extends Controller
         return [$def, $class];
     }
 
-    /** ١) نموذج الرفع */
-    public function form(string $module)
+    /** ١) نموذج الرفع — ومن عاد من تأكيد هويّته يجد مطابقتَه كما تركها، فلا يرفع الملفَّ ثانيةً */
+    public function form(Request $r, string $module)
     {
         [$def] = $this->resolve($module);
+        $sess = $r->session()->get('import');
+        $picked = $r->session()->getOldInput('map');
+        if (is_array($picked) && ($sess['module'] ?? null) === $module && is_file(storage_path('app/' . $sess['path']))) {
+            return $this->mapping($module, $def, Sheet::read(storage_path('app/' . $sess['path']), $sess['ext']), $picked);
+        }
 
         return view('import.form', compact('module', 'def'));
     }
@@ -61,7 +67,6 @@ class ImportController extends Controller
         abort_if(count($rows) < 2, 422, 'الملف فارغ أو بلا صفوف بيانات تحت سطر العناوين');
 
         $headers = $rows[0];
-        $sample  = array_slice($rows, 1, 3);
         $r->session()->put('import', ['module' => $module, 'path' => $stored, 'ext' => $ext]);
 
         // مطابقة تلقائية: عنوان الملف يطابق تسمية الحقل أو مفتاحه
@@ -74,7 +79,13 @@ class ImportController extends Controller
             }
         }
 
-        return view('import.map', compact('module', 'def', 'headers', 'sample', 'auto') + ['total' => count($rows) - 1]);
+        return $this->mapping($module, $def, $rows, $auto);
+    }
+
+    /** شاشةُ المطابقة: `$auto` عمودُ الملف ⇐ مفتاحُ الحقل */
+    private function mapping(string $module, array $def, array $rows, array $auto)
+    {
+        return view('import.map', compact('module', 'def', 'auto') + ['headers' => $rows[0], 'sample' => array_slice($rows, 1, 3), 'total' => count($rows) - 1]);
     }
 
     /** ٣) التنفيذ حسب المطابقة المختارة */
@@ -89,6 +100,7 @@ class ImportController extends Controller
 
         $rows = Sheet::read(storage_path('app/' . $sess['path']), $sess['ext']);
         array_shift($rows);
+        $asked = false;
         // سقفٌ صريح: حدّ الرفع 20MB كان يسمح بمئات آلاف الصفوف في طلبٍ واحد
         abort_if(count($rows) > 5000, 422, 'الملف يتجاوز ٥٠٠٠ صف — قسّمه على دفعات أصغر');
         $fields = collect($def['fields'])->keyBy('key');
@@ -196,10 +208,15 @@ class ImportController extends Controller
                     $ok++;
                 }
             });
+        } catch (IdentityNeeded $e) {
+            $asked = true;      // في الملف ما يعتمد: لم يُكتب صفّ، ويبقى الملفُّ ليُعاد التنفيذُ بعد تأكيد الهوية
+            throw $e;
         } finally {
             // التنظيف يقع نجح الاستيراد أم انفجر — كان الملف والجلسة يبقيان بعد العطل
-            @unlink(storage_path('app/' . $sess['path']));
-            $r->session()->forget('import');
+            if (! $asked) {
+                @unlink(storage_path('app/' . $sess['path']));
+                $r->session()->forget('import');
+            }
         }
 
         hub_audit('استيراد', $module, null,

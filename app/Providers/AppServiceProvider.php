@@ -166,6 +166,9 @@ class AppServiceProvider extends ServiceProvider
             });
         }
 
+        // كلُّ حفظٍ يعتمد سجلاً يسأل من هو، من أيِّ بابٍ جاء، حين يُشغَّل `approval.stepup`
+        \App\Support\Platform\Approvals\ApprovingWrite::watch();
+
         /** صلاحية وحدة: Gate::allows('mod', [$moduleKey, 'v|a|e|d']) — المالك مسموح له كل شيء */
         Gate::define('mod', function (User $user, string $module, string $op = 'v') {
             return hub_can($user, $module, $op);

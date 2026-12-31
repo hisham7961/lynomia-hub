@@ -2,7 +2,15 @@
 
 namespace App\Support\Security;
 
+use App\Models\MobileSession;
+use App\Support\Mobile\MobileSessionService;
+use App\Support\Platform\Api;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Str;
 
 /**
  * تصعيد المصادقة (Step-Up) — إعادةُ تحقّقٍ قبل الأفعال الحسّاسة (المرحلة ج).
@@ -17,6 +25,9 @@ class StepUp
 {
     /** مفتاح ختم النافذة في الجلسة */
     protected const KEY = 'stepup.ok_until';
+
+    /** ما كُتب في النموذج قبل السؤال: `demand` يحفظه و`typed` يعيده */
+    private const TYPED = 'stepup.typed';
 
     /**
      * **فعلُ التدقيقِ لفشلِ التصعيد — صياغةٌ واحدةٌ يملكها هذا الصنف.**
@@ -51,12 +62,60 @@ class StepUp
     }
 
     /**
-     * أيؤكّد المعتمِدُ هويّتَه قبل اعتماد الطلبات والمشتريات والمسيّرات؟ إعدادٌ مُطفأ.
+     * أيؤكّد المعتمِدُ هويّتَه قبل كلِّ كتابةٍ تعتمد سجلاً (`ApprovingWrite`)؟ إعدادٌ مُطفأ.
      * أمّا اعتمادُ الخطة والموازنة والقرار وأوزانه ونسخة الإجراء وشروط الموظف الرقميّ فيطلبه دائماً.
      */
     public static function forApprovals(): bool
     {
         return (string) setting('approval.stepup', '0') === '1';
+    }
+
+    /**
+     * **السؤالُ من موضع الكتابة**: تمضي إن كان التأكيدُ سارياً، وإلا رمت `IdentityNeeded` بجوابها. ومفتاحُ `/api/v1`
+     * والمهمّةُ المجدولة لا إنسانَ خلفهما يجيب، فلا يُسألان.
+     *
+     * @param  ?array  $keep  ما يعود إلى النموذج بعد التأكيد (null: ما أُرسل كلُّه بلا كلمات المرور)
+     */
+    public static function demand(string $purpose, ?array $keep = null): void
+    {
+        $r = request();
+        if (auth()->user() === null || $r->attributes->has('api_token')) return;
+
+        if ($r->attributes->has('mobile_session')) $stop = self::phone($r, $purpose);
+        elseif ($r->hasSession()) $stop = hub_require_stepup();
+        else return;
+
+        if ($stop instanceof RedirectResponse) {
+            session([self::TYPED => ['id' => $id = Str::random(16), 'input' => $keep ?? Arr::except($r->input(), ['password', 'password_confirmation', 'current_password'])]]);
+            $stop->setTargetUrl($stop->getTargetUrl() . '&typed=' . $id);
+        }
+        if ($stop !== null) throw new IdentityNeeded($stop);
+    }
+
+    /**
+     * ما كُتب في النموذج قبل هذا السؤال، يُسلَّم مرّةً. في الجلسة نفسِها لا في `withInput`: نبضةُ الإشعارات من صفحة
+     * التأكيد تمحو ما يعيش طلباً واحداً. وبمعرّف السؤال، فلا يملأ ما كُتب قبل ساعةٍ نموذجاً عاد إليه من سؤالٍ آخر.
+     *
+     * @return array<string, mixed>
+     */
+    public static function typed(string $id): array
+    {
+        $kept = session(self::TYPED);
+        if ($id === '' || ! is_array($kept) || $kept['id'] !== $id) return [];
+        session()->forget(self::TYPED);
+
+        return $kept['input'];
+    }
+
+    /** تأكيدُ الجوال بغرضٍ مسمّى: null حين توجد مِنحةٌ حيّة للجلسة، وإلا 428 بالغرض والطريقة */
+    public static function phone(Request $r, string $purpose): ?JsonResponse
+    {
+        $session = $r->attributes->get('mobile_session');
+        if ($session instanceof MobileSession && MobileSessionService::mobileStepUpFresh($session, $purpose)) return null;
+
+        return Api::error(Api::STEP_UP_REQUIRED, 428,
+            'هذا الإجراءُ يتطلّب تأكيدَ الهوية — نفّذ auth/step-up بالغرض المرفق ثم أعد المحاولة',
+            ['purpose' => $purpose, 'method' => self::method(auth()->user())]);
     }
 
     /** يختم نافذةً جديدة بعد نجاح التحقّق */

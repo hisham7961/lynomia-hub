@@ -8,7 +8,6 @@ use App\Models\PayrollLine;
 use App\Models\PayrollRun;
 use App\Support\Finance\JournalPosting;
 use App\Support\Platform\TwoPeople;
-use App\Support\Security\StepUp;
 use Illuminate\Http\Request;
 
 /**
@@ -148,7 +147,6 @@ class PayrollController extends Controller
         // اعتمادُ الرواتبِ الدقيق (payroll.approve) أو رايةُ الاعتمادِ الجامعة (توافقٌ خلفيّ)
         abort_unless(hub_can(auth()->user(), 'payroll', 'approve') || hub_approver(), 403,
             'اعتماد المسيّرات للمالكين وحاملي صلاحية اعتماد الرواتب');
-        if (StepUp::forApprovals() && TwoPeople::whyNot(auth()->user(), $run) === null && ($stop = hub_require_stepup())) return $stop;
 
         // معاملةٌ على صفٍّ مقفول: فحصُ الحالة + القلب + القيد يقرأ الحالة المُثبَتة
         // لا نسخةً قديمة في الذاكرة — فنقرتان متزامنتان (نقر مزدوج/تبويبان/معتمدان)

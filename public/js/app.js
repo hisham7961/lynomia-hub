@@ -483,6 +483,8 @@
              غير قابل للكتابة بصلاحيتك» و422 «حالة غير معرّفة» و«يمر بالموافقات»
              كلها كانت تُطمس بتشخيصِ اتصالٍ لا علاقة له */
           return r.json().catch(function () { return {}; }).then(function (d) {
+            /* ٤٢٨: الخانةُ اعتمادٌ ويؤكّد هويّتَه أوّلاً — يذهب إلى شاشة التأكيد ثم يعود إلى اللوحة */
+            if (r.status === 428 && d && d.url) return void (location.href = d.url);
             throw (d && d.message) ? d.message : 0;
           });
         }
