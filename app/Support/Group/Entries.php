@@ -1,0 +1,107 @@
+<?php
+
+namespace App\Support\Group;
+
+use App\Models\Group\CompanyGroup;
+use App\Models\Group\GroupEntry;
+use App\Models\User;
+use App\Support\Money\CurrencyCode;
+use App\Support\Platform\Digits;
+use Brick\Math\BigDecimal;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * الأصل: premier-dash bcbd06372 backend/app/Domain/Consolidation/Working/Eliminations.php (القيودُ التي يكتبها إنسان)
+ *
+ * قيودُ المجموعة: ما لا تقوله الدفاترُ وحدَها، كاستبعاد الاستثمار والربحِ الذي لم يتحقّق. متوازنةٌ ومعها دليل، ولا تدخل دفترَ شركة.
+ */
+final class Entries
+{
+    public const AUDIT = 'قيد مجموعة';
+
+    public const INVESTMENT = 'investment';
+
+    public const KINDS = [self::INVESTMENT => 'استبعادُ استثمارٍ في شركة', 'unrealised' => 'ربحٌ لم يتحقّق بين الشركات', 'intercompany' => 'تعاملٌ بين الشركات لم يتطابق', 'other' => 'غيرُ ذلك'];
+
+    /**
+     * @param  array<string, mixed>  $in
+     * @param  list<string>  $companies  كلُّ من كان في المجموعة
+     * @param  array{0: string, 1: string}  $period  الفترةُ المفتوحة
+     */
+    public static function write(User $u, CompanyGroup $g, array $in, array $companies, array $period): GroupEntry
+    {
+        $setup = Setups::current($g);
+        GroupDesk::must($setup !== null, 'kind', 'اكتب إعدادَ القوائم أوّلاً: منه عملتُها وبنودُها.');
+        $kind = (string) ($in['kind'] ?? '');
+        GroupDesk::must(isset(self::KINDS[$kind]), 'kind', 'اختر نوعَ القيد.');
+        $title = GroupDesk::text($in['title'] ?? null, 'title', 'اكتب ما هذا القيد.', 200);
+        $standing = ! empty($in['standing']);
+        $subject = $kind === self::INVESTMENT ? (string) ($in['subject'] ?? '') : null;
+        GroupDesk::must($subject === null || in_array($subject, $companies, true), 'subject', 'اختر الشركةَ المستثمَرَ فيها.');
+        $note = trim((string) ($in['note'] ?? ''));
+        $document = trim((string) ($in['document'] ?? ''));
+        GroupDesk::must(mb_strlen($note) <= 1000, 'note', 'النصُّ أطولُ من 1000 حرف.');
+        GroupDesk::must($note !== '' || $document !== '', 'note', 'اكتب الدليلَ أو اختر مستندَه.');
+        GroupDesk::must($document === '' || isset(Papers::options($u, $companies)[$document]), 'document', 'اختر المستندَ من القائمة.');
+        $lines = self::lines((array) ($in['lines'] ?? []), new GroupLines($setup->lines, $setup->accounts), $companies, CurrencyCode::decimals($setup->currency), $standing);
+
+        return DB::transaction(function () use ($u, $g, $kind, $title, $period, $standing, $setup, $lines, $subject, $note, $document) {
+            CompanyGroup::query()->whereKey($g->id)->lockForUpdate()->value('id');
+            $e = GroupEntry::query()->create(['group_id' => $g->id, 'kind' => $kind, 'title' => $title, 'from_day' => $period[0], 'to_day' => $standing ? null : $period[1], 'currency' => $setup->currency, 'lines' => $lines, 'subject_id' => $subject,
+                'note' => $note ?: null, 'document_id' => $document ?: null, 'made_by' => $u->id]);
+            hub_audit(self::AUDIT, 'companies', null, 'كُتب', ['reason' => null, 'after' => ['group' => (string) $g->id, 'entry' => (string) $e->id, 'kind' => $kind]]);
+
+            return $e;
+        });
+    }
+
+    public static function withdraw(User $u, CompanyGroup $g, string $id, mixed $reason): void
+    {
+        $why = GroupDesk::text($reason, 'reason', 'اكتب لماذا يُسحب.');
+        DB::transaction(function () use ($u, $g, $id, $why) {
+            CompanyGroup::query()->whereKey($g->id)->lockForUpdate()->value('id');
+            $e = GroupEntry::query()->findOr($id, fn () => abort(404, Groups::GONE));
+            abort_unless((string) $e->group_id === (string) $g->id, 404, Groups::GONE);
+            GroupDesk::must($e->withdrawn_at === null, 'reason', 'سُحب من قبل.');
+            $e->update(['withdrawn_by' => $u->id, 'withdrawn_at' => now(), 'withdraw_reason' => $why]);
+            hub_audit(self::AUDIT, 'companies', null, 'سُحب', ['reason' => null, 'after' => ['group' => (string) $g->id, 'entry' => $id]]);
+        });
+    }
+
+    /**
+     * @param  array<int|string, mixed>  $rows
+     * @param  list<string>  $companies
+     * @return list<array{line: string, company: ?string, debit: string, credit: string}>
+     */
+    private static function lines(array $rows, GroupLines $lines, array $companies, int $decimals, bool $standing): array
+    {
+        $out = [];
+        $sum = BigDecimal::zero();
+        foreach ($rows as $r) {
+            if (! is_array($r)) continue;
+            [$debit, $credit] = [self::amount($r['debit'] ?? null, $decimals), self::amount($r['credit'] ?? null, $decimals)];
+            if (blank($r['line'] ?? null) && $debit->isZero() && $credit->isZero()) continue;
+            $line = (string) ($r['line'] ?? '');
+            GroupDesk::must(isset($lines->open()[$line]), 'lines', 'اختر بنداً لكلِّ سطرٍ فيه مبلغ.');
+            GroupDesk::must($debit->isZero() !== $credit->isZero(), 'lines', 'لكلِّ سطرٍ مبلغٌ واحد: مدينٌ أو دائن.');
+            GroupDesk::must(! $standing || ! GroupLines::isResult($lines->place($line)), 'lines', 'القيدُ القائمُ في كلِّ فترةٍ لا يمسّ إيراداً ولا مصروفاً: أثرُه في ما بعدها «نتائجُ ما قبل الفترة».');
+            $c = (string) ($r['company'] ?? '');
+            GroupDesk::must($c === '' || in_array($c, $companies, true), 'lines', 'اختر الشركةَ من القائمة.');
+            $out[] = ['line' => $line, 'company' => $c === '' ? null : $c, 'debit' => (string) $debit, 'credit' => (string) $credit];
+            $sum = $sum->plus($debit)->minus($credit);
+        }
+        GroupDesk::must(count($out) >= 2, 'lines', 'القيدُ سطران على الأقلّ.');
+        GroupDesk::must($sum->isZero(), 'lines', 'القيدُ غيرُ متوازن: المدينُ ' . ($sum->isPositive() ? 'يزيد على' : 'ينقص عن') . ' الدائن بـ' . $sum->abs() . '.');
+
+        return $out;
+    }
+
+    private static function amount(mixed $v, int $decimals): BigDecimal
+    {
+        $v = str_replace([',', '٬', ' '], '', str_replace('٫', '.', Digits::latin(is_scalar($v) ? (string) $v : '')));
+        if ($v === '') return BigDecimal::zero();
+        GroupDesk::must(preg_match('/^\d{1,15}(\.\d+)?$/', $v) === 1 && BigDecimal::of($v)->strippedOfTrailingZeros()->getScale() <= $decimals, 'lines', "اكتب المبلغَ رقماً موجباً بمنازل العملة ({$decimals}).");
+
+        return BigDecimal::of($v)->toScale($decimals);
+    }
+}

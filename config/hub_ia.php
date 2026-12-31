@@ -348,7 +348,7 @@ return [
                         'synonyms' => ['إقفال الشهر', 'قفل الدفاتر', 'إعادة فتح الفترة', 'period close', 'month end']],
                     ['type' => 'center', 'route' => 'companygroups.index', 'guard' => 'company_groups', 'importance' => 'secondary',
                         'key' => 'companygroups', 'label' => 'مجموعات الشركات', 'icon' => '🏢',
-                        'route_prefix' => 'companygroups', 'routes' => ['companygroups.index', 'companygroups.show'],
+                        'route_prefix' => 'companygroups', 'routes' => ['companygroups.index', 'companygroups.show', 'companygroups.statement', 'companygroups.setup', 'companygroups.entries', 'companygroups.run'],
                         'synonyms' => ['مجموعة', 'الشركة الأم', 'الشركات التابعة', 'توحيد القوائم', 'القوائم الموحدة', 'consolidation', 'group', 'subsidiaries']],
                     // كشوفُ البنوك والجداولُ التي يحضرها الناس: لمن يحمل مفتاحَ `connect` على وحدة apis في شركةٍ مفعَّلة
                     ['type' => 'center', 'route' => 'sources.files.index', 'guard' => 'source_files', 'importance' => 'secondary',

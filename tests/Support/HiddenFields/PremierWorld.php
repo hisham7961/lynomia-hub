@@ -68,7 +68,7 @@ final class PremierWorld
     use MirrorFixture, Story;
 
     /** أبوابُها، وحصّتُها في المسح وحدَها */
-    public const DOORS = '/^(law|companygroups|pricing|closing|company(sales|books|outlook|customers|stock|changes)|strategy|market|markets|presence|processes|value|compliance|reportcenter|sources\.(quality|months)|ai\.workforce|connect|mobile\.ops\.(law|closing|exchange_rates|connect|books|changes|sources|sales|outlook|stock|customers|plans|reports|workforce|compliance|continuity|strategy))\b/';
+    public const DOORS = '/^(law|companygroups|pricing|closing|company(sales|books|outlook|customers|stock|changes)|strategy|market|markets|presence|processes|value|compliance|reportcenter|sources\.(quality|months)|ai\.workforce|connect|mobile\.ops\.(law|groups|closing|exchange_rates|connect|books|changes|sources|sales|outlook|stock|customers|plans|reports|workforce|compliance|continuity|strategy))\b/';
 
     private function __construct(protected User $owner) {}
 
@@ -84,10 +84,6 @@ final class PremierWorld
         // الملفُّ القانوني لشركات العالَم كلِّها: قضاياها ومحاضرُها ومراسلاتُها وراءه
         foreach ($ids['companies'] as $c) CompanyFeatures::set($owner, EntityScope::FEATURE, $c, true, 'مسح');
         $law = $w->law($co, $ids);
-
-        // مجموعةٌ من شركتين من شركات العالَم
-        foreach ($ids['companies'] as $c) CompanyFeatures::set($owner, \App\Support\Group\Groups::FEATURE, $c, true, 'مسح');
-        $group = \App\Support\Group\GroupDesk::start($owner, ['name' => 'مجموعة العالَم', 'head' => $co, 'members' => [$ids['companies'][1]], 'from' => '2026-01-01', 'basis' => 'أغلبُ الأصوات']);
 
         // المرآة
         $w->src = $w->source($w->co, 'KWD');
@@ -109,6 +105,8 @@ final class PremierWorld
         CashFloor::set($owner, $co, '700');
         BooksAudit::run($co);
         BudgetPlan::save($owner, $co, Basis::SALES, '2026-01', 'KWD', array_fill_keys(BudgetPlan::months('2026-01'), ['amount' => '900']), null, '');
+
+        $groups = self::groups($owner, $reader, $co, $ids['companies']);
 
         // الخطة: هدفٌ ومبادرةٌ لها مشروعٌ من سجلّات العالَم، ومراجعة
         $p = PlanDesk::start($reader, $co, 'خطة النمو', '2026-01-01', '2026-12-31');
@@ -150,7 +148,7 @@ final class PremierWorld
 
         DB::table('audits')->where('id', '>', $last)->delete();   // قيودُ البناء تزاحم المزروعَ في صفحات السجلّ الأولى
 
-        return self::urls($co, (string) $p->id, (string) $review, (string) $d->id, (string) $job['task']->id, $w->src, (string) $plan->id, $ids) + self::lawUrls($co, $law, $ids) + $more + [
+        return self::urls($co, (string) $p->id, (string) $review, (string) $d->id, (string) $job['task']->id, $w->src, (string) $plan->id, $ids) + self::lawUrls($co, $law, $ids) + $groups + $more + [
             'connect.provider' => ['/admin/connect/catalogue/woocommerce'], 'connect.account' => ["/admin/connect/accounts/$account"], 'connect.source' => ["/admin/connect/sources/$store"],
             'mobile.ops.connect.account' => ["/api/mobile/v1/ops/connect/accounts/$account"], 'mobile.ops.connect.source' => ["/api/mobile/v1/ops/connect/sources/$store"],
         ];
@@ -230,6 +228,28 @@ final class PremierWorld
         ];
     }
 
+    /** @param list<string> $companies @return array<string, list<string>> */
+    private static function groups(User $owner, User $reader, string $co, array $companies): array
+    {
+        $m = '/api/mobile/v1/ops';
+        // مجموعةٌ من شركتين من شركات العالَم
+        foreach ($companies as $c) CompanyFeatures::set($owner, \App\Support\Group\Groups::FEATURE, $c, true, 'مسح');
+        $group = \App\Support\Group\GroupDesk::start($owner, ['name' => 'مجموعة العالَم', 'head' => $co, 'members' => [$companies[1]], 'from' => '2026-01-01', 'basis' => 'أغلبُ الأصوات']);
+
+        // وقوائمُ مجموعةٍ خرجت منها الشركةُ الثانية قبل الفترة، فبقيت دفاترُ الأولى وحدَها
+        $books = \App\Support\Group\GroupDesk::start($owner, ['name' => 'مجموعة الدفاتر', 'head' => $co, 'members' => [$companies[1]], 'from' => '2026-01-01', 'basis' => 'أغلبُ الأصوات']);
+        \App\Support\Group\GroupDesk::act($owner, (string) $books->id, 'end', ['member' => $books->members()->where('is_head', false)->value('id'), 'to' => '2026-03-31', 'reason' => 'بيعت']);
+        \App\Support\Group\Setups::save($owner, $books, ['currency' => 'KWD', 'flow_rate' => 'average', 'equity_rate' => 'joined', 'basis' => 'قولُ المدقّق', 'seen' => '0'], [], []);
+        $live = \App\Support\Group\Statement::live($books, '2026-05-01', '2026-08-31');
+        $run = \App\Models\Group\GroupRun::query()->create(['group_id' => $books->id, 'from_day' => '2026-05-01', 'to_day' => '2026-08-31', 'state' => 'waiting', 'content' => $live['text'], 'hash' => $live['hash'], 'hands' => [(string) $reader->id], 'prepared_by' => $reader->id, 'prepared_at' => now()]);
+
+        return [
+            'companygroups.index' => ['/company-groups'], 'companygroups.show' => ["/company-groups/{$group->id}"],
+            'mobile.ops.groups' => ["$m/groups"], 'mobile.ops.groups.run' => ["$m/groups/runs/{$run->id}"],
+            'companygroups.statement' => ["/company-groups/{$books->id}/statement?from=2026-05&to=2026-08"], 'companygroups.setup' => ["/company-groups/{$books->id}/setup?all=1"], 'companygroups.entries' => ["/company-groups/{$books->id}/entries"], 'companygroups.run' => ["/company-groups/runs/{$run->id}"],
+        ];
+    }
+
     /** @return array<string, list<string>> */
     private static function urls(string $co, string $plan, string $review, string $staff, string $task, \App\Models\Mirror\OdooCompany $odoo, string $written, array $ids): array
     {
@@ -257,7 +277,6 @@ final class PremierWorld
             'sources.quality' => ["/source-quality?$c"], 'sources.months' => $say("/source-quality/months?$c&figure=%s", array_keys(\App\Support\Sources\SourceMonths::FIGURES)),
             'companybooks.audit' => $say("/company-books/audit?$c&state=%s", array_keys(\App\Support\Insights\Books\Audit\BooksFindings::STATES)), 'companybooks.finding' => ["/company-books/audit/$finding"],
             'companychanges.index' => ["/company-changes?$c"], 'companychanges.show' => $say("/company-changes/one?$c&what=%s", array_keys(ChangeCatalogue::ALL)),
-            'companygroups.index' => ['/company-groups'], 'companygroups.show' => ["/company-groups/{$group->id}"],
             'closing.index' => ["/finance-closing?$c"], 'mobile.ops.closing' => ["$m/closing?$c"], 'mobile.ops.exchange_rates' => ["$m/exchange-rates"],
             'pricing' => ['/pricing', "/pricing?view=orders&$c&period=custom&from=2026-05-01&to=2026-08-31"],
             'companybooks.kinds' => ["/company-books/kinds?$c", "/company-books/kinds?$c&side=income"], 'mobile.ops.books.kinds' => ["$m/books/kinds?$c"],

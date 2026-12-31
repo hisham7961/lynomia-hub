@@ -59,6 +59,8 @@ use Illuminate\Support\Facades\Route;
     Route::get('ops/exchange-rates', [Finance::class, 'exchangeRates'])->name('mobile.ops.exchange_rates');
     Route::get('ops/closing', [Finance::class, 'closing'])->name('mobile.ops.closing');
     Route::post('ops/closing', [Finance::class, 'actClosing'])->name('mobile.ops.closing.act');
+    Route::get('ops/groups', [\App\Http\Controllers\Api\MobileGroupController::class, 'groups'])->name('mobile.ops.groups');
+    Route::get('ops/groups/runs/{id}', [\App\Http\Controllers\Api\MobileGroupController::class, 'groupRun'])->whereUuid('id')->name('mobile.ops.groups.run');
     Route::get('ops/books/kinds', [Finance::class, 'kinds'])->name('mobile.ops.books.kinds');
     Route::post('ops/books/kinds', [Finance::class, 'giveKind'])->name('mobile.ops.books.kinds.give');
     Route::get('ops/books/audit', [Finance::class, 'audit'])->name('mobile.ops.books.audit');

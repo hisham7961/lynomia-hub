@@ -1,0 +1,5 @@
+{{-- قيدُ مجموعةٍ واحد. $e $names $labels $title --}}
+@php use App\Support\Group\{Entries, Statement}; @endphp
+<div class="tblwrap sl-docs"><table class="tbl cg-t"><caption>{{ $e['title'] }} <small class="sub">{{ Entries::KINDS[$e['kind']] ?? $e['kind'] }}@if ($e['subject']): {{ $names[$e['subject']] ?? '' }}@endif · {{ $e['standing'] ? 'قائمٌ في كلِّ فترة' : 'لهذه الفترة' }}</small></caption><thead><tr><th scope="col">البند</th><th scope="col">مدين</th><th scope="col">دائن</th></tr></thead><tbody>
+    @foreach ($e['lines'] as $l)<tr><th scope="row">{{ $labels[$l['line']] ?? $l['line'] }}@if ($l['company'])<small class="sub cb-l">{{ $names[$l['company']] ?? '' }}</small>@endif</th>@foreach (['debit', 'credit'] as $k)<td><bdi dir="ltr">{{ \Brick\Math\BigDecimal::of($l[$k])->isZero() ? '' : Statement::money($l[$k]) }}</bdi></td>@endforeach</tr>@endforeach</tbody></table></div>
+<p class="sub">الدليل: {{ $e['note'] }}@if ($e['document']) @if ($title)<a href="{{ route('m.show', ['files', $e['document']]) }}">{{ $title }}</a>@else مستندٌ لا يظهر لحسابك@endif @endif</p>

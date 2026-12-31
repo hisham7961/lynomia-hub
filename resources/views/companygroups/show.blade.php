@@ -15,6 +15,14 @@
         <td>{{ $m->basis ?? '—' }}</td></tr>@endforeach</tbody></table></div>
 @if ($interests === null)<p class="sub">نصيبُ الأمِّ من كلِّ شركةٍ لمن يرى «الخاصّ في الملف القانوني» في شركاتها كلِّها.</p>@endif
 
+@if ($figures)
+<section class="sl-src" aria-labelledby="cg-s"><h3 id="cg-s">قوائمُها المالية</h3>
+    <form method="GET" action="{{ route('companygroups.statement', $g->id) }}" class="sl-ask"><label>من شهر <input class="inp" type="month" name="from" value="{{ now()->startOfMonth()->subDay()->format('Y-m') }}"></label><label>إلى شهر <input class="inp" type="month" name="to" value="{{ now()->startOfMonth()->subDay()->format('Y-m') }}"></label><button class="btn p">اعرضها</button></form>
+    @if ($runs->isNotEmpty())<div class="tblwrap sl-docs"><table class="tbl"><thead><tr><th scope="col">الفترة</th><th scope="col">الحال</th><th scope="col">أُعدّت</th></tr></thead><tbody>
+        @foreach ($runs as $r)<tr><th scope="row"><a href="{{ route('companygroups.run', $r->id) }}"><bdi dir="ltr">{{ \App\Support\Group\Statement::said($r->from(), $r->to()) }}</bdi></a></th><td><span class="bdg {{ $r->label() === 'معتمدة' ? 'ok' : 'g' }}">{{ $r->label() }}</span></td><td><bdi dir="ltr">{{ $r->prepared_at?->toDateString() }}</bdi></td></tr>@endforeach</tbody></table></div>
+    @else<p class="wq-nil">لم تُرسل قوائمُ للاعتماد بعد.</p>@endif</section>
+@endif
+
 @if ($may)
 <section class="sl-next" aria-labelledby="cg-e"><h3 id="cg-e">أعضاؤها</h3>
     @foreach ($errors->all() as $why)<p class="sl-note bad">{{ $why }}</p>@endforeach

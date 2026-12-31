@@ -53,7 +53,7 @@ final class GroupPage
         $may = $g->archived_at === null && Groups::mayWrite($u) && Groups::reachesAll($u, $g);
         $all = $may ? $g->members()->orderByDesc('is_head')->orderBy('from_day')->orderBy('id')->get() : collect();
 
-        return ['g' => $g, 'day' => $day, 'members' => $members, 'names' => Groups::names($u, [...$ids, ...$all->pluck('company_id')->map('strval')]), 'may' => $may, 'interests' => self::interests($u, $members, $day),
+        return ['runs' => Runs::of($u, $g), 'figures' => Runs::areReady() && Statement::denied($u) === null, 'g' => $g, 'day' => $day, 'members' => $members, 'names' => Groups::names($u, [...$ids, ...$all->pluck('company_id')->map('strval')]), 'may' => $may, 'interests' => self::interests($u, $members, $day),
             'mayReopen' => $g->archived_at !== null && Groups::mayWrite($u) && Groups::reachesAll($u, $g), 'other' => $all->reject(fn ($m) => $members->contains('id', $m->id))->values(),
             'joinable' => $may ? array_diff_key(self::named($u, Groups::reach($u)), array_flip($ids)) : []];
     }
