@@ -119,7 +119,7 @@ final class CommitmentExtractor
             $due = self::due($c['due'] ?? null, $said);
 
             $key = sha1($r->created_by . '|' . $r->id . '|' . mb_strtolower(preg_replace('/\s+/u', ' ', $what)));
-            if (AiCommitment::query()->where('dedupe', $key)->exists()) continue;
+            if (AiCommitment::query()->where('dedupe', $key)->exists() || CommitmentsElsewhere::known((string) $r->created_by, $what, $c['quote'], 'updates', (string) $r->id)) continue;
 
             AiCommitment::create([
                 'user_id' => (string) $r->created_by, 'what' => $what, 'quote' => AuditorAi::str($c['quote'], 400),
@@ -134,7 +134,7 @@ final class CommitmentExtractor
     }
 
     /** موعدُ النموذج إن صلح (من يوم التقرير إلى أسبوعين) — وإلا اليومُ التالي للتقرير */
-    private static function due(mixed $v, Carbon $said): string
+    public static function due(mixed $v, Carbon $said): string
     {
         if (is_string($v) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $v)) {
             try {

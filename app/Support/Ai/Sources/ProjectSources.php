@@ -100,23 +100,10 @@ final class ProjectSources
             foreach ($projects as $p) {
                 foreach (self::attachments((string) $p->id) as $a) {
                     if ($out['files'] >= self::FILES_PER_RUN) break 2;
-                    $prev = DB::table('attachment_texts')->where('attachment_id', $a->id)->orderBy('id')->first(['id', 'checksum', 'status', 'error']);
-                    $sum = (string) ($a->checksum ?: ($a->size . ':' . $a->updated_at));
-                    // وما لم يُفتح لغياب مفتاحه يُعاد: قد يعود المفتاحُ والملفُّ كما هو
-                    $stopped = $prev && (string) $prev->checksum === $sum && in_array($prev->error, ['STOPPED', 'SealBroken'], true);
-                    if ($prev && (string) $prev->checksum === $sum && $prev->status !== 'no_reader' && ! $stopped) continue;
-                    $out['files']++;
-                    if ($dry) continue;
-
-                    // «توقّف» تُكتب قبل القراءة: ملفٌّ يُسقط العمليةَ يُجرَّب مرّةً ثانيةً ثمّ يُتجاوز، ولا يحبس ما بعده كلَّ يوم
-                    $id = $prev->id ?? (string) Str::uuid();
-                    if (! $prev) DB::table('attachment_texts')->insert(['id' => $id, 'attachment_id' => $a->id, 'status' => 'failed', 'created_at' => now()]);
-                    DB::table('attachment_texts')->where('id', $id)->update(['checksum' => $sum, 'status' => 'failed', 'text' => null, 'chars' => 0, 'error' => $stopped ? 'STOPPED_AGAIN' : 'STOPPED', 'updated_at' => now()]);
-
-                    $r = DocumentText::extract($a);
-                    if (in_array($r['status'], ['failed'], true)) $out['errors']++;
-                    DB::table('attachment_texts')->where('id', $id)->update(['kind' => $r['kind'], 'status' => $r['status'], 'text' => $r['text'] !== '' ? $r['text'] : null,
-                        'chars' => mb_strlen($r['text']), 'pages' => $r['pages'], 'error' => $r['error'], 'extracted_at' => now(), 'updated_at' => now()]);
+                    $n = 0;
+                    $r = self::readFile($a, ! $dry, $n);
+                    $out['files'] += $n;
+                    if ($r === 'failed') $out['errors']++;
                 }
             }
         }
@@ -150,6 +137,42 @@ final class ProjectSources
         }
 
         return $out;
+    }
+
+    /**
+     * يقرأ الملفَّ إن تغيّر أو لم يُقرأ، ويحفظ نصَّه. `$count` يزيد بكلِّ ما احتاج قراءة، ولو لم يُقرأ (`$do` = false).
+     *
+     * @return ?string حالُ القراءة الجديدة، أو null إن لم يُقرأ الآن
+     */
+    private static function readFile(Attachment $a, bool $do, int &$count): ?string
+    {
+        $prev = DB::table('attachment_texts')->where('attachment_id', $a->id)->orderBy('id')->first(['id', 'checksum', 'status', 'error']);
+        $sum = (string) ($a->checksum ?: ($a->size . ':' . $a->updated_at));
+        // وما لم يُفتح لغياب مفتاحه يُعاد: قد يعود المفتاحُ والملفُّ كما هو
+        $stopped = $prev && (string) $prev->checksum === $sum && in_array($prev->error, ['STOPPED', 'SealBroken'], true);
+        if ($prev && (string) $prev->checksum === $sum && $prev->status !== 'no_reader' && ! $stopped) return null;
+        $count++;
+        if (! $do) return null;
+
+        // «توقّف» تُكتب قبل القراءة: ملفٌّ يُسقط العمليةَ يُجرَّب مرّةً ثانيةً ثمّ يُتجاوز، ولا يحبس ما بعده كلَّ يوم
+        $id = $prev->id ?? (string) Str::uuid();
+        if (! $prev) DB::table('attachment_texts')->insert(['id' => $id, 'attachment_id' => $a->id, 'status' => 'failed', 'created_at' => now()]);
+        DB::table('attachment_texts')->where('id', $id)->update(['checksum' => $sum, 'status' => 'failed', 'text' => null, 'chars' => 0, 'error' => $stopped ? 'STOPPED_AGAIN' : 'STOPPED', 'updated_at' => now()]);
+
+        $r = DocumentText::extract($a);
+        DB::table('attachment_texts')->where('id', $id)->update(['kind' => $r['kind'], 'status' => $r['status'], 'text' => $r['text'] !== '' ? $r['text'] : null,
+            'chars' => mb_strlen($r['text']), 'pages' => $r['pages'], 'error' => $r['error'], 'extracted_at' => now(), 'updated_at' => now()]);
+
+        return $r['status'];
+    }
+
+    /** نصُّ ملفٍّ أيّاً كان سجلُّه، من المحفوظ أو يُقرأ الآن إن أُذن. null = ما زال غيرَ مقروء */
+    public static function textOf(Attachment $a, bool $do, int &$count): ?string
+    {
+        $before = $count;
+        self::readFile($a, $do, $count);
+
+        return $count > $before && ! $do ? null : (string) DB::table('attachment_texts')->where('attachment_id', $a->id)->orderBy('id')->value('text');
     }
 
     public static function latestSnapshot(string $projectId): ?object

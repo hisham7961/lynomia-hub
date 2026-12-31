@@ -11,6 +11,7 @@ use App\Models\HubNotification;
 use App\Models\User;
 use App\Support\Ai\FollowUp\CommitmentExtractor;
 use App\Support\Ai\FollowUp\CommitmentResolver;
+use App\Support\Ai\FollowUp\CommitmentsElsewhere;
 use App\Support\Ai\FollowUp\FollowUp;
 use App\Support\Ai\FollowUp\FollowUpSender;
 use App\Support\Ai\Gateway\AiGateway;
@@ -298,5 +299,93 @@ class FollowUpTest extends TestCase
         $this->assertFalse(FollowUp::enabled());
         $this->artisan('hub:followup')->assertSuccessful();
         $this->assertSame(0, $this->calls);
+    }
+
+    // ═══ من المحاضر والتعليقات (C-046) ═══
+
+    private function minutes(string $notes, array $x = []): string
+    {
+        $id = (string) Str::uuid();
+        DB::table('meetings')->insert($x + ['id' => $id, 'title' => 'اجتماعُ الأسبوع', 'dt' => now()->subDays(6), 'notes' => $notes, 'parts' => json_encode([$this->worker->id, $this->manager->id]),
+            'created_by' => $this->manager->id, 'created_at' => now()->subDays(6), 'updated_at' => now()->subDays(6)]);
+
+        return $id;
+    }
+
+    private function elsewhere(array $found): array
+    {
+        [$this->at, $this->replies] = [0, [['commitments' => $found]]];
+        $gc = $this->gc();
+
+        return CommitmentsElsewhere::run($gc);
+    }
+
+    public function test_a_commitment_in_the_minutes_is_followed_once_and_never_asked_past_the_cap(): void
+    {
+        $notes = 'ناقشنا الإطلاق. يتولى الموظّف الملتزم تجهيزَ عرض الأسعار قبل الأحد. ويراجع سالمٌ الخوادم.';
+        $m = $this->minutes($notes);
+        $said = [['who' => 'الموظّف الملتزم', 'what' => 'تجهيز عرض الأسعار', 'due' => null, 'quote' => 'يتولى الموظّف الملتزم تجهيزَ عرض الأسعار'],
+            ['who' => 'سالمٌ', 'what' => 'مراجعة الخوادم', 'due' => null, 'quote' => 'ويراجع سالمٌ الخوادم'],
+            ['who' => 'المديرة المباشرة', 'what' => 'شيءٌ لم يُقل', 'due' => null, 'quote' => 'تتولى المديرة المباشرة كلَّ شيء']];
+        $this->assertSame([0, 0], [$this->elsewhere($said)['read'], $this->calls], 'مطفأٌ افتراضاً');
+
+        $this->hubSetting('followup.minutes', '1');
+        $this->assertSame(1, $this->elsewhere($said)['found'], 'من ليس حاضراً، وما لم يُقل، لا يُسأل عنه أحد');
+        $c = AiCommitment::query()->sole();
+        $this->assertSame([$this->worker->id, 'meetings', $m], [$c->user_id, $c->source_module, $c->source_id]);
+
+        // عُدّل المحضرُ وصاغه النموذجُ بلفظٍ آخر، ثم ذكره صاحبُه في تقريره: يبقى واحداً
+        DB::table('meetings')->where('id', $m)->update(['notes' => $notes . ' انتهى.', 'updated_at' => now()->subHour()]);
+        $this->assertSame(0, $this->elsewhere([['who' => 'الموظّف الملتزم', 'what' => 'إعداد عرض الأسعار للعميل', 'due' => null, 'quote' => 'الموظّف الملتزم تجهيزَ عرض الأسعار قبل الأحد']])['found']);
+        $this->report(['next' => 'غداً أجهّز عرض الأسعار إن شاء الله']);
+        [$this->at, $this->replies] = [0, [['commitments' => [['n' => 1, 'what' => 'تجهيز عرض الأسعار', 'due' => null, 'quote' => 'غداً أجهّز عرض الأسعار']]]]];
+        $gc = $this->gc();
+        $this->assertSame(0, CommitmentExtractor::run($gc)['found']);
+        $this->assertSame(1, AiCommitment::query()->count());
+
+        // سؤالٌ في اليوم، وسؤالان على الأكثر، ثم المدير
+        foreach (range(1, 6) as $_) {
+            FollowUpSender::run();
+            FollowUpSender::run();
+            $this->travel(1)->days();
+        }
+        $asked = HubNotification::query()->where('user_id', $this->worker->id)->where('kind', 'followup')->get();
+        $this->assertCount(FollowUp::maxAsks(), $asked);
+        $this->assertStringContainsString('أُسند إليك في اجتماع', (string) $asked[0]->text);
+        $this->assertSame('escalated', $c->fresh()->status);
+    }
+
+    public function test_two_people_by_one_name_and_a_reader_who_cannot_open_the_minutes_are_left_alone(): void
+    {
+        $this->hubSetting('followup.minutes', '1');
+        $twin = $this->user('الموظّف الملتزم');
+        $this->minutes('يتولى الموظّف الملتزم تجهيزَ العرض.', ['parts' => json_encode([$this->worker->id, $twin->id])]);
+        $said = [['who' => 'الموظّف الملتزم', 'what' => 'تجهيز العرض', 'due' => null, 'quote' => 'يتولى الموظّف الملتزم تجهيزَ العرض']];
+        $this->assertSame(0, $this->elsewhere($said)['found'], 'اسمان متطابقان');
+
+        $this->worker->role->forceFill(['field_rules' => ['meetings' => ['notes' => 'hide']]])->save();
+        $this->minutes('يتولى الموظّف الملتزم تجهيزَ العرض.', ['updated_at' => now()->subDay()]);
+        $this->assertSame(0, $this->elsewhere($said)['found'], 'محضرٌ محجوبٌ عنه لا يُسأل عمّا فيه');
+    }
+
+    public function test_a_comment_is_a_promise_by_its_writer_and_the_manager_reads_only_what_he_sees(): void
+    {
+        $this->hubSetting('followup.comments', '1');
+        $task = fn (bool $private) => tap((string) Str::uuid(), fn ($id) => DB::table('tasks')->insert(['id' => $id, 'title' => 'التصميم', 'status' => 'جديدة', 'private' => $private, 'assignee_id' => $this->worker->id, 'created_at' => now(), 'updated_at' => now()]));
+        [$open, $own] = [$task(false), $task(true)];
+        foreach ([$open => 'سأسلّم التصميم النهائيّ غداً', $own => 'سأنهي أمراً خاصّاً غداً'] as $on => $body) {
+            DB::table('comments')->insert(['id' => (string) Str::uuid(), 'module' => 'tasks', 'record_id' => $on, 'user_id' => $this->worker->id, 'body' => $body, 'created_at' => now()->subDays(5)]);
+        }
+        DB::table('comments')->insert(['id' => (string) Str::uuid(), 'module' => 'channel', 'record_id' => (string) Str::uuid(), 'user_id' => $this->worker->id, 'body' => 'سأكتب لكم في القناة', 'created_at' => now()->subDays(5)]);
+        $x = $this->elsewhere([['n' => 1, 'what' => 'تسليم التصميم النهائيّ', 'due' => null, 'quote' => 'سأسلّم التصميم النهائيّ غداً']]);
+        $this->assertSame([1, 1], [$x['read'], $x['found']], 'لا قناةَ ولا مهمّةَ خاصّة');
+        $c = AiCommitment::query()->sole();
+        $this->assertSame(['comments', $open], [$c->source_module, (string) $c->task_id]);
+        $this->actingAs($this->worker)->get(route('followups.mine'))->assertOk()->assertSee('تسليم التصميم النهائيّ')->assertSee(route('m.show', ['tasks', $open]));
+
+        $role = $this->manager->role->replicate();
+        $role->fill(['name' => 'مديرٌ بلا مهامّ', 'matrix' => ['tasks' => ['v' => 0]] + (array) $role->matrix])->save();
+        $this->manager->forceFill(['role_id' => $role->id])->save();
+        $this->actingAs($this->manager->fresh())->get(route('followups.team'))->assertOk()->assertDontSee('تسليم التصميم النهائيّ')->assertSee('محجوب عن دورك')->assertDontSee($c->due_on->toDateString());
     }
 }
