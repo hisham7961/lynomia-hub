@@ -51,7 +51,7 @@ class MobileRecordExtrasController extends V1Controller
         $current = (int) ($row->version ?? 0);
         $trashed = method_exists($row, 'trashed') && $row->trashed();
         $canRestore = hub_can($u, $module, 'e') && ! $trashed && ! hub_needs_approval($u, $module, 'e')
-            && method_exists($row, 'versions') && VersionRestore::refusal($row) === null;
+            && method_exists($row, 'versions') && VersionRestore::refusal($row) === null && ! \App\Support\Platform\Modules\RecordDesk::settled($module, $row);
 
         // عمودٌ ⇒ مفتاحُ حقلٍ مرئيٍّ للدور (المخفيُّ لا يُذكَر اسمُه)
         $visible = [];

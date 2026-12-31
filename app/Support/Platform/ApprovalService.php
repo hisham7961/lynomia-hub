@@ -214,7 +214,8 @@ class ApprovalService
 
             // ── الاعتماد ──
             // بعد كلِّ فحصٍ فوقه وقبل أوّل كتابة: من لا يحسم هذا الطلبَ قيل له ذلك ولم يُسأل من هو
-            ApprovingWrite::ask();
+            // وما يُحسم من صفحة سجلِّه (المحضر) اعتمادٌ رسميٌّ: يسأل دائماً
+            ApprovingWrite::ask(always: Modules\RecordDesk::pageOf($ap) !== null);
             // خطوةٌ بعدها غيرُها: تُسجَّل وينتقل الدور، ولا قرارَ ولا تنفيذَ قبل الأخيرة
             if ($step) {
                 ApprovalChain::take($ap, $approver);
@@ -388,6 +389,10 @@ class ApprovalService
      */
     public static function submit(array $def, string $module, string $op, Model $m, Request $r, ?array $onlyKeys = null): Approval
     {
+        // وحدةٌ خاصّة: لا يُنسخ ما فيها إلى طلبٍ يقرؤه من لا يقرؤها. وحالُها يطلبها مكتبُها بمفتاحها وحدَه
+        if ($onlyKeys === null && Modules\ModuleGate::isPrivate($module)) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['approval' => 'التعديلُ والحذفُ في «' . $def['label'] . '» محميّان بموافقة، وما فيها خاصٌّ لا يُكتب في طلبٍ يقرؤه غيرُ أهلها. يفعلهما من يحمل رايةَ الاعتماد.']);
+        }
         $payload = null;
         if ($op === 'e') {
             $u = auth()->user();

@@ -53,13 +53,13 @@ final class SecurityEvents
         'STEP_UP_FAILURE'         => [\App\Support\Security\StepUp::AUDIT_FAILURE, 'warning', [\App\Support\Security\StepUp::AUDIT_FAILURE]],
         'ROLE_CHANGED'            => ['تغيير دور', 'high', ['@module:roles']],
         'PERMISSION_CHANGED'      => ['تغيير صلاحيات مستخدم', 'high', ['@module:users:تعديل', 'استعادة مستخدم', 'إيقاف حساب تبعاً للملف الوظيفي',
-            CompanyGrantDesk::GIVEN, CompanyGrantDesk::TAKEN_BACK, CompanyGrantDesk::LIFTED]],
+            CompanyGrantDesk::GIVEN, CompanyGrantDesk::TAKEN_BACK, CompanyGrantDesk::LIFTED, \App\Support\Law\GrantDesk::GIVEN, \App\Support\Law\GrantDesk::TAKEN, \App\Support\Documents\Privilege::LIFTED]],
         'USER_CREATED'            => ['إنشاء حساب', 'notice', ['@module:users:إضافة', 'إنشاء حساب لموظف جديد', 'إنشاء ملف وظيفي مع حساب']],
         'USER_DELETED'            => ['حذف حساب', 'high', ['@module:users:حذف']],
         'SENSITIVE_EXPORT'        => ['تصدير كبير', 'high', ['تصدير كبير']],
         'DATA_EXPORT'             => ['تصدير', 'notice', ['تصدير', 'طباعة ملصقات دفعية']],
         'SECRET_REVEALED'         => ['كشف سرّ', 'high', ['عرض حساس', 'عرض حساس عبر API']],
-        'CLASSIFIED_ACCESS'       => ['وصول لبيانات مصنَّفة', 'high', ['وصول لبيانات مصنَّفة']],
+        'CLASSIFIED_ACCESS'       => ['وصول لبيانات مصنَّفة', 'high', ['وصول لبيانات مصنَّفة', \App\Support\Documents\Privilege::OPENED]],
         'SECURITY_POLICY_CHANGED' => ['تغيير سياسة أمنية', 'high', ['تفعيل قفل الطوارئ', 'رفع قفل الطوارئ', '@prefix:تجميد ', '@prefix:رفع تجميد ', '@settings:security']],
         'SETTINGS_CHANGED'        => ['تعديل إعدادات النظام', 'notice', ['تعديل إعدادات النظام']],
         // (WP-9.3) الاستعادةُ فعلٌ مستقلّ: «أعاده إلى الافتراضيّ» جوابٌ آخرُ عن
@@ -127,7 +127,7 @@ final class SecurityEvents
         $out = [];
         foreach (self::CODES as $code => $def) {
             $t = $def[3] ?? null;
-            if (! is_array($t) || ($t['kind'] ?? null) !== (string) $e->kind) continue;
+            if (! is_array($t) || $t['kind'] !== (string) $e->kind) continue;
             if (($t['severities'] ?? null) !== null
                 && ! in_array((string) $e->severity, $t['severities'], true)) continue;
 

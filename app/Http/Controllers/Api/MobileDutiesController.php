@@ -59,7 +59,8 @@ class MobileDutiesController extends MobileWorkflowController
         $week = fn (array $w) => ['owner' => $s['people'][(string) $w['owner_id']] ?? null, 'do' => $w['do'] !== null] + array_diff_key($w, ['owner_id' => 1, 'url' => 1, 'rank' => 1]);
 
         return $this->ok(['companies' => self::pairs($companies), 'company' => $company, 'sections' => array_keys(DutyScreen::tabs($u, $company)), 'states' => self::pairs(DutyJudge::STATES), 'counts' => (object) $s['counts'],
-            'week' => array_map($week, $s['week']), 'items' => array_map(fn (array $d) => self::shown($d, $s['people']), array_slice($rows, ($page - 1) * self::PER, self::PER)), 'count' => count($rows), 'page' => $page,
+            // مواعيدُ الملف القانوني في `ops/law`: لا سجلَّ امتثالٍ وراءها يُفتح من هنا
+            'week' => array_map($week, array_values(array_filter($s['week'], fn (array $w) => $w['kind'] !== 'law'))), 'items' => array_map(fn (array $d) => self::shown($d, $s['people']), array_slice($rows, ($page - 1) * self::PER, self::PER)), 'count' => count($rows), 'page' => $page,
             'pages' => max(1, (int) ceil(count($rows) / self::PER)), 'risks' => array_map(fn (array $x) => self::shown($x, $s['people']), array_slice($s['risks'], 0, self::PER)), 'risks_count' => count($s['risks']),
             'closed_unproven' => array_slice($s['closed_bare'], 0, self::PER), 'closed_unproven_count' => count($s['closed_bare']), 'exposure' => ['known' => (object) $s['totals']['known']] + $s['totals'],
             'procedures' => array_map(fn (array $x) => self::shown($x, $s['people']), array_slice($s['procedures'], 0, self::PER)), 'procedures_count' => count($s['procedures']),

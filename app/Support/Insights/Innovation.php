@@ -2,6 +2,7 @@
 
 namespace App\Support\Insights;
 
+use App\Support\Documents\DocumentPolicy;
 use App\Support\Platform\Modules\FieldMask;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -77,7 +78,7 @@ class Innovation
     {
         if (! $ideaIds || ! Schema::hasTable('attachments')) return [];
 
-        return DB::table('attachments')->where('module', 'ideas')
+        return DocumentPolicy::known(DB::table('attachments'), auth()->user(), 'attachments')->where('module', 'ideas')
             ->whereIn('record_id', $ideaIds)
             ->groupBy('record_id')->pluck(DB::raw('COUNT(*)'), 'record_id')->all();
     }

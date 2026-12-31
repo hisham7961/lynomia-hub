@@ -59,7 +59,7 @@ class EmployeeDocuments
         $ids = self::employeeIds($user);
         if (! $ids || ! Schema::hasTable('attachments')) return [];
 
-        $rows = Attachment::whereNull('deleted_at')
+        $rows = DocumentPolicy::known(Attachment::whereNull('deleted_at'), $user, 'attachments')
             ->where('module', 'hr')->whereIn('record_id', $ids)
             // المؤرَّخُ أوّلاً ثمّ الأحدثُ رفعاً — و`id` حاسمٌ أخيراً فلا قرعةَ بين المحرّكين
             ->orderByRaw('expires_at IS NULL, expires_at')
@@ -104,7 +104,7 @@ class EmployeeDocuments
      */
     public static function find(?User $user, string $id): ?Attachment
     {
-        $a = Attachment::whereNull('deleted_at')->where('module', 'hr')->find($id);
+        $a = DocumentPolicy::known(Attachment::whereNull('deleted_at'), $user, 'attachments')->where('module', 'hr')->find($id);
         if (! $a) return null;
 
         return in_array((string) $a->record_id, self::employeeIds($user), true) ? $a : null;

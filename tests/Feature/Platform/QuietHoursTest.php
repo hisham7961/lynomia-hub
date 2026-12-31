@@ -380,7 +380,8 @@ class QuietHoursTest extends TestCase
         $this->assertCount(1, $this->telegram());
         $this->assertStringContainsString('4242|', $this->telegram()[0]);
         $this->assertStringContainsString('باقٍ', $this->telegram()[0]);
-        $this->assertSame(['أُوقفت قاعدتُها' => 3, 'زال سببُها' => 1, 'لم يعد لصاحبها أن يراها' => 1],
+        // وما خرج من شركاته يُقال قبل حال قاعدته: مرّةً لكلٍّ من القاعدتين
+        $this->assertSame(['أُوقفت قاعدتُها' => 2, 'زال سببُها' => 1, 'لم يعد لصاحبها أن يراها' => 2],
             OutboxMessage::where('state', 'skipped')->orderBy('error')->pluck('error')->countBy()->sortKeys()->all());
     }
 

@@ -4,6 +4,8 @@ namespace App\Http\Controllers\Web;
 
 use App\Http\Controllers\Controller;
 use App\Support\Access\RecordReads;
+use App\Support\Documents\DocumentPolicy;
+use App\Support\Documents\Privilege;
 use App\Support\Documents\Sealing\KeptFile;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -36,7 +38,9 @@ class FileController extends Controller
         // داخل hub/ فقط وبلا صعود مسارات
         abort_unless(str_starts_with($path, 'hub/') && ! str_contains($path, '..'), 404);
 
-        abort_unless($this->mayRead($path), 403, 'هذا الملف يخصّ سجلاً خارج صلاحيتك');
+        // السريُّ مهنياً: جوابُ مسارٍ لا يعرفه النظام، حرفاً. وخارجَ مخبأ `mayRead`، فالوسمُ يسري من ساعته
+        $held = Privilege::ofPath($path);
+        abort_unless(($held === null || DocumentPolicy::opensPrivileged($r->user())) && $this->mayRead($path), 403, 'هذا الملف يخصّ سجلاً خارج صلاحيتك');
 
         // حاجز الإصابة يسري على خدمة الملفات بالمسار كما على التنزيل والمعاينة:
         // مرفقٌ وُسم مصاباً لا يُبَثّ من هنا (هذا المسار يخدم مسارات المرفقات أيضاً).
@@ -72,7 +76,7 @@ class FileController extends Controller
          */
         if ($att = \App\Models\Attachment::withTrashed()
             ->where(fn ($w) => $w->where('path', $path)->orWhere('thumb_path', $path))->orderBy('created_at')->orderBy('id')->first()) {
-            \App\Support\Documents\DocumentPolicy::authorize(auth()->user(), $att,
+            DocumentPolicy::authorize(auth()->user(), $att,
                 $r->boolean('dl') ? 'download' : 'preview');
             RecordReads::saw((string) $att->module, (string) $att->record_id, 'file');
         }
@@ -80,6 +84,7 @@ class FileController extends Controller
         foreach ([storage_path('app/' . $path), storage_path('app/public/' . $path)] as $abs) {
             if (is_file($abs)) {
                 $abs = KeptFile::toServe($abs, $att === null || $att->path !== $path ? null : $att->checksum);
+                if ($held !== null) Privilege::opened($held);
                 /*
                  * **لا تنفيذَ لمرفوع.** كانت البوابة تبثّ بترويسة noindex وحدها
                  * والنوعُ يُخمَّن من الملف — فـSVG/HTML مرفوعٌ في حقل وحدةٍ يعمل

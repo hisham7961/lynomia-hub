@@ -2,6 +2,7 @@
 
 namespace App\Support\Insights\Duties;
 
+use App\Support\Platform\Counted;
 use Carbon\CarbonImmutable;
 
 /**
@@ -39,7 +40,7 @@ final class DutyJudge
     private const SAYS_FINE = ['ملتزم', 'مكتمل'];
 
     /** ما أخرجه صاحبُه من المتابعة بقوله */
-    private const OUT = ['معفى', 'ملغي'];
+    public const OUT = ['معفى', 'ملغي'];
 
     /** أبعدُ دورةٍ يُمشى إليها: خمسون سنةً شهريّة */
     private const WALK = 600;
@@ -140,6 +141,29 @@ final class DutyJudge
         $notes[] = 'أُنجزت الدورةُ الماضية بدليلها، وهذا موعدُ التالية: ' . $next->toDateString();
 
         return $ahead($next, 'دليلُ الدورة الماضية قائم');
+    }
+
+    /**
+     * موعدٌ لا دليلَ يُنتظر منه (نهايةُ ولاية، وجلسة، وردٌّ على خطاب): بعيدٌ، أو يقترب، أو فات ولم يُكتب ما بعده.
+     *
+     * @return array{state: string, deadline: string, days: int, near: bool}
+     */
+    public static function date(string $day, int $lead): array
+    {
+        $days = (int) CarbonImmutable::today()->diffInDays(CarbonImmutable::parse($day), false);
+
+        return ['state' => $days < 0 ? self::LATE : ($days <= $lead ? self::SOON : self::OK), 'deadline' => $day, 'days' => $days, 'near' => $days <= $lead];
+    }
+
+    /** العددُ كبيراً ومعدودُه تحته: «3» ثم «أيّام تأخير»، و«يومان» كلمةً واحدة @return array{0: string, 1: string}|null */
+    public static function when(?int $days): ?array
+    {
+        if ($days === null) return null;
+        if ($days === 0) return ['اليوم', ''];
+        $x = explode(' ', Counted::of(abs($days), 'day'), 2);
+        $w = $days < 0 ? ' تأخير' : ' حتى الموعد';
+
+        return is_numeric($x[0]) ? [$x[0], ($x[1] ?? '') . $w] : (abs($days) === 2 ? ['2', 'يومان' . $w] : ['1', 'يوم' . $w]);
     }
 
     /** الأبعدُ انتهاءً ممّا له انتهاء @param list<array<string, mixed>> $proofs @return array<string, mixed>|null */

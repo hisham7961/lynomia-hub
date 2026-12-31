@@ -49,7 +49,7 @@ final class AskSearch
         if (auth()->id() === null || (string) auth()->id() !== (string) $u->id) return [];
 
         return rescue(
-            fn () => app(SearchController::class)->results($q, self::PER_MODULE, $cap),
+            fn () => app(SearchController::class)->results($q, self::PER_MODULE, $cap, leaves: true),
             [],
             false
         );

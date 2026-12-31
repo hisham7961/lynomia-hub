@@ -125,6 +125,8 @@ class PermissionsReconciliationTest extends TestCase
         $this->seedCore();
         $all = collect(array_keys(config('hub.modules')))
             ->mapWithKeys(fn ($m) => [$m => ['v' => 1]])->all();
+        // وحدةٌ خاصّةٌ لا يكفيها العرض: معه المفتاحُ الذي تسمّيه في `also`، ومحرّرُ الأدوار يقوله عندها
+        foreach (config('hub.modules') as $def) if ($also = $def['also'] ?? null) $all[$also[0]][$also[1]] = 1;
         $u = $this->employeeWith($all);
 
         $visible = array_column(PI::navigation($u)['visible'], 'key');

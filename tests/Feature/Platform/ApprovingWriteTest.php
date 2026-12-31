@@ -39,6 +39,8 @@ class ApprovingWriteTest extends TestCase
     private const NOT_OURS = [
         'apps.appleRev' => 'مراجعةُ المتجر لا مراجعتُنا',
         'apps.googleRev' => 'مراجعةُ المتجر لا مراجعتُنا',
+        'acts.status' => 'مقفولٌ في النموذج، ويُكتب من صفحة المحضر وحدَها: `ActDesk::decide` يسأل دائماً',
+        'letters.kind' => 'نوعُ كتابٍ من جهةٍ أو إليها، لا اعتمادٌ عندنا',
         'approvals.status' => 'مقفولٌ في النموذج، ويُكتب بالحسم وحدَه: `ApprovalService::judge` يسأل',
         'autos.trigger' => 'اسمُ حدثٍ يبدأ منه المسارُ الآليّ',
         'autos.act1' => 'اسمُ فعلٍ في المسار الآليّ',

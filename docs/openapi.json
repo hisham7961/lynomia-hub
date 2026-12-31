@@ -319,6 +319,18 @@
             "description": "سجل الامتثال"
         },
         {
+            "name": "cases",
+            "description": "القضايا والنزاعات"
+        },
+        {
+            "name": "letters",
+            "description": "المراسلات الرسمية"
+        },
+        {
+            "name": "acts",
+            "description": "المحاضر الرسمية"
+        },
+        {
             "name": "ideas",
             "description": "مركز الابتكار"
         },
@@ -31167,6 +31179,1266 @@
                 }
             }
         },
+        "/api/v1/cases": {
+            "get": {
+                "tags": [
+                    "cases"
+                ],
+                "summary": "قائمة القضايا والنزاعات",
+                "operationId": "list_cases",
+                "parameters": [
+                    {
+                        "$ref": "#/components/parameters/q"
+                    },
+                    {
+                        "$ref": "#/components/parameters/status"
+                    },
+                    {
+                        "$ref": "#/components/parameters/page"
+                    },
+                    {
+                        "$ref": "#/components/parameters/per"
+                    },
+                    {
+                        "$ref": "#/components/parameters/sort"
+                    },
+                    {
+                        "$ref": "#/components/parameters/dir"
+                    },
+                    {
+                        "$ref": "#/components/parameters/fields"
+                    },
+                    {
+                        "$ref": "#/components/parameters/f"
+                    },
+                    {
+                        "$ref": "#/components/parameters/fl"
+                    },
+                    {
+                        "$ref": "#/components/parameters/created_from"
+                    },
+                    {
+                        "$ref": "#/components/parameters/created_to"
+                    },
+                    {
+                        "$ref": "#/components/parameters/updated_since"
+                    },
+                    {
+                        "$ref": "#/components/parameters/trash"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "قائمة مرقَّمة",
+                        "headers": {
+                            "X-Request-Id": {
+                                "$ref": "#/components/headers/X-Request-Id"
+                            }
+                        },
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/components/schemas/Cases"
+                                            }
+                                        },
+                                        "total": {
+                                            "type": "integer"
+                                        },
+                                        "page": {
+                                            "type": "integer"
+                                        },
+                                        "last_page": {
+                                            "type": "integer"
+                                        },
+                                        "meta": {
+                                            "$ref": "#/components/schemas/ListMeta"
+                                        },
+                                        "request_id": {
+                                            "type": "string",
+                                            "nullable": true
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/401"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/403"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/404"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/422"
+                    },
+                    "429": {
+                        "$ref": "#/components/responses/429"
+                    },
+                    "503": {
+                        "$ref": "#/components/responses/503"
+                    }
+                }
+            },
+            "post": {
+                "tags": [
+                    "cases"
+                ],
+                "summary": "إنشاء القضايا والنزاعات",
+                "operationId": "create_cases",
+                "parameters": [
+                    {
+                        "$ref": "#/components/parameters/Idempotency-Key"
+                    },
+                    {
+                        "$ref": "#/components/parameters/X-Change-Reason"
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/CasesWrite"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": "أُنشئ",
+                        "headers": {
+                            "X-Request-Id": {
+                                "$ref": "#/components/headers/X-Request-Id"
+                            }
+                        },
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/Cases"
+                                        },
+                                        "request_id": {
+                                            "type": "string",
+                                            "nullable": true
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/401"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/403"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/404"
+                    },
+                    "409": {
+                        "$ref": "#/components/responses/409"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/422"
+                    },
+                    "429": {
+                        "$ref": "#/components/responses/429"
+                    },
+                    "503": {
+                        "$ref": "#/components/responses/503"
+                    }
+                }
+            }
+        },
+        "/api/v1/cases/{id}": {
+            "parameters": [
+                {
+                    "$ref": "#/components/parameters/id"
+                }
+            ],
+            "get": {
+                "tags": [
+                    "cases"
+                ],
+                "summary": "سجل القضايا والنزاعات",
+                "operationId": "show_cases",
+                "parameters": [
+                    {
+                        "$ref": "#/components/parameters/fields"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "السجل",
+                        "headers": {
+                            "X-Request-Id": {
+                                "$ref": "#/components/headers/X-Request-Id"
+                            }
+                        },
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/Cases"
+                                        },
+                                        "request_id": {
+                                            "type": "string",
+                                            "nullable": true
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/401"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/403"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/404"
+                    },
+                    "429": {
+                        "$ref": "#/components/responses/429"
+                    }
+                }
+            },
+            "put": {
+                "tags": [
+                    "cases"
+                ],
+                "summary": "استبدال القضايا والنزاعات كاملاً (الحقل الغائب يُفرَّغ)",
+                "operationId": "replace_cases",
+                "parameters": [
+                    {
+                        "$ref": "#/components/parameters/If-Match"
+                    },
+                    {
+                        "$ref": "#/components/parameters/X-Change-Reason"
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/CasesWrite"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "حُفظ",
+                        "headers": {
+                            "X-Request-Id": {
+                                "$ref": "#/components/headers/X-Request-Id"
+                            }
+                        },
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/Cases"
+                                        },
+                                        "request_id": {
+                                            "type": "string",
+                                            "nullable": true
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/401"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/403"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/404"
+                    },
+                    "409": {
+                        "$ref": "#/components/responses/409"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/422"
+                    },
+                    "429": {
+                        "$ref": "#/components/responses/429"
+                    }
+                }
+            },
+            "patch": {
+                "tags": [
+                    "cases"
+                ],
+                "summary": "تعديل القضايا والنزاعات جزئياً (الحقول المُرسَلة فقط)",
+                "operationId": "update_cases",
+                "parameters": [
+                    {
+                        "$ref": "#/components/parameters/If-Match"
+                    },
+                    {
+                        "$ref": "#/components/parameters/X-Change-Reason"
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/CasesWrite"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "حُفظ",
+                        "headers": {
+                            "X-Request-Id": {
+                                "$ref": "#/components/headers/X-Request-Id"
+                            }
+                        },
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/Cases"
+                                        },
+                                        "request_id": {
+                                            "type": "string",
+                                            "nullable": true
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/401"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/403"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/404"
+                    },
+                    "409": {
+                        "$ref": "#/components/responses/409"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/422"
+                    },
+                    "429": {
+                        "$ref": "#/components/responses/429"
+                    }
+                }
+            },
+            "delete": {
+                "tags": [
+                    "cases"
+                ],
+                "summary": "نقل القضايا والنزاعات إلى السلة",
+                "operationId": "delete_cases",
+                "responses": {
+                    "200": {
+                        "description": "نُقل للسلة",
+                        "headers": {
+                            "X-Request-Id": {
+                                "$ref": "#/components/headers/X-Request-Id"
+                            }
+                        },
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "deleted": {
+                                            "type": "boolean"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/401"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/403"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/404"
+                    },
+                    "409": {
+                        "$ref": "#/components/responses/409"
+                    },
+                    "429": {
+                        "$ref": "#/components/responses/429"
+                    }
+                }
+            }
+        },
+        "/api/v1/letters": {
+            "get": {
+                "tags": [
+                    "letters"
+                ],
+                "summary": "قائمة المراسلات الرسمية",
+                "operationId": "list_letters",
+                "parameters": [
+                    {
+                        "$ref": "#/components/parameters/q"
+                    },
+                    {
+                        "$ref": "#/components/parameters/status"
+                    },
+                    {
+                        "$ref": "#/components/parameters/page"
+                    },
+                    {
+                        "$ref": "#/components/parameters/per"
+                    },
+                    {
+                        "$ref": "#/components/parameters/sort"
+                    },
+                    {
+                        "$ref": "#/components/parameters/dir"
+                    },
+                    {
+                        "$ref": "#/components/parameters/fields"
+                    },
+                    {
+                        "$ref": "#/components/parameters/f"
+                    },
+                    {
+                        "$ref": "#/components/parameters/fl"
+                    },
+                    {
+                        "$ref": "#/components/parameters/created_from"
+                    },
+                    {
+                        "$ref": "#/components/parameters/created_to"
+                    },
+                    {
+                        "$ref": "#/components/parameters/updated_since"
+                    },
+                    {
+                        "$ref": "#/components/parameters/trash"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "قائمة مرقَّمة",
+                        "headers": {
+                            "X-Request-Id": {
+                                "$ref": "#/components/headers/X-Request-Id"
+                            }
+                        },
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/components/schemas/Letters"
+                                            }
+                                        },
+                                        "total": {
+                                            "type": "integer"
+                                        },
+                                        "page": {
+                                            "type": "integer"
+                                        },
+                                        "last_page": {
+                                            "type": "integer"
+                                        },
+                                        "meta": {
+                                            "$ref": "#/components/schemas/ListMeta"
+                                        },
+                                        "request_id": {
+                                            "type": "string",
+                                            "nullable": true
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/401"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/403"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/404"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/422"
+                    },
+                    "429": {
+                        "$ref": "#/components/responses/429"
+                    },
+                    "503": {
+                        "$ref": "#/components/responses/503"
+                    }
+                }
+            },
+            "post": {
+                "tags": [
+                    "letters"
+                ],
+                "summary": "إنشاء المراسلات الرسمية",
+                "operationId": "create_letters",
+                "parameters": [
+                    {
+                        "$ref": "#/components/parameters/Idempotency-Key"
+                    },
+                    {
+                        "$ref": "#/components/parameters/X-Change-Reason"
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/LettersWrite"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": "أُنشئ",
+                        "headers": {
+                            "X-Request-Id": {
+                                "$ref": "#/components/headers/X-Request-Id"
+                            }
+                        },
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/Letters"
+                                        },
+                                        "request_id": {
+                                            "type": "string",
+                                            "nullable": true
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/401"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/403"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/404"
+                    },
+                    "409": {
+                        "$ref": "#/components/responses/409"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/422"
+                    },
+                    "429": {
+                        "$ref": "#/components/responses/429"
+                    },
+                    "503": {
+                        "$ref": "#/components/responses/503"
+                    }
+                }
+            }
+        },
+        "/api/v1/letters/{id}": {
+            "parameters": [
+                {
+                    "$ref": "#/components/parameters/id"
+                }
+            ],
+            "get": {
+                "tags": [
+                    "letters"
+                ],
+                "summary": "سجل المراسلات الرسمية",
+                "operationId": "show_letters",
+                "parameters": [
+                    {
+                        "$ref": "#/components/parameters/fields"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "السجل",
+                        "headers": {
+                            "X-Request-Id": {
+                                "$ref": "#/components/headers/X-Request-Id"
+                            }
+                        },
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/Letters"
+                                        },
+                                        "request_id": {
+                                            "type": "string",
+                                            "nullable": true
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/401"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/403"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/404"
+                    },
+                    "429": {
+                        "$ref": "#/components/responses/429"
+                    }
+                }
+            },
+            "put": {
+                "tags": [
+                    "letters"
+                ],
+                "summary": "استبدال المراسلات الرسمية كاملاً (الحقل الغائب يُفرَّغ)",
+                "operationId": "replace_letters",
+                "parameters": [
+                    {
+                        "$ref": "#/components/parameters/If-Match"
+                    },
+                    {
+                        "$ref": "#/components/parameters/X-Change-Reason"
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/LettersWrite"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "حُفظ",
+                        "headers": {
+                            "X-Request-Id": {
+                                "$ref": "#/components/headers/X-Request-Id"
+                            }
+                        },
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/Letters"
+                                        },
+                                        "request_id": {
+                                            "type": "string",
+                                            "nullable": true
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/401"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/403"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/404"
+                    },
+                    "409": {
+                        "$ref": "#/components/responses/409"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/422"
+                    },
+                    "429": {
+                        "$ref": "#/components/responses/429"
+                    }
+                }
+            },
+            "patch": {
+                "tags": [
+                    "letters"
+                ],
+                "summary": "تعديل المراسلات الرسمية جزئياً (الحقول المُرسَلة فقط)",
+                "operationId": "update_letters",
+                "parameters": [
+                    {
+                        "$ref": "#/components/parameters/If-Match"
+                    },
+                    {
+                        "$ref": "#/components/parameters/X-Change-Reason"
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/LettersWrite"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "حُفظ",
+                        "headers": {
+                            "X-Request-Id": {
+                                "$ref": "#/components/headers/X-Request-Id"
+                            }
+                        },
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/Letters"
+                                        },
+                                        "request_id": {
+                                            "type": "string",
+                                            "nullable": true
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/401"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/403"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/404"
+                    },
+                    "409": {
+                        "$ref": "#/components/responses/409"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/422"
+                    },
+                    "429": {
+                        "$ref": "#/components/responses/429"
+                    }
+                }
+            },
+            "delete": {
+                "tags": [
+                    "letters"
+                ],
+                "summary": "نقل المراسلات الرسمية إلى السلة",
+                "operationId": "delete_letters",
+                "responses": {
+                    "200": {
+                        "description": "نُقل للسلة",
+                        "headers": {
+                            "X-Request-Id": {
+                                "$ref": "#/components/headers/X-Request-Id"
+                            }
+                        },
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "deleted": {
+                                            "type": "boolean"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/401"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/403"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/404"
+                    },
+                    "409": {
+                        "$ref": "#/components/responses/409"
+                    },
+                    "429": {
+                        "$ref": "#/components/responses/429"
+                    }
+                }
+            }
+        },
+        "/api/v1/acts": {
+            "get": {
+                "tags": [
+                    "acts"
+                ],
+                "summary": "قائمة المحاضر الرسمية",
+                "operationId": "list_acts",
+                "parameters": [
+                    {
+                        "$ref": "#/components/parameters/q"
+                    },
+                    {
+                        "$ref": "#/components/parameters/status"
+                    },
+                    {
+                        "$ref": "#/components/parameters/page"
+                    },
+                    {
+                        "$ref": "#/components/parameters/per"
+                    },
+                    {
+                        "$ref": "#/components/parameters/sort"
+                    },
+                    {
+                        "$ref": "#/components/parameters/dir"
+                    },
+                    {
+                        "$ref": "#/components/parameters/fields"
+                    },
+                    {
+                        "$ref": "#/components/parameters/f"
+                    },
+                    {
+                        "$ref": "#/components/parameters/fl"
+                    },
+                    {
+                        "$ref": "#/components/parameters/created_from"
+                    },
+                    {
+                        "$ref": "#/components/parameters/created_to"
+                    },
+                    {
+                        "$ref": "#/components/parameters/updated_since"
+                    },
+                    {
+                        "$ref": "#/components/parameters/trash"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "قائمة مرقَّمة",
+                        "headers": {
+                            "X-Request-Id": {
+                                "$ref": "#/components/headers/X-Request-Id"
+                            }
+                        },
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/components/schemas/Acts"
+                                            }
+                                        },
+                                        "total": {
+                                            "type": "integer"
+                                        },
+                                        "page": {
+                                            "type": "integer"
+                                        },
+                                        "last_page": {
+                                            "type": "integer"
+                                        },
+                                        "meta": {
+                                            "$ref": "#/components/schemas/ListMeta"
+                                        },
+                                        "request_id": {
+                                            "type": "string",
+                                            "nullable": true
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/401"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/403"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/404"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/422"
+                    },
+                    "429": {
+                        "$ref": "#/components/responses/429"
+                    },
+                    "503": {
+                        "$ref": "#/components/responses/503"
+                    }
+                }
+            },
+            "post": {
+                "tags": [
+                    "acts"
+                ],
+                "summary": "إنشاء المحاضر الرسمية",
+                "operationId": "create_acts",
+                "parameters": [
+                    {
+                        "$ref": "#/components/parameters/Idempotency-Key"
+                    },
+                    {
+                        "$ref": "#/components/parameters/X-Change-Reason"
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ActsWrite"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": "أُنشئ",
+                        "headers": {
+                            "X-Request-Id": {
+                                "$ref": "#/components/headers/X-Request-Id"
+                            }
+                        },
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/Acts"
+                                        },
+                                        "request_id": {
+                                            "type": "string",
+                                            "nullable": true
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/401"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/403"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/404"
+                    },
+                    "409": {
+                        "$ref": "#/components/responses/409"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/422"
+                    },
+                    "429": {
+                        "$ref": "#/components/responses/429"
+                    },
+                    "503": {
+                        "$ref": "#/components/responses/503"
+                    }
+                }
+            }
+        },
+        "/api/v1/acts/{id}": {
+            "parameters": [
+                {
+                    "$ref": "#/components/parameters/id"
+                }
+            ],
+            "get": {
+                "tags": [
+                    "acts"
+                ],
+                "summary": "سجل المحاضر الرسمية",
+                "operationId": "show_acts",
+                "parameters": [
+                    {
+                        "$ref": "#/components/parameters/fields"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "السجل",
+                        "headers": {
+                            "X-Request-Id": {
+                                "$ref": "#/components/headers/X-Request-Id"
+                            }
+                        },
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/Acts"
+                                        },
+                                        "request_id": {
+                                            "type": "string",
+                                            "nullable": true
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/401"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/403"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/404"
+                    },
+                    "429": {
+                        "$ref": "#/components/responses/429"
+                    }
+                }
+            },
+            "put": {
+                "tags": [
+                    "acts"
+                ],
+                "summary": "استبدال المحاضر الرسمية كاملاً (الحقل الغائب يُفرَّغ)",
+                "operationId": "replace_acts",
+                "parameters": [
+                    {
+                        "$ref": "#/components/parameters/If-Match"
+                    },
+                    {
+                        "$ref": "#/components/parameters/X-Change-Reason"
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ActsWrite"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "حُفظ",
+                        "headers": {
+                            "X-Request-Id": {
+                                "$ref": "#/components/headers/X-Request-Id"
+                            }
+                        },
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/Acts"
+                                        },
+                                        "request_id": {
+                                            "type": "string",
+                                            "nullable": true
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/401"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/403"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/404"
+                    },
+                    "409": {
+                        "$ref": "#/components/responses/409"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/422"
+                    },
+                    "429": {
+                        "$ref": "#/components/responses/429"
+                    }
+                }
+            },
+            "patch": {
+                "tags": [
+                    "acts"
+                ],
+                "summary": "تعديل المحاضر الرسمية جزئياً (الحقول المُرسَلة فقط)",
+                "operationId": "update_acts",
+                "parameters": [
+                    {
+                        "$ref": "#/components/parameters/If-Match"
+                    },
+                    {
+                        "$ref": "#/components/parameters/X-Change-Reason"
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ActsWrite"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "حُفظ",
+                        "headers": {
+                            "X-Request-Id": {
+                                "$ref": "#/components/headers/X-Request-Id"
+                            }
+                        },
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/Acts"
+                                        },
+                                        "request_id": {
+                                            "type": "string",
+                                            "nullable": true
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/401"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/403"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/404"
+                    },
+                    "409": {
+                        "$ref": "#/components/responses/409"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/422"
+                    },
+                    "429": {
+                        "$ref": "#/components/responses/429"
+                    }
+                }
+            },
+            "delete": {
+                "tags": [
+                    "acts"
+                ],
+                "summary": "نقل المحاضر الرسمية إلى السلة",
+                "operationId": "delete_acts",
+                "responses": {
+                    "200": {
+                        "description": "نُقل للسلة",
+                        "headers": {
+                            "X-Request-Id": {
+                                "$ref": "#/components/headers/X-Request-Id"
+                            }
+                        },
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "deleted": {
+                                            "type": "boolean"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/401"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/403"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/404"
+                    },
+                    "409": {
+                        "$ref": "#/components/responses/409"
+                    },
+                    "429": {
+                        "$ref": "#/components/responses/429"
+                    }
+                }
+            }
+        },
         "/api/v1/ideas": {
             "get": {
                 "tags": [
@@ -53205,6 +54477,9 @@
                             "policies",
                             "obligations",
                             "compliance",
+                            "cases",
+                            "letters",
+                            "acts",
                             "ideas",
                             "policyacks",
                             "incidents",
@@ -53439,6 +54714,9 @@
                             "policies",
                             "obligations",
                             "compliance",
+                            "cases",
+                            "letters",
+                            "acts",
                             "ideas",
                             "policyacks",
                             "incidents",
@@ -56083,6 +57361,974 @@
                 },
                 "required": [
                     "title"
+                ]
+            },
+            "Cases": {
+                "type": "object",
+                "title": "القضايا والنزاعات",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "readOnly": true
+                    },
+                    "version": {
+                        "type": "integer",
+                        "readOnly": true,
+                        "description": "نسخة السجل — تُرسَل في If-Match"
+                    },
+                    "title": {
+                        "nullable": true,
+                        "type": "string",
+                        "title": "عنوان القضية"
+                    },
+                    "companyId": {
+                        "nullable": true,
+                        "type": "string",
+                        "format": "uuid",
+                        "x-ref": "companies",
+                        "title": "الشركة"
+                    },
+                    "kind": {
+                        "nullable": true,
+                        "type": "string",
+                        "enum": [
+                            "مخالفة",
+                            "نزاع",
+                            "مطالبة",
+                            "اعتراض",
+                            "استئناف",
+                            "دعوى"
+                        ],
+                        "title": "النوع"
+                    },
+                    "stance": {
+                        "nullable": true,
+                        "type": "string",
+                        "enum": [
+                            "نحن من رفعها",
+                            "مرفوعة علينا"
+                        ],
+                        "title": "صفتنا فيها"
+                    },
+                    "opponent": {
+                        "nullable": true,
+                        "type": "string",
+                        "title": "الخصم"
+                    },
+                    "forum": {
+                        "nullable": true,
+                        "type": "string",
+                        "enum": [
+                            "محكمة",
+                            "جهة حكومية",
+                            "تحكيم",
+                            "بين الطرفين"
+                        ],
+                        "title": "أين تنظر"
+                    },
+                    "authority": {
+                        "nullable": true,
+                        "type": "string",
+                        "title": "اسم المحكمة أو الجهة"
+                    },
+                    "caseNo": {
+                        "nullable": true,
+                        "type": "string",
+                        "title": "رقم القضية"
+                    },
+                    "aboutId": {
+                        "nullable": true,
+                        "type": "string",
+                        "format": "uuid",
+                        "x-ref": "cases",
+                        "title": "على أي قضية هذا الاعتراض أو الاستئناف"
+                    },
+                    "lawyerId": {
+                        "nullable": true,
+                        "type": "string",
+                        "format": "uuid",
+                        "x-ref": "suppliers",
+                        "title": "المحامي"
+                    },
+                    "ownerId": {
+                        "nullable": true,
+                        "type": "string",
+                        "format": "uuid",
+                        "x-ref": "users",
+                        "title": "من يتابعها عندنا"
+                    },
+                    "claimed": {
+                        "nullable": true,
+                        "type": "number",
+                        "title": "المبلغ المطالب به"
+                    },
+                    "currency": {
+                        "nullable": true,
+                        "type": "string",
+                        "enum": [
+                            "د.ك",
+                            "دولار",
+                            "ريال",
+                            "درهم",
+                            "يورو",
+                            "KWD"
+                        ],
+                        "title": "عملة المبلغ"
+                    },
+                    "status": {
+                        "nullable": true,
+                        "type": "string",
+                        "enum": [
+                            "قيد الإعداد",
+                            "مقيدة",
+                            "قيد النظر",
+                            "تبادل المذكرات",
+                            "بانتظار الحكم",
+                            "صدر الحكم",
+                            "انتهت بتسوية",
+                            "مسحوبة",
+                            "سقطت"
+                        ],
+                        "title": "الحالة"
+                    },
+                    "filedOn": {
+                        "nullable": true,
+                        "type": "string",
+                        "format": "date",
+                        "title": "يوم قيدها لدى الجهة"
+                    },
+                    "nextHearing": {
+                        "nullable": true,
+                        "type": "string",
+                        "format": "date",
+                        "title": "الجلسة القادمة"
+                    },
+                    "stepBy": {
+                        "nullable": true,
+                        "type": "string",
+                        "format": "date",
+                        "title": "مهلة الخطوة القادمة"
+                    },
+                    "decidedOn": {
+                        "nullable": true,
+                        "type": "string",
+                        "format": "date",
+                        "title": "يوم الحكم أو التسوية"
+                    },
+                    "outcome": {
+                        "nullable": true,
+                        "type": "string",
+                        "enum": [
+                            "لنا",
+                            "علينا",
+                            "لنا في بعضه"
+                        ],
+                        "title": "النتيجة"
+                    },
+                    "decision": {
+                        "nullable": true,
+                        "type": "string",
+                        "title": "نص الحكم أو التسوية"
+                    },
+                    "summary": {
+                        "nullable": true,
+                        "type": "string",
+                        "title": "موضوعها"
+                    },
+                    "notes": {
+                        "nullable": true,
+                        "type": "string",
+                        "title": "ملاحظات"
+                    },
+                    "tags": {
+                        "nullable": true,
+                        "type": "string",
+                        "description": "وسوم مفصولة بفاصلة",
+                        "title": "وسوم"
+                    },
+                    "created_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "readOnly": true
+                    },
+                    "updated_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "readOnly": true,
+                        "nullable": true
+                    }
+                }
+            },
+            "CasesWrite": {
+                "type": "object",
+                "title": "القضايا والنزاعات",
+                "properties": {
+                    "title": {
+                        "nullable": true,
+                        "type": "string",
+                        "title": "عنوان القضية"
+                    },
+                    "companyId": {
+                        "nullable": true,
+                        "type": "string",
+                        "format": "uuid",
+                        "x-ref": "companies",
+                        "title": "الشركة"
+                    },
+                    "kind": {
+                        "nullable": true,
+                        "type": "string",
+                        "enum": [
+                            "مخالفة",
+                            "نزاع",
+                            "مطالبة",
+                            "اعتراض",
+                            "استئناف",
+                            "دعوى"
+                        ],
+                        "title": "النوع"
+                    },
+                    "stance": {
+                        "nullable": true,
+                        "type": "string",
+                        "enum": [
+                            "نحن من رفعها",
+                            "مرفوعة علينا"
+                        ],
+                        "title": "صفتنا فيها"
+                    },
+                    "opponent": {
+                        "nullable": true,
+                        "type": "string",
+                        "title": "الخصم"
+                    },
+                    "forum": {
+                        "nullable": true,
+                        "type": "string",
+                        "enum": [
+                            "محكمة",
+                            "جهة حكومية",
+                            "تحكيم",
+                            "بين الطرفين"
+                        ],
+                        "title": "أين تنظر"
+                    },
+                    "authority": {
+                        "nullable": true,
+                        "type": "string",
+                        "title": "اسم المحكمة أو الجهة"
+                    },
+                    "caseNo": {
+                        "nullable": true,
+                        "type": "string",
+                        "title": "رقم القضية"
+                    },
+                    "aboutId": {
+                        "nullable": true,
+                        "type": "string",
+                        "format": "uuid",
+                        "x-ref": "cases",
+                        "title": "على أي قضية هذا الاعتراض أو الاستئناف"
+                    },
+                    "lawyerId": {
+                        "nullable": true,
+                        "type": "string",
+                        "format": "uuid",
+                        "x-ref": "suppliers",
+                        "title": "المحامي"
+                    },
+                    "ownerId": {
+                        "nullable": true,
+                        "type": "string",
+                        "format": "uuid",
+                        "x-ref": "users",
+                        "title": "من يتابعها عندنا"
+                    },
+                    "claimed": {
+                        "nullable": true,
+                        "type": "number",
+                        "title": "المبلغ المطالب به"
+                    },
+                    "currency": {
+                        "nullable": true,
+                        "type": "string",
+                        "enum": [
+                            "د.ك",
+                            "دولار",
+                            "ريال",
+                            "درهم",
+                            "يورو",
+                            "KWD"
+                        ],
+                        "title": "عملة المبلغ"
+                    },
+                    "status": {
+                        "nullable": true,
+                        "type": "string",
+                        "enum": [
+                            "قيد الإعداد",
+                            "مقيدة",
+                            "قيد النظر",
+                            "تبادل المذكرات",
+                            "بانتظار الحكم",
+                            "صدر الحكم",
+                            "انتهت بتسوية",
+                            "مسحوبة",
+                            "سقطت"
+                        ],
+                        "title": "الحالة"
+                    },
+                    "filedOn": {
+                        "nullable": true,
+                        "type": "string",
+                        "format": "date",
+                        "title": "يوم قيدها لدى الجهة"
+                    },
+                    "nextHearing": {
+                        "nullable": true,
+                        "type": "string",
+                        "format": "date",
+                        "title": "الجلسة القادمة"
+                    },
+                    "stepBy": {
+                        "nullable": true,
+                        "type": "string",
+                        "format": "date",
+                        "title": "مهلة الخطوة القادمة"
+                    },
+                    "decidedOn": {
+                        "nullable": true,
+                        "type": "string",
+                        "format": "date",
+                        "title": "يوم الحكم أو التسوية"
+                    },
+                    "outcome": {
+                        "nullable": true,
+                        "type": "string",
+                        "enum": [
+                            "لنا",
+                            "علينا",
+                            "لنا في بعضه"
+                        ],
+                        "title": "النتيجة"
+                    },
+                    "decision": {
+                        "nullable": true,
+                        "type": "string",
+                        "title": "نص الحكم أو التسوية"
+                    },
+                    "summary": {
+                        "nullable": true,
+                        "type": "string",
+                        "title": "موضوعها"
+                    },
+                    "notes": {
+                        "nullable": true,
+                        "type": "string",
+                        "title": "ملاحظات"
+                    },
+                    "tags": {
+                        "nullable": true,
+                        "type": "string",
+                        "description": "وسوم مفصولة بفاصلة",
+                        "title": "وسوم"
+                    }
+                },
+                "required": [
+                    "title",
+                    "companyId",
+                    "kind",
+                    "status"
+                ]
+            },
+            "Letters": {
+                "type": "object",
+                "title": "المراسلات الرسمية",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "readOnly": true
+                    },
+                    "version": {
+                        "type": "integer",
+                        "readOnly": true,
+                        "description": "نسخة السجل — تُرسَل في If-Match"
+                    },
+                    "title": {
+                        "nullable": true,
+                        "type": "string",
+                        "title": "موضوع المراسلة"
+                    },
+                    "companyId": {
+                        "nullable": true,
+                        "type": "string",
+                        "format": "uuid",
+                        "x-ref": "companies",
+                        "title": "الشركة"
+                    },
+                    "direction": {
+                        "nullable": true,
+                        "type": "string",
+                        "enum": [
+                            "واردة",
+                            "صادرة"
+                        ],
+                        "title": "واردة أم صادرة"
+                    },
+                    "authority": {
+                        "nullable": true,
+                        "type": "string",
+                        "title": "الجهة"
+                    },
+                    "kind": {
+                        "nullable": true,
+                        "type": "string",
+                        "enum": [
+                            "ربط ضريبي",
+                            "مطالبة رخصة أو تجديد",
+                            "إشعار تفتيش",
+                            "إشعار غرامة",
+                            "طلب معلومات",
+                            "استدعاء",
+                            "موافقة",
+                            "أخرى"
+                        ],
+                        "title": "النوع"
+                    },
+                    "status": {
+                        "nullable": true,
+                        "type": "string",
+                        "enum": [
+                            "مسودة",
+                            "مرسلة",
+                            "مستلمة",
+                            "مغلقة"
+                        ],
+                        "title": "الحالة"
+                    },
+                    "refNo": {
+                        "nullable": true,
+                        "type": "string",
+                        "title": "رقم الكتاب"
+                    },
+                    "letterOn": {
+                        "nullable": true,
+                        "type": "string",
+                        "format": "date",
+                        "title": "تاريخ الكتاب"
+                    },
+                    "handedOn": {
+                        "nullable": true,
+                        "type": "string",
+                        "format": "date",
+                        "title": "يوم وصوله أو إرساله"
+                    },
+                    "proof": {
+                        "nullable": true,
+                        "type": "string",
+                        "title": "ما يثبت وصوله أو إرساله"
+                    },
+                    "replyBy": {
+                        "nullable": true,
+                        "type": "string",
+                        "format": "date",
+                        "title": "موعد الرد"
+                    },
+                    "answersId": {
+                        "nullable": true,
+                        "type": "string",
+                        "format": "uuid",
+                        "x-ref": "letters",
+                        "title": "رد على مراسلة"
+                    },
+                    "caseId": {
+                        "nullable": true,
+                        "type": "string",
+                        "format": "uuid",
+                        "x-ref": "cases",
+                        "title": "القضية"
+                    },
+                    "documentId": {
+                        "nullable": true,
+                        "type": "string",
+                        "format": "uuid",
+                        "x-ref": "files",
+                        "title": "الكتاب في الملفات"
+                    },
+                    "ownerId": {
+                        "nullable": true,
+                        "type": "string",
+                        "format": "uuid",
+                        "x-ref": "users",
+                        "title": "من يتابعها عندنا"
+                    },
+                    "asks": {
+                        "nullable": true,
+                        "type": "string",
+                        "title": "ما تطلبه"
+                    },
+                    "notes": {
+                        "nullable": true,
+                        "type": "string",
+                        "title": "ملاحظات"
+                    },
+                    "tags": {
+                        "nullable": true,
+                        "type": "string",
+                        "description": "وسوم مفصولة بفاصلة",
+                        "title": "وسوم"
+                    },
+                    "created_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "readOnly": true
+                    },
+                    "updated_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "readOnly": true,
+                        "nullable": true
+                    }
+                }
+            },
+            "LettersWrite": {
+                "type": "object",
+                "title": "المراسلات الرسمية",
+                "properties": {
+                    "title": {
+                        "nullable": true,
+                        "type": "string",
+                        "title": "موضوع المراسلة"
+                    },
+                    "companyId": {
+                        "nullable": true,
+                        "type": "string",
+                        "format": "uuid",
+                        "x-ref": "companies",
+                        "title": "الشركة"
+                    },
+                    "direction": {
+                        "nullable": true,
+                        "type": "string",
+                        "enum": [
+                            "واردة",
+                            "صادرة"
+                        ],
+                        "title": "واردة أم صادرة"
+                    },
+                    "authority": {
+                        "nullable": true,
+                        "type": "string",
+                        "title": "الجهة"
+                    },
+                    "kind": {
+                        "nullable": true,
+                        "type": "string",
+                        "enum": [
+                            "ربط ضريبي",
+                            "مطالبة رخصة أو تجديد",
+                            "إشعار تفتيش",
+                            "إشعار غرامة",
+                            "طلب معلومات",
+                            "استدعاء",
+                            "موافقة",
+                            "أخرى"
+                        ],
+                        "title": "النوع"
+                    },
+                    "status": {
+                        "nullable": true,
+                        "type": "string",
+                        "enum": [
+                            "مسودة",
+                            "مرسلة",
+                            "مستلمة",
+                            "مغلقة"
+                        ],
+                        "title": "الحالة"
+                    },
+                    "refNo": {
+                        "nullable": true,
+                        "type": "string",
+                        "title": "رقم الكتاب"
+                    },
+                    "letterOn": {
+                        "nullable": true,
+                        "type": "string",
+                        "format": "date",
+                        "title": "تاريخ الكتاب"
+                    },
+                    "handedOn": {
+                        "nullable": true,
+                        "type": "string",
+                        "format": "date",
+                        "title": "يوم وصوله أو إرساله"
+                    },
+                    "proof": {
+                        "nullable": true,
+                        "type": "string",
+                        "title": "ما يثبت وصوله أو إرساله"
+                    },
+                    "replyBy": {
+                        "nullable": true,
+                        "type": "string",
+                        "format": "date",
+                        "title": "موعد الرد"
+                    },
+                    "answersId": {
+                        "nullable": true,
+                        "type": "string",
+                        "format": "uuid",
+                        "x-ref": "letters",
+                        "title": "رد على مراسلة"
+                    },
+                    "caseId": {
+                        "nullable": true,
+                        "type": "string",
+                        "format": "uuid",
+                        "x-ref": "cases",
+                        "title": "القضية"
+                    },
+                    "documentId": {
+                        "nullable": true,
+                        "type": "string",
+                        "format": "uuid",
+                        "x-ref": "files",
+                        "title": "الكتاب في الملفات"
+                    },
+                    "ownerId": {
+                        "nullable": true,
+                        "type": "string",
+                        "format": "uuid",
+                        "x-ref": "users",
+                        "title": "من يتابعها عندنا"
+                    },
+                    "asks": {
+                        "nullable": true,
+                        "type": "string",
+                        "title": "ما تطلبه"
+                    },
+                    "notes": {
+                        "nullable": true,
+                        "type": "string",
+                        "title": "ملاحظات"
+                    },
+                    "tags": {
+                        "nullable": true,
+                        "type": "string",
+                        "description": "وسوم مفصولة بفاصلة",
+                        "title": "وسوم"
+                    }
+                },
+                "required": [
+                    "title",
+                    "companyId",
+                    "direction",
+                    "authority"
+                ]
+            },
+            "Acts": {
+                "type": "object",
+                "title": "المحاضر الرسمية",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "readOnly": true
+                    },
+                    "version": {
+                        "type": "integer",
+                        "readOnly": true,
+                        "description": "نسخة السجل — تُرسَل في If-Match"
+                    },
+                    "title": {
+                        "nullable": true,
+                        "type": "string",
+                        "title": "عنوان المحضر"
+                    },
+                    "companyId": {
+                        "nullable": true,
+                        "type": "string",
+                        "format": "uuid",
+                        "x-ref": "companies",
+                        "title": "الشركة"
+                    },
+                    "kind": {
+                        "nullable": true,
+                        "type": "string",
+                        "enum": [
+                            "اجتماع جمعية",
+                            "اجتماع مجلس إدارة",
+                            "قرار شركاء",
+                            "تعيين مدير أو عزله",
+                            "تغيير رأس المال",
+                            "نقل حصص",
+                            "توزيع أرباح",
+                            "تعديل عقد التأسيس",
+                            "حل وتصفية",
+                            "أخرى"
+                        ],
+                        "title": "النوع"
+                    },
+                    "status": {
+                        "nullable": true,
+                        "type": "string",
+                        "enum": [
+                            "مسودة",
+                            "معتمد",
+                            "ملغى"
+                        ],
+                        "title": "الحالة"
+                    },
+                    "body": {
+                        "nullable": true,
+                        "type": "string",
+                        "enum": [
+                            "الجمعية العامة العادية",
+                            "الجمعية العامة غير العادية",
+                            "مجلس الإدارة",
+                            "الشركاء",
+                            "المالك الوحيد",
+                            "المدير",
+                            "المصفّي",
+                            "محكمة",
+                            "جهة حكومية"
+                        ],
+                        "title": "من قرّر"
+                    },
+                    "minuteNo": {
+                        "nullable": true,
+                        "type": "string",
+                        "title": "رقم المحضر"
+                    },
+                    "decidedOn": {
+                        "nullable": true,
+                        "type": "string",
+                        "format": "date",
+                        "title": "يوم القرار"
+                    },
+                    "effectiveOn": {
+                        "nullable": true,
+                        "type": "string",
+                        "format": "date",
+                        "title": "يسري من"
+                    },
+                    "attended": {
+                        "nullable": true,
+                        "type": "string",
+                        "title": "من حضر"
+                    },
+                    "resolution": {
+                        "nullable": true,
+                        "type": "string",
+                        "title": "نص القرار"
+                    },
+                    "documentId": {
+                        "nullable": true,
+                        "type": "string",
+                        "format": "uuid",
+                        "x-ref": "files",
+                        "title": "الورقة الموقعة"
+                    },
+                    "meetingId": {
+                        "nullable": true,
+                        "type": "string",
+                        "format": "uuid",
+                        "x-ref": "meetings",
+                        "title": "الاجتماع"
+                    },
+                    "decisionId": {
+                        "nullable": true,
+                        "type": "string",
+                        "format": "uuid",
+                        "x-ref": "decisions",
+                        "title": "القرار في سجل القرارات"
+                    },
+                    "amount": {
+                        "nullable": true,
+                        "type": "number",
+                        "title": "المبلغ الموزع"
+                    },
+                    "currency": {
+                        "nullable": true,
+                        "type": "string",
+                        "enum": [
+                            "د.ك",
+                            "دولار",
+                            "ريال",
+                            "درهم",
+                            "يورو",
+                            "KWD"
+                        ],
+                        "title": "عملة المبلغ"
+                    },
+                    "notes": {
+                        "nullable": true,
+                        "type": "string",
+                        "title": "ملاحظات"
+                    },
+                    "tags": {
+                        "nullable": true,
+                        "type": "string",
+                        "description": "وسوم مفصولة بفاصلة",
+                        "title": "وسوم"
+                    },
+                    "created_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "readOnly": true
+                    },
+                    "updated_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "readOnly": true,
+                        "nullable": true
+                    }
+                }
+            },
+            "ActsWrite": {
+                "type": "object",
+                "title": "المحاضر الرسمية",
+                "properties": {
+                    "title": {
+                        "nullable": true,
+                        "type": "string",
+                        "title": "عنوان المحضر"
+                    },
+                    "companyId": {
+                        "nullable": true,
+                        "type": "string",
+                        "format": "uuid",
+                        "x-ref": "companies",
+                        "title": "الشركة"
+                    },
+                    "kind": {
+                        "nullable": true,
+                        "type": "string",
+                        "enum": [
+                            "اجتماع جمعية",
+                            "اجتماع مجلس إدارة",
+                            "قرار شركاء",
+                            "تعيين مدير أو عزله",
+                            "تغيير رأس المال",
+                            "نقل حصص",
+                            "توزيع أرباح",
+                            "تعديل عقد التأسيس",
+                            "حل وتصفية",
+                            "أخرى"
+                        ],
+                        "title": "النوع"
+                    },
+                    "status": {
+                        "nullable": true,
+                        "type": "string",
+                        "enum": [
+                            "مسودة",
+                            "معتمد",
+                            "ملغى"
+                        ],
+                        "title": "الحالة"
+                    },
+                    "body": {
+                        "nullable": true,
+                        "type": "string",
+                        "enum": [
+                            "الجمعية العامة العادية",
+                            "الجمعية العامة غير العادية",
+                            "مجلس الإدارة",
+                            "الشركاء",
+                            "المالك الوحيد",
+                            "المدير",
+                            "المصفّي",
+                            "محكمة",
+                            "جهة حكومية"
+                        ],
+                        "title": "من قرّر"
+                    },
+                    "minuteNo": {
+                        "nullable": true,
+                        "type": "string",
+                        "title": "رقم المحضر"
+                    },
+                    "decidedOn": {
+                        "nullable": true,
+                        "type": "string",
+                        "format": "date",
+                        "title": "يوم القرار"
+                    },
+                    "effectiveOn": {
+                        "nullable": true,
+                        "type": "string",
+                        "format": "date",
+                        "title": "يسري من"
+                    },
+                    "attended": {
+                        "nullable": true,
+                        "type": "string",
+                        "title": "من حضر"
+                    },
+                    "resolution": {
+                        "nullable": true,
+                        "type": "string",
+                        "title": "نص القرار"
+                    },
+                    "documentId": {
+                        "nullable": true,
+                        "type": "string",
+                        "format": "uuid",
+                        "x-ref": "files",
+                        "title": "الورقة الموقعة"
+                    },
+                    "meetingId": {
+                        "nullable": true,
+                        "type": "string",
+                        "format": "uuid",
+                        "x-ref": "meetings",
+                        "title": "الاجتماع"
+                    },
+                    "decisionId": {
+                        "nullable": true,
+                        "type": "string",
+                        "format": "uuid",
+                        "x-ref": "decisions",
+                        "title": "القرار في سجل القرارات"
+                    },
+                    "amount": {
+                        "nullable": true,
+                        "type": "number",
+                        "title": "المبلغ الموزع"
+                    },
+                    "currency": {
+                        "nullable": true,
+                        "type": "string",
+                        "enum": [
+                            "د.ك",
+                            "دولار",
+                            "ريال",
+                            "درهم",
+                            "يورو",
+                            "KWD"
+                        ],
+                        "title": "عملة المبلغ"
+                    },
+                    "notes": {
+                        "nullable": true,
+                        "type": "string",
+                        "title": "ملاحظات"
+                    },
+                    "tags": {
+                        "nullable": true,
+                        "type": "string",
+                        "description": "وسوم مفصولة بفاصلة",
+                        "title": "وسوم"
+                    }
+                },
+                "required": [
+                    "title",
+                    "companyId",
+                    "kind"
                 ]
             },
             "Ideas": {

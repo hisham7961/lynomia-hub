@@ -79,6 +79,7 @@ trait World
         'deploys.status' => ['ناجح', 'فشل', 'متراجع عنه'],
         'hr.status' => ['نشط', 'نشط', 'منتهية خدمته'],
         'approvals.status' => ['معلّق', 'معلّق', 'معتمد'],
+        'acts.status' => ['مسودة', 'معتمد', 'ملغى'],
     ];
 
     /** قارئٌ بكلِّ الصلاحيات: محجوبٌ عنه كلُّ حقلٍ عدا عنوانِ سجلِّه، أو مكشوفٌ له كلُّ شيء */
@@ -236,6 +237,8 @@ trait World
             'okrs' => ['progress_at_risk' => [13, 17, 19, 23][$r] + $side],
             'quotes' => ['mrr' => $prime * (59 + $side), 'arr' => $prime * (67 + $side), 'tcv' => $prime * (73 + $side), 'sent_at' => $at(6),
                 'accepted_at' => $k === 1 ? $at(4) : null, 'accepted_by' => $k === 1 ? $say('accepted_by') : null, 'contact_id' => $this->extraId('quotes', 10 * $r + $side)],
+            'acts' => ['approved_at' => $k === 1 || $k === 2 ? $at(5) : null, 'approved_by' => $k === 1 || $k === 2 ? $this->others[$side]->id : null, 'cancelled_at' => $k === 2 ? $at(4) : null,
+                'cancelled_by' => $k === 2 ? $this->others[1 - $side]->id : null, 'cancel_reason' => $k === 2 ? $say('cancel_reason') : null],
             'changeorders' => ['approved_at' => $k === 2 ? $at(5) : null, 'approved_by' => $k === 2 ? $say('approved_by') : null, 'applied_at' => $k === 2 ? $at(4) : null],
             'attend' => ['day_key' => $day, 'in_at' => "$day 08:1$side:00", 'out_at' => "$day 16:2$side:00", 'report_deadline_at' => "$day 23:5$side:00"]
                 + ($r === 0 ? ['compliance_outcome' => ['excused', 'present'][$side], 'compliance_finalized_at' => $at(1), 'compliance_note' => $say('compliance_note'), 'compliance_finalized_by' => $this->others[$side]->id] : []),

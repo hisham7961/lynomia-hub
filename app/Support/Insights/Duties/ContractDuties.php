@@ -60,7 +60,7 @@ class ContractDuties implements ActionProposal
     /** ملفّاتُ العقد التي يراها ويُقرأ نصُّها @return \Illuminate\Support\Collection<int, Attachment> */
     public static function files(User $u, Contract $c)
     {
-        return DocumentPolicy::filterListable($u, Attachment::query()->where('module', 'contracts')->where('record_id', $c->getKey())
+        return DocumentPolicy::filterListable($u, DocumentPolicy::outward(Attachment::query(), 'attachments')->where('module', 'contracts')->where('record_id', $c->getKey())
             ->where(fn ($w) => $w->whereNull('av_status')->orWhere('av_status', '!=', 'infected'))->orderByDesc('created_at')->orderBy('id')->limit(30)->get())
             ->filter(fn (Attachment $a) => in_array(strtolower(pathinfo((string) $a->original_name, PATHINFO_EXTENSION)), ['pdf', 'docx', 'txt', 'md'], true))->values();
     }
@@ -192,8 +192,8 @@ class ContractDuties implements ActionProposal
     {
         $c = Contract::query()->find($p->record_id);
 
-        // المقاطعُ من نصّ الملفّ: من لا يراه لا يقرؤها
-        return $c !== null && self::allowed($u, $c) && ($a = Attachment::query()->find(self::stored($p)['attachment'])) !== null && DocumentPolicy::listable($u, $a);
+        // المقاطعُ من نصّ الملفّ: من لا يراه لا يقرؤها. وما صار سرياً مهنياً بعد استخراجه لا يُعرض اقتراحاً لأحد
+        return $c !== null && self::allowed($u, $c) && ($a = Attachment::query()->find(self::stored($p)['attachment'])) !== null && DocumentPolicy::mayLeave($a) && DocumentPolicy::listable($u, $a);
     }
 
     public function summary(AiProposal $p): string

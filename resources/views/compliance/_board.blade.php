@@ -2,15 +2,7 @@
 @php
     use App\Support\Insights\Duties\{DutyJudge, PlanBook};
     use App\Support\Platform\Counted;
-    // العددُ كبيراً ومعدودُه تحته: «3» ثم «أيّام تأخير»، و«يومين» كلمةً واحدة
-    $late = function (?int $d) {
-        if ($d === null) return null;
-        if ($d === 0) return ['اليوم', ''];
-        $x = explode(' ', Counted::of(abs($d), 'day'), 2);
-        $w = $d < 0 ? ' تأخير' : ' حتى الموعد';
-
-        return is_numeric($x[0]) ? [$x[0], $x[1] . $w] : ($d === 2 || $d === -2 ? ['2', 'يومان' . $w] : ['1', 'يوم' . $w]);
-    };
+    $late = DutyJudge::when(...);
     $who = fn (array $x) => $x['owner_id'] ? ($s['people'][$x['owner_id']] ?? '—') : null;
     $his = fn (array $x) => $who($x) ?? ($x['owner_hidden'] ? 'لا يظهر لك' : 'بلا مسؤول');
     $go = fn (string $t, array $q = []) => route('compliance.board', ['company' => $company, 'tab' => $t] + $q);
@@ -29,7 +21,7 @@
 @else
     <ol class="wq-notes">@foreach (array_slice($s['week'], 0, \App\Support\Insights\Duties\DutyScreen::MAX) as $w)@php $t = $late($w['days']); @endphp
         <li class="{{ $w['tone'] === 'bad' ? 'late' : 'soon' }} {{ $t ? '' : 'nt' }}">
-            @if ($t)<time datetime="{{ $w['day'] }}"><b class="{{ $w['days'] === 0 ? 'cb-td' : '' }}">{{ $t[0] }}</b>{{ $t[1] }}<small class="mono">{{ $w['day'] }}</small></time>@else<span class="cb-k">{{ ['risk' => 'خطر', 'plan' => 'خطّة', 'version' => 'اعتماد', 'extract' => 'عقد', 'many' => 'مجموعة'][$w['kind']] ?? 'التزام' }}</span>@endif
+            @if ($t)<time datetime="{{ $w['day'] }}"><b class="{{ $w['days'] === 0 ? 'cb-td' : '' }}">{{ $t[0] }}</b>{{ $t[1] }}<small class="mono">{{ $w['day'] }}</small></time>@else<span class="cb-k">{{ ['risk' => 'خطر', 'plan' => 'خطّة', 'version' => 'اعتماد', 'extract' => 'عقد', 'law' => 'قانونيّ', 'many' => 'مجموعة'][$w['kind']] ?? 'التزام' }}</span>@endif
             <div><a href="{{ $w['url'] }}">{{ $w['title'] }}</a><p>{{ $w['why'] }}</p>@if ($w['owner_id'])<p>المسؤول: {{ $who($w) }}</p>@endif</div>
             @if ($w['do'])<p class="wq-if"><small>المطلوب</small><a href="{{ $w['do'] }}">{{ $w['act'] }}</a></p>@endif</li>@endforeach</ol>
     @if (($more = count($s['week']) - \App\Support\Insights\Duties\DutyScreen::MAX) > 0)<p class="sub">وبقي {{ Counted::of($more, 'case') }} في الأقسام أعلاه.</p>@endif
@@ -45,6 +37,7 @@
         <td><span class="bdg {{ DutyJudge::TONES[$d['state']] }}">{{ DutyJudge::STATES[$d['state']] }}</span><small class="sub cb-l">{{ $d['why'] }}</small>@if ($d['claim'])<small class="sub cb-l">{{ $d['claim'] }}</small>@endif</td>
         <td>@if ($d['deadline'])<span class="mono">{{ $d['deadline'] }}</span>@else — @endif @if ($d['every'])<small class="sub cb-l">كلَّ {{ Counted::of($d['every'], 'month') }}</small>@endif @foreach ($d['notes'] as $x)<small class="sub cb-l">{{ $x }}</small>@endforeach</td><td>{{ $his($d) }}</td></tr>@endforeach</tbody></table></div>
 {{ $list->links('partials.pagination') }}@endif
+@if ($s['law'] !== [])<section class="sl-why" aria-labelledby="cb-law"><h3 id="cb-law">وممّا في الملف القانوني</h3>@include('law._near', ['near' => $s['law']])</section>@endif
 
 @elseif ($tab === 'risks')
 @if ($s['risks'] === [])<p class="wq-nil">لا خطرَ مفتوحاً مسجَّلاً لهذه الشركة.</p>

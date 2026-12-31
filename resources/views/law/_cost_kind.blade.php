@@ -1,0 +1,1 @@
+<label>نوعُ الكلفة<select class="inp" name="kind" id="f-kind" required><option value="">اختر</option>@foreach (\App\Support\Law\CaseCosts::KINDS as $o)<option value="{{ $o }}" @selected(old('kind') === $o)>{{ $o }}</option>@endforeach</select></label>
