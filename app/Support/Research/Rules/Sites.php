@@ -83,7 +83,7 @@ final class Sites
         self::known($site);
         $wait = DB::transaction(static function () use ($site): ?int {
             $s = DB::table(self::TABLE)->where('host', $site)->lockForUpdate()->first(['next_at', 'gap_seconds', 'robots_seconds']);
-            $next = Carbon::parse($s?->next_at ?? now());
+            $next = Carbon::parse($s->next_at ?? now());
             $wait = max(0, (int) ceil(now()->diffInSeconds($next)));
             if ($wait > self::PATIENCE) return null;
             DB::table(self::TABLE)->where('host', $site)->update(['next_at' => now()->addSeconds($wait + max(self::gap(), (int) $s?->gap_seconds, (int) $s?->robots_seconds)), 'updated_at' => now()]);

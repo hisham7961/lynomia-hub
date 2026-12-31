@@ -50,7 +50,7 @@ final class PageFinds
         $text = mb_substr($all, 0, self::TEXT);
         $got = PriceLines::in($look->html, $text);
         $print = hash('sha256', $text);
-        $last = PageVersion::query()->where('page_id', $p->id)->where('url_key', $at->key)->orderByDesc('id')->first();
+        $last = PageVersion::query()->where('page_id', $p->id)->where('url_key', $at->key)->tap(static fn ($q) => $q->orderByDesc('id'))->first();
         if ($last !== null && $last->print === $print) $last->update(['last_read_at' => now(), 'title' => $look->title, 'unsure' => $got['unsure']]);
         else PageVersion::query()->create(['page_id' => $p->id, 'company_id' => $p->company_id, 'url' => $at->url, 'url_key' => $at->key, 'title' => $look->title, 'print' => $print, 'text' => $text, 'cut' => mb_strlen($all) > self::TEXT, 'unsure' => $got['unsure'], 'first_read_at' => now(), 'last_read_at' => now()]);
         $old = PageVersion::query()->where('page_id', $p->id)->where('url_key', $at->key)->orderByDesc('id')->skip(self::KEEP_VERSIONS)->take(100)->pluck('id');
@@ -92,7 +92,7 @@ final class PageFinds
             $in = PageLook::at($url, null, $p->company_id);
             if ($in->state === 'held') return;
             DB::transaction(static function () use ($p, $in, $url): void {
-                $now = WatchedPage::query()->whereKey($p->id)->lockForUpdate()->first();
+                $now = WatchedPage::query()->whereKey($p->id)->tap(static fn ($q) => $q->lockForUpdate())->first();
                 if ($now === null || $now->state !== 'on' || ! $now->facts || $now->url !== $p->url) return;
                 if ($in->state === 'read') self::keep($now, $in, $url);
                 // قالها الموقعُ: ليست موجودة. وما تعذّر لا يُقال فيه شيء
@@ -111,7 +111,7 @@ final class PageFinds
     {
         if ($pageIds === [] || ! self::ready() || ! RivalBook::seesPrices($u)) return [];
         $out = [];
-        foreach (PageFact::query()->whereIn('page_id', $pageIds)->where('kind', 'price')->whereIn('state', ['waiting', 'refused'])->orderBy('url')->orderBy('name')->orderBy('amount')->orderBy('id')->limit(2000)->get() as $f) {
+        foreach (PageFact::query()->where('kind', 'price')->tap(static fn ($q) => $q->whereIn('page_id', $pageIds)->whereIn('state', ['waiting', 'refused'])->orderBy('url')->orderBy('name')->orderBy('amount')->orderBy('id')->limit(2000))->get() as $f) {
             $out[$f->page_id] ??= self::NONE;
             if ($f->state === 'refused') $out[$f->page_id]['refused']++;
             else $out[$f->page_id]['waiting'][] = ['id' => $f->id, 'name' => $f->name, 'amount' => self::plain((string) $f->amount), 'currency' => $f->currency, 'money' => $f->currency === null ? self::plain((string) $f->amount) . ' (العملةُ غير مؤكدة)' : RivalBook::money(\App\Support\Money\Money::of((string) $f->amount, $f->currency)),
@@ -185,8 +185,8 @@ final class PageFinds
         self::mayWrite($u, $p);
         abort_unless(RivalBook::seesPrices($u), 404);
         DB::transaction(static function () use ($u, $p, $id, $seen, $do): void {
-            $p = WatchedPage::query()->whereKey($p->id)->lockForUpdate()->firstOrFail();
-            $f = PageFact::query()->where('page_id', $p->id)->where('kind', 'price')->whereKey($id)->lockForUpdate()->firstOrFail();
+            $p = WatchedPage::query()->whereKey($p->id)->tap(static fn ($q) => $q->lockForUpdate())->firstOrFail();
+            $f = PageFact::query()->where('page_id', $p->id)->where('kind', 'price')->whereKey($id)->tap(static fn ($q) => $q->lockForUpdate())->firstOrFail();
             self::refuse(! $p->facts, 'أُوقف استخراجُ الأسعار من هذه الصفحة. أعِده ثم اقبل ما فيها.', 'fact');
             self::refuse($f->state !== 'waiting' || ! hash_equals(self::seen($f), $seen), 'تغيّرت الصفحةُ أو حُسم هذا السعرُ بعد أن فتحت القائمة. اقرأه كما هو الآن.', 'fact');
             [$state, $became, $why] = $do($f, $p);

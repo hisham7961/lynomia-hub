@@ -22,6 +22,11 @@ final class ReadingStop
 
     public const AUDIT_GO = 'إعادة القراءة من الإنترنت';
 
+    /**
+     * يُقرأ من القاعدة كلَّ مرّة، وقد يتغيّر بين سؤالين
+     *
+     * @phpstan-impure
+     */
     public static function on(): bool
     {
         return SchemaCache::hasTable(self::TABLE) && DB::table(self::TABLE)->whereNull('lifted_at')->exists();

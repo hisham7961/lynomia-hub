@@ -72,7 +72,7 @@ final class PageDesk
             $p->fill(self::fields($u, $p->company_id, $in));
             if ($p->isDirty('words')) $p->fill(['next_at' => now()] + self::FRESH);
             // ما طُلب استخراجُه يُقرأ الآن: بصماتُ ما قرأناه لا نصَّ معها
-            elseif ($p->isDirty('facts') && $p->facts) $p->next_at = now();
+            elseif ($p->isDirty('facts') && $p->facts) $p->next_at = Carbon::now();
             elseif ($p->isDirty('every') && $p->next_at?->gt(now()->addDay())) $p->next_at = Carbon::now()->addDay();
             $was = array_intersect_key($p->getOriginal(), $p->getDirty(), ['name' => 1, 'words' => 1, 'every' => 1, 'competitor_id' => 1, 'facts' => 1, 'within' => 1]);
             if (! $p->isDirty()) return;

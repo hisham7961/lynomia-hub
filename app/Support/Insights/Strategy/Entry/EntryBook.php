@@ -54,7 +54,7 @@ final class EntryBook
     /**
      * صفحةُ السوق كاملة
      *
-     * @return array{market: array<string, mixed>, tally: array{known: int, assumed: int, unknown: int}, said: string, parts: array<'unknown'|'assumed'|'known', list<array<string, mixed>>>, paper: ?array<string, mixed>, seen: ?string, older: list<array<string, mixed>>, withdrawn: list<array<string, mixed>>, rivals: list<array<string, mixed>>}
+     * @return array{market: array<string, mixed>, tally: array{known: int, assumed: int, unknown: int}, said: string, parts: array<'unknown'|'assumed'|'known', list<array<string, mixed>>>, paper: ?array<string, mixed>, seen: ?string, older: list<array<string, mixed>>, withdrawn: list<array<string, mixed>>, rivals: list<array<string, mixed>>, official: array{country: ?string, why_not: ?string, asked: bool, source: string, rows: list<array{key: string, label: string, said: ?string, year: ?int, read_on: ?string, published_on: ?string, url: string, note: ?string}>}|null}
      */
     public static function page(User $u, Market $m): array
     {
