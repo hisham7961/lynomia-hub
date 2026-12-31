@@ -26,7 +26,8 @@ final class AskToolRegistry
         SalesForecastTool::class, CashAheadTool::class, WhatIfTool::class,
         WaitingTool::class, ProposalsTool::class, CompetitorsTool::class, ImpactTool::class, DataQualityTool::class, ReadAttachment::class, SourcesHealthTool::class, StoresOrderedTool::class, SourceCasesTool::class,
         RivalsTool::class, WatchedPagesTool::class, MarketEntryTool::class, PresenceTool::class, ImprovementsTool::class, ProcessesTool::class,
-        SourceCheckTool::class, BooksFindingsTool::class, CompanyChangesTool::class, ClosedPeriodsTool::class, ExchangeRateTool::class, OfficeKnowledgeTool::class, DecisionMatterTool::class, MeetingMatterTool::class];
+        SourceCheckTool::class, BooksFindingsTool::class, CompanyChangesTool::class, ClosedPeriodsTool::class, ExchangeRateTool::class, OfficeKnowledgeTool::class, DecisionMatterTool::class, MeetingMatterTool::class,
+        OpportunitiesTool::class, PlanAnalysisTool::class, CompanyFactsTool::class, MetricGuideTool::class, ContractTermsTool::class];
 
     public const MAX_ARG_CHARS = 120;
 

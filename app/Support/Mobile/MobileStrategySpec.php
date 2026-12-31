@@ -2,6 +2,7 @@
 
 namespace App\Support\Mobile;
 
+use App\Support\Insights\Strategy\PlanDesk;
 use App\Support\Insights\Strategy\PlanDifference;
 use App\Support\Insights\Strategy\PlanPage;
 use App\Support\Insights\Strategy\PlanStanding;
@@ -25,7 +26,7 @@ final class MobileStrategySpec
             'decided_on' => $sN + ['description' => 'يومُ اعتمادها'], 'cancelled_why' => $sN];
 
         return ['OpsPlanHead' => $obj($head), 'OpsPlanLine' => $obj($line), 'OpsPlanVersion' => $obj($cover),
-            'OpsPlanPoint' => $obj(['key' => $s, 'kind' => ['type' => 'string', 'enum' => ['swot', 'pestle']], 'place' => $s, 'place_label' => $s, 'text' => $s, 'standing' => $s + ['description' => 'بدليل · رأي · بلا دليل'], 'proven' => $b]),
+            'OpsPlanPoint' => $obj(['key' => $s, 'kind' => ['type' => 'string', 'enum' => array_keys(PlanDesk::PLACES)], 'place' => $s, 'place_label' => $s, 'text' => $s, 'standing' => $s + ['description' => 'بدليل · رأي · بلا دليل'], 'proven' => $b]),
             'OpsPlan' => $obj($head + ['aim' => $sN, 'owner' => $sN, 'lines' => $arr(['$ref' => '#/components/schemas/OpsPlanLine']),
                 'analysis' => $arr(['$ref' => '#/components/schemas/OpsPlanPoint']),
                 'review' => $obj(['may' => $b, 'asks' => $arr($obj(['key' => $s, 'label' => $s])), 'due_on' => $sN, 'late' => $b]), 'reviews' => $arr($obj(['id' => $s, 'day' => $s, 'sentence' => $sN + ['description' => 'أين كنّا يومَها']])),

@@ -559,6 +559,11 @@ return [
         'hub_rivals' => 'internal',                   // أسعارٌ معلنةٌ نقلها الفريق
         'hub_watched_pages' => 'internal',
         'hub_presence' => 'internal',
+        'hub_opportunities' => 'confidential',        // أرقامُ جدوى قبل أن تُعلن
+        'hub_plan_analysis' => 'confidential',        // ضعفُ الشركة كما كتبه الفريق
+        'hub_company_facts' => 'internal',            // بلا الملاك والمديرين والحسابات: لا تُحمَّل أصلاً
+        'hub_metric_guide' => 'internal',             // تعريفاتٌ بلا أرقام
+        'hub_contract_terms' => 'confidential',       // مبالغُ العقود
         'hub_market_entry' => 'confidential',         // خطةُ دخولٍ وأسبابُ قرارها
         'hub_improvements' => 'confidential',         // قد يكون مقياسُه رقماً ماليّاً
         'hub_processes' => 'internal',
