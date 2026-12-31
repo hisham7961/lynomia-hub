@@ -7,6 +7,7 @@ use App\Support\Insights\Commerce\StockFollowUp;
 use App\Support\Insights\Commerce\StockScreen;
 use App\Support\Insights\Sales\SalesFollowUp;
 use App\Support\Insights\Sales\SalesScreen;
+use App\Support\Metrics\Commerce\StockMinimums;
 use App\Support\Sources\MirrorScope;
 use Illuminate\Http\Request;
 
@@ -30,7 +31,20 @@ class CompanyStockController extends Controller
         $i = $company === '' ? null : StockScreen::item($r->user(), $company, SalesScreen::word($r->query(), 'item'));
         abort_if($i === null, 404);
 
-        return view('companystock.item', ['i' => $i, 'company' => $company, 'companyName' => $companies[$company]]);
+        return view('companystock.item', ['i' => $i, 'canMinimum' => hub_can($r->user(), 'stock', 'e') && StockMinimums::ready(), 'company' => $company, 'companyName' => $companies[$company]]);
+    }
+
+    /** حدٌّ أدنى لصنفٍ يراه، بيدِ من يعدّل المخزون. والفارغُ يمحوه */
+    public function minimum(Request $r)
+    {
+        [, $company] = $this->pick($r);
+        abort_unless(hub_can($r->user(), 'stock', 'e') && StockMinimums::ready(), 403);
+        $i = $company === '' ? null : StockScreen::item($r->user(), $company, SalesScreen::word($r->all(), 'item'));
+        abort_if($i === null, 404);
+        $d = $r->validate(['minimum' => ['nullable', 'regex:/^\d{1,12}(\.\d{1,4})?$/']], ['minimum.regex' => 'اكتب كميّةً بالأرقام، مثل 20 أو 2.5']);
+        StockMinimums::put($r->user(), $company, $i['key'], $i['name'], $d['minimum'] ?? null);
+
+        return redirect()->route('companystock.item', ['company' => $company, 'item' => $i['key']])->with('ok', ($d['minimum'] ?? null) === null ? 'مُحي الحدُّ الأدنى.' : 'حُفظ الحدُّ الأدنى.');
     }
 
     public function followUp(Request $r)

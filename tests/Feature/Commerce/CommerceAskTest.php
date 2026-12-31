@@ -49,7 +49,9 @@ class CommerceAskTest extends AskReadyCase
         $r = AskTools::run('hub_stock_cover', [], $this->asker);
         $this->assertTrue($r['ok'], (string) $r['error']);
         $this->assertSame(['كريم الشمس', '6', '2', 3, '88'], [$r['rows'][0]['item'], $r['rows'][0]['available'], $r['rows'][0]['sold_per_day'], $r['rows'][0]['days_of_cover'], $r['rows'][0]['suggested_quantity']]);
-        $this->assertSame(['0', '1', '0', '0'], array_column($r['measured'], 'value'));
+        $this->assertSame(['0', '1', '0', '0', '180'], array_column($r['measured'], 'value'), 'ومع الصنف الواحد ما بيع منه');
+        $this->assertSame(['180 في 90 يوماً', 'الأساس: معدّلُ البيع والمهلة، مهلةُ التوريد المخطَّطة 10 أيّام'], array_map(fn ($k) => $r['rows'][0][$k], ['sold', 'why']));
+        $this->actingAs($this->asker)->get($r['measured'][4]['source'])->assertOk()->assertSee('كريم الشمس');
         $this->actingAs($this->asker)->get($r['measured'][0]['source'])->assertOk()->assertSee('اطلب نحو 88');
         $this->assertCount(1, AskTools::run('hub_stock_cover', ['item' => 'الشمس'], $this->asker)['rows']);
         $this->assertSame([], AskTools::run('hub_stock_cover', ['item' => 'لا وجودَ له'], $this->asker)['rows']);

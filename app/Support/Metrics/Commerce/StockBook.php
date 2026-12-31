@@ -32,6 +32,7 @@ use Illuminate\Support\Facades\DB;
  *   وإلا إعدادُ المنشأة، وإلا مجهولة. يومُ الوصول الفعليّ لا تحمله المرآة، ولذلك تُسمّى مخطَّطة.
  * - **ما في الطريق توريدٌ** إن وصل قبل أن ينفد الرصيدُ وكفى معه حتى نهاية المهلة. وإلا فالمقياسُ المهلة: طلبٌ جديدٌ لا يصل
  *   قبلها، فحبّةٌ تصل غداً لا تُسكت نفاداً بعد أسبوع.
+ * - **الحدُّ الأدنى**: يكتبه إنسانٌ للصنف (`StockMinimums`)، فمتى نزل المتاحُ والقادمُ عنه حان الطلب.
  * - **الاقتراح**: معدّلُ البيع × (المهلة + الاحتياط + مدّة الطلب) − (المتاح + القادم)، متى نزل المتاحُ والقادمُ عمّا يكفي
  *   المهلةَ والاحتياط. وبلا معدّلٍ أو مهلةٍ أو رصيدٍ معلومٍ لا رقمَ يُقترح. ولا أمرَ شراءٍ يُنشأ.
  *
@@ -67,7 +68,7 @@ final class StockBook
     private ?array $rows = null;
 
     /** @param Collection<int, OdooCompany> $sources @param Collection<int, OdooCompany> $buying */
-    private function __construct(private readonly Collection $sources, private readonly Collection $buying, string $none = Unavailable::NO_SUPPLY, string $noBuying = Unavailable::NO_SUPPLY)
+    private function __construct(private readonly Collection $sources, private readonly Collection $buying, private readonly string $companyId, string $none = Unavailable::NO_SUPPLY, string $noBuying = Unavailable::NO_SUPPLY)
     {
         $this->stock = Coverage::of($sources, ['stock'], $none);
         $this->sales = Coverage::of($sources, ['orders'], $none);
@@ -79,13 +80,13 @@ final class StockBook
     {
         $why = fn (string $area) => MirrorScope::deniedArea($area, $u) === null ? Unavailable::NO_SUPPLY : Unavailable::NOT_PERMITTED;
 
-        return PerRequest::once("stock:{$u?->id}:{$companyId}", fn () => new self(MirrorScope::areaSources('stock', $u, [$companyId]), MirrorScope::areaSources('purchases', $u, [$companyId]), $why('stock'), $why('purchases')));
+        return PerRequest::once("stock:{$u?->id}:{$companyId}", fn () => new self(MirrorScope::areaSources('stock', $u, [$companyId]), MirrorScope::areaSources('purchases', $u, [$companyId]), $companyId, $why('stock'), $why('purchases')));
     }
 
     /** للعمل المجدول: الناتجُ لا يُعرض إلا على من يقرأ المجالَ لهذه الشركة */
     public static function forCompany(string $companyId): self
     {
-        return new self(MirrorScope::areaForCompany('stock', $companyId), MirrorScope::areaForCompany('purchases', $companyId));
+        return new self(MirrorScope::areaForCompany('stock', $companyId), MirrorScope::areaForCompany('purchases', $companyId), $companyId);
     }
 
     /** أيُحكم به اليوم؟ مصدرٌ متوقّفٌ لا يُنبّه ولا يُشفي */
@@ -98,7 +99,7 @@ final class StockBook
      * كلُّ صنفٍ له رفّ، الأعجلُ أوّلاً.
      *
      * @return array<string, array{state: string, why: ?string, on_hand: ?string, reserved: ?string, free: ?string, rate: ?string, rate_days: ?int, sold: ?string, cover: ?int, runs_out: ?string,
-     *     incoming: ?string, dead: ?string, arrives: ?string, late: bool, lead: ?int, lead_from: ?string, lead_orders: int, suggest: ?string, suggest_why: ?string, unit: ?string}>
+     *     incoming: ?string, dead: ?string, arrives: ?string, late: bool, lead: ?int, lead_from: ?string, lead_orders: int, suggest: ?string, suggest_why: ?string, suggest_from: ?string, minimum: ?string, unit: ?string}>
      */
     public function rows(): array
     {
@@ -106,12 +107,13 @@ final class StockBook
         if (! $this->stock->isOk()) return $this->rows = [];
         [$sold, $levels, $coming, $leads] = [$this->sold(), $this->levels(), $this->coming(), $this->leads()];
         $kinds = $this->kinds();
+        $floors = StockMinimums::of($this->companyId, $this->connections());
         $out = [];
         foreach (array_keys($levels + $sold + $coming) as $key) {
             $shelf = $kinds[$key] ?? null;
             // خدمةٌ أو مصروفٌ لا رفَّ له، أو صنفٌ لم يقل المصدرُ أهو مخزون ولا صفَّ رصيدٍ له: لا يُسأل متى ينفد
             if ($shelf === false || ($shelf === null && ! isset($levels[$key]))) continue;
-            $out[$key] = $this->judge($levels[$key] ?? ['on_hand' => BigDecimal::zero(), 'reserved' => BigDecimal::zero()], $sold[$key] ?? null, $coming[$key] ?? null, $leads($key)) + ['unit' => $this->units()[$key]['name'] ?? null];
+            $out[$key] = array_diff_key($this->floored($floors[$key] ?? null, $this->judge($levels[$key] ?? ['on_hand' => BigDecimal::zero(), 'reserved' => BigDecimal::zero()], $sold[$key] ?? null, $coming[$key] ?? null, $leads($key))), ['gap' => 1]) + ['unit' => $this->units()[$key]['name'] ?? null];
         }
         $rank = array_flip(array_keys(self::STATES));
         uksort($out, fn ($a, $b) => [$rank[$out[$a]['state']], $out[$a]['cover'] ?? PHP_INT_MAX] <=> [$rank[$out[$b]['state']], $out[$b]['cover'] ?? PHP_INT_MAX]
@@ -127,6 +129,25 @@ final class StockBook
         [$levels, $kinds] = [$this->levels(), $this->kinds()];
 
         return count(array_filter(array_keys($this->sold()), fn (string $k) => ! isset($levels[$k]) && ($kinds[$k] ?? null) === null));
+    }
+
+    /**
+     * الحدُّ الأدنى المكتوبُ فوق الحساب: متى نزل المتاحُ والقادمُ عنه حان الطلبُ ولو بلا معدّل، والمقترحُ لا يقلّ عمّا يبلغه.
+     * وما طُلب من المورّد إن جُهل فلا كميّةَ تُقترح ولا يُحكم: قد يكون في الطريق ما يكفي.
+     *
+     * @param  array<string, mixed>  $row
+     * @return array<string, mixed>
+     */
+    private function floored(?BigDecimal $floor, array $row): array
+    {
+        $row += ['minimum' => self::plain($floor), 'suggest_from' => $row['suggest'] === null ? null : 'rate'];
+        if ($floor === null || $row['incoming'] === null || $row['gap']) return $row;
+        $short = $floor->minus($row['free'])->minus($row['incoming']);
+        if (! $short->isPositive()) return $row;
+        if (in_array($row['state'], ['ok', 'idle', 'unknown'], true)) $row = ['state' => 'reorder', 'why' => null] + $row;
+        $short = $short->toScale(0, RoundingMode::Up);
+
+        return $row['suggest'] !== null && $short->isLessThanOrEqualTo($row['suggest']) ? $row : ['suggest' => self::plain($short), 'suggest_why' => null, 'suggest_from' => 'minimum'] + $row;
     }
 
     private function judge(array $level, ?array $sold, ?array $coming, array $lead): array
@@ -163,7 +184,7 @@ final class StockBook
         return ['state' => $state, 'why' => $state === 'unknown' ? ($rate === null ? ($sold['why'] ?? $this->sales->reason) : ($lead['days'] === null ? 'مهلةُ التوريد غيرُ معلومة' : 'ما طُلب من المورّد غيرُ معلوم')) : null,
             'on_hand' => self::plain($level['on_hand']), 'reserved' => self::plain($level['reserved']), 'free' => self::plain($free),
             'rate' => $rate === null ? null : self::plain($rate->toScale(2, RoundingMode::HalfUp)), 'rate_days' => $sold['days'] ?? null, 'sold' => self::plain($sold['quantity'] ?? null),
-            'cover' => $cover, 'runs_out' => $runsOut, 'incoming' => self::plain($incoming), 'dead' => isset($coming['dead']) && $coming['dead']->isPositive() ? self::plain($coming['dead']) : null,
+            'cover' => $cover, 'runs_out' => $runsOut, 'incoming' => self::plain($incoming), 'gap' => $gap, 'dead' => isset($coming['dead']) && $coming['dead']->isPositive() ? self::plain($coming['dead']) : null,
             'arrives' => $next, 'late' => $late, 'lead' => $lead['days'], 'lead_from' => $lead['from'], 'lead_orders' => $lead['orders'], 'suggest' => self::plain($suggest), 'suggest_why' => $why];
     }
 

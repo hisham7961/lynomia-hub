@@ -27,6 +27,7 @@ class HubBackup extends Command
         // قواعدُ وصولِ الوثائقِ على مستوى المورد (Permissions 360 · وثائق): حَوكمةٌ صريحةٌ
         // لا تُشتَقُّ من شيء — تُنسخ خاماً وإلا استُعيدت المنشأةُ بلا سماحاتِ/منعِ الوثائقِ الفردية.
         'document_access_rules',
+        'stock_minimums',   // حدٌّ أدنى كتبه إنسان: لا يعود من أودو
         'journal_lines', 'payroll_lines', 'attachments',
         'contract_signers', 'contract_events', 'contract_approval_steps',
         // سيرةُ كلِّ طلب: من قدّمه وحسمه وما رُفض من المحاولات — تاريخٌ لا يُشتَقّ
