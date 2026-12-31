@@ -185,6 +185,8 @@ class BackupOverLaterWorkTest extends TestCase
         foreach ($was as $m) $this->assertNull($m->fresh()?->deleted_at, $m->getTable());
         foreach ($later as $m) $this->assertNotNull(DB::table($m->getTable())->where('id', $m->id)->value('deleted_at'), $m->getTable());
         $this->assertSame('2026-12-20', substr((string) DB::table('attendance')->where('id', $was[0]->id)->value('day_key'), 0, 10));
+        // والمشتقُّ يُفرَّغ ولا يُكتب فيه يومٌ لا وجودَ له
+        $this->assertSame([null, null], [DB::table('attendance')->where('id', $later[0]->id)->value('day_key'), DB::table('payroll_runs')->where('id', $later[1]->id)->value('month_key')]);
         $this->assertStringContainsString('2026-12-20', $said);
         $this->assertSame(1, DB::table('audits')->where('module', 'attend')->where('record_id', $later[0]->id)->where('action', BackupReturn::AUDIT_ACTION)->count());
     }
@@ -202,6 +204,62 @@ class BackupOverLaterWorkTest extends TestCase
 
         $this->assertSame([$wrong->id], Attendance::where('emp_id', $emp->id)->pluck('id')->all());
         $this->assertSame('2026-12-20', substr((string) DB::table('attendance')->where('id', $wrong->id)->value('day_key'), 0, 10));
+    }
+
+    /** وفي قاعدةٍ أقدمَ من مفتاح اليوم قد يكون لليوم صفّان: يعودان كلاهما، والمفتاحُ لواحد */
+    public function test_نسخة_قديمة_فيها_ليوم_واحد_صفان_تعود_كاملة(): void
+    {
+        $emp = Employee::create(['name' => 'موظف', 'status' => 'نشط']);
+        $one = Attendance::create(['emp_id' => $emp->id, 'date' => '2026-12-20', 'time_in' => '08:00', 'status' => 'حاضر']);
+        $file = $this->old($this->backup());
+        $db = json_decode((string) file_get_contents($file), true);
+        $db['attend'][] = ['id' => $two = (string) Str::uuid()] + $db['attend'][0];
+        file_put_contents($file, json_encode($db, JSON_UNESCAPED_UNICODE));
+
+        $this->import($file);
+
+        $keys = DB::table('attendance')->whereNull('deleted_at')->whereIn('id', [$one->id, $two])->pluck('day_key', 'id');
+        $this->assertCount(2, $keys);
+        $this->assertSame(['2026-12-20', null], [substr((string) $keys[$one->id], 0, 10), $keys[$two]]);
+    }
+
+    /** مفتاحٌ نقص منه جزءٌ لا يجمع شيئين: قيدٌ يدويٌّ بلا مصدر، ومسيّرٌ بلا شركة */
+    public function test_ما_لا_مفتاح_له_لا_ينقل_الى_المحذوفات(): void
+    {
+        $entry = fn (string $no) => JournalEntry::create(['doc_no' => $no, 'date' => '2026-12-20', 'description' => 'قيدٌ يدويّ', 'state' => 'مسودة']);
+        $run = function (string $name) {
+            DB::table('payroll_runs')->insert(['id' => $id = (string) Str::uuid(), 'name' => $name, 'month' => '2026-12', 'month_key' => \App\Support\Workforce\PayrollMonth::key('2026-12'), 'company_id' => null, 'status' => 'مسودة']);
+
+            return $id;
+        };
+        [$was, $wasRun] = [$entry('JV-1'), $run('الأوّل')];
+        $file = $this->backup();
+        [$later, $laterRun] = [$entry('JV-2'), $run('الثاني')];
+
+        $said = $this->import($file);
+
+        $this->assertSame([null, null], [$was->fresh()->deleted_at, $later->fresh()->deleted_at]);
+        $this->assertSame(2, DB::table('payroll_runs')->whereIn('id', [$wasRun, $laterRun])->whereNull('deleted_at')->count());
+        $this->assertStringNotContainsString('نُقل إلى المحذوفات', $said);
+    }
+
+    /** ورقمٌ بعرض عموده يُقصّ آخرُه للعلامة ولا يتجاوزه */
+    public function test_رقم_بعرض_عموده_يعلم_ولا_يتجاوزه(): void
+    {
+        $type = collect(Schema::getColumns('fin_documents'))->firstWhere('name', 'doc_no')['type'];
+        $wide = preg_match('/\((\d+)\)/', (string) $type, $m) ? (int) $m[1] : 255;
+        $no = str_pad('INV-', $wide, '7');
+        $a = $this->invoice('INV-A', 'عميل النسخة');
+        DB::table('fin_documents')->where('id', $a->id)->update(['doc_no' => $no]);
+        $file = $this->backup();
+        DB::table('fin_documents')->delete();
+        $b = $this->invoice('INV-B', 'عميل اليوم');
+        DB::table('fin_documents')->where('id', $b->id)->update(['doc_no' => $no]);
+
+        $this->import($file);
+
+        $this->assertSame([$no, mb_substr($no, 0, $wide - 5) . '-مكرر'], [$a->fresh()->doc_no, $b->fresh()->doc_no]);
+        $this->assertSame($wide, mb_strlen($b->fresh()->doc_no));
     }
 
     // ── سطورُ السجلّ ──
@@ -346,7 +404,10 @@ class BackupOverLaterWorkTest extends TestCase
     public function test_ما_يفتح_الحساب_يعود_ويقال_اسمه(): void
     {
         $co = \App\Models\Company::create(['name_ar' => 'شركة', 'status' => 'نشط']);
+        $two = [$co->id, \App\Models\Company::create(['name_ar' => 'ثانية', 'status' => 'نشط'])->id];
+        $this->owner->forceFill(['companies' => $two])->save();
         $file = $this->backup();
+        $this->owner->forceFill(['companies' => array_reverse($two)])->save();   // ترتيبُ القائمة ليس تغييراً
         $this->employee->forceFill(['password' => 'Another!2026x', 'companies' => [$co->id], 'role_id' => $this->viewer->role_id, 'status' => 'موقوف'])->save();
         $this->viewer->forceFill(['totp_enabled' => true])->save();
         $role = Role::findOrFail($this->viewer->role_id);
@@ -439,26 +500,32 @@ class BackupOverLaterWorkTest extends TestCase
         $sales = LedgerAccount::create(['code' => '4100', 'name' => 'إيراداتُنا', 'type' => 'إيرادات']);
         $entry = JournalEntry::create(['doc_no' => 'JV-1', 'date' => '2026-12-20', 'description' => 'قيد', 'state' => 'مسودة']);
         foreach ([[$cash, 100, 0], [$sales, 0, 100]] as [$a, $d, $c]) DB::table('journal_lines')->insert(['id' => (string) Str::uuid(), 'entry_id' => $entry->id, 'acc_id' => $a->id, 'debit' => $d, 'credit' => $c]);
-        Role::create(['name' => 'مدير', 'scope' => 'all', 'flags' => ['approve' => 1], 'matrix' => []]);
+        foreach (['مدير', 'عضو فريق'] as $name) Role::create(['name' => $name, 'scope' => 'all', 'flags' => ['approve' => 1], 'matrix' => []]);
         $file = $this->backup();
 
         $this->freshServer();
+        $seeded = DB::table('users')->where('email', 'owner@test.local')->value('id');
+        // ودورٌ مبذورٌ يحمله حسابٌ على الجديد لا يقال «احذفه»، وحسابٌ برمز ما في النسخة لشركةٍ أخرى ليس هو
+        User::create(['name' => 'زميل', 'email' => 'mate@test.local', 'password' => 'Secret!2026x', 'status' => 'نشط', 'role_id' => Role::where('name', 'عضو فريق')->sole()->id]);
+        $other = LedgerAccount::create(['code' => '1010', 'name' => 'صندوق شركة أخرى', 'type' => 'أصول', 'company_id' => \App\Models\Company::create(['name_ar' => 'شركة الجديد', 'status' => 'نشط'])->id]);
         // وعلى الجديد حسابٌ مبذورٌ استُعمل في حساب بنك: لا يُنقل بل يُسمّى
         $bank = DB::table('ledger_accounts')->where('code', '4100')->value('id');
         \App\Models\BankAccount::create(['name' => 'بنكُ الجديد', 'acc_id' => $bank, 'currency' => 'KWD', 'balance' => 0]);
         $said = $this->import($file);
 
-        $this->assertSame([$cash->id], LedgerAccount::where('code', '1010')->pluck('id')->all());
+        $this->assertSame([$cash->id], LedgerAccount::where('code', '1010')->whereNull('company_id')->pluck('id')->all());
+        $this->assertNull($other->fresh()->deleted_at);
         $this->assertSame($cash->id, JournalPosting::resolveAccount('1010', null));
         $this->assertSame(2, LedgerAccount::where('code', '4100')->count());
         $this->assertSame(1, LedgerAccount::where('code', '5100')->count(), 'ورمزٌ ليس في النسخة يبقى حسابُه');
         $this->assertStringContainsString('رمزٌ واحدٌ لحسابين كلاهما مستعمل: 4100', $said);
-        $this->assertStringContainsString('ولا يحملها أحد: مدير', $said);
+        $this->assertStringContainsString('ولا يحملها أحد: مدير. ', $said);
 
         $owner = User::where('email', 'owner@test.local')->get();
         $this->assertSame([$this->owner->id], $owner->pluck('id')->all());
         $this->assertTrue(\Illuminate\Support\Facades\Hash::check('Secret!2026x', $owner[0]->password));
         $this->assertStringContainsString('يدخل صاحبُه بكلمة مروره', $said);
+        $this->assertNotNull(DB::table('users')->where('id', $seeded)->value('deleted_at'), 'ومالكُ البذر إلى المحذوفات: لا يبقى حسابٌ حيٌّ بكلمة مرور البذر');
     }
 
     // ── الهاتفُ والأثر ──
