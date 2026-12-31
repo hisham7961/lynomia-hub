@@ -46,7 +46,7 @@ final class GrantDesk
             User::whereKey($to->id)->lockForUpdate()->value('id');
             $was = LegalEntityGrant::where('live_key', $e->id . ':' . $to->id)->orderBy('id')->get()->get(0);
             self::refuse($was !== null && $was->stands() && $from > today()->toDateString(), 'from', 'له وصولٌ قائم، فلو بدأ الجديدُ لاحقاً لانقطع ما بينهما. ابدأه اليوم.');
-            self::refuse($was !== null && $was->stands() && self::isWider($by, $e, $was), 'user', 'وصولُه القائمُ أوسعُ ممّا تملك أن تعطيه أو أطول، فلا تستبدله. يغيّره المالكُ أو من يحمل مثلَه.');
+            self::refuse($was !== null && ! $was->ends_on?->lt(today()) && self::isWider($by, $e, $was), 'user', 'له وصولٌ أوسعُ ممّا تملك أن تعطيه أو أطول، قائمٌ أو يبدأ لاحقاً، فلا تستبدله. يغيّره المالكُ أو من يحمل مثلَه.');
             StepUp::demand('action:law:give');
             $was?->update(['revoked_at' => now(), 'revoked_by' => $by->id, 'revoked_reason' => 'حلّت محلَّها منحةٌ جديدة: ' . hub_fit(trim($in['purpose']), 400)]);
             $g = LegalEntityGrant::create(['legal_entity_id' => $e->id, 'user_id' => $to->id, 'areas' => $areas, 'purpose' => hub_fit(trim($in['purpose']), 500), 'starts_on' => $from, 'ends_on' => $until, 'granted_by' => $by->id, 'replaces_id' => $was?->id]);

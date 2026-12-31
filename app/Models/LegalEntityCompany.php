@@ -22,6 +22,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property ?\Illuminate\Support\Carbon $ended_at
  * @property ?string $end_reason
  * @property ?\Illuminate\Support\Carbon $created_at
+ * @property ?array<string, ?string> $company_said هويّةُ الشركة يومَ اقتُرح الربط
  * @property-read ?Company $company
  * @property-read ?LegalEntity $entity
  */
@@ -37,7 +38,7 @@ class LegalEntityCompany extends Model
 
     protected $attributes = ['state' => 'proposed'];
 
-    protected $casts = ['verified_at' => 'datetime', 'ended_at' => 'datetime'];
+    protected $casts = ['verified_at' => 'datetime', 'ended_at' => 'datetime', 'company_said' => 'array'];
 
     protected static function booted(): void
     {

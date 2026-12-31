@@ -43,13 +43,15 @@ final class EntityScope
         if ($u === null || hub_is_client($u)) return 'ملفُّ الكيانات القانونية لفريق المنشأة';
 
         // روابطُ الصفحة تسأل عنه مراراً، والجوابُ للطلب الواحد
-        return PerRequest::once('law.denied.' . $u->id, fn () => match (true) {
+        $why = fn () => match (true) {
             ! self::isOn() => 'ملفُّ الكيانات القانونية غيرُ مفعَّلٍ لأيِّ شركة',
             hub_is_owner($u), self::companyIds($u) !== [], LegalEntityGrant::standing()->where('user_id', $u->id)->exists() => null,
             self::byCompany($u) => 'ملفُّ الكيانات القانونية غيرُ مفعَّلٍ لشركاتك',
             hub_can($u, 'companies', self::READ) => 'حسابُك محدودٌ بعملاءَ أو مشاريع، والملفُّ على مستوى الشركة',
             default => 'لا تملك قراءةَ الملفِّ القانونيّ',
-        });
+        };
+
+        return ! $u->exists ? $why() : PerRequest::once('law.denied.' . $u->id . ':' . md5((string) json_encode([$u->role, $u->companies, $u->clients])), $why);
     }
 
     public static function isOn(): bool

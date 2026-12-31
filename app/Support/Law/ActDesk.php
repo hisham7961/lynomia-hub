@@ -231,7 +231,10 @@ final class ActDesk
             $r = RecordDesk::writing(GovernanceAct::MODULE, (string) $a->id, fn () => ApprovalService::decide($p, $approves ? 'approve' : 'reject', $by, ['seen' => $p->version, 'note' => $note]));
             abort_if($r->status === 403, 403, $r->message);
             self::refuse($r->status >= 400 || ($r->code === ApprovalService::APPROVED && ! $r->did), 'do', $r->message);
-            if ($r->code === ApprovalService::APPROVED && $to === GovernanceAct::APPROVED) TwoPeople::recordOwner($by, GovernanceAct::MODULE, $a, $to);
+            if ($r->code === ApprovalService::APPROVED && $to === GovernanceAct::APPROVED) {
+                $doc = self::paper($a)['doc'];
+                TwoPeople::recordOwner($by, GovernanceAct::MODULE, $a, $to, $doc === null ? [] : Hands::onPaper($doc));
+            }
 
             return match ($r->code) {
                 ApprovalService::APPROVED => $to === GovernanceAct::APPROVED ? 'اعتُمد المحضر' : 'أُلغي المحضر، وبقي سببُه في صفحته',
