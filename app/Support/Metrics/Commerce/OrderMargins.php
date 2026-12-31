@@ -88,17 +88,54 @@ final class OrderMargins
         return ['notes' => $notes, 'sums' => $sums->map(self::sum(...))->all(), 'count' => (clone $list)->count(), 'rows' => self::rows($u, $list->orderByDesc('o.day')->orderByDesc('o.odoo_id')->orderBy('o.id')->forPage($page, $per)->get()->all())] + $out;
     }
 
+    /** ما يُرسم من الأصناف: الأكثرُ مبيعاً، ومعها ما خسر من سواها فلا يُسكت عنه */
+    public const PRODUCTS = 40;
+    private const LOSERS = 10;
+
+    /**
+     * الأصنافُ بمبيعها وهامشها بعملة الشركة، من البنود التي قرأها `read` نفسُها. وبندٌ بلا تكلفةٍ يجعل صنفَه بلا هامش.
+     *
+     * @param  array<string, mixed>  $read  ناتجُ `read` لهذا القارئ وهذه الشركة
+     * @return array{currency: string, items: list<array{key: string, name: string, revenue: string, cost: ?string, margin: ?string, pct: ?string, missing: int}>, more: int}|null
+     */
+    public static function products(User $u, string $companyId, array $read): ?array
+    {
+        if ($read['state'] !== 'ok' || $read['sums'] === [] || self::companyIds($u, [$companyId]) === []) return null;
+        $currency = (string) $read['currency'];
+        $range = DateRange::of($read['period']['from'], $read['period']['to'], 'days');
+        $facts = new SalesFacts(MetricRegistry::get(MetricRegistry::CONFIRMED), MirrorScope::sources($u, [$companyId]), $currency, new CurrencyConverter(new HubExchangeRates()));
+        $all = fn (): Builder => DB::query()->fromSub(self::measured($facts->joinLines($facts->documents($range))->where('d.currency_code', $currency)->whereNotNull('l.product_odoo_id')
+            ->groupBy('d.connection_id', 'l.product_odoo_id')->selectRaw('d.connection_id, l.product_odoo_id')), 'p');
+        $rows = $all()->orderByDesc('p.revenue')->orderBy('p.connection_id')->orderBy('p.product_odoo_id')->limit(self::PRODUCTS)->get();
+        $id = fn (\stdClass $r) => "p:{$r->connection_id}:{$r->product_odoo_id}";
+        $have = $rows->keyBy($id);
+        $losing = $all()->where('p.missing', 0)->whereColumn('p.cost', '>', 'p.revenue')->orderByRaw('p.cost - p.revenue desc')->orderBy('p.connection_id')->orderBy('p.product_odoo_id')->limit(self::PRODUCTS + self::LOSERS)->get()
+            ->reject(fn (\stdClass $r) => $have->has($id($r)))->take(self::LOSERS);
+        $rows = $rows->concat($losing)->values();
+        $names = DB::table('odoo_products')->whereIn('connection_id', $rows->pluck('connection_id')->unique()->all())->whereIn('odoo_id', $rows->pluck('product_odoo_id')->unique()->all())
+            ->get(['connection_id', 'odoo_id', 'name'])->mapWithKeys(fn (\stdClass $p) => ["p:{$p->connection_id}:{$p->odoo_id}" => (string) $p->name]);
+
+        return ['currency' => $currency, 'more' => max(0, $all()->count() - $rows->count()), 'items' => $rows->map(fn (\stdClass $r) => ['key' => $id($r), 'name' => $names[$id($r)] ?? 'صنفٌ رقمُه ' . $r->product_odoo_id,
+            'revenue' => self::text(SalesFacts::exact($r->revenue), $currency), 'missing' => (int) $r->missing]
+            + self::margin(SalesFacts::exact($r->revenue), SalesFacts::exact($r->cost), $currency, (int) $r->missing === 0))->all()];
+    }
+
     /** أمرٌ في كلِّ صفّ: مبيعُه، وتكلفةُ ما عُرفت تكلفتُه، وعددُ بنوده بلا تكلفة */
     private static function orders(SalesFacts $facts, DateRange $range): Builder
+    {
+        return self::measured($facts->joinLines($facts->documents($range))
+            ->groupBy('d.id', 'd.odoo_id', 'd.name', 'd.order_day', 'd.currency_code', 'd.connection_id', 'd.partner_odoo_id', 'd.odoo_company_id')
+            ->selectRaw('d.id, d.odoo_id, d.name, d.order_day as day, d.currency_code as currency, d.connection_id, d.partner_odoo_id, d.odoo_company_id, count(*) as line_count, max(case when l.unit_cost is null then 0 else 1 end) as said'));
+    }
+
+    /** مبيعُ المجموعة وتكلفتُها وعددُ بنودها بلا تكلفة: قاعدةٌ واحدةٌ للأمر وللصنف */
+    private static function measured(Builder $q): Builder
     {
         $goods = '(l.quantity <> 0 and not (l.price_subtotal < 0 and l.quantity > 0))';
         $money = fn (string $x) => SalesFacts::summable($x);
 
-        return $facts->joinLines($facts->documents($range))
-            ->groupBy('d.id', 'd.odoo_id', 'd.name', 'd.order_day', 'd.currency_code', 'd.connection_id', 'd.partner_odoo_id', 'd.odoo_company_id')
-            ->selectRaw('d.id, d.odoo_id, d.name, d.order_day as day, d.currency_code as currency, d.connection_id, d.partner_odoo_id, d.odoo_company_id, count(*) as line_count, max(case when l.unit_cost is null then 0 else 1 end) as said, '
-                . "sum({$money('l.price_subtotal')}) as revenue, sum(case when {$goods} then {$money('round(l.quantity * coalesce(l.unit_cost, 0), 6)')} else 0 end) as cost, "
-                . "sum(case when {$goods} and coalesce(l.unit_cost, 0) = 0 then 1 else 0 end) as missing");
+        return $q->selectRaw("sum({$money('l.price_subtotal')}) as revenue, sum(case when {$goods} then {$money('round(l.quantity * coalesce(l.unit_cost, 0), 6)')} else 0 end) as cost, "
+            . "sum(case when {$goods} and coalesce(l.unit_cost, 0) = 0 then 1 else 0 end) as missing");
     }
 
     /** @return array<string, mixed> */

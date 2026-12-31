@@ -250,7 +250,37 @@
       .then(function (r) { if (r.ok) return location.reload(); return r.json().catch(function () { return {}; }).then(function (d) { if (r.status === 428 && d.url) return void (location.href = d.url); throw d.message || 'تعذّر تغيير الحالة'; }); })
       .catch(function (m) { b.classList.remove('busy'); all.forEach(function (x, i) { x.disabled = was[i]; }); window.Hub && Hub.toast(typeof m === 'string' ? m : 'تعذّر الاتصال — لم تتغيّر الحالة', 1); });
   });
-  document.addEventListener('htmx:afterSettle', function (e) { scan(e.target); cards(); forms(); });
+  /* البلاطُ والنقاط: محطّةُ Tab واحدة، والأسهمُ بين الأجزاء، وما يُقرأ تحت الرسم هو ما كتبه الخادم */
+  function roam() {
+    document.querySelectorAll('[data-roam]:not([data-on])').forEach(function (g) {
+      g.dataset.on = 1;
+      var all = [].slice.call(g.querySelectorAll('[data-say]')), out = g.closest('section').querySelector('[data-read]'), idle = out.textContent;
+      function at(b) { all.forEach(function (x) { x.tabIndex = x === b ? 0 : -1; }); }
+      function read(e) { var b = e.target.closest('[data-say]'); if (b) out.textContent = b.dataset.say; }
+      g.addEventListener('pointerover', read);
+      g.addEventListener('focusin', function (e) { read(e); at(e.target.closest('[data-say]')); });
+      g.addEventListener('pointerleave', function () { out.textContent = g.contains(document.activeElement) ? document.activeElement.dataset.say : idle; });
+      g.addEventListener('keydown', function (e) {
+        var rtl = getComputedStyle(g).direction === 'rtl', d = { ArrowLeft: rtl ? 1 : -1, ArrowRight: rtl ? -1 : 1, ArrowDown: 1, ArrowUp: -1 }[e.key], i = all.indexOf(document.activeElement);
+        if (e.key === 'Home') i = 0; else if (e.key === 'End') i = all.length - 1; else if (d) i = (i + d + all.length) % all.length; else return;
+        e.preventDefault(); all[i].focus();
+      });
+      at(all[0]);
+    });
+    /* رسومٌ صغيرةٌ على الأسابيع نفسِها: الأسبوعُ المختارُ واحدٌ فيها كلِّها */
+    document.querySelectorAll('[data-side]:not([data-on])').forEach(function (s) {
+      s.dataset.on = 1;
+      var r = s.querySelector('input[type=range]'), week = s.querySelector('[data-week]'), last = +r.max; r.hidden = false;
+      function show(i) {
+        s.querySelectorAll('.bars').forEach(function (b) { [].forEach.call(b.children, function (x, k) { x.classList.toggle('at', k === i); }); b.parentNode.querySelector('[data-now]').textContent = b.children[i].dataset.v; });
+        week.textContent = s.querySelector('.bars').children[i].dataset.w; r.setAttribute('aria-valuetext', week.textContent);
+      }
+      r.addEventListener('input', function () { show(+r.value); });
+      s.addEventListener('pointerover', function (e) { var b = e.target.closest('.bars i'); if (b) { r.value = [].indexOf.call(b.parentNode.children, b); show(+r.value); } });
+      show(last);
+    });
+  }
+  document.addEventListener('htmx:afterSettle', function (e) { scan(e.target); cards(); forms(); roam(); });
   /* النموذج: القائمةُ القصيرة مقاطعُ تُضغط (والقائمةُ الأصلية تبقى هي ما يُرسَل)، وسكةُ الأقسام تمتلئ بما مُلئ */
   function forms() {
     document.querySelectorAll('.ff select.inp:not([multiple]):not([data-seg])').forEach(function (sel) {
@@ -278,7 +308,7 @@
       addEventListener('scroll', here, { passive: true }); here();
     });
   }
-  forms();
+  forms(); roam();
   /* الجدولُ على الجوال بطاقات: كلُّ خليةٍ تحمل اسمَ عمودها. المصفوفاتُ العريضة والمدموجة تبقى جدولاً يُمرَّر */
   function cards() {
     document.querySelectorAll('table.tbl:not([data-cards])').forEach(function (t) {

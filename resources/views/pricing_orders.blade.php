@@ -15,6 +15,8 @@
     <small>من {{ Counted::after($s['whole'], 'sale') }} مبيعُها {{ $fig($s['whole_revenue'], $s['currency']) }} وتكلفتُها {{ $fig($s['cost'], $s['currency']) }}</small>@else<span class="nil">لا هامشَ بعد: كلُّ أوامر {{ \App\Support\Money\CurrencyCode::label($s['currency']) }} ناقصةُ التكلفة.</span>@endif
     @if ($s['incomplete'])<small>و{{ Counted::of($s['incomplete'], 'sale') }} مبيعُها {{ $fig($s['incomplete_revenue'], $s['currency']) }} <span class="bdg wn">ناقص</span> لأن فيها بنداً بلا تكلفة، فلا هامشَ لها.</small>@endif</p>
 @endforeach
+@if ($points)@include('partials.charts.points', ['c' => $points, 'items' => $products['items'], 'more' => $products['more'], 'question' => 'أيُّ صنفٍ يُباع كثيراً ويبقى منه قليل؟', 'cur' => \App\Support\Money\CurrencyCode::label($products['currency']), 'fig' => \App\Support\Money\Figure::digits(...),
+    'url' => fn (string $k) => route('companysales.evidence', ['company' => $f['company'], 'metric' => \App\Support\Metrics\MetricRegistry::CONFIRMED, 'from' => $a['period']['from'], 'to' => $a['period']['to'], 'by' => 'product', 'group' => $k])])@endif
 <nav class="tabs" aria-label="أيُّ الأوامر">@foreach (\App\Support\Metrics\Commerce\OrderMargins::SHOW as $k => $n)<a class="tab {{ $k === $show ? 'on' : '' }}" @if ($k === $show) aria-current="page" @endif href="{{ route('pricing', $f + ['show' => $k]) }}">{{ $n }}</a>@endforeach</nav>
 @if (! count($rows))
     @include('partials.empty', ['text' => $show === 'loss' ? 'لا أمرَ بيع بأقلَّ من تكلفته ممّا عُرفت تكلفتُه.' : 'لا أوامرَ هنا.'])

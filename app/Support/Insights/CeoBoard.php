@@ -8,8 +8,10 @@ use App\Support\Insights\Duties\DutyJudge;
 use App\Support\Insights\Sales\SalesScreen;
 use App\Support\Metrics\DateRange;
 use App\Support\Metrics\MetricRegistry;
+use App\Support\Metrics\SalesDays;
 use App\Support\Metrics\SalesMetrics;
 use App\Support\Metrics\SalesQuestion;
+use App\Support\Reports\Charts\SideBySide;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
@@ -225,6 +227,25 @@ class CeoBoard
         return ['rows' => $rows, 'more' => max(0, count($companies) - self::SALES_COMPANIES),
             'period' => $begun ? 'من أول الشهر إلى أمس' : $range->start->locale('ar')->translatedFormat('F Y') . ' كاملاً',
             'before' => $begun ? 'الشهر السابق للأيام نفسها' : 'الشهر الذي قبله كاملاً'];
+    }
+
+    /**
+     * مبيعاتُ كلِّ شركةٍ أسبوعاً أسبوعاً جنباً إلى جنب، من أيّام شاشة المبيعات نفسِها. وما لا يُعرف له يومٌ يُسمّى ولا يُرسم فارغاً.
+     *
+     * @return array{weeks: list<array{from: string, to: string}>, sets: list<array<string, mixed>>, silent: list<string>}|null
+     */
+    public static function weeks(User $u, ?string $only = null): ?array
+    {
+        if ($only !== null) return null;   // شركةٌ واحدةٌ لا تُقارَن
+        $metric = MetricRegistry::get(MetricRegistry::CONFIRMED);
+        $items = $silent = [];
+        foreach (array_slice(SalesScreen::companies($u), 0, self::SALES_COMPANIES, true) as $id => $name) {
+            $d = SalesDays::for($u, $id, $metric);
+            $d === null ? $silent[] = $name : $items[] = ['key' => $id, 'name' => $name] + $d;
+        }
+        $drawn = SideBySide::of($items);
+
+        return $drawn === null ? null : $drawn + ['silent' => $silent];
     }
 
     /**

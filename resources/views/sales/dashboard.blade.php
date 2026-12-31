@@ -10,8 +10,7 @@
 @endphp
 @php
     $v = $d['valueByCur']; $pl = $d['pipeline'];
-    $stages = [['مسودة ومراجعة', $c['draft'], $v['draft'], 'graphite'], ['مُرسلة وتفاوض', $c['sent'], $v['sent'], 'aqua'], ['مقبولة', $c['accepted'], $v['accepted'], 'teal']];
-    $mx = max(1, $c['draft'], $c['sent'], $c['accepted']);
+    $steps = \App\Support\Reports\Charts\Funnel::of($d['reach']);
 @endphp
 <div class="lx-head" style="--mh:{{ hub_mod_look('quotes')['color'] }}">
     <span class="lx-ico">💼</span><div><h2>العروض والفرص</h2><p>كل عملةٍ على حدة، بلا تحويل</p></div><div class="spacer"></div>
@@ -20,12 +19,13 @@
 </div>
 @if (! $see['stage'])<p class="wq-say">حالاتُ العروض محجوبة عن دورك، فلا تُعرض هنا مراحلُها ولا نسبُها.</p>@else
 <div class="wq-sale">
-<section class="wq-funnel" aria-label="مراحل العروض">
-    @foreach ($stages as [$n, $q, $val, $hue])
-        <div class="{{ 'h-' . $hue }}" style="--w:{{ round(34 + 66 * $q / $mx) }}%"><p><b>{{ $q }}</b><span>{{ $n }}</span></p><small class="mono">{{ $money($val) }}</small></div>
-    @endforeach
-    <footer><span><b>{{ $c['lost'] }}</b> رُفضت أو انتهت</span>@if ($see['expiring'])<span class="{{ $c['expiring'] ? 'soon' : '' }}"><b>{{ $c['expiring'] }}</b> تنتهي خلال ٧ أيام</span>@endif</footer>
-</section>
+<div>
+@if ($steps)@include('partials.charts.funnel', ['id' => 'ch-funnel', 'question' => 'كم عرضاً بلغ كلَّ خطوة؟', 'steps' => $steps])
+@else<p class="wq-nil">لا عروضَ بعد.</p>@endif
+<div class="ch-funnel"><footer><b>أين تقف الآن:</b>
+    @foreach (['draft' => 'مسودةٌ ومراجعة', 'sent' => 'عند العميل', 'accepted' => 'مقبولة'] as $k => $n)<span><b>{{ $c[$k] }}</b> {{ $n }} <small class="mono">{{ $money($v[$k]) }}</small></span>@endforeach
+    <span><b>{{ $c['lost'] }}</b> رُفضت أو انتهت</span>@if ($see['expiring'])<span class="{{ $c['expiring'] ? 'soon' : '' }}"><b>{{ $c['expiring'] }}</b> تنتهي خلال ٧ أيام</span>@endif</footer></div>
+</div>
 <aside class="wq-rates">
     <div class="wq-win"><svg viewBox="0 0 120 70" role="img" aria-label="معدّل الفوز {{ $d['winRate'] !== null ? $d['winRate'] . '٪' : 'لم يُقَس' }}"><path d="M10 62a50 50 0 0 1 100 0" pathLength="100"/>@if ($d['winRate'] !== null)<path class="on" d="M10 62a50 50 0 0 1 100 0" pathLength="100" stroke-dasharray="{{ min(100, $d['winRate']) }} 200"/>@endif</svg><b>{{ $d['winRate'] !== null ? $d['winRate'] . '٪' : '—' }}</b><span>معدّل الفوز</span></div>
     <dl>
