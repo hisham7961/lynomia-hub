@@ -54,6 +54,8 @@ class Contract extends Model
                 ->where('contract_id', $c->id)
                 ->whereNotIn('status', ['مكتمل', 'ملغي'])
                 ->get(['id', 'status', 'meta']);
+            // كتابةٌ خامٌ لا يراها `CompanyGate`: التزامٌ لشركةٍ أخرى لا يُلغيه من دخل بصلاحية شركة العقد
+            foreach ($open as $o) \App\Support\Access\CompanyAuthority::touching('obligations', (string) $o->id, back: true);
             foreach ($open as $o) {
                 $meta = json_decode((string) $o->meta, true) ?: [];
                 $meta['cancelled_by_contract_delete'] = $o->status;

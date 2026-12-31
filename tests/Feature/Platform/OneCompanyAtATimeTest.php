@@ -225,4 +225,47 @@ class OneCompanyAtATimeTest extends TestCase
         }
         foreach (array_keys(config('hub_one_company.records')) as $n) $this->assertContains($n, $names);
     }
+
+    /** «بوابتي» والشاراتُ على كلِّ صفحةٍ لا تُسأل فيها الشركة: للمختارة وحدَها، وقبل الاختيار لا شيء */
+    public function test_no_badge_on_any_page_adds_two_companies(): void
+    {
+        foreach ([[$this->a, 1], [$this->b, 2]] as [$c, $n]) for ($i = 0; $i < $n; $i++) foreach ([$this->one, $this->both] as $u) {
+            \App\Models\Task::create(['title' => 'مهمّةُ ' . $c->name_ar, 'status' => 'جديدة', 'company_id' => $c->id, 'assignee_id' => $u->id, 'due' => now()->subDays(3)->toDateString()]);
+        }
+        $badge = function (string $url): array {
+            $html = (string) $this->get($url)->assertOk()->getContent();
+            $this->assertSame(1, preg_match('~<nav class="tabbar".*?</nav>~s', $html, $m));
+
+            return [preg_match('~بوابتي<span class="nbdg">(\d+)~u', $m[0], $n) ? (int) $n[1] : 0, $html];
+        };
+        $this->actingAs($this->one);
+        foreach (['/me', '/profile', '/notifications', '/my/security'] as $url) {
+            $this->flushSession()->actingAs($this->one);
+            [$n, $html] = $badge($url);
+            $this->assertSame(0, $n, $url);
+            $this->assertStringNotContainsString('مهمّةُ', $html);
+            foreach ([[$this->a, 1], [$this->b, 2]] as [$c, $want]) {
+                $this->withSession(['hub.company' => $c->id]);
+                $this->assertSame($want, $badge($url)[0], $url . ' ' . $c->name_ar);
+            }
+        }
+        $this->flushSession()->actingAs($this->one)->get('/me')->assertSee('اختر الشركة من الشريط');
+        $this->withSession(['hub.company' => $this->a->id])->get('/me')->assertSee('مهمّةُ شركة النخيل')->assertDontSee('مهمّةُ شركة الصفصاف')->assertDontSee('اختر الشركة من الشريط');
+        // ومن يجمع كما كان
+        $this->flushSession()->actingAs($this->both);
+        $this->assertSame(3, $badge('/profile')[0]);
+        $this->get('/me')->assertDontSee('اختر الشركة من الشريط');
+    }
+
+    /** والانتهاءاتُ مثلُها، من أيِّ بابٍ قُرئت */
+    public function test_the_expiry_count_does_not_add_two_companies(): void
+    {
+        $u = $this->person('exp@test.local', ['combine' => 0], null, ['tasks' => ['v' => 1]]);
+        foreach ([$this->a, $this->b, $this->b] as $i => $c) \App\Models\Task::create(['title' => 'موعد ' . $i, 'status' => 'جديدة', 'company_id' => $c->id, 'due' => now()->addDays(3)->toDateString()]);
+        Route::middleware(['web'])->get('_free/n', fn () => hub_expiry_count() . '/' . array_sum(\App\Support\Platform\Workspaces::attentionByModule()))->name('profile.count');
+        $this->actingAs($u);
+        $this->assertSame('0/0', $this->get('/_free/n')->getContent());
+        $this->assertSame('1/1', $this->withSession(['hub.company' => $this->a->id])->get('/_free/n')->getContent());
+        $this->assertSame('2/2', $this->withSession(['hub.company' => $this->b->id])->get('/_free/n')->getContent());
+    }
 }

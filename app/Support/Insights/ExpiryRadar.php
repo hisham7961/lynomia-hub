@@ -2,6 +2,7 @@
 
 namespace App\Support\Insights;
 
+use App\Support\Access\OneCompany;
 use App\Support\Documents\DocumentPolicy;
 use App\Support\Insights\Duties\DutyBook;
 use App\Support\Insights\Duties\DutyJudge;
@@ -16,6 +17,11 @@ final class ExpiryRadar
 {
     /** رادار الانتهاءات: كل ما ينتهي خلال نافذة `hub_radar_window()` أو انتهى فعلاً — مخبأ، ومحدود بنطاق المستخدم */
     public static function scan(bool $fresh = false, $user = null): array
+    {
+        return OneCompany::strictly(fn () => self::read($fresh, $user));   // وشارتُه على كلِّ صفحة
+    }
+
+    private static function read(bool $fresh, $user): array
     {
         $user   = $user ?? auth()->user();
         // **صفوفُ صاحبِ الشأنِ تُضمّ بعد التنطيق** (PROD-05) — تُحسب خارجَ المخبأ

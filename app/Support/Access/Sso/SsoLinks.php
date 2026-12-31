@@ -8,6 +8,7 @@ use App\Support\Access\AccountHands;
 use App\Support\Platform\SchemaCache;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 /**
@@ -23,6 +24,10 @@ final class SsoLinks
     public const UNLINKED = 'فكّ حساب دخول خارجي';
 
     public const REFUSED = 'رُدّ دخول خارجي';
+
+    private const TAKEN = 'ذلك الحساب مربوط بمستخدمٍ آخر هنا.';
+
+    private const HAS_ONE = 'حسابك مربوط بحسابٍ هناك. فكّه أولاً لتربط غيره.';
 
     /** @return Collection<int, SsoIdentity> */
     public static function of(User $u): Collection
@@ -68,19 +73,31 @@ final class SsoLinks
     {
         if (count(AccountHands::of((string) $u->id, AccountHands::people([(string) $u->id]))) > 1) return 'كلمة مرورك أو بريدك كتبه غيرك. غيّر كلمتك أولاً من ملفك، ثم اربط الحساب.';
 
-        return self::of($u)->contains('issuer', Provider::issuer()) ? 'حسابك مربوط بحسابٍ هناك. فكّه أولاً لتربط غيره.' : null;
+        return self::of($u)->contains('issuer', Provider::issuer()) ? self::HAS_ONE : null;
     }
 
     /** @param array{subject: string, email: ?string} $who */
     public static function link(User $u, array $who): ?string
     {
-        if (($no = self::cannotLink($u)) !== null) return $no;
-        if (self::row($who['subject']) !== null) return 'ذلك الحساب مربوط بمستخدمٍ آخر هنا.';
-        try {
-            $row = SsoIdentity::create(['user_id' => $u->id, 'issuer' => mb_substr(Provider::issuer(), 0, 190), 'subject_hash' => SsoIdentity::mark(Provider::issuer(), $who['subject']), 'hint' => self::hint($who['email'])]);
-        } catch (UniqueConstraintViolationException) {
-            return 'ذلك الحساب مربوط بمستخدمٍ آخر هنا.';
-        }
+        $row = DB::transaction(function () use ($u, $who): SsoIdentity|string {
+            User::query()->lockForUpdate()->find($u->id);   // ربطان في لحظةٍ واحدة يلتقيان هنا، والثاني يقرأ ما كتبه الأوّل
+            if (($no = self::cannotLink($u)) !== null) return $no;
+            if (self::row($who['subject']) !== null) return self::TAKEN;
+            try {
+                $row = SsoIdentity::create(['user_id' => $u->id, 'issuer' => mb_substr(Provider::issuer(), 0, 190), 'subject_hash' => SsoIdentity::mark(Provider::issuer(), $who['subject']), 'hint' => self::hint($who['email'])]);
+            } catch (UniqueConstraintViolationException) {
+                return self::TAKEN;
+            }
+            // وما كُتب بين السؤال والكتابة من الاتصال نفسه لا يوقفه القفل: يبقى الأسبق
+            if (self::of($u)->where('issuer', $row->issuer)->count() > 1) {
+                DB::table('sso_identities')->where('id', $row->id)->delete();
+
+                return self::HAS_ONE;
+            }
+
+            return $row;
+        });
+        if (is_string($row)) return $row;
         hub_audit(self::LINKED, 'users', $u->id, $u->name, ['after' => ['link' => $row->id, 'at' => $row->issuer, 'as' => $row->hint]]);
         hub_notify($u->id, 'security', 'رُبط حسابك هنا بحسابٍ عند «' . Provider::name() . '»' . ($row->hint ? ' (' . $row->hint . ')' : '') . '، ويُدخَل به من الآن. إن لم تكن أنت ففكّه من «جلساتي وأجهزتي» وغيّر كلمتك.');
 

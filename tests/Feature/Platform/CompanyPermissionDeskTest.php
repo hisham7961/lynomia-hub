@@ -305,4 +305,60 @@ class CompanyPermissionDeskTest extends TestCase
         $this->assertSame('reaches_further', CompanyGrantDesk::give($near, $to, [$this->b->id], null, now()->addDays(3), self::WHY));
         $this->assertStringNotContainsString('INV-B9', $sees($to));
     }
+
+    // ── ينتهي مع ما بُني عليه ولا يعود بعودته ──
+
+    /** @return array<string, array{\Closure(self): void, \Closure(self): void}> ما يُغلق، وما يعيده كما كان */
+    public static function closings(): array
+    {
+        $set = fn (array $x) => fn (self $t) => $t->kid->fresh()->fill($x)->save();
+
+        return [
+            'دورٌ آخر' => [fn (self $t) => $t->kid->fresh()->forceFill(['role_id' => $t->admin->role_id])->save(), fn (self $t) => $t->kid->fresh()->forceFill(['role_id' => $t->kid->role_id])->save()],
+            'الوحدةُ حُجبت عن دوره' => [fn (self $t) => $t->kid->role->update(['matrix' => ['assets' => ['v' => 1]]]), fn (self $t) => $t->kid->role->update(['matrix' => ['fin' => ['v' => 1, 'a' => 1], 'assets' => ['v' => 1]]])],
+            'أُوقف' => [$set(['status' => 'موقوف']), $set(['status' => 'نشط'])],
+            'حُذف' => [fn (self $t) => $t->kid->fresh()->delete(), fn (self $t) => User::withTrashed()->find($t->kid->id)->restore()],
+        ];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('closings')]
+    public function test_it_ends_with_the_role_or_the_account_and_does_not_come_back(\Closure $shut, \Closure $back): void
+    {
+        $this->assertNull($this->allow());
+        // ما لا يغلق شيئاً لا يُنهيه
+        $this->kid->fresh()->fill(['name' => 'اسمٌ آخر'])->save();
+        $this->kid->role->update(['matrix' => ['fin' => ['v' => 1, 'a' => 1], 'assets' => ['v' => 1]]]);
+        $this->assertNull(UserCompanyPermission::sole()->revoked_at);
+        $shut($this);
+        $this->assertNotNull(UserCompanyPermission::sole()->revoked_at);
+        $back($this);
+        $this->assertSame([], CompanyAuthority::companies(User::findOrFail($this->kid->id), 'fin', 'e'));
+    }
+
+    public function test_it_does_not_come_back_with_an_account_whose_end_had_passed(): void
+    {
+        $this->kid->forceFill(['expires_at' => now()->addDays(2)->toDateString()])->save();
+        $this->assertNull($this->allow());
+        $this->kid->fresh()->forceFill(['expires_at' => now()->addDays(4)->toDateString()])->save();
+        $this->assertNull(UserCompanyPermission::sole()->revoked_at, 'مُدّد وهو يعمل');
+        $this->travel(6)->days();
+        $this->kid->fresh()->forceFill(['expires_at' => now()->addDays(4)->toDateString()])->save();
+        $this->assertSame([], CompanyAuthority::companies($this->kid->fresh(), 'fin', 'e'));
+    }
+
+    public function test_it_ends_on_the_day_a_later_grant_narrows_the_account(): void
+    {
+        $wide = $this->person('wide@test.local');
+        $this->assertNull($this->allow(to: $wide));
+        $this->assertNull($this->allow(to: $wide, co: $this->b));
+        $from = now()->addDays(2)->startOfSecond();
+        $this->assertNull(CompanyGrantDesk::give($this->admin, $wide, [$this->a->id], $from, now()->addDays(5), 'صار لشركةٍ واحدة', true));
+        $both = [$this->a->id, $this->b->id];
+        $this->assertEqualsCanonicalizing($both, CompanyAuthority::companies($wide->fresh(), 'fin', 'e'), 'إلى يومه كما كان');
+        $this->travel(3)->days();
+        $this->assertSame([$this->a->id], CompanyAuthority::companies($wide->fresh(), 'fin', 'e'));
+        $this->travel(3)->days();
+        $this->assertNull(CompanyGrantDesk::give($this->admin, $wide, $both, null, now()->addDays(5), 'عادت له الشركتان'));
+        $this->assertSame([], CompanyAuthority::companies($wide->fresh(), 'fin', 'e'));
+    }
 }

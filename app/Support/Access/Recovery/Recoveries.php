@@ -49,7 +49,7 @@ final class Recoveries
         'already_open' => 'له استردادٌ مفتوح.',
         'no_mail' => 'البريد الصادر غير مضبوط، والرابط لا يصل صاحبه إلا به.',
         'one_hand' => 'أنت تدخل هذا الحساب أو كتبت بريده، فلستما شخصين. يتولاه غيرك.',
-        'same_as_opener' => 'فتحه أنت، أو من تدخل حسابه أو يدخل حسابك. يوافق عليه شخصٌ ثانٍ.',
+        'same_as_opener' => 'فتحه أنت، أو من تدخل حسابه أو يدخل حسابك، أو فتح أحدُكما حسابَ الآخر أو فتحهما واحد. يوافق عليه شخصٌ ثانٍ.',
         'nobody_second' => 'لا يوجد شخصٌ ثانٍ يحق له الموافقة. لحساب المالك الوحيد طريقٌ من الخادم مكتوبٌ في دليل التشغيل.',
         'opener_gone' => 'من فتحه لم يعد يملك ذلك. أوقفه وافتح غيره.',
         'over' => 'انتهى هذا الاسترداد.',
@@ -118,7 +118,7 @@ final class Recoveries
         return match (true) {
             ! $r->isLive() || $r->state !== AccountRecovery::WAITING || $of === null => 'over',
             $by->is($of) => 'yourself',
-            $opener === null || $opener->is($by) || TwoPeople::samePerson($by, [(string) $opener->id]) !== null => 'same_as_opener',
+            $opener === null || $opener->is($by) || TwoPeople::samePerson($by, [(string) $opener->id], makers: true) !== null => 'same_as_opener',
             TwoPeople::samePerson($by, [(string) $of->id]) !== null => 'one_hand',
             ! $opener->isOpen() || ! hub_flag($opener, 'users') || Escalation::beyondAccount($opener, $of) !== null => 'opener_gone',
             $of->email !== $r->email => 'changed',
@@ -305,7 +305,7 @@ final class Recoveries
         $q->whereNotIn('id', [$by->id, $of->id])->orderBy('id');
 
         return $q->get()->filter(fn (User $u) => $u->isOpen() && hub_flag($u, 'users') && Escalation::beyondAccount($u, $of) === null && Escalation::shares($u, $of)
-                && TwoPeople::samePerson($u, [(string) $by->id, (string) $of->id]) === null)->pluck('id')->map(fn ($id) => (string) $id)->values()->all();
+                && TwoPeople::samePerson($u, [(string) $by->id], makers: true) === null && TwoPeople::samePerson($u, [(string) $of->id]) === null)->pluck('id')->map(fn ($id) => (string) $id)->values()->all();
     }
 
     private static function shut(User $of, AccountRecovery $r): void

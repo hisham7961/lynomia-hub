@@ -183,7 +183,7 @@ class AccountRecoveryTest extends TestCase
         $this->approve($this->second, $r)->assertSessionHas('err', Recoveries::REASONS['same_as_opener']);
         // ومن وضع كلمةَ صاحب الحساب لا يوافق
         $third = $this->person('third@test.local', ['users' => 1]);
-        $third->forceFill(['password_set_by' => null])->saveQuietly();
+        $third->forceFill(['password_set_by' => null, 'made_by' => null])->saveQuietly();   // ثالثٌ حقيقيّ لم يفتح حسابَه أحدُهما
         $this->lost->forceFill(['password_set_by' => $third->id])->saveQuietly();
         $this->approve($third, $r)->assertSessionHas('err', Recoveries::REASONS['one_hand']);
         $this->assertSame(AccountRecovery::WAITING, $r->fresh()->state);
@@ -196,6 +196,30 @@ class AccountRecoveryTest extends TestCase
         $this->lost->forceFill(['password_set_by' => null, 'email_set_by' => $third->id, 'email_settled_at' => null])->saveQuietly();
         $this->assertNull($this->open($third));
         $this->assertFalse($this->lost->fresh()->isRecovering());
+    }
+
+    /** من فتح الحسابين واحدٌ ولو بينهما حساب، والإعدادُ مطفأ. ومن فتحهما مالكُ النظام شخصان */
+    public function test_who_made_both_accounts_is_one_person_whatever_the_setting(): void
+    {
+        $this->assertSame('0', (string) setting('approval.makers_apart', '0'));
+        $r = $this->open();
+        foreach ([[$this->first->id, null], [null, $this->second->id]] as [$second, $first]) {
+            $this->second->forceFill(['made_by' => $second])->saveQuietly();
+            $this->first->forceFill(['made_by' => $first])->saveQuietly();
+            $this->approve($this->second, $r)->assertSessionHas('err', Recoveries::REASONS['same_as_opener']);
+        }
+        // شخصٌ ثالثٌ فتح الأوّل، وفتح من فتح الثاني
+        $boss = $this->person('boss@test.local', []);
+        $shadow = $this->person('shadow@test.local', []);
+        $shadow->forceFill(['made_by' => $boss->id, 'password_set_by' => null])->saveQuietly();
+        $this->first->forceFill(['made_by' => $boss->id])->saveQuietly();
+        $this->second->forceFill(['made_by' => $shadow->id])->saveQuietly();
+        $this->approve($this->second, $r)->assertSessionHas('err', Recoveries::REASONS['same_as_opener']);
+        $this->assertSame(AccountRecovery::WAITING, $r->fresh()->state);
+
+        foreach ([$this->first, $this->second] as $u) $u->forceFill(['made_by' => $this->owner->id])->saveQuietly();
+        $this->approve($this->second, $r)->assertSessionHas('ok');
+        $this->assertSame(AccountRecovery::APPROVED, $r->fresh()->state);
     }
 
     public function test_the_one_who_agrees_agrees_to_what_was_on_the_screen(): void

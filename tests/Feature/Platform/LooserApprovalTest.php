@@ -195,4 +195,55 @@ class LooserApprovalTest extends TestCase
             foreach ($not as $v) $this->assertFalse(LooserApproval::by($key, $v), "{$key}: {$was} ← {$v} لا يُضعف");
         }
     }
+
+    /** حمايةُ الحسابات والشبكة: ما يُطفئ حراسةً أو يفتح باباً يسأل، وعكسُه لا يسأل */
+    public function test_what_weakens_the_protection_of_accounts(): void
+    {
+        $on = fn (string $key) => [$key, '1', ['0', '', 'x'], ['1']];
+        $off = fn (string $key) => [$key, '0', [], ['1', '0', '']];
+        $guards = ['security.recovery_two', 'auth.2fa_required_priv', 'security.api_require_2fa', 'security.stepup_secrets', 'security.inbound_require_timestamp', 'security.autoblock_enabled'];
+        $cases = [
+            ...array_map($on, $guards), ...array_map($off, $guards),
+            ['security.stepup_ops', '1', ['0'], ['1']], ['security.stepup_credentials', '1', ['0'], ['1']],
+            ['auth.oidc_on', '0', ['1'], ['0', '']], ['auth.oidc_on', '1', [], ['0', '1', '']],
+            ['monitor.allow_private', '0', ['1', 'yes'], ['0', '']], ['monitor.allow_private', '1', [], ['0', '', '1']],
+            ['security.csp_script', 'enforce', ['report', 'off', 'x'], ['enforce', '']], ['security.csp_script', 'off', [], ['report', 'enforce', '']],
+            // ما لا يحرس أحداً يبقى كما كان
+            ['auth.oidc_name', 'أ', [], ['ب', '']], ['security.trusted_ips', '', [], ['10.0.0.1']], ['auth.passkeys_on', '1', [], ['0']],
+        ];
+        foreach ($cases as [$key, $was, $weaker, $not]) {
+            $this->hubSetting($key, $was);
+            foreach ($weaker as $v) $this->assertTrue(LooserApproval::by($key, $v), "{$key}: {$was} ← {$v} يُضعف");
+            foreach ($not as $v) $this->assertFalse(LooserApproval::by($key, $v), "{$key}: {$was} ← {$v} لا يُضعف");
+        }
+        // حراسةٌ تعمل ولم تُكتب قطّ
+        DB::table('settings')->where('key', 'security.stepup_ops')->delete();
+        \Illuminate\Support\Facades\Cache::forget('settings:all');
+        $this->assertTrue(LooserApproval::by('security.stepup_ops', '0'));
+        // ومن يشهد للداخل من الخارج: تبديلُه وهو يعمل، لا إعدادُه أوّلَ مرّة
+        $this->hubSetting('auth.oidc_on', '0');
+        $this->hubSetting('auth.oidc_issuer', 'https://a.example');
+        $this->assertFalse(LooserApproval::by('auth.oidc_issuer', 'https://b.example'));
+        $this->hubSetting('auth.oidc_on', '1');
+        $this->assertTrue(LooserApproval::by('auth.oidc_issuer', 'https://b.example'));
+        $this->assertFalse(LooserApproval::by('auth.oidc_client_id', 'first'));
+    }
+
+    public function test_the_screen_asks_before_a_protection_is_loosened_and_not_before_it_is_tightened(): void
+    {
+        $sent = fn (string $key, bool $on) => ($in = str_replace('.', '_', $key)) ? [$in . '__sent' => '1'] + ($on ? [$in => '1'] : []) : [];
+        $this->owner->forceFill(['totp_enabled' => true])->saveQuietly();
+        foreach (['security.recovery_two' => true, 'auth.2fa_required_priv' => true, 'auth.oidc_on' => false, 'monitor.allow_private' => false] as $key => $guard) {
+            $this->hubSetting($key, $guard ? '1' : '0');
+            $this->forgetIdentity();
+            $this->post(route('settings.update'), $sent($key, ! $guard))->assertRedirectContains('/stepup');
+            $this->assertSame($guard ? '"1"' : '"0"', $this->now($key), $key);
+            $this->identityConfirmed()->post(route('settings.update'), $sent($key, ! $guard))->assertSessionHas('ok');
+            $this->assertSame($guard ? '"0"' : '"1"', $this->now($key), $key);
+
+            $this->forgetIdentity();
+            $this->post(route('settings.update'), $sent($key, $guard))->assertRedirect(route('settings.edit'))->assertSessionHas('ok');
+            $this->assertSame($guard ? '"1"' : '"0"', $this->now($key), $key);
+        }
+    }
 }

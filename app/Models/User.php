@@ -102,10 +102,14 @@ class User extends Authenticatable
             if ($u->wasChanged('status') && ! $u->isActive()) \App\Support\Security\Sessions::closeAll($u, 'إيقافُ الحساب');
             // كلمةٌ جاءت من خارج الحساب: ما رُبط به قبلها قد يكون لمن أُخرج منه
             if ($u->wasChanged('password') && ($u->fromOutside || $u->password_set_by !== null)) \App\Support\Access\Sso\SsoLinks::endAll($u);
-            // شركةٌ نُزعت من قائمته ينتهي ما زِيد له فيها
-            if ($u->wasChanged(['companies', 'company_reach'])) \App\Support\Access\CompanyGrantDesk::endShut($u, auth()->user());
+            // شركةٌ نُزعت من قائمته، أو دورٌ تبدّل، أو حسابٌ أُوقف: ينتهي ما زِيد له في شركاته
+            \App\Support\Access\CompanyGrantDesk::afterAccount($u);
         });
-        static::deleted(fn (self $u) => \App\Support\Security\Sessions::closeAll($u, 'حذفُ الحساب'));
+        static::updating(\App\Support\Access\CompanyGrantDesk::beforeReach(...));
+        static::deleted(function (self $u): void {
+            \App\Support\Security\Sessions::closeAll($u, 'حذفُ الحساب');
+            \App\Support\Access\CompanyGrantDesk::afterAccount($u);
+        });
     }
 
     /* ────────── الحالة: تطبيعٌ عند الكتابة وحكمٌ موحّد عند القراءة (F31) ────────── */

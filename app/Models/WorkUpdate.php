@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\Access\CompanyAuthority;
 use App\Traits\Auditable;
 use App\Traits\HasUuid;
 use App\Traits\HasVersions;
@@ -86,6 +87,15 @@ class WorkUpdate extends Model
                 }
             }
         });
+
+        // و`shiftTaskHours` كتابةٌ جماعيّةٌ لا يراها `CompanyGate`: شركةُ المهمة تُسأل قبل حفظ البند، فلا يُحفظ وتُردّ ساعاتُه
+        static::updating(function (self $w) {
+            if (! $w->isDirty(['task_id', 'hours'])) return;
+            if ($w->task_id) CompanyAuthority::touching('tasks', (string) $w->task_id);
+            if ($was = $w->getOriginal('task_id')) CompanyAuthority::touching('tasks', (string) $was, back: true);
+        });
+        static::restoring(fn (self $w) => $w->task_id ? CompanyAuthority::touching('tasks', (string) $w->task_id) : null);
+        static::deleting(fn (self $w) => $w->task_id ? CompanyAuthority::touching('tasks', (string) $w->task_id, back: true) : null);
 
         // تعديلُ الساعات أو المهمة يُصالَح بالفارق — لا نسختين من الحقيقة
         static::updated(function (self $w) {

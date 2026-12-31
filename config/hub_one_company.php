@@ -5,6 +5,8 @@
  *
  * free     أبوابٌ لا رقمَ فيها عن شركة، فلا يُسأل صاحبُها عن شركته ويبقى نطاقُه كاملاً. وما لم يُذكر يُسأل: بابٌ جديدٌ
  *          مغلقٌ على الجمع من يومه. الاسمُ بعينه، أو بدايتُه تليها `*`، أو `METHOD uri` لما لا اسمَ له.
+ *          والشاراتُ على كلِّ صفحة (`Inbox`، `ExpiryRadar`) تُحسب للمختارة هنا أيضاً (`OneCompany::strictly`).
+ * own      صفحتُه هو، وفيها ما ينتظره من شركاته: تُفتح بلا سؤال، ولا يُقرأ فيها إلا للمختارة.
  * records  صفحةُ سجلٍّ لا تحمل اسمَ وحدتها في الرابط: [الوحدة، المتغيّر]. وتُقرأ بشركة السجلِّ نفسِه.
  */
 return [
@@ -13,7 +15,7 @@ return [
         'login*', 'logout', 'password.*', 'recover.*', 'activate.*', 'stepup.*', 'profile.*', 'mysec.*', 'prefs.*', 'passkey.*', 'pwa.*', 'healthz', 'csp.report', 'sign.*', 'share.*',
         'company.switch', 'client.switch', 'notifications.*',
         // ملفُّه هو: عهدتُه ووثائقُه وحضورُه وتقريرُ يومه
-        'portal.me', 'portal.custody', 'portal.doc.*', 'reports.mine', 'workday.in', 'workday.out',
+        'portal.custody', 'portal.doc.*', 'reports.mine', 'workday.in', 'workday.out',
         // الرسائل: لا أرقامَ فيها، وكلُّ محادثةٍ تسأل عن عضويّتها
         'dm.*', 'conversations.*',
         // إدارةُ الحسابات والصلاحيات تقارن نطاقاً بنطاق، فيلزمها النطاقُ كاملاً
@@ -23,6 +25,8 @@ return [
         'mobile.prefs.*', 'mobile.push.*', 'mobile.me.*', 'mobile.notifications.*', 'mobile.dm.*', 'mobile.conversations.*', 'mobile.attendance.*', 'mobile.work.daily_report', 'mobile.client_errors',
         'GET api/v1/me', 'GET api/v1/modules', 'api.openapi', 'endpoint.*', 'enroll.device',
     ],
+
+    'own' => ['portal.me'],
 
     'records' => [
         'portal.employee' => ['hr', 'id'],

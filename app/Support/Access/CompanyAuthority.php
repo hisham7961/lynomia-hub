@@ -331,7 +331,7 @@ final class CompanyAuthority
         // وحدةٌ لم يُسأل عنها: أثرٌ جانبيّ. يقع كما يقع لغيره، إلا على شركةٍ غيرِ التي دخل بها ولا يملك الكتابةَ فيها بدوره
         if ($given === null) {
             if (self::byRole(auth()->user(), $module, $adding ? 'a' : 'e')) return;
-            $given = array_values(array_unique(array_merge(...array_map(fn ($ops) => array_merge(...array_values($ops)), array_values($me->leaned)))));
+            $given = $me->leanedOn();
             $of = array_filter($of);
         }
         if (($out = array_diff($of, $given)) === []) return;
@@ -339,6 +339,43 @@ final class CompanyAuthority
         $u = auth()->user();
         abort(403, ($adding ? 'لا يُضاف هذا السجلّ' : 'لا يُحفظ هذا التغيير') . ' في «' . (hub_mod($module)['label'] ?? $module) . '»: صلاحيتُك فيها لـ' . self::names($given) . (count($given) === 2 ? ' وحدَهما' : ' وحدَها')
             . ($out === [''] || ! $u instanceof User ? '، وهو بلا شركة.' : self::whose($u, array_values(array_filter($out))[0])));
+    }
+
+    /** حقلٌ يسمّي سجلّاً ثانياً يُكتب عليه من باب الأوّل: ساعاتُ المهمّة، وحالُ الأصل، ورصيدُ الصنف والموظف، وأرقامُ المشروع */
+    private const WRITES_INTO = ['updates' => ['task_id', 'tasks'], 'assetlog' => ['asset_id', 'assets'], 'stockmv' => ['item_id', 'stock'],
+        'leaves' => ['emp_id', 'hr'], 'changeorders' => ['project_id', 'projects']];
+
+    /** ومن `CompanyGate` أيضاً، ولكلِّ من تحدّه شركاتُه: ما يسمّيه السجلُّ ممّا سيُكتب عليه، حين يُسمّى */
+    public static function naming(Model $m, bool $adding): void
+    {
+        [$col, $module] = self::WRITES_INTO[(string) constant($m::class . '::MODULE')] ?? [null, ''];
+        if ($col === null || (! $adding && ! $m->isDirty($col)) || blank($id = $m->getAttribute($col))) return;
+        self::touching($module, (string) $id);
+    }
+
+    /**
+     * سجلٌّ يُكتب عليه من باب غيره، ولو جملةً أو خاماً لا يمرّ بـ`CompanyGate`: شركتُه من شركات صاحب الجلسة، ومن دخل
+     * بمنحةٍ فمن شركاتها. وبلا استعلامٍ لمن لا تحدّه شركةٌ ولا منحة.
+     *
+     * @param  bool  $back  يُردّ ما كُتب عليه من قبل: يُسأل من دخل بمنحةٍ وحدَه
+     */
+    public static function touching(string $module, string $id, bool $back = false): void
+    {
+        $u = auth()->user();
+        if (! $u instanceof User) return;
+        $me = app(self::class)->current();
+        $reach = $back ? null : hub_company_ids($u);
+        if (($reach === null && $me->leaned === []) || ($of = RecordCompany::of($module, $id)) === null) return;
+        $what = 'لا يُكتب من هنا على سجلٍّ في «' . (hub_mod($module)['label'] ?? $module) . '»';
+        // وملفُّه الوظيفيُّ له أينما كان: يطلب إجازتَه
+        $own = $module === 'hr' && DB::table('employees')->where('id', $id)->value('user_id') === $u->id;
+        abort_if($reach !== null && ! $own && ! in_array($of, $reach, true), 403, $what . ' لشركةٍ خارج نطاقك.');
+        if ($me->leaned === []) return;
+
+        $given = self::bound($module, false);
+        if ($given === null && self::byRole($u, $module, 'e')) return;
+        $given ??= $me->leanedOn();
+        abort_unless(in_array($of, $given, true), 403, $what . self::whose($u, $of));
     }
 
     /** ما حُفظ عن الأشخاص يُنسى حين تُكتب منحةٌ أو تُسحب، وما قيل في الطلب يبقى */
@@ -350,6 +387,12 @@ final class CompanyAuthority
     }
 
     // ── الداخل ──
+
+    /** كلُّ شركةٍ دخل بمنحتها في هذا الطلب @return list<string> */
+    private function leanedOn(): array
+    {
+        return array_values(array_unique(array_merge(...array_map(fn ($ops) => array_merge(...array_values($ops)), array_values($this->leaned)))));
+    }
 
     /** @param list<string> $given */
     private function here(User $user, string $module, string $op, array $given): bool

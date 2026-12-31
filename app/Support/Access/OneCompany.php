@@ -33,6 +33,9 @@ final class OneCompany
     /** @var array<string, array{on: bool, company: ?string}> */
     private array $seen = [];
 
+    /** ما يُحسب الآن يُقرأ لشركةٍ واحدةٍ أيّاً كان الباب */
+    private bool $strict = false;
+
     /** أيجمع هذا الحسابُ بين شركاته؟ */
     public static function combines(?User $u): bool
     {
@@ -70,6 +73,34 @@ final class OneCompany
         return $mine !== null && $mine['on'] ? $mine['company'] : null;
     }
 
+    /**
+     * رقمٌ يظهر على كلِّ صفحة (شارةُ «بوابتي» والانتهاءات) لا يجمع ولو كانت الصفحةُ ممّا لا يُسأل صاحبُه عن شركته: يُحسب
+     * للمختارة، ومن لم يختر فلا شيء.
+     *
+     * @template T
+     *
+     * @param  \Closure(): T  $read
+     * @return T
+     */
+    public static function strictly(\Closure $read): mixed
+    {
+        $me = app(self::class);
+        [$was, $me->strict] = [$me->strict, true];
+        try {
+            return $read();
+        } finally {
+            $me->strict = $was;
+        }
+    }
+
+    /** أينتظر هذا الحسابُ أن يختار شركةً ليُقرأ له ما ينتظره؟ */
+    public static function unpicked(): bool
+    {
+        $u = auth()->user();
+
+        return $u instanceof User && ! self::combines($u) && self::strictly(fn () => app(self::class)->here($u, self::reach($u))) === ['on' => true, 'company' => null];
+    }
+
     /** ما يقوله خيارُ «كل الشركات» في مرشّحات الشاشات: لمن لا يجمع هو شركتُه المقروءة باسمها */
     public static function all(): string
     {
@@ -80,7 +111,7 @@ final class OneCompany
     public static function refuses(Request $r): ?string
     {
         $u = $r->user();
-        if (! $u instanceof User || self::combines($u) || self::free($r)) return null;
+        if (! $u instanceof User || self::combines($u) || self::listed($r, 'free') || self::listed($r, 'own')) return null;
         $me = app(self::class)->here($u, self::reach($u));
         if (! $me['on']) return null;
 
@@ -108,7 +139,7 @@ final class OneCompany
     {
         $r = request();
         if ($this->request !== $r) [$this->request, $this->seen] = [$r, []];
-        $id = $u->getKey() . '|' . ($reach === null ? '*' : implode(',', $reach)) . '|' . $r->route()?->uri() . '|' . self::picked($r);
+        $id = $u->getKey() . '|' . ($reach === null ? '*' : implode(',', $reach)) . '|' . $r->route()?->uri() . '|' . self::picked($r) . '|' . (int) $this->strict;
 
         return $this->seen[$id] ??= $this->decide($r, $reach);
     }
@@ -117,7 +148,7 @@ final class OneCompany
     private function decide(Request $r, ?array $reach): array
     {
         $all = $reach ?? array_map('strval', Company::query()->orderBy('id')->limit(2)->pluck('id')->all());
-        if (count($all) < 2 || self::free($r)) return ['on' => false, 'company' => null];
+        if (count($all) < 2 || (! $this->strict && self::listed($r, 'free'))) return ['on' => false, 'company' => null];
         foreach ([self::record($r), self::named($r), self::picked($r)] as $id) {
             if ($id !== null && $id !== '' && ($reach === null ? Company::query()->whereKey($id)->exists() : in_array($id, $reach, true))) return ['on' => true, 'company' => $id];
         }
@@ -125,13 +156,13 @@ final class OneCompany
         return ['on' => true, 'company' => null];
     }
 
-    /** بابٌ لا رقمَ فيه عن شركة: الدخولُ والحساب واختيارُ الشركة وإدارةُ المستخدمين */
-    private static function free(Request $r): bool
+    /** أهذا البابُ في `free` أو `own` من `config/hub_one_company.php`؟ */
+    private static function listed(Request $r, string $which): bool
     {
         $route = $r->route();
         if (! $route instanceof Route) return false;
         $name = $route->getName() ?? $r->getMethod() . ' ' . $route->uri();
-        foreach ((array) config('hub_one_company.free', []) as $p) if ($name === $p || (str_ends_with($p, '*') && str_starts_with($name, substr($p, 0, -1)))) return true;
+        foreach ((array) config('hub_one_company.' . $which, []) as $p) if ($name === $p || (str_ends_with($p, '*') && str_starts_with($name, substr($p, 0, -1)))) return true;
 
         return false;
     }

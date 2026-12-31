@@ -15,6 +15,7 @@ use Illuminate\Support\Collection;
  *
  * - `all` يراها كلَّها. و`listed` ما في `users.companies` وحدَه، فقائمةٌ فارغة لا شركةَ فيها.
  * - وغيابُها (قبل الترحيل، أو صفٌّ عاد من نسخةٍ أقدم منه) يُقرأ كما كان يومَه: الفارغةُ كلُّ الشركات.
+ * - وحسابٌ يُفتح بلا شركةٍ ولا نطاقٍ مكتوب مغلقٌ: `listed` بلا شركة. من أراد «الكلّ» كتبها.
  * - وقائمةٌ فيها شركةٌ تَحصر ولو كُتب معها `all`: الأضيقُ هو النافذ.
  *
  * ومن كتبها ومتى يُكتب هنا وحدَه، عند حفظ الحساب من أيِّ باب. وما كتبه مالكٌ مؤكَّدٌ بكتابته، وما كتبه غيرُه أو كان
@@ -25,6 +26,9 @@ final class CompanyReach
     public const ALL = 'all';
 
     public const LISTED = 'listed';
+
+    /** ما يُكتب لحسابٍ جديدٍ لم يُذكر له شيء. وللاختبارات `null`: حساباتُها حساباتُ ما قبل العمود (`Tests\TestCase`) */
+    public static ?string $unstated = self::LISTED;
 
     public const CONFIRMED = 'تأكيد رؤية كل الشركات';
 
@@ -64,6 +68,7 @@ final class CompanyReach
             && ($list !== [] || ($u->exists && array_filter((array) json_decode((string) $u->getRawOriginal('companies'), true)) !== []))) {
             $u->company_reach = self::LISTED;
         }
+        if (! $u->exists && $u->company_reach === null && self::$unstated !== null) $u->company_reach = self::$unstated;
         if (! $u->isDirty('company_reach')) return;
         if (! in_array($u->company_reach, [null, self::ALL, self::LISTED], true)) throw new \InvalidArgumentException('نطاقُ شركاتٍ غيرُ معروف: ' . $u->company_reach);
 

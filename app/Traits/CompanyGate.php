@@ -9,8 +9,8 @@ use Illuminate\Database\Eloquent\Builder;
  * **آخرُ سؤالٍ قبل القاعدة** لمن دخل بصلاحية شركةٍ بعينها: لأيِّ شركةٍ هذا السجلّ، قبل الكتابة وبعدها؟
  *
  * هنا لا في الأبواب، ولا في أحداث النموذج: كلُّ كتابةٍ على سجلٍّ واحد تمرّ بهاتين الطريقتين، ومنها `saveQuietly`
- * والحذفُ والاستعادةُ والزيادة. وما يكتب جملةً أو خاماً (`DB::table`) لا يمرّ هنا، فبابُه يُراجَع قبل أن يُكتب في
- * `config/hub_company_rights.php`.
+ * والحذفُ والاستعادةُ والزيادة. وما يكتب جملةً أو خاماً (`DB::table`) على سجلٍّ ثانٍ لا يمرّ هنا، فكاتبُه يسأل بنفسه
+ * (`CompanyAuthority::touching`). ومن تحدّه شركاتُه لا يسمّي سجلَّ غيرها فيما يُكتب عليه (`naming`).
  */
 trait CompanyGate
 {
@@ -21,6 +21,7 @@ trait CompanyGate
     protected function setKeysForSaveQuery($query)
     {
         CompanyAuthority::writing($this, false);
+        CompanyAuthority::naming($this, false);
 
         return parent::setKeysForSaveQuery($query);
     }
@@ -29,6 +30,7 @@ trait CompanyGate
     protected function getAttributesForInsert()
     {
         CompanyAuthority::writing($this, true);
+        CompanyAuthority::naming($this, true);
 
         return parent::getAttributesForInsert();
     }

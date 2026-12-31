@@ -46,6 +46,10 @@ abstract class TestCase extends BaseTestCase
         // الوقت (٥٩ استعلاماً بدل ٩٤). يضبطها `SearchBudgetTest` وحدَه.
         \App\Http\Controllers\Web\SearchController::$miniBudgetMs = PHP_INT_MAX;
 
+        // وحساباتُ الاختبارات بلا شركةٍ مكتوبة حساباتٌ قائمة تُقرأ كما كانت يومَها (كلُّ الشركات). والإغلاقُ الافتراضيّ
+        // لما يُفتح اليوم يختبره `CompanyReachTest` بالقيمة التي يعمل بها النظام.
+        \App\Support\Access\CompanyReach::$unstated = null;
+
         // وعزلُ مهلةِ التنفيذ: متحكّماتٌ تطلب `set_time_limit(300)` (النسخُ والهجرةُ من
         // الواجهة) فتبقى سقفاً على **بقيّة العمليّة** — فكانت الحزمةُ في عمليّةٍ واحدة تموت
         // «Maximum execution time» قربَ ذيلها على جهازٍ مشغول. كلُّ اختبارٍ يبدأ بلا سقف.

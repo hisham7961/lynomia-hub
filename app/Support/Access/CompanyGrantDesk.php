@@ -3,6 +3,7 @@
 namespace App\Support\Access;
 
 use App\Models\Company;
+use App\Models\Role;
 use App\Models\User;
 use App\Models\UserCompanyGrant;
 use App\Models\UserCompanyPermission;
@@ -10,6 +11,7 @@ use App\Support\Platform\Modules\ModuleGate;
 use App\Support\Platform\SchemaCache;
 use App\Support\Security\Escalation;
 use App\Support\Security\StepUp;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 
@@ -22,6 +24,7 @@ use Illuminate\Support\Facades\DB;
  * الشركة نفسها: تمديدُ الموعد قرارٌ جديد بصاحبه، والقديمُ يبقى في السجلّ.
  *
  * **ويزيد لشخصٍ فعلاً في شركةٍ يراها** (`allow`): يعدّل فواتيرَها ودورُه يقرؤها. ولا يزيد أحدٌ ما لا يملكه هو فيها.
+ * وينتهي حين تُغلق عنه الشركةُ أو يتبدّل دورُه أو يُوقف حسابُه، ولا يعود بعودتها: يزيده من يقرّر ذلك ثانيةً.
  */
 final class CompanyGrantDesk
 {
@@ -40,6 +43,12 @@ final class CompanyGrantDesk
     private const REPLACED = 'حلّت محلَّها منحةٌ أحدث';
 
     private const SHUT = 'أُغلقت عنه الشركة';
+
+    private const ROLE_CHANGED = 'تبدّل دورُه';
+
+    private const MODULE_SHUT = 'حُجبت الوحدةُ عن دوره';
+
+    private const ACCOUNT_OFF = 'أُوقف الحساب أو انتهت مدّته';
 
     /** ما يردّ المحاولة: الحقلُ الذي يُقال عنده والجملة */
     public const SAY = [
@@ -105,7 +114,11 @@ final class CompanyGrantDesk
             // منحةٌ تبدأ لاحقاً كانت ستُنهي اليوم ما هو قائمٌ إلى يومها
             if ($begins->greaterThan($now) && $before->isNotEmpty()) return 'given_then';
 
+            self::endShut($to, $by);
             UserCompanyGrant::query()->whereIn('id', $before)->update(['revoked_at' => $now, 'revoked_by' => $by->id, 'revoked_reason' => self::REPLACED]);
+            // ما زِيد له في شركةٍ لا يتجاوز بقاءها له: هذه إلى نهايتها، وما يغلقه التضييقُ إلى يومه
+            self::endBy($to, $companies, $until, true);
+            if ($narrows) self::endBy($to, $companies, $begins->greaterThan($now) ? $begins : $now->copy()->subSecond(), false, $by);
             foreach ($companies as $c) {
                 UserCompanyGrant::query()->create(['user_id' => $to->id, 'company_id' => $c, 'starts_at' => $begins, 'ends_at' => $until,
                     'reason' => $reason, 'granted_by' => $by->id]);
@@ -159,6 +172,7 @@ final class CompanyGrantDesk
             User::lockForUpdate()->findOrFail($of->id);
             if (! CompanyGrants::begun()->where('user_id', $of->id)->exists()) return 'not_limited';
             if (UserCompanyGrant::query()->open()->where('user_id', $of->id)->exists()) return 'still_open';
+            self::endShut($of, $by);
             UserCompanyGrant::query()->where('user_id', $of->id)->whereNull('lifted_at')->update(['lifted_at' => now(), 'lifted_by' => $by->id]);
             CompanyGrants::forget();
 
@@ -239,10 +253,51 @@ final class CompanyGrantDesk
     public static function endShut(User $of, ?User $by): void
     {
         CompanyGrants::forget();
-        if (! CompanyGrants::holdsActs($of) || ($reach = hub_company_ids($of)) === null) return;
-        $n = UserCompanyPermission::query()->standing()->where('user_id', $of->id)->whereNotIn('company_id', $reach)
-            ->update(['revoked_at' => now(), 'revoked_by' => $by?->id, 'revoked_reason' => self::SHUT]);
-        if ($n > 0) CompanyAuthority::reread();
+        if (CompanyGrants::holdsActs($of) && ($reach = OneCompany::reach($of)) !== null) self::end($of, $by, self::SHUT, fn (Builder $q) => $q->whereNotIn('company_id', $reach));
+    }
+
+    /** قبل أن تُكتب قائمتُه: ما كان مغلقاً عنه إلى الآن لا يفتحه ما يُكتب */
+    public static function beforeReach(User $of): void
+    {
+        if ($of->exists && $of->isDirty(['companies', 'company_reach']) && CompanyGrants::holdsActs($of) && ($was = User::withTrashed()->with('role')->find($of->id)) !== null) self::endShut($was, auth()->user());
+    }
+
+    /** بعد حفظ الحساب: دورٌ آخر، أو حسابٌ أُوقف أو حُذف، أو مُدّدت مدّتُه بعد أن انتهت. وما زِيد له كان على ما كان */
+    public static function afterAccount(User $of): void
+    {
+        if (! CompanyGrants::holdsActs($of)) return;
+        $by = auth()->user();
+        $over = $of->wasChanged('expires_at') && ($day = $of->getRawOriginal('expires_at')) !== null && now()->toDateString() > substr((string) $day, 0, 10);
+        if ($over || $of->trashed() || ($of->wasChanged('status') && $of->status !== null && $of->status !== User::STATUS_ACTIVE)) self::end($of, $by, self::ACCOUNT_OFF);
+        elseif ($of->wasChanged('role_id')) self::end($of, $by, self::ROLE_CHANGED);
+        elseif ($of->wasChanged(['companies', 'company_reach'])) self::endShut($of, $by);
+    }
+
+    /** وحدةٌ حُجبت عن الدور ينتهي ما زِيد لأصحابه فيها */
+    public static function afterRole(Role $role): void
+    {
+        if (! $role->wasChanged('matrix') || ! SchemaCache::hasTable('user_company_permissions')) return;
+        $sees = fn (mixed $m): array => array_keys(array_filter(is_array($m) ? $m : [], fn ($ops) => is_array($ops) && ! empty($ops['v'])));
+        $gone = array_values(array_diff($sees(json_decode((string) $role->getRawOriginal('matrix'), true)), $sees($role->matrix)));
+        if ($gone === []) return;
+        self::end(null, auth()->user(), self::MODULE_SHUT, fn (Builder $q) => $q->whereIn('module', $gone)->whereIn('user_id', User::withTrashed()->where('role_id', $role->id)->select('id')));
+    }
+
+    /** @param (\Closure(Builder<UserCompanyPermission>): mixed)|null $which */
+    private static function end(?User $of, ?User $by, string $why, ?\Closure $which = null): void
+    {
+        $q = UserCompanyPermission::query()->standing()->when($of !== null, fn ($q) => $q->where('user_id', $of?->id));
+        if ($which !== null) $which($q);
+        if ($q->update(['revoked_at' => now(), 'revoked_by' => $by?->id, 'revoked_reason' => $why]) > 0) CompanyAuthority::reread();
+    }
+
+    /** يُنهي ما زِيد له في هذه الشركات (أو فيما عداها) عند `$at`، إن كان يبقى بعدها @param list<string> $companies */
+    private static function endBy(User $of, array $companies, Carbon $at, bool $in, ?User $by = null): void
+    {
+        if (! CompanyGrants::holdsActs($of)) return;
+        $q = UserCompanyPermission::query()->standing()->where('user_id', $of->id)->where(fn ($w) => $w->whereNull('ends_at')->orWhere('ends_at', '>', $at));
+        $in ? $q->whereIn('company_id', $companies) : $q->whereNotIn('company_id', $companies);
+        if ($q->update(now()->greaterThan($at) ? ['revoked_at' => now(), 'revoked_by' => $by?->id, 'revoked_reason' => self::SHUT] : ['ends_at' => $at]) > 0) CompanyAuthority::reread();
     }
 
     /**

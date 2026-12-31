@@ -133,6 +133,23 @@ class CompanyReachTest extends TestCase
         $this->actingAs($all->fresh()->forceFill(['must_change_password' => false]))->get('/m/fin')->assertOk()->assertSee('INV-A')->assertSee('INV-B')->assertSee(route('m.create', 'fin'));
     }
 
+    /** ما يعمل به النظامُ خارج الاختبارات: من لم يُكتب له شيءٌ مغلق، ومن كُتب له يبقى ما كُتب */
+    public function test_an_account_opened_in_code_without_a_word_is_closed(): void
+    {
+        $this->assertSame('listed', (new \ReflectionClass(CompanyReach::class))->getDefaultProperties()['unstated']);
+        CompanyReach::$unstated = CompanyReach::LISTED;
+        $none = $this->person('said-nothing@test.local');
+        $this->assertSame(['listed', []], [$none->fresh()->company_reach, hub_company_ids($none->fresh())]);
+        $this->assertSame([], hub_company_ids($this->person('null@test.local', ['company_reach' => null, 'companies' => null])->fresh()));
+        $this->assertSame([$this->a->id], hub_company_ids($this->person('one@test.local', ['companies' => [$this->a->id]])->fresh()));
+        $this->assertNull(hub_company_ids($this->person('all@test.local', ['company_reach' => 'all'])->fresh()));
+        // وصفٌّ قائمٌ بلا نطاقٍ يُقرأ كما كان، ولو حُفظ فيه غيرُه
+        DB::table('users')->where('id', $none->id)->update(['company_reach' => null]);
+        $old = $none->fresh();
+        $old->update(['name' => 'اسمٌ آخر']);
+        $this->assertNull(hub_company_ids($old->fresh()));
+    }
+
     public function test_who_does_not_see_all_cannot_grant_all(): void
     {
         $m = $this->manager('half@test.local', [$this->a->id]);

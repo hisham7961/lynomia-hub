@@ -12,7 +12,7 @@ use Illuminate\Database\Eloquent\SoftDeletingScope;
  * ويُكتب هنا وحدَه، عند حفظ الحساب من أيِّ باب. ويزول حين يختار صاحبُه كلمتَه **من داخل حسابه**. أمّا كلمةٌ اختيرت
  * من الرابط فتزيل أثرَ من وضع التي قبلها، ولا تزيل أثرَ من كتب البريدَ الذي وصله الرابط.
  *
- * والبريدُ المكتوبُ عند فتح الحساب ليس منه: من فتح الحسابَ له إعدادُه (`approval.makers_apart`).
+ * والبريدُ المكتوبُ عند فتح الحساب ليس منه: من فتح الحسابَ له إعدادُه (`approval.makers_apart`)، ويُسأل عنه دائماً في الاسترداد (`$makers`).
  */
 final class AccountHands
 {
@@ -70,9 +70,10 @@ final class AccountHands
      * في اليد: قد بدّلها قبل قليل.
      *
      * @param  list<string>  $ids
+     * @param  bool  $makers  ومن فتح حساباتهم
      * @return array<string, User>
      */
-    public static function people(array $ids): array
+    public static function people(array $ids, bool $makers = false): array
     {
         [$known, $cols] = [[], array_values(array_filter(self::READS, fn (string $c) => hub_has_col('users', $c)))];
         while (($ask = array_values(array_diff(array_unique($ids), array_keys($known)))) !== []) {
@@ -80,7 +81,7 @@ final class AccountHands
             $ids = [];
             foreach (User::query()->withoutGlobalScope(SoftDeletingScope::class)->with('role:id,is_owner')->findMany($ask, $cols) as $u) {
                 $known[(string) $u->id] = $u;
-                array_push($ids, ...self::others($u));
+                array_push($ids, ...self::others($u), ...$makers && $u->made_by !== null ? [(string) $u->made_by] : []);
             }
         }
 
@@ -91,13 +92,16 @@ final class AccountHands
      * كلُّ من يدخل هذا الحساب، صاحبُه أوّلُهم
      *
      * @param  array<string, User>  $people  من `people`
+     * @param  bool  $makers  ويُعدّ معهم من فتحه، إلا مالكَ النظام: فتح أكثرَ الحسابات فلا يجمع بينها
      * @return list<string>
      */
-    public static function of(string $id, array $people): array
+    public static function of(string $id, array $people, bool $makers = false): array
     {
         $in = [$id];
         for ($i = 0; $i < count($in); $i++) {
-            if ($u = $people[$in[$i]] ?? null) array_push($in, ...array_diff(self::others($u), $in));
+            if (($u = $people[$in[$i]] ?? null) === null) continue;
+            $by = $makers && $u->made_by !== null && ! ($people[$u->made_by] ?? null)?->role?->is_owner ? [(string) $u->made_by] : [];
+            array_push($in, ...array_diff(array_unique([...self::others($u), ...$by]), $in));
         }
 
         return $in;
