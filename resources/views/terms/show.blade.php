@@ -17,7 +17,7 @@
 
 @if ($s['findings'])
 <section class="sl-next" aria-labelledby="tr-f"><h3 id="tr-f">ما لا يطابق العقد</h3>
-    <ul class="wq-slips">@foreach ($s['findings'] as $f)<li><span>{{ $f['say'] }}@if ($f['expected_text'])<small class="sub">{{ $f['key'] === 'unpaid' ? 'الفاتورة' : 'في العقد' }} <bdi dir="ltr">{{ $f['expected_text'] }}</bdi>، {{ ['unpaid' => 'المدفوع', 'record' => 'في السجلّ', 'parts' => 'المجموع'][$f['key']] ?? 'المفوتر' }} <bdi dir="ltr">{{ $f['actual_text'] }}</bdi></small>@endif</span>
+    <ul class="tr-l">@foreach ($s['findings'] as $f)<li><span>{{ $f['say'] }}@if ($f['expected_text'])<small class="sub">{{ $f['key'] === 'unpaid' ? 'الفاتورة' : 'في العقد' }} <bdi dir="ltr">{{ $f['expected_text'] }}</bdi>، {{ ['unpaid' => 'المدفوع', 'record' => 'في السجلّ', 'parts' => 'المجموع'][$f['key']] ?? 'المفوتر' }} <bdi dir="ltr">{{ $f['actual_text'] }}</bdi></small>@endif</span>
         <b>@if ($f['difference_text'])<bdi dir="ltr">{{ $f['difference_text'] }}</bdi>@elseif ($f['days']){{ \App\Support\Platform\Counted::of($f['days'], 'day') }}@endif</b></li>@endforeach</ul>
     @if ($late && $s['offered'])<p class="sl-note">لهذا العقد مستنداتٌ محتملةٌ لم تُربط. اربط ما يخصّه منها قبل أن تعدّ الدفعةَ غيرَ مفوترة.</p>@endif
 </section>
@@ -28,9 +28,9 @@
 @foreach ([['ينتظر التحقّق', $wait], ['البنود', $live]] as [$head, $list])
 @if ($list)<section aria-label="{{ $head }}"><h3>{{ $head }}</h3>
 @foreach ($list as $t)
-<article class="sl-next" id="t-{{ $t['id'] }}"><h3>{{ $t['label'] }} <span class="bdg {{ $t['state'] === 'verified' ? 'ok' : 'g' }}">{{ $t['kind_label'] }}</span></h3>
-    <p>@if ($t['amount_text'])<b><bdi dir="ltr">{{ $t['amount_text'] }}</bdi></b> <small class="sub">{{ $t['tax_label'] }}</small>@endif @if ($t['days'] !== null)<b>{{ $t['days'] ? \App\Support\Platform\Counted::of($t['days'], 'day') . ' من تاريخ الفاتورة' : 'السدادُ يومَ الفاتورة' }}</b>@endif @if ($t['due_on']) في <bdi dir="ltr">{{ $t['due_on'] }}</bdi>@elseif ($t['kind'] === 'instalment') <small class="sub">بلا موعدٍ مكتوب</small>@endif @if ($t['invoiced'] !== null)<small class="sub">فُوتر <bdi dir="ltr">{{ $t['invoiced'] }}</bdi></small>@endif</p>
-    <blockquote>«{{ $t['quote'] }}»</blockquote>
+<article class="sl-next tr-t" id="t-{{ $t['id'] }}"><h3>{{ $t['label'] }} <span class="bdg {{ $t['state'] === 'verified' ? 'ok' : 'g' }}">{{ $t['kind_label'] }}</span></h3>
+    <p>@if ($t['amount_text'])<b><bdi dir="ltr">{{ $t['amount_text'] }}</bdi></b> <small class="sub">{{ $t['tax_label'] }}</small>@endif @if ($t['days'] !== null)<b>{{ $t['days'] ? \App\Support\Platform\Counted::of($t['days'], 'day') . ' من تاريخ الفاتورة' : 'السدادُ يومَ الفاتورة' }}</b>@endif @if ($t['due_on']) في <bdi dir="ltr">{{ $t['due_on'] }}</bdi>@elseif ($t['kind'] === 'instalment') <small class="sub">بلا موعدٍ مكتوب</small>@endif @if ($t['invoiced'] !== null)<small class="sub tr-in">فُوتر <bdi dir="ltr">{{ $t['invoiced'] }}</bdi></small>@endif</p>
+    <blockquote class="tr-q">«{{ $t['quote'] }}»</blockquote>
     <small class="sub"><a href="{{ route('att.view', $t['file']['id']) }}">{{ $t['file']['name'] }}</a>@if ($t['page'])، صفحة {{ $t['page'] }}@endif. كتبه {{ $t['written_by'] ?? 'غيرُ معروف' }}@if ($t['decided_by'])، وتحقّق منه {{ $t['decided_by'] }}@endif</small>
     @if (! $t['is_matched'])<p class="sl-note">نُقل المقطعُ بيدٍ ولم يُطابَق آلياً. اقرأه في الملفّ.</p>@endif
     @if ($t['lacks'])<p class="sl-note">ليس في المقطع كما كُتب: {{ implode('، ', $t['lacks']) }}.</p>@endif
@@ -47,7 +47,7 @@
 
 @if ($live && $s['reads_invoices'])
 <section class="wq-box" aria-labelledby="tr-i"><h4 id="tr-i">{{ $s['side'] }} المربوطةُ بالعقد</h4>
-@if ($s['links'])<ul class="wq-slips">@foreach ($s['links'] as $l)<li><span>@if ($l['doc'])@if ($l['doc']['url'])<a href="{{ $l['doc']['url'] }}"><bdi>{{ $l['doc']['no'] }}</bdi></a>@else<bdi>{{ $l['doc']['no'] }}</bdi>@endif <small class="sub">{{ $l['doc']['day'] ?? 'بلا تاريخ' }}، {{ $l['term'] ? $labels[$l['term']] : 'من العقد كلِّه' }}@if ($l['void']). لا تُحسب: {{ $l['void'] }}@endif</small>@else<small class="sub">فاتورةٌ لا تظهر لحسابك</small>@endif</span>
+@if ($s['links'])<ul class="tr-l">@foreach ($s['links'] as $l)<li><span>@if ($l['doc'])@if ($l['doc']['url'])<a href="{{ $l['doc']['url'] }}"><bdi>{{ $l['doc']['no'] }}</bdi></a>@else<bdi>{{ $l['doc']['no'] }}</bdi>@endif <small class="sub">{{ $l['doc']['day'] ?? 'بلا تاريخ' }}، {{ $l['term'] ? $labels[$l['term']] : 'من العقد كلِّه' }}@if ($l['void']). لا تُحسب: {{ $l['void'] }}@endif</small>@else<small class="sub">فاتورةٌ لا تظهر لحسابك</small>@endif</span>
     <b>@if ($l['doc'])<bdi dir="ltr">{{ $l['doc']['total'] }}</bdi>@endif</b>@if ($s['may_link'])<form method="POST" action="{{ $act }}">@csrf<input type="hidden" name="link" value="{{ $l['id'] }}"><button class="btn ghost sm" name="do" value="unlink">فُكّ الربط</button></form>@endif</li>@endforeach</ul>
 @else<p class="wq-nil">لم تُربط به فاتورة.</p>@endif
 @if ($s['may_link'] && $s['offered'])

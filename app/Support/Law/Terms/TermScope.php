@@ -58,7 +58,7 @@ final class TermScope
     }
 
     /**
-     * البنودُ التي يفتح ملفَّها، بترتيب كتابتها. وما لا يفتحه لا يُقال إنّه موجود.
+     * البنودُ التي يفتح ملفَّها، السعرُ فالدفعاتُ بمواعيدها ثم الباقي. وما لا يفتحه لا يُقال إنّه موجود.
      *
      * @param  list<string>  $contracts
      * @return array<string, list<array{term: ContractTerm, file: Attachment}>>
@@ -67,6 +67,8 @@ final class TermScope
     {
         if ($contracts === []) return [];
         $rows = ContractTerm::query()->tap(fn ($q) => $q->whereIn('contract_id', $contracts)->orderBy('created_at')->orderBy('id'))->get()->all();
+        $kind = array_flip(array_keys(TermDesk::KINDS));
+        usort($rows, fn (ContractTerm $x, ContractTerm $y) => [$kind[$x->kind] ?? 9, $x->due_on?->toDateString() ?? '9', (string) $x->created_at, (string) $x->id] <=> [$kind[$y->kind] ?? 9, $y->due_on?->toDateString() ?? '9', (string) $y->created_at, (string) $y->id]);
         $files = self::open($u, DocumentPolicy::known(Attachment::query(), $u, 'attachments')->withTrashed()->where('module', 'contracts')->whereIn('id', array_values(array_unique(array_map(fn (ContractTerm $t) => (string) $t->attachment_id, $rows)))));
         $out = [];
         foreach ($rows as $t) {
