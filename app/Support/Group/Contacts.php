@@ -67,6 +67,7 @@ final class Contacts
     public static function unsure(Collection $sources, array $names, string $to): array
     {
         $out = [];
+        $names = array_map(fn (array $some) => array_map(Names::plain(...), $some), $names);
         foreach ($sources as $s) {
             $connection = (string) $s->connection_id;
             $ruled = [];
@@ -74,9 +75,10 @@ final class Contacts
             $used = Ledger::posted($s)->where('l.entry_day', '<', Ledger::after($to))->whereNotNull('l.partner_odoo_id')->distinct()->select('l.partner_odoo_id');
             foreach (DB::table('odoo_partners')->where('connection_id', $connection)->whereIn('odoo_id', $used)->orderBy('odoo_id')->get(['odoo_id', 'name', 'commercial_odoo_id']) as $p) {
                 $top = (int) ($p->commercial_odoo_id ?: $p->odoo_id);
+                $plain = Names::plain((string) $p->name);
                 foreach ($names as $c => $some) {
                     if (isset($ruled["{$p->odoo_id}:{$c}"]) || isset($ruled["{$top}:{$c}"])) continue;
-                    foreach ($some as $n) if (Names::resembles((string) $p->name, $n)) {
+                    foreach ($some as $n) if (Names::resembles($plain, $n)) {
                         $out["{$connection}:{$p->odoo_id}:{$c}"] = ['connection' => $connection, 'partner' => (int) $p->odoo_id, 'name' => (string) $p->name, 'company' => (string) $c];
                         break;
                     }

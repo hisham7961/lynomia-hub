@@ -66,7 +66,7 @@ final class Entries
             // عملتُه وبنودُه من الإعداد الذي قُرئ قبل القفل
             GroupDesk::must(Setups::current($g)?->version === $setup->version, 'kind', 'غيّر زميلٌ إعدادَ القوائم قبل أن يُحفظ القيد. افتح الصفحةَ من جديد.');
             $same = GroupEntry::query()->where('group_id', $g->id)->whereNull('withdrawn_at')->where('kind', $kind)->where('title', $title)->whereDate('from_day', $period[0])->where(fn ($q) => $standing ? $q->whereNull('to_day') : $q->whereDate('to_day', $period[1]))->orderBy('id')->get();
-            GroupDesk::must(! $same->contains(fn (GroupEntry $x) => $x->subject_id === $subject && $x->lines == $lines), 'lines', 'هذا القيدُ مكتوبٌ من قبل لهذه الفترة.');
+            GroupDesk::must(! $same->contains(fn (object $x) => $x instanceof GroupEntry && $x->subject_id === $subject && $x->lines == $lines), 'lines', 'هذا القيدُ مكتوبٌ من قبل لهذه الفترة.');
             $e = GroupEntry::query()->create(['group_id' => $g->id, 'kind' => $kind, 'title' => $title, 'from_day' => $period[0], 'to_day' => $standing ? null : $period[1], 'currency' => $setup->currency, 'lines' => $lines, 'subject_id' => $subject,
                 'note' => $note ?: null, 'document_id' => $document ?: null, 'made_by' => $u->id]);
             hub_audit(self::AUDIT, 'companies', null, 'كُتب', ['reason' => null, 'after' => ['group' => (string) $g->id, 'entry' => (string) $e->id, 'kind' => $kind]]);

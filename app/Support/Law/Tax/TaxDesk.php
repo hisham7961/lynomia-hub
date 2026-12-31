@@ -124,7 +124,7 @@ final class TaxDesk
             GroupDesk::must(! (clone $mine)->whereDate('from_day', '<=', $to)->whereDate('to_day', '>=', $from)->where(fn ($q) => $q->whereDate('from_day', '!=', $from)->orWhereDate('to_day', '!=', $to))->exists(), 'from', 'تتقاطع هذه الفترةُ مع فترةٍ مكتوبةٍ لهذه الضريبة. اكتب الفترةَ نفسَها أو اسحب تلك.');
             GroupDesk::must($many || ! (clone $mine)->where('kind', $kind)->whereDate('from_day', $from)->whereDate('to_day', $to)->exists(), 'kind', 'لهذه الفترة ' . Claim::KINDS[$kind][0] . ' مكتوبٌ من قبل. اسحبه أوّلاً.');
             // الإيصالُ الواحدُ دفعةٌ واحدة، ولو نُقر «اكتب» مرّتين أو كُتب لفترةٍ أخرى
-            GroupDesk::must(! $many || ! (clone $mine)->where('kind', $kind)->whereDate('on_day', $on)->orderBy('id')->get()->contains(fn (EntityTaxRecord $r) => BigDecimal::of((string) $r->amount)->isEqualTo((string) $amount) && self::plain($r->source) === self::plain($source)), 'source', 'هذه مكتوبةٌ من قبل: اليومُ والمبلغُ والمصدرُ أنفسُها. وإن كانت غيرَها فاكتب في المصدر ما يميّزها.');
+            GroupDesk::must(! $many || ! (clone $mine)->where('kind', $kind)->whereDate('on_day', $on)->orderBy('id')->get()->contains(fn (object $r) => $r instanceof EntityTaxRecord && BigDecimal::of((string) $r->amount)->isEqualTo((string) $amount) && self::plain($r->source) === self::plain($source)), 'source', 'هذه مكتوبةٌ من قبل: اليومُ والمبلغُ والمصدرُ أنفسُها. وإن كانت غيرَها فاكتب في المصدر ما يميّزها.');
             EntityTaxRecord::query()->create(['tax_id' => $t->id, 'kind' => $kind, 'from_day' => $from, 'to_day' => $to, 'on_day' => $on, 'amount' => $amount, 'source' => $source, 'document_id' => $document ?: null, 'made_by' => $u->id]);
             self::log($t, 'كُتب: ' . Claim::KINDS[$kind][0]);
         });
