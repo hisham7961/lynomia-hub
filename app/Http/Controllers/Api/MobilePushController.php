@@ -34,7 +34,7 @@ use Symfony\Component\HttpFoundation\Response;
  * والتسليمُ/الاختبارُ وحدَهما يقولان الحقيقةَ عن حالة المزوّد.
  *
  * يرث `V1Controller` لِيَرِثَ آلةَ الـIdempotency على **مالكِ الجوال** (`Idempotency::owner`
- * ⇒ `mobile_session->id` · F1) — يستعملها التسجيل. كلُّ ردٍّ بغلاف `Api::*`؛ الهويّةُ من
+ * ⇒ `mobile_session->family_id` · F1) — يستعملها التسجيل. كلُّ ردٍّ بغلاف `Api::*`؛ الهويّةُ من
  * الجلسة وحدَها (`auth()->user()` الذي أرسته `MobileSessionAuth`) — لا يُوثَق بأيِّ
  * هويّةٍ يرسلها العميل. لا يُسجَّل نصُّ الرمزِ ولا اعتمادُ المزوّدِ قط (spec §Security).
  */

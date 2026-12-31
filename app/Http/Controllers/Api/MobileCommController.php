@@ -44,7 +44,7 @@ use Symfony\Component\HttpFoundation\Response;
  *
  * **يرث `V1Controller`** (نظيرُ `MobileWorkController`/`MobileResourceController`)
  * لِيَرِثَ آلةَ الـIdempotency على **مالكِ الجوال** (`Idempotency::owner` ⇒
- * `mobile_session->id` · F1) — يستعملها نشرُ التعليقِ وإرسالُ الرسالة. لا مسارَ
+ * `mobile_session->family_id` · F1) — يستعملها نشرُ التعليقِ وإرسالُ الرسالة. لا مسارَ
  * يوجّه لطرائق CRUD الموروثة (الأسماءُ الحرفيّةُ وحدَها مُوجَّهة).
  *
  * كلُّ ردٍّ بغلاف `Api::*`؛ الهويّةُ من الجلسة وحدَها (`auth()->user()` الذي أرسته

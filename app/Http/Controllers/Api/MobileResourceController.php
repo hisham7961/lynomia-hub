@@ -21,7 +21,7 @@ use Illuminate\Http\Request;
  * البيضاء — لا mass-assignment)، و`findScoped` (`hub_scope`)، و`assertVersion`
  * (If-Match ⇒ VERSION_CONFLICT)، و`one`/`shape` (ETag)، و**آلةَ الـIdempotency**
  * (`idempotentBegin/Finish/Release`) المفتوحةَ على **مالكِ الجوال** لا NULL:
- * `ikeyOf` الموروثة تقرأ `App\Support\Platform\Idempotency::owner` فتعيد `mobile_session->id`
+ * `ikeyOf` الموروثة تقرأ `App\Support\Platform\Idempotency::owner` فتعيد `mobile_session->family_id`
  * لطلب الجوال (Critic F1) — فإعادةُ المحاولة تُحجَز لمرّة، ولا يُعاد ردُّ مستخدمٍ لآخر.
  *
  * **العقودُ الملتزَمة:**
@@ -606,7 +606,7 @@ class MobileResourceController extends V1Controller
         $fp = $this->fingerprintOf($r);
         if (($row->fingerprint ?? null) !== null && ! hash_equals((string) $row->fingerprint, $fp)) return null;
 
-        return response($row->response, $row->code)
+        return response(\App\Support\Platform\Idempotency::again($r, (string) $row->response, (string) $row->created_at, $row->rights ?? null), $row->code)
             ->header('Content-Type', 'application/json')
             ->header('X-Idempotent-Replay', 'true');
     }
