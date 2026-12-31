@@ -3,7 +3,7 @@ companies	now	now	planned	planned	no	no	no	لا يعدّل بيانات الكي
 projects	now	now	planned	now	planned	now	planned	لا يغيّر الميزانيّة ولا التكلفة؛ حقلان محجوبان بـfieldsec	ProjectReportDigest وProjectUnderstanding؛ اقتراحات التقدم والحالة
 apps	now	now	planned	planned	no	planned	no	لا يرى سرّاً ولا اعتماداً ولا يغيّر إعداداً أمنياً	قراءة عامة عبر hub_search وhub_list وhub_record وhub_count
 code	now	now	no	now	no	planned	no	لا يكتب كوداً في المستودع ولا ينشر	ملاحظات الإصدار من DraftAssistant وReleaseCommits
-websites	now	now	planned	planned	no	planned	planned	لا يغيّر DNS ولا محتوى الموقع	SiteReader يقرأ مواقع المشاريع؛ قراءة عامة عبر hub_search وhub_list وhub_record وhub_count
+websites	now	now	planned	planned	no	planned	planned	لا يغيّر DNS ولا محتوى الموقع	SiteReader يقرأ مواقع المشاريع؛ قراءة عامة عبر hub_search وhub_list وhub_record وhub_count، وhub_presence: ما توقّف وما تنتهي شهادتُه
 domains	now	now	no	planned	no	planned	planned	لا يجدد ولا ينقل دوميناً؛ دفع وأثر خارجي	قراءة عامة عبر hub_search وhub_list وhub_record وhub_count
 servers	now	now	planned	planned	planned	planned	planned	لا يرى سرّاً ولا اعتماداً ولا يغيّر إعداداً أمنياً	قراءة عامة عبر hub_search وhub_list وhub_record وhub_count
 accounts	now	now	no	planned	no	no	no	لا يرى سرّاً ولا اعتماداً ولا يغيّر إعداداً أمنياً	قراءة عامة عبر hub_search وhub_list وhub_record وhub_count
@@ -43,7 +43,7 @@ stock	now	now	planned	planned	planned	planned	planned	لا يطلب شراء و�
 hr	now	now	planned	now	no	no	no	لا قرار عقوبة أو أجر أو تقييم نهائي؛ بيانات أشخاص؛ الراتب والهوية وIBAN محجوبة	EmployeePerformance بصلاحية PerformanceAccess وأسماء مخفاة
 leaves	now	now	planned	planned	planned	no	planned	لا يوافق على إجازة ولا يفسّر سبباً صحياً	قراءة عامة عبر hub_search وhub_list وhub_record وhub_count
 banks	now	now	planned	planned	planned	no	no	لا يدفع؛ IBAN والرصيد بـfieldsec	قراءة عامة عبر hub_search وhub_list وhub_record وhub_count
-okrs	now	now	planned	now	planned	planned	planned	hub_plan_standing وhub_plan_late: موقف الخطة وما تأخر منها من حساب الشاشة نفسه؛ ومسودة تحليل بأدلتها يقبلها إنسان بنداً بنداً (ai.strategy_draft، مطفأة افتراضاً)	قراءة عامة عبر hub_search وhub_list وhub_record وhub_count
+okrs	now	now	planned	now	planned	planned	planned	hub_plan_standing وhub_plan_late: موقف الخطة وما تأخر منها من حساب الشاشة نفسه؛ ومسودة تحليل بأدلتها يقبلها إنسان بنداً بنداً (ai.strategy_draft، مطفأة افتراضاً)	قراءة عامة عبر hub_search وhub_list وhub_record وhub_count، وhub_improvements: المتوقَّع والمقيس والمصدَّق، وhub_processes: أين يقف العمل
 krs	now	now	planned	planned	planned	now	planned	لا يعدّل قيمة محسوبة من البيانات؛ ونتيجة مرتبطة بخطة تُقرأ في hub_plan_standing	اقتراح kr_value من تقارير مرتبطة؛ KpiInsights يفسّر المؤشرات (kpi_defs لا هذه الوحدة)
 kb	now	now	no	planned	no	planned	no	لا ينشر مقالة أو سياسة بلا مراجعة	مفهرسة في Brain
 autos	now	now	no	no	no	no	no	مؤرشفة؛ لا يُنشئ أتمتة	قراءة عامة عبر hub_search وhub_list وhub_record وhub_count
@@ -78,7 +78,7 @@ deploys	now	now	planned	planned	no	no	no	لا ينشر ولا يتراجع عن 
 restores	now	now	planned	planned	no	no	planned	لا ينفّذ استعادة	قراءة عامة عبر hub_search وhub_list وhub_record وhub_count
 requests	now	now	planned	planned	no	now	planned	لا يقبل طلباً ولا يرفضه	RequestEstimator: أولوية وأيام وكلفة
 deps	now	now	no	planned	no	planned	planned	لا يحدّث اعتماداً بنفسه	قراءة عامة عبر hub_search وhub_list وhub_record وhub_count
-competitors	now	now	planned	planned	no	planned	no	لا يذكر معلومة خارجية بلا صفحة وتاريخ	قراءة عامة عبر hub_search وhub_list وhub_record وhub_count
+competitors	now	now	planned	planned	no	planned	no	لا يذكر معلومة خارجية بلا صفحة وتاريخ	قراءة عامة عبر hub_search وhub_list وhub_record وhub_count، وhub_competitors من السجلّ، وhub_rivals وhub_watched_pages وhub_market_entry من «السوق»
 brands	now	now	no	planned	no	planned	no	لا يغيّر هوية معتمدة	قراءة عامة عبر hub_search وhub_list وhub_record وhub_count
 media	now	now	no	planned	no	planned	no	لا ينشر ولا يصرّح للإعلام	قراءة عامة عبر hub_search وhub_list وhub_record وhub_count
 ip	now	now	no	planned	no	planned	planned	لا يعتمد ولا يوقّع ولا يفسّر نصاً قانونياً حكماً؛ أثره ملزم	قراءة عامة عبر hub_search وhub_list وhub_record وhub_count
