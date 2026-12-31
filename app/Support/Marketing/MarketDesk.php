@@ -2,6 +2,7 @@
 
 namespace App\Support\Marketing;
 
+use App\Models\Company;
 use App\Models\FinDocument;
 use App\Models\MarketingCampaign;
 use App\Models\MarketingCost;
@@ -14,6 +15,7 @@ use App\Support\Law\Terms\TermDesk;
 use App\Support\Law\Terms\TermInvoices;
 use App\Support\Platform\BusinessDate;
 use App\Support\Platform\Digits;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -79,6 +81,10 @@ final class MarketDesk
         self::refuse($c !== null && $c->currency !== $s('currency') && MarketingCost::live()->where('campaign_id', $c->id)->exists(), 'currency', 'كُتبت كلفتُها بعملةٍ أخرى، ولا تُجمع عملتان.');
         $planned = $s('planned') === '' ? null : self::amount($s('planned'), $s('currency'), 'planned');
         $row = ['name' => $s('name'), 'place' => $s('place') ?: null, 'goal' => $s('goal') ?: null, 'starts_on' => $from, 'ends_on' => $to, 'planned' => $planned, 'currency' => $s('currency')];
+        if ($c === null) {
+            Company::query()->whereKey($co)->lockForUpdate()->value('id');   // ضغطتان على الزرّ حملةٌ واحدة
+            self::refuse(MarketingCampaign::query()->where('company_id', $co)->where('name', $row['name'])->whereDate('starts_on', $from)->lockForUpdate()->exists(), 'name', 'كُتبت حملةٌ بهذا الاسم وهذا اليوم من قبل.');
+        }
         if ($c === null) $c = MarketingCampaign::create($row + ['company_id' => $co, 'written_by' => $u->id]);
         else $c->update($row + ['lock_version' => $c->lock_version + 1]);
         self::log($co, (string) $c->id, $s('id') === '' ? 'كُتبت حملة' : 'عُدّلت حملة');
@@ -95,6 +101,7 @@ final class MarketDesk
             self::refuse($day > BusinessDate::today(), 'spent_on', 'هذا اليومُ لم يأتِ بعد. تُكتب الكلفةُ بعد أن تُصرف.');
             $n = self::amount($s('amount'), (string) $c->currency, 'amount');
             self::refuse(mb_strlen($s('note')) < 3, 'note', 'اكتب علامَ صُرفت، ومن أين عُرف المبلغ.');
+            self::refuse(MarketingCost::live()->where('campaign_id', $c->id)->whereDate('spent_on', $day)->where('amount', $n)->where('note', $s('note'))->lockForUpdate()->exists(), 'note', 'كُتبت هذه الكلفةُ من قبل. إن كانت غيرَها فميّزها في الوصف.');
             $x = MarketingCost::create(['campaign_id' => $c->id, 'spent_on' => $day, 'amount' => $n, 'note' => $s('note'), 'written_by' => $u->id]);
             self::log((string) $c->company_id, (string) $c->id, 'كُتبت كلفةٌ على حملة', ['cost' => (string) $x->id]);
 
@@ -117,14 +124,25 @@ final class MarketDesk
             $d = $id === '' ? null : hub_scope(FinDocument::query(), 'fin', $u)->find($id);
             self::refuse($d === null, 'document', 'اختر الفاتورةَ من القائمة.');
             self::refuse(($why = CampaignMoney::unfit($d, $c, $side)) !== null, 'document', "لا تُربط: {$d->doc_no} {$why}.");
-            self::refuse(MarketingLink::query()->where('live_key', $id)->exists(), 'document', 'هذه الفاتورةُ مربوطةٌ بحملةٍ من قبل.');
-            MarketingLink::create(['campaign_id' => $c->id, 'side' => $side, 'fin_document_id' => $id, 'live_key' => $id, 'linked_by' => $u->id]);
+            $id = (string) $d->id;   // لا كما أُرسل: الحروفُ الكبيرةُ تُطابقه في MySQL ولا تساويه
+            // قراءةٌ تقفل: لقطةُ المعاملة أقدمُ من قفل الفاتورة، فلا ترى من سبق
+            $taken = 'هذه الفاتورةُ مربوطةٌ بحملةٍ من قبل.';
+            foreach (MarketingLink::query()->tap(fn ($q) => $q->where('live_key', $id)->orderBy('id')->lockForUpdate())->get() as $l) {
+                self::refuse(MarketingCampaign::query()->whereKey($l->campaign_id)->where('company_id', $d->company_id)->exists(), 'document', $taken);
+                $l->update(['live_key' => null, 'removed_by' => $u->id, 'removed_at' => now()]);   // انتقلت الفاتورةُ إلى شركةٍ أخرى
+            }
+            try {
+                MarketingLink::create(['campaign_id' => $c->id, 'side' => $side, 'fin_document_id' => $id, 'live_key' => $id, 'linked_by' => $u->id]);
+            } catch (UniqueConstraintViolationException) {
+                throw ValidationException::withMessages(['document' => $taken]);
+            }
             self::log((string) $c->company_id, (string) $c->id, 'رُبطت فاتورةٌ بحملة', ['document' => $id]);
 
             return self::said('رُبطت الفاتورة', $c);
         }
         $l = MarketingLink::live()->where('campaign_id', $c->id)->find($s('link'));
-        self::refuse($l === null, 'link', 'فُكّ هذا الربطُ من قبل.');
+        // وفاتورةٌ لا يراها جوابُها جوابُ ما فُكّ
+        self::refuse($l === null || ! hub_scope(FinDocument::withTrashed()->whereKey($l->fin_document_id), 'fin', $u)->exists(), 'link', 'فُكّ هذا الربطُ من قبل.');
         $l->update(['live_key' => null, 'removed_by' => $u->id, 'removed_at' => now()]);
         self::log((string) $c->company_id, (string) $c->id, 'فُكّ ربطُ فاتورةٍ بحملة', ['document' => (string) $l->fin_document_id]);
 
@@ -162,6 +180,10 @@ final class MarketDesk
         self::refuse($s('campaign') !== '' && ($camp === null || (string) $camp->company_id !== $co), 'campaign', 'اختر الحملةَ من القائمة.');
         $row = ['campaign_id' => $camp?->id, 'title' => $s('name'), 'question' => $s('question'), 'changed' => $s('changed'), 'measure' => $s('measure'), 'least_people' => $least, 'control' => $s('control'), 'control_how' => $s('control_how'),
             'left_out_percent' => $percent, 'starts_on' => $from, 'ends_on' => $to, 'planned_at' => now()];
+        if ($e === null) {
+            Company::query()->whereKey($co)->lockForUpdate()->value('id');
+            self::refuse(MarketingExperiment::query()->where('company_id', $co)->where('title', $row['title'])->whereDate('starts_on', $from)->lockForUpdate()->exists(), 'name', 'كُتبت تجربةٌ بهذا الاسم وهذا اليوم من قبل.');
+        }
         if ($e === null) $e = MarketingExperiment::create($row + ['company_id' => $co, 'state' => 'draft', 'written_by' => $u->id]);
         else $e->update($row + ['lock_version' => $e->lock_version + 1]);
         self::log($co, (string) $e->id, $s('id') === '' ? 'كُتبت خطّةُ تجربة' : 'عُدّلت خطّةُ تجربة');

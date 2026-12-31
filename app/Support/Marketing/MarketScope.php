@@ -39,14 +39,14 @@ final class MarketScope
     {
         $on = array_keys(self::companies($u));
 
-        return $on === [] ? null : MarketingCampaign::query()->whereIn('company_id', $on)->find($id);
+        return $on === [] ? null : MarketingCampaign::query()->tap(fn ($q) => $q->whereIn('company_id', $on))->find($id);
     }
 
     public static function experiment(?User $u, string $id): ?MarketingExperiment
     {
         $on = array_keys(self::companies($u));
 
-        return $on === [] ? null : MarketingExperiment::query()->whereIn('company_id', $on)->find($id);
+        return $on === [] ? null : MarketingExperiment::query()->tap(fn ($q) => $q->whereIn('company_id', $on))->find($id);
     }
 
     public static function mayWrite(User $u): bool

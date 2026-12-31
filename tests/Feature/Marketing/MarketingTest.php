@@ -28,11 +28,11 @@ class MarketingTest extends TestCase
 
     private const ALL = ['v' => 1, 'a' => 1, 'e' => 1, 'd' => 1];
 
-    private Company $co;
+    protected Company $co;
 
-    private Company $other;
+    protected Company $other;
 
-    private User $writer;
+    protected User $writer;
 
     protected function setUp(): void
     {
@@ -46,7 +46,7 @@ class MarketingTest extends TestCase
     }
 
     /** @param array<string, array<string, int>> $m @param array<string, mixed> $role */
-    private function person(array $m = [], ?Company $of = null, array $role = []): User
+    protected function person(array $m = [], ?Company $of = null, array $role = []): User
     {
         $r = Role::create($role + ['name' => 'دور ' . Str::random(6), 'scope' => 'all', 'flags' => [], 'matrix' => $m + ['posts' => self::ALL, 'fin' => ['v' => 1]]]);
 
@@ -54,46 +54,46 @@ class MarketingTest extends TestCase
     }
 
     /** @param array<string, mixed> $in */
-    private function send(array $in, ?User $by = null)
+    protected function send(array $in, ?User $by = null)
     {
         return $this->actingAs($by ?? $this->writer)->from('/')->post(route('marketing.act'), $in);
     }
 
     /** @param array<string, mixed> $x */
-    private function campaign(array $x = []): MarketingCampaign
+    protected function campaign(array $x = []): MarketingCampaign
     {
         return MarketingCampaign::create($x + ['company_id' => $this->co->id, 'name' => 'حملة الشتاء', 'starts_on' => '2027-03-01', 'currency' => 'KWD', 'written_by' => $this->writer->id]);
     }
 
     /** @param array<string, mixed> $x */
-    private function paper(string $kind, string $net, array $x = []): FinDocument
+    protected function paper(string $kind, string $net, array $x = []): FinDocument
     {
         return FinDocument::create($x + ['doc_no' => 'N-' . Str::random(5), 'kind' => $kind, 'date' => '2027-03-05', 'amount' => $net, 'tax' => '10', 'total' => (string) ((float) $net + 10), 'paid' => '0', 'currency' => 'KWD', 'state' => 'مرسلة', 'company_id' => $this->co->id]);
     }
 
-    private function tie(MarketingCampaign $c, FinDocument $d, string $side): void
+    protected function tie(MarketingCampaign $c, FinDocument $d, string $side): void
     {
         $this->send(['do' => 'link', 'id' => $c->id, 'side' => $side, 'document' => $d->id])->assertSessionHasNoErrors();
     }
 
-    private function cost(MarketingCampaign $c, string $n, string $day = '2027-03-10'): void
+    protected function cost(MarketingCampaign $c, string $n, string $day = '2027-03-10'): void
     {
         $this->send(['do' => 'cost', 'id' => $c->id, 'spent_on' => $day, 'amount' => $n, 'note' => 'كشف الإعلان'])->assertSessionHasNoErrors();
     }
 
     /** @return array<string, mixed> */
-    private function money(MarketingCampaign $c, ?User $u = null): array
+    protected function money(MarketingCampaign $c, ?User $u = null): array
     {
         return CampaignMoney::of(($u ?? $this->writer)->fresh(), [$c->fresh()])[(string) $c->id];
     }
 
     /** @param array<string, mixed> $x @return array<string, mixed> */
-    private function plan(array $x = []): array
+    protected function plan(array $x = []): array
     {
         return $x + ['do' => 'plan', 'company' => $this->co->id, 'name' => 'شحن مجاني', 'question' => 'هل يزيد من يشتري؟', 'changed' => 'شحنٌ بلا كلفة', 'measure' => 'bought', 'least_people' => '1000', 'control' => 'chance', 'control_how' => 'رقمُ العميل الزوجي', 'left_out_percent' => '50', 'starts_on' => '2027-03-20', 'ends_on' => '2027-03-30'];
     }
 
-    private function running(): MarketingExperiment
+    protected function running(): MarketingExperiment
     {
         $this->send($this->plan())->assertSessionHasNoErrors();
         $e = MarketingExperiment::query()->sole();
@@ -102,12 +102,12 @@ class MarketingTest extends TestCase
         return $e->fresh();
     }
 
-    private function count4(MarketingExperiment $e, int $sp, int $sr, int $op, int $or)
+    protected function count4(MarketingExperiment $e, int $sp, int $sr, int $op, int $or)
     {
         return $this->send(['do' => 'count', 'id' => $e->id, 'seen' => (string) $e->fresh()->lock_version, 'shown_people' => (string) $sp, 'shown_results' => (string) $sr, 'out_people' => (string) $op, 'out_results' => (string) $or]);
     }
 
-    private function finish(MarketingExperiment $e): MarketingExperiment
+    protected function finish(MarketingExperiment $e): MarketingExperiment
     {
         $this->travelTo('2027-03-31 10:00:00');
         $this->send(['do' => 'end', 'id' => $e->id, 'seen' => (string) $e->fresh()->lock_version, 'ends_on' => '2027-03-30'])->assertSessionHasNoErrors();
@@ -187,6 +187,35 @@ class MarketingTest extends TestCase
         $this->send(['do' => 'link', 'id' => $c->id, 'side' => 'sale', 'document' => $this->paper('فاتورة مبيعات', '9', ['company_id' => $this->other->id])->id])->assertSessionHasErrors('document');
         $blind = $this->person(['fin' => []]);
         $this->send(['do' => 'link', 'id' => $c->id, 'side' => 'sale', 'document' => $this->paper('فاتورة مبيعات', '9')->id], $blind)->assertForbidden();
+    }
+
+    public function test_ضغطتان_لا_تكتبان_مرّتين_ولا_يُفكّ_ما_لا_يُرى_والسباقُ_جوابٌ_لا_عطل(): void
+    {
+        $in = ['do' => 'campaign', 'company' => $this->co->id, 'name' => 'حملة مرّتين', 'starts_on' => '2027-03-01', 'currency' => 'KWD'];
+        $this->send($in)->assertSessionHasNoErrors();
+        $this->send($in)->assertSessionHasErrors('name');
+        $this->send($this->plan())->assertSessionHasNoErrors();
+        $this->send($this->plan())->assertSessionHasErrors('name');
+        $c = MarketingCampaign::query()->sole();
+        $this->cost($c, '5');
+        $this->send(['do' => 'cost', 'id' => $c->id, 'spent_on' => '2027-03-10', 'amount' => '5', 'note' => 'كشف الإعلان'])->assertSessionHasErrors('note');
+        $this->tie($c, $this->paper('فاتورة مبيعات', '50'), 'sale');
+        $l = MarketingLink::query()->sole();
+        $narrow = $this->person([], null, ['scope' => 'proj']);
+        $html = (string) $this->actingAs($narrow)->get(route('marketing.campaign', $c->id))->assertOk()->assertSee('فاتورةٌ لا تظهر لحسابك')->getContent();
+        $this->assertStringNotContainsString('value="unlink"', $html);
+        $this->send(['do' => 'unlink', 'id' => $c->id, 'link' => $l->id], $narrow)->assertSessionHasErrors('link');
+        $this->assertNull($l->fresh()->removed_at);
+
+        $d = $this->paper('فاتورة مبيعات', '70');
+        $once = false;
+        DB::listen(function ($q) use (&$once, $c, $d) {
+            if ($once || ! str_starts_with($q->sql, 'select') || ! str_contains($q->sql, 'live_key')) return;
+            $once = true;
+            DB::table('marketing_links')->insert(['id' => (string) Str::uuid(), 'campaign_id' => $c->id, 'side' => 'sale', 'fin_document_id' => $d->id, 'live_key' => $d->id, 'created_at' => now(), 'updated_at' => now()]);
+        });
+        $this->send(['do' => 'link', 'id' => $c->id, 'side' => 'sale', 'document' => $d->id])->assertRedirect()->assertSessionHasErrors('document');
+        $this->assertTrue($once);
     }
 
     public function test_كلفةٌ_تُزال_ولا_تُمحى_ولا_تُكتب_قبل_يومها_ولا_صفراً(): void

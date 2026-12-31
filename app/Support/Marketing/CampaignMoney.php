@@ -59,7 +59,7 @@ final class CampaignMoney
 
         return array_values(hub_scope(FinDocument::query(), 'fin', $u)->where('company_id', $c->company_id)->whereIn('kind', self::KINDS[$side])
             ->where(fn ($w) => $w->whereNull('state')->orWhereNotIn('state', (array) config('hub.fin.dead')))
-            ->whereNotIn('id', MarketingLink::query()->whereNotNull('live_key')->select('live_key'))
+            ->whereNotIn('id', MarketingLink::query()->whereNotNull('live_key')->whereIn('campaign_id', MarketingCampaign::query()->where('company_id', $c->company_id)->select('id'))->select('live_key'))
             ->orderByDesc('date')->orderByDesc('created_at')->orderBy('id')->limit(self::OFFERED)->get()->all());
     }
 
@@ -104,9 +104,9 @@ final class CampaignMoney
         $sales = $lacks['sale'] === [] && $has['sale'] ? $sum['sale'] : null;
         $notes = array_values(array_merge($lacks['cost'], $lacks['sale']));
         if ($lacks['cost'] === [] && ! $has['cost']) $notes[] = 'لا كلفةَ مسجّلةً لها، فلا يُحسب عائدُها';
-        elseif ($cost !== null && $cost->isZero()) $notes[] = 'كلفتُها المسجّلة صفر، فلا يُحسب عائدُها';
+        elseif ($cost !== null && ! $cost->isPositive()) $notes[] = 'كلفتُها المسجّلة ليست أكبرَ من صفر، فلا يُحسب عائدُها';
         if ($lacks['sale'] === [] && ! $has['sale']) $notes[] = 'لم تُربط بها مبيعات، ولا يعني ذلك أنّها لم تبِع';
-        $known = $cost !== null && ! $cost->isZero() && $sales !== null;
+        $known = $cost !== null && $cost->isPositive() && $sales !== null;
         // كلفةٌ لم تُكتب بعد تجعل العائدَ أكبرَ ممّا هو
         if ($known && $last['cost'] !== null && $last['sale'] !== null && $last['cost'] < $last['sale']) $notes[] = 'آخرُ كلفةٍ مسجّلةٍ في ' . $last['cost'] . ' وآخرُ بيعٍ في ' . $last['sale'] . '. إن صُرف بينهما فالعائدُ أقلّ';
 

@@ -20,7 +20,7 @@
 </section>
 <section class="wq-box" aria-labelledby="mk-i"><h4 id="mk-i">فواتيرُ مربوطةٌ بها</h4>
 @if ($s['links'])<ul class="tr-l">@foreach ($s['links'] as $l)<li><span>@if ($l['doc'])@if ($l['doc']['url'])<a href="{{ $l['doc']['url'] }}"><bdi>{{ $l['doc']['no'] }}</bdi></a>@else<bdi>{{ $l['doc']['no'] }}</bdi>@endif @else فاتورةٌ لا تظهر لحسابك @endif<small>{{ $l['side'] === 'cost' ? 'من كلفتها' : 'من مبيعاتها' }}@if ($l['doc']['day'] ?? null)، <bdi dir="ltr">{{ $l['doc']['day'] }}</bdi>@endif @if ($l['void']). لا تُحسب: {{ $l['void'] }}@endif</small></span>
-    <b>@if ($l['doc'])<bdi dir="ltr">{{ $l['doc']['total'] }}</bdi>@endif</b>@if ($s['may'] && $s['reads_invoices'])<form method="POST" action="{{ $act }}">@csrf<input type="hidden" name="id" value="{{ $c['id'] }}"><input type="hidden" name="link" value="{{ $l['id'] }}"><button class="btn ghost sm" name="do" value="unlink">فُكّ الربط</button></form>@endif</li>@endforeach</ul>
+    <b>@if ($l['doc'])<bdi dir="ltr">{{ $l['doc']['total'] }}</bdi>@endif</b>@if ($s['may'] && $s['reads_invoices'] && $l['doc'])<form method="POST" action="{{ $act }}">@csrf<input type="hidden" name="id" value="{{ $c['id'] }}"><input type="hidden" name="link" value="{{ $l['id'] }}"><button class="btn ghost sm" name="do" value="unlink">فُكّ الربط</button></form>@endif</li>@endforeach</ul>
 @else<p class="wq-nil">لم تُربط بها فاتورة.</p>@endif
 @foreach (['sale' => 'فاتورةُ مبيعاتٍ جاءت منها', 'cost' => 'فاتورةُ مشترياتٍ من كلفتها'] as $side => $label)
 @if ($s['offered'][$side])<form method="POST" action="{{ $act }}" class="wq-invite">@csrf<input type="hidden" name="id" value="{{ $c['id'] }}"><input type="hidden" name="side" value="{{ $side }}">
