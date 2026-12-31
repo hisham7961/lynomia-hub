@@ -67,6 +67,10 @@ final class AskPipeline
     /** **الأدواتُ الكاتبةُ: لا شيء.** ثابتٌ يُقرأ ويُختبَر لا تعليقٌ يُنسى */
     public const WRITE_TOOLS = [];
 
+    private const NONE = '/(?<!\p{L})(?:لا|ما|ليس|ليست|لم)\s+(?:يوجد|توجد|يظهر|تظهر|لدينا|عندنا|هناك|شيء|أي|أيّ|مهام|أحد)/u';
+
+    private const ONLY_OPENED = '(قُرئ ما فتحتَ السؤالَ عليه وحدَه، ولم يُقرأ غيرُه من السجلّات.)';
+
     /** يلحق بالجوابِ نفسِه لا بالشاشةِ وحدَها — فيبقى في المحادثةِ المحفوظة */
     public const REMOVED = '(حُذف من هذا الجواب رقمٌ لم يُقرأ من Hub.)';
 
@@ -215,6 +219,7 @@ final class AskPipeline
         $cited     = [];
         $usage     = [];
         $executed  = 0;
+        $opened    = null;
         $read      = 0;   // قراءاتٌ نجحت ودخلت السياق — لا محاولات
         $seen      = [];
         $truncatedAnswer = false;
@@ -450,6 +455,8 @@ final class AskPipeline
         $answer .= ($removed ? "\n\n" . self::REMOVED : '') . ($ahead !== [] ? "\n\n" . self::EXPECTED . implode('، ', $ahead) . '.' : '') . $claims;
         // ── عمرُ الرقم يُقال ولو لم يقله النموذج ──
         if (($age = FigureAge::note($ctx->sources())) !== null) $answer .= "\n\n" . $age;
+        // ── «لا يوجد» وقد قُرئ ما فُتح عليه السؤالُ وحدَه: عدمُه فيه ليس عدماً في السجلّات ──
+        if ($opened !== null && $executed === count($opened['history']) && preg_match(self::NONE, $answer) === 1) $answer .= "\n\n" . self::ONLY_OPENED;
         // ── وما لم يُقرأ من الملفِّ المرفق ──
         if (($missed = $opening?->missed($ctx->readings())) !== null) $answer .= "\n\n" . $missed;
 

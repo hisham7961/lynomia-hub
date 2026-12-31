@@ -24,21 +24,14 @@ class FileAndWaitingTest extends AskReadyCase
         return $gen;
     }
 
-    public function test_ملفٌّ_أُرفق_والمساعدُ_مطفأٌ_يضيع_وتبقى_محادثتُه_فتُسأل_المتابعةُ_بلا_ملفّ(): void
+    public function test_ملفٌّ_أُرفق_والمساعدُ_مطفأٌ_لا_تُحفظ_محادثتُه_بلا_ملفّها(): void
     {
         Settings::put('ai.enabled', '0', 'test');
         FeatureRegistry::flush();
         $this->says('x');
         $f = UploadedFile::fake()->createWithContent('عقد.txt', 'الغرامةُ في البند الرابع QWXZ.');
         $this->actingAs($this->asker)->post(route('ask.run'), ['q' => 'كم الغرامة؟', 'file' => $f]);
-        $t = AskThread::query()->first();
-        // ولو لم تُحفظ المحادثةُ لما كان عيب
-        if ($t === null) $this->markTestSkipped('لم تُحفظ محادثة');
-        Settings::put('ai.enabled', '1', 'test');
-        FeatureRegistry::flush();
-        $gen = $this->says('x');
-        $this->actingAs($this->asker)->post(route('ask.run'), ['q' => 'أعد المحاولة', 'thread' => $t->id]);
-        $this->assertStringContainsString('QWXZ', $gen->everythingSeen());
+        $this->assertSame(0, AskThread::query()->count(), 'محادثةٌ بلا ملفِّها تُسأل متابعتُها بلا ملفّ');
     }
 
     public function test_سجلٌّ_مفتوحٌ_يُمرّر_قولَ_لا_توجد_مهامُّ_ولم_تُقرأ_المهام(): void

@@ -15,6 +15,9 @@ final class PdfFont
     /** جدولٌ يكتب أكثرَ من هذا، ولو أعاد الرمزَ نفسَه، ملفٌّ فاسد، وفكُّه هو الهجومُ كلُّه */
     private const MOST_CODES = 70000;
 
+    /** رمزٌ واحدٌ يُرسم حرفاً أو حروفاً مدمجة. وما زاد على هذا (بالست عشريّ) قنبلة: يُضاعَف كلّما كُتب الرمز */
+    private const LONGEST_SAID = 256;
+
     /** حروفٌ كما تُرسم، موصولةً أو مدمجةً بغيرها، وهي عند القارئ حروفٌ عاديّة */
     private const DRAWN_FORMS = '/[\x{FB00}-\x{FB06}\x{FB1D}-\x{FDFF}\x{FE70}-\x{FEFC}]/u';
 
@@ -134,6 +137,7 @@ final class PdfFont
                     foreach ($each[1] as $at => $letters) if ($left-- > 0) $says[$from + $at] = self::letters($letters);
                     continue;
                 }
+                if (strlen($run[4]) > self::LONGEST_SAID) continue;
                 $first = (string) preg_replace('/\s+/', '', $run[4]);
                 [$before, $last] = [substr($first, 0, -4), (int) hexdec(substr($first, -4))];
                 for ($code = $from; $code <= $to && $left-- > 0; $code++) {
@@ -148,6 +152,7 @@ final class PdfFont
 
     private static function letters(string $hex): string
     {
+        if (strlen($hex) > self::LONGEST_SAID) return '';
         $bytes = @hex2bin((string) preg_replace('/\s+/', '', $hex));
 
         return $bytes === false || $bytes === '' ? '' : self::ordinary((string) mb_convert_encoding($bytes, 'UTF-8', 'UTF-16BE'));

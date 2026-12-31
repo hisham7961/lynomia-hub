@@ -93,14 +93,16 @@ final class ExecBrief
         foreach ($only ? [$only] : self::owners() as $u) {
             if (! $u instanceof User) continue;
             $had = DB::table('exec_briefs')->where('user_id', $u->id)->where('week', self::week())->value('status');
-            if ($had === self::PHRASED && ! $force) continue;
+            // بناه بيده قبل موعده لم يُشعَر به: ما قيل له هو الحدّ، لا وجودُ الموجز
+            $told = DB::table('notifications_hub')->where('user_id', $u->id)->where('kind', self::KIND)->where('created_at', '>=', now()->startOfWeek(\Carbon\CarbonInterface::MONDAY))->exists();
+            if ($had === self::PHRASED && $told && ! $force) continue;
             if ($dry) { $out['built']++; continue; }
 
             $r = self::build($u);
             $out['built']++;
             $out['code'] = $r['code'] ?? $out['code'];
             // إشعارٌ واحدٌ في الأسبوع، ولو أُعيد بناؤه بعد أن صدر بلا صياغة
-            if (! $only && ! in_array($had, [self::PHRASED, self::COUNTED], true)) {
+            if (! $only && ! $told) {
                 $says = $r['count'] > 0 ? Counted::of($r['count'], 'matter') . ' بانتظار قرارك' : $r['says'];
                 hub_notify((string) $u->id, self::KIND, '🗓️ موجزُ الأسبوع جاهز' . ($says === null ? '' : ': ' . $says)
                     . ($r['missing'] === [] ? '' : '. وتعذّرت قراءةُ: ' . implode('، ', $r['missing'])) . '. افتحه من «موجز الأسبوع».');
@@ -114,7 +116,7 @@ final class ExecBrief
     /** @return array{count: int, code: ?string, missing: list<string>, says: ?string} `says` = ما قُرئ من التنبيهات، و`null`: لم تُقرأ */
     public static function build(User $u): array
     {
-        $r = app(BriefSections::class)->read($u);
+        $r = self::everywhere(fn () => app(BriefSections::class)->read($u));
         [$items, $code] = self::phrased($r['signals'], $r['ai']);
         $items ??= array_map(self::plain(...), array_slice($r['signals'], 0, self::TOP));
 
@@ -125,6 +127,18 @@ final class ExecBrief
         ] + (SchemaCache::hasColumn('exec_briefs', 'sections') ? ['sections' => json_encode($r['sections'], self::JSON)] : []));
 
         return ['count' => count($items), 'code' => $code, 'missing' => self::missing($r['sections']), 'says' => array_column($r['sections'], 'says', 'key')['signals'] ?? null];
+    }
+
+    /** الموجزُ لكلِّ شركات صاحبه ويُقرأ أسبوعاً: لا تضيّقه الشركةُ أو العميلُ المختاران ساعةَ حُدّث */
+    private static function everywhere(\Closure $read): array
+    {
+        $picked = array_filter(['hub.company' => session('hub.company'), 'hub.client' => session('hub.client')]);
+        session()->forget(array_keys($picked));
+        try {
+            return $read();
+        } finally {
+            if ($picked !== []) session($picked);
+        }
     }
 
     /**

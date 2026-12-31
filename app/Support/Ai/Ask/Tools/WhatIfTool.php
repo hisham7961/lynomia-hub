@@ -44,7 +44,7 @@ final class WhatIfTool extends OutlookTool
         };
         if ($r['trial']) {
             $end = $r['months'][11]['month'];
-            $pair($r['label'] . ' في نهاية السنة', $r['year_end']['expected'], $r['trial']['expected'], (string) $r['forecast']['basis'], $r['months'][0]['month'] . '-01', $end . '-' . \App\Support\Metrics\Planning\History::daysIn($end), (string) $r['as_of'], (string) $r['currency']);
+            $pair($r['label'] . ' في نهاية السنة', $r['year_end']['expected'], $r['trial']['expected'], (string) $r['forecast']['basis'], $r['months'][0]['month'] . '-01', $end . '-' . \App\Support\Metrics\Planning\History::daysIn($end), self::through($r), (string) $r['currency']);
             $needs = self::reachNeeds($o);
         }
         $words = [];
@@ -52,8 +52,8 @@ final class WhatIfTool extends OutlookTool
             $was = $c['expected'] ?? $c['recorded'];
             $then = $t['expected'] ?? $t['recorded'];
             $why = $c['expected'] === null ? 'ممّا هو مسجَّلٌ وحدَه' : 'نقدُ الدفاتر وما هو مسجَّلٌ وما نتوقعه';
-            $pair('أدنى نقطةٍ للنقد', $was['lowest']['amount'], $then['lowest']['amount'], $why, $c['weeks'][0]['from'], $c['weeks'][12]['to'], (string) $c['as_of'], (string) $c['currency']);
-            $pair('النقدُ بعد 13 أسبوعاً', $was['end'], $then['end'], $why, $c['weeks'][0]['from'], $c['weeks'][12]['to'], (string) $c['as_of'], (string) $c['currency']);
+            $pair('أدنى نقطةٍ للنقد', $was['lowest']['amount'], $then['lowest']['amount'], $why, $c['weeks'][0]['from'], $c['weeks'][12]['to'], self::through($c), (string) $c['currency']);
+            $pair('النقدُ بعد 13 أسبوعاً', $was['end'], $then['end'], $why, $c['weeks'][0]['from'], $c['weeks'][12]['to'], self::through($c), (string) $c['currency']);
             $words = ['بلا التجربة: ' . $o['cash_verdict'], 'وبعدها: ' . Outlook::cashVerdict($t)];
             $needs[] = 'cash';
         } else {

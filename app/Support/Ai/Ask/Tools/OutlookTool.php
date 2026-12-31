@@ -99,6 +99,12 @@ abstract class OutlookTool implements AskTool
         return [Basis::isBooks($o['basis']) ? 'books' : 'sales', ...($o['reach']['budget'] ? ['budgets'] : [])];
     }
 
+    /** بساعته حيث تُعرف: بها وحدَها يُعرف تأخّرُ المصدر (`FigureAge`) @param array<string, mixed> $r */
+    protected static function through(array $r): string
+    {
+        return (string) ($r['complete_through'] ?? $r['as_of']);
+    }
+
     /** @param list<string> $words */
     protected static function note(array $words): string
     {
