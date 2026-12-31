@@ -93,7 +93,9 @@ class AssigneeMaskTest extends DigitalCase
         foreach (['سجلُّ التدقيق', 'قيدُ التدقيق'] as $door) $this->assertStringContainsString(self::NAME, $out[$door], $door);
         // والاسمُ في `refs` كأسماء بقيّة المراجع، فالبطاقةُ لا تقول «موظف رقمي» بلا اسمه
         foreach (['قائمةُ الجوال', 'سجلُّ الجوال', 'ردُّ التعديل من الجوال'] as $door) {
-            $this->assertSame([$this->d->id => self::NAME], json_decode($out[$door], true)['refs']['assignee_deployment_id'] ?? null, $door);
+            $names = json_decode($out[$door], true)['refs']['assignee_deployment_id'] ?? [];
+            $this->assertCount(1, $names, $door);
+            $this->assertSame(self::NAME, $names[$this->d->id] ?? null, $door);
         }
         $this->assertArrayNotHasKey('refs', json_decode($out['سجلُّ API'], true), 'عقدُ /api/v1 كما هو');
     }
