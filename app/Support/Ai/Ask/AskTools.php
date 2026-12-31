@@ -589,7 +589,8 @@ final class AskTools
         $rows = [];
         foreach ($all as $sig) {
             if (isset($hide[$sig['key'] ?? ''])) continue;
-            if ($module !== null && ($sig['module'] ?? null) !== $module) continue;
+            // وملاحظةُ الدفاتر موضوعُها شركة، وتُسأل عنها بوحدات المال التي بُنيت عليها
+            if ($module !== null && ($sig['module'] ?? null) !== $module && ! in_array($module, $sig['areas'] ?? [], true)) continue;
             $rows[] = [
                 'id'       => (string) ($sig['record_id'] ?? ''),
                 'module'   => (string) ($sig['module'] ?? ''),

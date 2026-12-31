@@ -4,6 +4,7 @@ namespace App\Support\Insights;
 
 use App\Models\SignalState;
 use App\Support\Ai\Auditor\AuditorSignals;
+use App\Support\Ai\Auditor\Detectors\BooksFindings;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use App\Support\Collaboration\Inbox;
@@ -245,7 +246,11 @@ class ActionCenter
         // ③ نتائجُ المدقّق (docs/ai-hub/46-ai-roadmap.md §٣) — منتِجٌ ثالثٌ لا محرّك:
         // مُعادةُ التنطيق للمشاهد، والتصرّفُ بها في signal_states نفسِها بلا مخزنٍ رابع
         try {
-            foreach (AuditorSignals::visibleTo(auth()->user(), $projectId, $fresh) as $it) $items[] = $it;
+            // ملاحظةُ الدفاتر: من يرى التنبيهاتِ هنا يراها تنبيهاً فلا تُعرض له مرّتين، ومن يقرأ المالية ولا يعدّلها لا يرفضها عن غيره
+            $alerts = hub_is_owner() || hub_monitor() || ! hub_can(auth()->user(), 'fin', 'e');
+            foreach (AuditorSignals::visibleTo(auth()->user(), $projectId, $fresh) as $it) {
+                if (! $alerts || ($it['detector'] ?? null) !== BooksFindings::KEY) $items[] = $it;
+            }
         } catch (\Throwable $e) {
             $failed[] = 'نتائج المدقّق';
             report($e);
