@@ -7,7 +7,6 @@ use App\Models\FinDocument;
 use App\Models\Objective;
 use App\Models\Role;
 use App\Models\SignalState;
-use App\Support\Ai\Brief\ExecBrief;
 use App\Support\Insights\ActionCenter;
 use App\Support\Insights\AttentionQueue;
 use App\Support\Insights\OneCause;
@@ -185,7 +184,8 @@ class OneCauseOneLineTest extends TestCase
         // والموجزان: اليوميُّ نصٌّ، والأسبوعيُّ يقرأ الصفَّ نفسَه
         Artisan::call('hub:digest', ['--dry' => true]);
         $this->assertSame(1, substr_count(Artisan::output(), 'INV-LATE'), 'الموجزُ يقول الفاتورةَ مرّتين');
-        [$signals] = (fn () => ExecBrief::gather($this))->bindTo($this->owner, ExecBrief::class)();
+        $signals = app(\App\Support\Ai\Brief\BriefSections::class)->read($this->owner)['signals'];
+        $this->assertNotSame([], $signals);
         $this->assertEachCauseOnce($signals, 'الموجزُ التنفيذيّ');
     }
 
