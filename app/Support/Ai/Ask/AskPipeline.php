@@ -5,6 +5,7 @@ namespace App\Support\Ai\Ask;
 use App\Support\Ai\Verify\AnswerFigures;
 use App\Support\Ai\Ask\Specialists\AskSpecialists;
 use App\Support\Ai\Ask\Tools\AskToolRegistry;
+use App\Support\Ai\Ask\Tools\Legal\RuleStamp;
 use App\Support\Ai\Ask\Tools\ReadAttachment;
 use App\Support\Ai\Benchmark\SampleCompany;
 use App\Contracts\AskGenerator;
@@ -479,6 +480,8 @@ final class AskPipeline
         $answer .= ($removed ? "\n\n" . self::REMOVED : '') . ($ahead !== [] ? "\n\n" . self::EXPECTED . implode('، ', $ahead) . '.' : '') . $claims;
         // ── عمرُ الرقم يُقال ولو لم يقله النموذج ──
         if (($age = FigureAge::note($ctx->sources())) !== null) $answer .= "\n\n" . $age;
+        // ── وسندُ كلِّ حكمٍ قانونيّ: قاعدتُه ونسختُها ومصدرُها، أو «لا نعرف» ──
+        if (($stamp = RuleStamp::under($ctx->sources())) !== null) $answer .= "\n\n" . $stamp;
         // ── «لا يوجد» وقد قُرئ ما فُتح عليه السؤالُ وحدَه: عدمُه فيه ليس عدماً في السجلّات ──
         if ($opened !== null && $executed === count($opened['history']) && preg_match(self::NONE, $answer) === 1) $answer .= "\n\n" . self::ONLY_OPENED;
         // ── وما لم يُقرأ من الملفِّ المرفق ──

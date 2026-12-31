@@ -563,6 +563,11 @@ return [
         'hub_closed_periods' => 'internal',
         'hub_exchange_rates' => 'internal',
         'hub_books_findings' => 'confidential',       // سببُ القرار كما كُتب، وقد يسمّي طرفاً
+        'hub_law_entities' => 'confidential',         // ما ينقص الملفَّ العامّ، بلا الملاك والمديرين والحسابات
+        'hub_law_verdicts' => 'confidential',         // وما يقوم على بيانٍ خاصٍّ لا يُقال حكمُه
+        'hub_law_filings' => 'confidential',
+        'hub_law_contracts' => 'confidential',        // الطرفُ الآخر باسمه، بلا نصِّ العقد
+        'hub_law_changes' => 'internal',              // صفحاتٌ معلنةٌ تغيّرت، بلا نصِّها
         'hub_company_changes' => 'confidential',      // قد يسمّي عميلاً أو مورّداً وما دُفع له
     ],
 ];
