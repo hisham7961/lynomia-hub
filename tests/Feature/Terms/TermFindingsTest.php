@@ -229,6 +229,12 @@ class TermFindingsTest extends TermsCase
         $this->assertSame(['المستندات المالية', 'ليست من هذا العقد'], [$t['side'], $t['links'][0]['void']]);
     }
 
+    public function test_array_input_then_reload_is_not_500(): void
+    {
+        $this->send(['label' => ['x'], 'quote' => ['x'], 'amount' => ['x']] + $this->first())->assertSessionHasErrors('label');
+        $this->get(route('terms.show', $this->deal->id))->assertOk();
+    }
+
     public function test_cancelled_contract_owes_no_invoice(): void
     {
         $this->sure($this->first());
