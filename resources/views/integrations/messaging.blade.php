@@ -173,6 +173,20 @@
     </dl>
 </section>
 
+<section class="tc-plain" id="outward">
+    <h3>من قرّر ما خرج؟</h3>
+    <p class="sub">لا تخرج رسالةٌ ولا رابطٌ إلى غير أهل النظام بلا قرارٍ مسجَّل. وما يعمل وحدَه يخرج بقرار من شغّله، فإن تغيّرت وجهتُه أو أُوقف لم يخرج.</p>
+    @if ($outward)
+    <dl class="tc-srcs">
+        @foreach ($outward as $d)
+        <div><dt>{{ $d['act'] }}@if ($d['to']) <span class="ltr">{{ $d['to'] }}</span>@endif</dt><dd>{{ $d['what'] }}. {{ $d['who'] }}، {{ $d['at'] }}</dd></div>
+        @endforeach
+    </dl>
+    @else
+    <p class="sub">لم يخرج شيءٌ منذ فُتح هذا السجل.</p>
+    @endif
+</section>
+
 {{-- ═ الدليل التفصيلي ═ --}}
 <section class="tc-manual">
     <h3>دليل الإعداد</h3>

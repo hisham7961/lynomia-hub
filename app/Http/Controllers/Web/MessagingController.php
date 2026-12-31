@@ -47,6 +47,7 @@ class MessagingController extends Controller
 
         return view('integrations.messaging', [
             'grid'       => $grid,
+            'outward'    => \App\Support\Platform\Outward\OutwardBook::last(),
             'queue'      => OutboxMessage::queue(),   // «بالانتظار» وما أُجّل منه إلى نهاية الهدوء
             'quiet'      => QuietHours::window(),
             'quietUntil' => QuietHours::until(),

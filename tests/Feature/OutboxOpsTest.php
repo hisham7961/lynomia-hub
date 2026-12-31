@@ -71,7 +71,7 @@ class OutboxOpsTest extends TestCase
         $this->seedCore();
         $this->hubSetting('notify.tg_token', 'tok123');
         Http::fake(['api.telegram.org/*' => Http::response(['ok' => true], 200)]);
-        $m = OutboxMessage::create(['kind' => 'alert', 'channel' => 'tg', 'target' => '-100555',
+        $m = OutboxMessage::create(['outward_id' => $this->decided(), 'kind' => 'alert', 'channel' => 'tg', 'target' => '-100555',
             'text' => 'تنبيه', 'state' => 'failed', 'error' => 'timeout',
             'created_at' => now()->subHour()]);
 

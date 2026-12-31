@@ -113,7 +113,7 @@ final class RuleGrammar
      *
      * @param  array<string, array{type: string, ...}>  $inputs
      * @param  array<string, Held>  $held
-     * @param  list<array{test: array<string, mixed>, answer: string}>  $trace
+     * @param  list<array{test: array<array-key, mixed>, answer: string}>  $trace
      */
     public static function judge(mixed $node, array $inputs, array $held, array &$trace = []): string
     {

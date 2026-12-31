@@ -197,10 +197,11 @@ final class EsignFinalizer
                 ]);
             }
 
+            $by = \App\Support\Platform\Outward\Outward::standing($req)?->id;
             foreach (\App\Models\ContractSigner::where('request_id', $req->id)
                          ->whereNotNull('email')->orderBy('order')->get() as $s) {
                 \App\Models\OutboxMessage::create([
-                    'kind' => 'sign_copy', 'channel' => 'mail', 'target' => $s->email,
+                    'kind' => 'sign_copy', 'channel' => 'mail', 'outward_id' => $by, 'target' => $s->email,
                     'text' => 'اكتمل توقيع «' . Str::limit($req->title, 60) . '» — نسختك النهائية: '
                         . route('sign.doc', $s->token) . ' وشهادة الإتمام: ' . route('sign.cert', $s->token),
                     'state' => 'queued', 'created_at' => now(),
@@ -227,6 +228,8 @@ final class EsignFinalizer
     public static function mailSigner(SignRequest $req, \App\Models\ContractSigner $signer, string $kind = 'sign_link'): void
     {
         \App\Models\OutboxMessage::create([
+            // التذكيرُ ضغطةُ شخص، وما سواه تابعٌ لقرار من أرسل الطلب
+            'outward_id' => ($kind === 'sign_reminder' ? \App\Support\Platform\Outward\Outward::person('mail', 'sign_reminder', $signer->email, (string) $req->doc_hash, $req) : \App\Support\Platform\Outward\Outward::standing($req))?->id,
             'kind' => $kind, 'channel' => 'mail', 'target' => $signer->email,
             'text' => ($kind === 'sign_reminder' ? 'تذكير: ' : '')
                 . 'وثيقة «' . Str::limit($req->title, 60) . '» بانتظار توقيعك: '

@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 use App\Support\Platform\Modules\ModuleGate;
+use App\Support\Platform\Outward\Outward;
 use App\Support\Platform\Redactor;
 
 /**
@@ -108,6 +109,15 @@ class WebhookDispatcher
     {
         $h = $d->webhook;
         if (! $h) { $d->forceFill(['state' => 'failed', 'error' => 'اشتراك محذوف'])->save(); return false; }
+        // العنوانُ والأحداثُ كما قرّرهما من شغّل الاشتراك، وإلا فلا يخرج شيء
+        // واختبارُه من الشاشة ضغطةُ شخص، ولو كان الاشتراكُ معطَّلاً
+        $decision = $d->event === 'hub.ping' && auth()->check() ? Outward::person('webhooks', 'hub.ping', (string) parse_url((string) $h->url, PHP_URL_HOST), null, $h) : Outward::standing($h);
+        if ($decision === null && Outward::ready()) {
+            self::persist($d, ['state' => 'failed', 'next_at' => null, 'error' => Outward::NONE]);
+
+            return false;
+        }
+        if ($decision !== null) self::persist($d, ['outward_id' => $decision->id]);
 
         $t0 = microtime(true);
         $code = null; $err = null; $ok = false; $resp = null;

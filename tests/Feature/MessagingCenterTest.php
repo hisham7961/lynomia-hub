@@ -82,7 +82,7 @@ class MessagingCenterTest extends TestCase
         $this->seedCore();
         $this->hubSetting('notify.tg_token', 'tok123');
         $this->hubSetting('notify.tg_chat', '-100555');
-        OutboxMessage::create(['kind' => 'flow', 'channel' => 'tg', 'text' => 'فشلت سابقاً',
+        OutboxMessage::create(['outward_id' => $this->decided(), 'kind' => 'flow', 'channel' => 'tg', 'text' => 'فشلت سابقاً',
             'state' => 'failed', 'error' => 'قديم', 'created_at' => now()]);
         Http::fake(['api.telegram.org/*' => Http::response(['ok' => true], 200)]);
 

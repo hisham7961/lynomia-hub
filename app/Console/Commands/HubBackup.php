@@ -80,7 +80,7 @@ class HubBackup extends Command
         // الكيانُ القانونيّ: ربطُه وحقائقُه بتاريخها ومن أُعطي الوصولَ إليه. كتبها إنسانٌ وتحقّق منها آخر
         'legal_entities', 'legal_entity_companies', 'legal_entity_facts', 'legal_entity_grants', 'legal_case_costs', 'legal_dividend_payments',
         // قواعدُ الدول ومصادرُها ومن وقّعها واعتمدها، والمؤهَّلون بتراخيصهم
-        'law_packs', 'law_sources', 'law_rules', 'law_rule_versions', 'law_qualified',
+        'outward_decisions', 'law_packs', 'law_sources', 'law_rules', 'law_rule_versions', 'law_qualified',
         'webauthn_credentials', 'user_devices', 'asset_custody', 'record_identifiers', 'identity_lookups',
         // (الطور F · WP-F.1) المحطاتُ وتاريخُ إسنادها — `stations` وحدةُ سجلٍّ فتُغطَّى
         // ضمناً، لكنها هنا صراحةً؛ و`station_assignments` سجلُّ حركاتٍ ليس وحدةً فيلزم

@@ -6,6 +6,7 @@ use App\Models\OutboxMessage;
 use App\Models\User;
 use App\Support\Collaboration\HeldMessage;
 use App\Support\Collaboration\QuietHours;
+use App\Support\Platform\Outward\Outward;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
@@ -87,6 +88,12 @@ class HubOutbox extends Command
                 if ($moot !== null) {
                     $msg->forceFill(['state' => 'skipped', 'error' => $moot])->save();
                     $dropped++;
+                    continue;
+                }
+                // لا يخرج شيءٌ بلا قرارِ إنسانٍ مسجَّل، ولا ما أُوقف مرسلُه بعد صفّه. والإعادةُ لا تصلحه فلا تُجدوَل
+                if (($why = Outward::whyNot($msg)) !== null) {
+                    $msg->forceFill(['state' => 'failed', 'error' => $why])->save();
+                    $failed++;
                     continue;
                 }
                 match ($msg->channel) {

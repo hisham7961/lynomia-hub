@@ -84,7 +84,7 @@ final class RuleDesk
     /** النسخُ التي تستند إليه، إلا ما انتهى @return Collection<int, LawRuleVersion> */
     public static function citing(LawSource $s): Collection
     {
-        return LawRuleVersion::with('rule.pack')->whereIn('rule_id', LawRule::where('pack_id', $s->pack_id)->select('id'))->whereIn('state', ['draft', 'signed', 'active'])->orderBy('id')->get()
+        return LawRuleVersion::query()->with('rule.pack')->whereIn('rule_id', LawRule::where('pack_id', $s->pack_id)->select('id'))->whereIn('state', ['draft', 'signed', 'active'])->orderBy('id')->get()
             ->filter(fn (LawRuleVersion $v) => in_array((string) $s->id, array_column((array) $v->cites, 'source'), true))->values()->toBase();
     }
 
@@ -452,7 +452,12 @@ final class RuleDesk
         abort_unless(RuleScope::writes($by), 403, RuleScope::denied($by) ?? 'كتابةُ القواعد لمن يكتب الملفَّ القانوني');
     }
 
-    /** @template T @param callable(LawRuleVersion, LawPack): T $do @return T */
+    /**
+     * @template T
+     *
+     * @param  callable(LawRuleVersion, LawPack): T  $do
+     * @return T
+     */
     private static function onVersion(LawRuleVersion $v, callable $do): mixed
     {
         $p = $v->rule()->firstOrFail()->pack()->firstOrFail();
@@ -460,7 +465,12 @@ final class RuleDesk
         return self::locked($p, fn () => $do(LawRuleVersion::with('rule.pack')->findOrFail($v->id), $p));
     }
 
-    /** @template T @param callable(): T $do @return T */
+    /**
+     * @template T
+     *
+     * @param  callable(): T  $do
+     * @return T
+     */
     public static function locked(LawPack $p, callable $do): mixed
     {
         return DB::transaction(function () use ($p, $do) {

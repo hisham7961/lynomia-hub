@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Web;
 use App\Http\Controllers\Controller;
 use App\Models\Flow;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 /** باني مسارات العمل — «عندما يحدث كذا ← افعل كذا» بلا كود (للمالكين) */
 class FlowController extends Controller
@@ -118,7 +119,8 @@ class FlowController extends Controller
 
         $ids = Flow::all()->filter(fn ($f) => $this->groupOf($f->module) === $d['g'])->pluck('id');
         abort_if($ids->isEmpty(), 422, 'لا مسارات في هذه المجموعة');
-        Flow::whereIn('id', $ids)->update(['enabled' => $d['do'] === 'on']);
+        // نموذجاً نموذجاً: تشغيلُ ما يرسل إلى الخارج قرارٌ يُسجَّل لكلِّ مسار (`Outward`)
+        DB::transaction(fn () => Flow::whereIn('id', $ids)->orderBy('id')->get()->each(fn (Flow $f) => $f->update(['enabled' => $d['do'] === 'on'])));
         hub_audit($d['do'] === 'on' ? 'تفعيل مسارات' : 'تعطيل مسارات', 'autos', null, $d['g'] . ' — ' . $ids->count() . ' مسار');
 
         return back()->with('ok', ($d['do'] === 'on' ? '✅ فُعّلت ' : '⏸ عُطّلت ')
