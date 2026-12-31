@@ -41,4 +41,15 @@ class StockReviewTest extends TestCase
         $this->post(route('companystock.minimum'), ['company' => $this->co->id, 'item' => $key, 'minimum' => '10'])->assertRedirect()->assertSessionHas('ok');
         $this->assertStringNotContainsString('لا بيعَ في آخر 90 يوماً', $page(), 'وبعده يقول إنه لم يُبع، وقد بيع أمس');
     }
+
+    public function test_صنفٌ_لم_يُبع_منه_شيءٌ_يصير_بيعُه_غيرَ_معلومٍ_متى_كُتب_له_حدّ(): void
+    {
+        $this->order('2026-08-01', [[11, '1', ['quantity' => '5']]]);
+        $u = $this->reader([$this->co->id], self::EDITS);
+        $key = "p:{$this->src->connection_id}:11";
+        $sold = fn () => preg_match('~<dt>بيع في \d+ يوماً</dt><dd>\s*(.*?)\s*</dd>~su', (string) $this->actingAs($u)->get(route('companystock.item', ['company' => $this->co->id, 'item' => $key]))->assertOk()->getContent(), $m) ? $m[1] : null;
+        $this->assertSame('0', $sold());
+        $this->post(route('companystock.minimum'), ['company' => $this->co->id, 'item' => $key, 'minimum' => '10'])->assertRedirect()->assertSessionHas('ok');
+        $this->assertSame('0', $sold());
+    }
 }
