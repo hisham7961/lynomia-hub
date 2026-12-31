@@ -108,7 +108,8 @@
 </div>
 
 {{-- ٤: القوائم --}}
-<nav class="dfr-books" aria-label="القوائم">@foreach (\App\Support\Insights\Books\BooksScreen::statements($books) as $k => [$n, $ask])<a href="{{ route('companybooks.statement', ['kind' => $k] + $keep) }}"><b>{{ $n }}</b><small>{{ $ask }}</small></a>@endforeach</nav>
+<nav class="dfr-books" aria-label="القوائم">@foreach (\App\Support\Insights\Books\BooksScreen::statements($books) as $k => [$n, $ask])<a href="{{ route('companybooks.statement', ['kind' => $k] + $keep) }}"><b>{{ $n }}</b><small>{{ $ask }}</small></a>@endforeach
+    @if (\App\Support\Platform\CompanyFeatures::on(\App\Support\Insights\Books\Audit\BooksAudit::FEATURE, $f['company']))<a href="{{ route('companybooks.audit', ['company' => $f['company']]) }}"><b>تدقيق الدفاتر</b><small>ما الذي لا يوافق بعضُه بعضاً</small></a>@endif</nav>
 
 @include('companybooks._source', ['of' => [$p, $a['receivable'], $rc, $c]])
 @endif

@@ -44,6 +44,10 @@ use Illuminate\Support\Facades\Route;
     Route::get('ops/books/aging', [Books::class, 'aging'])->name('mobile.ops.books.aging');
     Route::get('ops/books/lines', [Books::class, 'lines'])->name('mobile.ops.books.lines');
     Route::get('ops/books/receipts', [Books::class, 'receipts'])->name('mobile.ops.books.receipts');
+    // تدقيقُ الدفاتر: الملاحظةُ بمستندها وقرارُ الإنسان فيها
+    Route::get('ops/books/audit', [Finance::class, 'audit'])->name('mobile.ops.books.audit');
+    Route::get('ops/books/audit/{id}', [Finance::class, 'auditFinding'])->whereUuid('id')->name('mobile.ops.books.audit.finding');
+    Route::post('ops/books/audit/{id}/decision', [Finance::class, 'decideFinding'])->whereUuid('id')->name('mobile.ops.books.audit.decide');
     // جودةُ المصادر والمطابقةُ مع أودو
     Route::get('ops/sources', [Finance::class, 'sources'])->name('mobile.ops.sources');
     Route::get('ops/sources/months', [Finance::class, 'sourceMonths'])->name('mobile.ops.sources.months');

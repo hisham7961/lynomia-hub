@@ -127,6 +127,12 @@ use Illuminate\Support\Facades\Route;
         Route::get('receipts', 'receipts')->name('receipts');
         Route::get('export/{what}', 'export')->middleware('throttle:30,1')->name('export');
     });
+    // تدقيقُ الدفاتر: الملاحظاتُ وما فُحص، والقرارُ لمن يحرّر القيود
+    Route::controller(\App\Http\Controllers\Web\BooksAuditController::class)->prefix('company-books/audit')->name('companybooks.')->group(function () {
+        Route::get('/', 'index')->name('audit');
+        Route::get('{id}', 'show')->whereUuid('id')->name('finding');
+        Route::post('{id}', 'decide')->whereUuid('id')->middleware('throttle:60,1')->name('decide');
+    });
     // إلى أين نتجه: الموازنةُ والتوقعُ والنقدُ القادم و«ماذا لو». الحارسُ `Outlook::companies`، وكلُّ قسمٍ بباب مصدره
     Route::controller(\App\Http\Controllers\Web\CompanyOutlookController::class)->prefix('company-outlook')->name('companyoutlook.')->group(function () {
         Route::get('/', 'index')->name('index');

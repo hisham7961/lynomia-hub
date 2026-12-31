@@ -303,7 +303,7 @@ return [
                         'synonyms' => ['sales', 'مبيعات', 'مبيعات الشركة', 'المبيعات المؤكدة', 'المفوتر', 'company sales', 'odoo sales']],
                     ['type' => 'center', 'route' => 'companybooks.index', 'guard' => 'company_books', 'importance' => 'secondary',
                         'key' => 'companybooks', 'label' => 'دفاتر الشركة', 'icon' => '📒',
-                        'route_prefix' => 'companybooks', 'routes' => ['companybooks.index', 'companybooks.statement', 'companybooks.aging', 'companybooks.lines', 'companybooks.receipts'],
+                        'route_prefix' => 'companybooks', 'routes' => ['companybooks.index', 'companybooks.statement', 'companybooks.aging', 'companybooks.lines', 'companybooks.receipts', 'companybooks.audit', 'companybooks.finding'],
                         'synonyms' => ['books', 'دفاتر', 'دفاتر الشركة', 'قائمة الدخل', 'الميزانية العمومية', 'ميزان المراجعة', 'أعمار الذمم', 'التحصيل', 'company books', 'balance sheet', 'aged receivables']],
                     ['type' => 'center', 'route' => 'companycustomers.index', 'guard' => 'company_sales', 'importance' => 'secondary',
                         'key' => 'companycustomers', 'label' => 'عملاؤنا ومن نخسره', 'icon' => '👥',
