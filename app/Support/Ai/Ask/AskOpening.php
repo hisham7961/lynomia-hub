@@ -58,6 +58,9 @@ final class AskOpening
     /** يحفظ السؤالَ وجوابَه في محادثته ويعيدها. `null`: لا تُحفظ، أو محاها صاحبُها والجوابُ في الطريق */
     public function record(User $u, array $result): ?AskThread
     {
+        // ملفٌّ لم يُقرأ لا يُحفظ سؤالُه: متابعتُه كانت تُسأل بلا الملفّ ولا يُقال
+        if ($this->upload !== null && $this->file === null) return $this->current();
+
         return AskMemory::record($u, $this->current(), $this->question, $result, $this->about, $this->file);
     }
 

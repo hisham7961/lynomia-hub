@@ -25,7 +25,7 @@ final class SalesForecastTool extends OutlookTool
         $to = static::link($o);
         $m = [];
         $add = function (string $label, ?string $v, string $means, string $from, string $until) use (&$m, $r, $to) {
-            if ($v !== null) $m[] = new MeasuredValue($label, $v, 'currency', (string) $r['currency'], $to, $means, ['from' => $from . '-01', 'to' => $until . '-' . \App\Support\Metrics\Planning\History::daysIn($until)], (string) $r['as_of'], str_starts_with($label, 'متوقَّع'));
+            if ($v !== null) $m[] = new MeasuredValue($label, $v, 'currency', (string) $r['currency'], $to, $means, ['from' => $from . '-01', 'to' => $until . '-' . \App\Support\Metrics\Planning\History::daysIn($until)], self::through($r), str_starts_with($label, 'متوقَّع'));
         };
         [$first, $end] = [$r['months'][0]['month'], $r['months'][11]['month']];
         $rows = [];

@@ -130,7 +130,7 @@ final class WaitingTool implements AskTool
             }
             if ($title !== null) $refs[] = $t['module'] . ':' . $t['id'];
             $items[] = ['kind' => (string) $i['kind'], 'label' => (string) $i['label'], 'title' => $title, 'due' => $i['due'] === null ? null : (string) $i['due'], 'days' => $i['days'], 'bucket' => (int) $i['bucket'],
-                'module' => $title === null ? null : $t['module'], 'id' => $title === null ? null : $t['id'],
+                'module' => $t['module'] ?? self::DUE[$i['kind']][0] ?? null, 'id' => $title === null ? null : $t['id'],
                 // ما له سجلٌّ ولا يفتحه الآن يُحال إلى الصندوق لا إلى بابٍ مغلق
                 'url' => $t !== null && $title === null ? route('portal.me') : (string) $i['url']];
         }

@@ -254,6 +254,8 @@ final class PageWords
                 $to = $start + max($gone, $ends) * $long;
                 [$least, $most] = [min($least, $from), max($most, $to)];
                 $gone = $ends + ($isASpace ? $words * $wide : 0.0);
+                // وما يقوله الرمزُ يُحسب على الصفحة كما يُحسب الرمز
+                $this->letters += max(0, strlen($says) - 4);
                 $letters[] = [$from, $to, $says];
             }
         }

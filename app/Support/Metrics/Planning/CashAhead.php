@@ -62,7 +62,8 @@ final class CashAhead
     /** @var array<string, mixed> */
     private array $facts = [];
 
-    private function __construct(private readonly Books $b, private readonly string $state, private readonly ?string $reason, private readonly ?string $day = null)
+    private function __construct(private readonly Books $b, private readonly string $state, private readonly ?string $reason, private readonly ?string $day = null,
+        private readonly ?string $through = null)
     {
     }
 
@@ -89,7 +90,7 @@ final class CashAhead
         if (Settling::days($day, Track::yesterday()) > Track::STALE_DAYS) return new self($b, Unavailable::SOURCE_BEHIND, "الدفترُ المستوردُ واقفٌ عند {$day}، فلا يُبنى عليه ما يأتي");
         $cash = Cash::at($b, $day);
         if ($cash['state'] !== 'ok') return new self($b, $cash['state'], $cash['reason']);
-        $c = new self($b, 'ok', null, $day);
+        $c = new self($b, 'ok', null, $day, $w->through);
         $c->load($cash, $w->held);
 
         return $c;
@@ -272,7 +273,7 @@ final class CashAhead
     public function run(?Levers $x = null): array
     {
         $x ??= Levers::none();
-        $out = ['state' => $this->state, 'reason' => $this->reason, 'currency' => $this->isOk() ? $this->b->currency : null, 'as_of' => $this->day, 'opening' => null, 'floor' => null, 'past' => [], 'weeks' => [], 'days' => [],
+        $out = ['state' => $this->state, 'reason' => $this->reason, 'currency' => $this->isOk() ? $this->b->currency : null, 'as_of' => $this->day, 'complete_through' => $this->through, 'opening' => null, 'floor' => null, 'past' => [], 'weeks' => [], 'days' => [],
             'recorded' => null, 'expected' => null, 'expected_reason' => null, 'stuck' => null, 'gaps' => [], 'notes' => [], 'same' => [], 'twice' => [], 'items' => [], 'basis' => []];
         if (! $this->isOk()) return $out;
 
