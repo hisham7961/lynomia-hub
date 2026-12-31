@@ -73,7 +73,7 @@ class LawDividendsReviewTest extends TestCase
         $this->rewrite($salem, '20', ['from' => '2024-01-01'], true);
         $this->rewrite($huda, '80', ['from' => '2024-01-01'], true);
         $html = $this->actingAs($this->clerk)->get(route('m.show', ['acts', $this->act->id]))->assertOk()->getContent();
-        preg_match('#<b>سالم الراشد</b><small>يملك.*?</li>#us', (string) $html, $m);
+        preg_match('#<b>(?:<bdi>)?سالم الراشد(?:</bdi>)?</b><small>يملك.*?</li>#us', (string) $html, $m);
         $this->assertStringContainsString('200.000', $m[0]);
         $this->assertStringNotContainsString('وكُتب أنها دُفعت كلُّها', $m[0]);
         $this->assertStringContainsString('400.000', $m[0]);

@@ -1332,6 +1332,7 @@
     "App\\Support\\Law\\LetterPage",
     "App\\Support\\Law\\LetterRules",
     "App\\Support\\Law\\LinkDesk",
+    "App\\Support\\Law\\Payee",
     "App\\Support\\Law\\SpendPaper",
     "App\\Support\\Mdm\\IntuneMdmProvider",
     "App\\Support\\Mdm\\JamfMdmProvider",

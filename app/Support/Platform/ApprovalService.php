@@ -263,10 +263,13 @@ class ApprovalService
                         'في هذا الطلب سرٌّ شُفِّر بمفتاح تطبيقٍ ليس على هذا الخادم. اذكر المفتاح السابق في APP_PREVIOUS_KEYS ثم اعتمده، '
                         . 'أو ارفضه ليُقدَّم من جديد. لم يُنفَّذ شيء.');
                 }
+                $was = $m->getRawOriginal();
                 $did = app(ModuleController::class)->applyApprovedPayload($def, (string) $ap->mod, $m, $payload);
             }
 
-            self::seal($ap, 'معتمد', $approver, [], $input, step: $step);
+            // الأثرُ باسم من نفّذ، وما تغيّر كتبه الطالبُ أيضاً: تُحفظ أعمدتُه (`Law\Hands`)
+            $more = isset($was) ? ['meta' => ['wrote' => array_values(array_filter(array_keys($m->getRawOriginal()), fn (string $c) => $m->getRawOriginal($c) !== ($was[$c] ?? null)))] + (array) $ap->meta] : [];
+            self::seal($ap, 'معتمد', $approver, $more, $input, step: $step);
             TwoPeople::recordOwner($approver, 'approvals', $ap, 'معتمد');
             $but = $held ? ' — ولم يُكتب ما لا يملك المعتمِدُ كتابتَه (' . Counted::of($held, 'field') . ')' : '';
             self::tellRequester($ap, $approver, match (true) {

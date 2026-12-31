@@ -238,9 +238,7 @@ class User extends Authenticatable
     /** صلاحية على وحدة: v=عرض a=إضافة e=تعديل d=حذف */
     public function can2(string $module, string $action): bool
     {
-        if ($this->isOwner()) return true;
-        $m = $this->role?->matrix[$module] ?? null;
-        return (bool) ($m[$action] ?? false);
+        return hub_can($this, $module, $action);
     }
 
     public function flag(string $f): bool

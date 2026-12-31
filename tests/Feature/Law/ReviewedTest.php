@@ -197,14 +197,14 @@ class ReviewedTest extends TestCase
         $now = Dividends::of($clerk, $a->fresh());
         $this->assertSame([1, false, '0'], [$now['stray'], $now['payable'], $now['owners'][0]['paid']]);
         $pay((string) $huda->id, '100')->assertSessionHasErrors('do');
-        $this->actingAs($clerk)->get(route('m.show', ['acts', $a->id]))->assertOk()->assertSee('لغير ملّاك يوم القرار')->assertDontSee('name="owner"', false);
+        $this->actingAs($clerk)->get(route('m.show', ['acts', $a->id]))->assertOk()->assertSee('لا يُعرف لمن هي من ملّاك يوم القرار')->assertDontSee('name="owner"', false);
         $this->assertSame(1, LegalDividendPayment::count());
     }
 
     public function test_two_holdings_of_one_person_are_paid_as_one(): void
     {
         $this->linked($e = $this->entity(), $this->co);
-        $own = fn (string $share, string $from) => $this->fact($e, 'shareholder', ['name' => 'سالم الراشد', 'percentage' => $share], $from);
+        $own = fn (string $share, string $from) => $this->fact($e, 'shareholder', ['name' => 'سالم الراشد', 'identifier' => '285010112345', 'percentage' => $share], $from);
         [$one, $two] = [$own('30', '2024-01-01'), $own('70', '2025-01-01')];
         $a = $this->approved($this->minutes(['kind' => GovernanceAct::DIVIDEND, 'amount' => '1000.000', 'currency' => 'د.ك']));
         $clerk = $this->secretary();

@@ -137,14 +137,17 @@ class RoleController extends Controller
     {
         if ($role->is_owner) {
             return ['v' => count(hub_modules()), 'e' => count(hub_modules()),
-                    'd' => count(hub_modules()), 'fields' => 0, 'owner' => true];
+                    'd' => count(hub_modules()), 'fields' => 0, 'owner' => true, 'opens' => []];
         }
 
         $mx = is_array($role->matrix) ? $role->matrix : (json_decode($role->matrix ?? '[]', true) ?: []);
         $fr = is_array($role->field_rules) ? $role->field_rules : (json_decode($role->field_rules ?? '[]', true) ?: []);
+        // ما يفتحه فعلاً لحاملٍ لا قيدَ على حسابه: خانةُ وحدةٍ على مستوى الشركة لا تنفع دوراً محصوراً بمشاريعه
+        $holder = (new User)->setRelation('role', $role)->setRelation('memberships', collect());
+        foreach ($mx as $m => $ops) $mx[$m] = array_filter((array) $ops, fn ($x, $op) => ! empty($x) && hub_can($holder, (string) $m, (string) $op), ARRAY_FILTER_USE_BOTH);
         $count = fn (string $op) => count(array_filter($mx, fn ($m) => ! empty($m[$op])));
 
-        return ['v' => $count('v'), 'e' => $count('e'), 'd' => $count('d'), 'owner' => false,
+        return ['v' => $count('v'), 'e' => $count('e'), 'd' => $count('d'), 'owner' => false, 'opens' => $mx,
                 'fields' => collect($fr)->sum(fn ($f) => count(array_filter((array) $f)))];
     }
 

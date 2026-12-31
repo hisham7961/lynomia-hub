@@ -76,13 +76,32 @@ final class Ownership
         return FactShape::decimal($f->said()['percentage'] ?? null) ?? BigDecimal::zero();
     }
 
-    /** أهما مالكٌ واحد؟ بكيانه عندنا، ثم برقم هويّته، ثم باسمه كما يُقرأ. ورقمان مختلفان شخصان @param array<string, string> $a @param array<string, string> $b */
+    /** أهما مالكٌ واحد؟ بكيانه عندنا، ثم برقم هويّته. والاسمُ لا يكفي @param array<string, string> $a @param array<string, string> $b */
     public static function isSameHolder(array $a, array $b): bool
     {
-        $plain = fn (?string $x) => preg_replace('/[^\p{L}\p{N}]+/u', '', mb_strtolower(Digits::latin((string) $x))) ?? '';
-        foreach (['holder_entity_id', 'identifier'] as $k) if (filled($a[$k] ?? null) && filled($b[$k] ?? null)) return $plain($a[$k]) === $plain($b[$k]);
+        return self::meets($a, $b) === true;
+    }
 
-        return $plain($a['name'] ?? null) !== '' && $plain($a['name'] ?? null) === $plain($b['name'] ?? null);
+    /** أيُعرف أنهما اثنان؟ كيانان أو رقمان مختلفان @param array<string, string> $a @param array<string, string> $b */
+    public static function isAnotherHolder(array $a, array $b): bool
+    {
+        return self::meets($a, $b) === false;
+    }
+
+    /** @param array<string, string> $a @param array<string, string> $b @return ?bool فراغٌ: ليس عليهما ما يُقابَل به */
+    private static function meets(array $a, array $b): ?bool
+    {
+        foreach (['holder_entity_id', 'identifier'] as $k) if (($x = self::mark($a, $k)) !== '' && ($y = self::mark($b, $k)) !== '') return $x === $y;
+
+        return null;
+    }
+
+    /** الرقمُ كما يُقابَل: بأرقامٍ لاتينيّةٍ وبلا مسافات. وما لا رقمَ فيه («لا يوجد»، «—») ليس هويّة @param array<string, string> $v */
+    private static function mark(array $v, string $k): string
+    {
+        $x = mb_strtolower((string) preg_replace('/[\s\p{Cf}]+/u', '', Digits::latin((string) ($v[$k] ?? ''))));
+
+        return preg_match('/[1-9]/', $x) === 1 ? $x : '';
     }
 
     /** @param array<string, string> $v */

@@ -46,7 +46,9 @@ final class EntityDesk
 
         return DB::transaction(function () use ($by, $v, $in, $for) {
             self::unique($v, null);
-            $e = LegalEntity::create($v + ['notes' => self::notes($in), 'created_by' => $by->id]);
+            $e = new LegalEntity($v + ['notes' => self::notes($in), 'created_by' => $by->id]);
+            if (hub_has_col('legal_entities', 'meta')) $e->meta = ['identity' => self::print($e)];
+            $e->save();
             // لا شركةَ متحقَّقةً تفتحه بعد، فيصله كاتبُه باسمه. وتنتهي منحتُه حين تفتحه شركتُه
             if (! hub_is_owner($by)) LegalEntityGrant::create(['legal_entity_id' => $e->id, 'user_id' => $by->id, 'kind' => 'creator', 'areas' => array_keys(LegalEntityGrant::AREAS), 'purpose' => 'بدأ هذا الملفَّ', 'starts_on' => today()]);
             LawLog::write(self::AUDIT, $e, 'بدء الملفّ');
@@ -67,6 +69,7 @@ final class EntityDesk
         return DB::transaction(function () use ($by, $e, $in, $from, $reason) {
             $e = LegalEntity::whereKey($e->id)->lockForUpdate()->firstOrFail();
             $was = self::said($e);
+            $known = self::isKnown($e);
             $v = self::checked($by, $in, $e);
             $e->fill($v + ['notes' => array_key_exists('notes', $in) ? self::notes($in) : $e->notes]);
             $moved = array_keys(array_diff_assoc(array_map('strval', self::said($e)), array_map('strval', $was)));
@@ -81,7 +84,11 @@ final class EntityDesk
             self::refuse(! $isDraft && $e->status === 'draft', 'status', 'خرج الملفُّ من المسودة، فلا يعود إليها.');
             if (! $isDraft) $from === null ? self::refuse(mb_strlen(trim((string) $reason)) < 5, 'reason', 'اكتب ما الخطأ الذي تصحّحه.') : self::keep($by, $e, $was, $from);
             // ومن كتب هويّتَه لا يتحقّق وحدَه من أنها هويّةُ الشركة (`Hands::onLink`)
-            if (hub_has_col('legal_entities', 'meta')) TwoPeople::stamp($e, 'prepared_by', $by, add: true);
+            if (hub_has_col('legal_entities', 'meta')) {
+                TwoPeople::stamp($e, 'prepared_by', $by, add: true);
+                // وما كان لا يُعرف كاتبُه يبقى كذلك: كُتب بعضُه الآن لا كلُّه
+                if ($known) $e->meta = ['identity' => self::print($e)] + (array) $e->meta;
+            }
             $e->save();
             LawLog::write(self::AUDIT, $e, ($isDraft ? 'كتابة: ' : ($from === null ? 'تصحيح: ' : "تغيير من {$from}: ")) . implode('، ', array_map(fn ($f) => self::SAYS[$f], $moved)), $isDraft || $from !== null ? [] : ['reason' => hub_fit($reason, 300)]);
 
@@ -111,6 +118,18 @@ final class EntityDesk
         foreach (array_keys(self::SAYS) as $f) $out[$f] = in_array($f, ['formed_on', 'dissolved_on'], true) ? $e->$f?->toDateString() : ($e->$f === null ? null : (string) $e->$f);
 
         return $out;
+    }
+
+    /** أيُعرف من كتب هويّتَه كما هي الآن؟ ما كُتب قبل أن يُحفظ كاتبُه، أو أعادته نسخةٌ احتياطيّة، لا يُعرف */
+    public static function isKnown(LegalEntity $e): bool
+    {
+        return $e->created_by !== null && hash_equals((string) ($e->meta['identity'] ?? ''), self::print($e));
+    }
+
+    /** بصمةُ ما يُقابَل بهويّة الشركة، ساعةَ كتبه من نعرفه */
+    private static function print(LegalEntity $e): string
+    {
+        return hash('sha256', (string) json_encode(array_values(array_diff_key(self::said($e), array_flip(['kind', 'status', 'currency', 'dissolved_on'])))));
     }
 
     /** الكيانُ كما كان في يوم. نسخةٌ للقراءة، فلا يُحفظ اسمٌ قديمٌ فوق القائم */

@@ -46,7 +46,10 @@ final class ModuleGate
     /** أيقرأ شركاتِه كلَّها، لا مشاريعَ أو عملاءَ منها؟ */
     public static function isWhole(User $u): bool
     {
-        return PerRequest::once('law.whole.' . $u->id, fn () => ! hub_is_client($u) && ! hub_scoped($u) && hub_client_ids($u) === null);
+        $ask = fn () => ! hub_is_client($u) && ! hub_scoped($u) && hub_client_ids($u) === null;
+
+        // ما لم يُحفظ لا معرّفَ له يفرّقه عن غيره، ومن يُسأل عنه بدورٍ مقترحٍ ليس كما هو بدوره
+        return ! $u->exists ? $ask() : PerRequest::once('law.whole.' . $u->id . ':' . md5((string) json_encode([$u->role?->is_owner, $u->role?->scope, $u->clients, $u->account_type])), $ask);
     }
 
     /** الشركاتُ المفعَّلةُ لهذه الوحدة، أو null لوحدةٍ بلا قدرة @return list<string>|null */
