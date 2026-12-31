@@ -27,6 +27,7 @@ class HubBackup extends Command
         // قواعدُ وصولِ الوثائقِ على مستوى المورد (Permissions 360 · وثائق): حَوكمةٌ صريحةٌ
         // لا تُشتَقُّ من شيء — تُنسخ خاماً وإلا استُعيدت المنشأةُ بلا سماحاتِ/منعِ الوثائقِ الفردية.
         'document_access_rules',
+        'stock_minimums',   // حدٌّ أدنى كتبه إنسان: لا يعود من أودو
         'journal_lines', 'payroll_lines', 'attachments',
         'contract_signers', 'contract_events', 'contract_approval_steps',
         // سيرةُ كلِّ طلب: من قدّمه وحسمه وما رُفض من المحاولات — تاريخٌ لا يُشتَقّ
@@ -305,6 +306,7 @@ class HubBackup extends Command
         // (المرحلة ٢ · AskMemory) ذاكرةُ «اسأل Hub»: نصوصٌ مشفَّرةٌ لأصحابها بمقصِّ عمر (ask.memory_days)
         // — نسخُها يُبقي أسئلةً حسّاسةً بعد أن يمحوها أصحابُها أو المقصّ، فلا تُنسخ عمداً.
         'ask_threads', 'ask_turns',
+        'outside_visits',   // سجلُّ زياراتٍ خارجيّةٍ بمقصِّ عمر (Door)
         // (المرحلة ٤ · Brain) متّجهاتُ العقل الثاني: مشتقّةٌ من السجلّات تُعاد بـhub:brain — لا تُستعاد من نسخة
         'ai_embeddings',
         // (بندُ الدَّين #15 · AUTH-08) تجزيءاتُ كلماتِ المرور **السابقة**: نسخُها يُطيل عمرَ

@@ -4,7 +4,7 @@
 <div class="hero">
     <div>
         <h2>🔁 متابعاتي <span class="bdg i">🤖 مساعد Hub</span></h2>
-        <div class="sub">ما وعدتَ به في تقاريرك. يُغلق وحدَه بالدليل، أو بردّك بنقرة.</div>
+        <div class="sub">ما وعدتَ به في تقاريرك، أو أُسند إليك في محضر، أو وعدتَ به في تعليق. يُغلق وحدَه بالدليل، أو بردّك بنقرة.</div>
     </div>
     @if (\App\Support\Ai\FollowUp\FollowUp::teamUserIds(auth()->user()) !== [])
         <a class="btn ghost sm" href="{{ route('followups.team') }}">👥 متابعات فريقي</a>
@@ -28,7 +28,8 @@
             <span class="sub">قلتَه في {{ $c->said_on?->toDateString() }} · الموعد {{ $c->due_on?->toDateString() }}
                 @if ($c->asked_count) · سُئلتَ {{ $c->asked_count }} مرّة @endif</span>
         </div>
-        @if ($c->quote)<blockquote>«{{ $c->quote }}» — <a href="{{ route('m.show', ['updates', $c->source_id]) }}">التقرير</a></blockquote>@endif
+        @php $at = \App\Support\Ai\FollowUp\CommitmentsElsewhere::where(auth()->user(), $c); @endphp
+        @if ($c->quote && $at['url'])<blockquote>«{{ $c->quote }}» — <a href="{{ $at['url'] }}">{{ $at['link'] }}</a></blockquote>@endif
         <div class="acts2">
             @foreach (['done' => '✓ أُنجز', 'working' => '⏳ ما زال جارياً', 'dropped' => '✗ أُلغي', 'wrong' => '🚫 لم يكن التزاماً'] as $a => $label)
                 <form method="POST" action="{{ route('followups.answer', $c->id) }}" class="inline">@csrf

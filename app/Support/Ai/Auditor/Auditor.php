@@ -3,6 +3,7 @@
 namespace App\Support\Ai\Auditor;
 
 use App\Models\AiFinding;
+use App\Support\Ai\Auditor\Detectors\BooksFindings;
 use App\Support\Ai\Auditor\Detectors\CopiedReport;
 use App\Support\Ai\Auditor\Detectors\DecisionWithoutTask;
 use App\Support\Ai\Auditor\Detectors\HoursWithoutProgress;
@@ -38,6 +39,7 @@ final class Auditor
             new RepeatedBlocker(),
             new HoursWithoutProgress(),
             new DecisionWithoutTask(),
+            new BooksFindings(),
             // كواشفُ الذكاء (A2) — تعمل فقط حين `AuditorAi::whyNot() === null`
             new ReportQuality(),
             new SemanticBlocker(),

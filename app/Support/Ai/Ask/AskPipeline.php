@@ -8,6 +8,7 @@ use App\Support\Ai\Ask\Tools\AskToolRegistry;
 use App\Support\Ai\Ask\Tools\ReadAttachment;
 use App\Support\Ai\Benchmark\SampleCompany;
 use App\Contracts\AskGenerator;
+use App\Models\User;
 use Illuminate\Support\Str;
 use App\Support\Ai\Governance\AiGovernance;
 use App\Support\Ai\Governance\AiPolicy;
@@ -62,7 +63,7 @@ final class AskPipeline
 {
     /** شكلُ الجوابِ الموحَّد — لا شكلَ يُخترَع في متحكّمٍ ولا قالب */
     public const SHAPE = ['ok', 'answer', 'sources', 'failure', 'message',
-                          'partial', 'budget', 'meta'];
+                          'partial', 'budget', 'meta', 'blocks'];
 
     /** **الأدواتُ الكاتبةُ: لا شيء.** ثابتٌ يُقرأ ويُختبَر لا تعليقٌ يُنسى */
     public const WRITE_TOOLS = [];
@@ -156,6 +157,9 @@ final class AskPipeline
          */
         $gov = AiGovernance::context($u, (string) $profile->key, 'ask', $correlation);
         $gov['hub_allowed'] = true;
+        // المهلةُ تبدأ مع السؤال وتُحمَل إلى النداء نفسِه، وقياسُ النماذج له ميزانيّتُه (C-017)
+        $watch = $sample === null && $u instanceof User ? new AskWatch($u, AskPolicy::deadline()) : null;
+        if ($watch !== null) $gov['until'] = $watch->until;
 
         $verdict = AiPolicy::evaluate($gov);
         if (! $verdict['allowed']) {
@@ -249,6 +253,18 @@ final class AskPipeline
         }
 
         for ($step = 0; $step < $maxSteps; $step++) {
+            // ── لا تبدأ دورةٌ لا تكفيها بقيّةُ المهلة، ولا تبدأ لمن تغيّر حقُّه ──
+            $stop = match (true) {
+                $watch === null => null,
+                ! $watch->sameReader() => AskFailures::RIGHTS_CHANGED,
+                ! $watch->hasTime() => AskFailures::TIMEOUT,
+                default => null,
+            };
+            if ($stop === AskFailures::TIMEOUT && $draft !== null) break;   // الجوابُ الأوّلُ يُنقّى أدناه، لا يضيع
+            if ($stop !== null) {
+                return self::fail($stop, $correlation, $started, $gen, ['requested' => $requested, 'denied' => $denied, 'usage' => $usage,
+                    'profile' => (string) $profile->key, 'executed' => $executed, 'ctx' => $ctx]);
+            }
             if ($progress) $progress(['stage' => 'think', 'step' => $step + 1]);
             $envelope = $ctx->render();
 
@@ -363,6 +379,12 @@ final class AskPipeline
         }
 
         if ($draft !== null && trim((string) $answer) === '') [$answer, $cited, $truncatedAnswer] = $draft;
+
+        // ── ومن سُحب حقُّه والنموذجُ يكتب لا يصله ما قُرئ قبل السحب ──
+        if ($watch !== null && ! $watch->sameReader()) {
+            return self::fail(AskFailures::RIGHTS_CHANGED, $correlation, $started, $gen, ['requested' => $requested, 'denied' => $denied,
+                'usage' => $usage, 'profile' => (string) $profile->key, 'executed' => $executed, 'ctx' => $ctx]);
+        }
 
         if ($answer === null) {
             return self::fail(AskFailures::TOOL_BUDGET, $correlation, $started, $gen,
@@ -500,6 +522,7 @@ final class AskPipeline
             'partial' => $partial,
             'budget'  => $budget,
             'meta'    => self::requestMeta($correlation, $started, $gen, (string) $profile->key, $usage),
+            'blocks'  => $sample !== null ? [] : AskBlocks::of($ctx->readings(), array_map('intval', $cited)),
         ];
     }
 
@@ -616,6 +639,7 @@ final class AskPipeline
             'budget'  => $budget,
             'meta'    => self::requestMeta($correlation, $started, $gen, null,
                 (array) ($extra['usage'] ?? [])),
+            'blocks'  => [],
         ];
     }
 

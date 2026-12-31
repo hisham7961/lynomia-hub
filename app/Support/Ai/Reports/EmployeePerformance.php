@@ -402,7 +402,7 @@ final class EmployeePerformance
         if ($n['summary'] === '' && array_sum(array_map('count', array_intersect_key($n, self::SECTIONS))) === 0) {
             return ['ok' => false, 'code' => AskFailures::MODEL_NO_OUTPUT];
         }
-        if (($notes = CheckList::notes(implode("\n", Arr::flatten($n)), $payload)) !== []) $n['notes'] = $notes;
+        if (($notes = CheckList::notes(implode("\n", Arr::flatten($n)), $payload, [], [], $n['recommendations'])) !== []) $n['notes'] = $notes;
 
         return ['ok' => true, 'narrative' => $n, 'model' => $res['model'] ?? null];
     }

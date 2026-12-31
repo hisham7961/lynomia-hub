@@ -28,7 +28,7 @@ final class BooksProfitTool extends BooksTool
     {
         return [
             'description' => 'الربحُ في دفاتر شركةٍ كما رُحّلت في أودو: الإيرادُ والتكلفةُ والمصروفاتُ والربح، مقابلَ فترةٍ مماثلة، والحساباتُ الأكثرُ تغيّراً. '
-                . '**استعملها لكلِّ سؤالٍ عن الربح أو الخسارة أو المصروفات في الدفاتر.** بلا فترةٍ تقرأ الشهرَ الماضي كاملاً. و`year` هي السنةُ الماليّة حتى أمس.',
+                . '**استعملها لكلِّ سؤالٍ عن الربح أو الخسارة أو المصروفات في الدفاتر، ولـ«إيراد الشهر مقارنةً بالسابق»: المجموعان وفرقُهما محسوبان.** بلا فترةٍ تقرأ الشهرَ الماضي كاملاً. و`year` هي السنةُ الماليّة حتى أمس.',
             'properties' => ['period' => ['type' => 'string', 'enum' => self::PERIODS], 'from' => ['type' => 'string', 'description' => 'YYYY-MM-DD — ومعه `to`، بدلَ `period`'], 'to' => ['type' => 'string', 'description' => 'YYYY-MM-DD'],
                 'comparison' => ['type' => 'string', 'enum' => array_keys(DateRange::MODES)], 'company' => self::COMPANY],
         ];
@@ -76,6 +76,12 @@ final class BooksProfitTool extends BooksTool
             count($rows) > self::ACCOUNTS, ['companies' => [$b->companyId], 'names' => false]);
     }
 
+    /** بمنازل العملة. وطرفٌ مجهولٌ لا فرقَ له */
+    private static function minus(?string $now, ?string $before): ?string
+    {
+        return $now === null || $before === null ? null : (string) BigDecimal::of($now)->minus($before);
+    }
+
     /** @param array<string, mixed> $p @return list<MeasuredValue> */
     private function measured(array $p, string $source): array
     {
@@ -93,6 +99,7 @@ final class BooksProfitTool extends BooksTool
         $add('نسبةُ تغيّر الربح', $f['pct'], 'الفرقُ على الفترة المقابلة', $now, 'percent');
         foreach (['income' => 'إيراد الدفاتر', 'cost_of_sales' => 'تكلفة المبيعات', 'expenses' => 'المصروفات', 'gross' => 'الربح الإجماليّ'] as $k => $label) {
             $add($label, $f[$k], $k === 'gross' ? 'إيرادُ الدفاتر ناقص تكلفة المبيعات' : 'صافي حركة حسابات هذا القسم في الفترة', $now);
+            $add('الفرقُ في ' . $label, self::minus($f[$k], $f['previous'][$k] ?? null), 'الفترةُ المسؤولُ عنها ناقص المقابلة', $now);
             $add($label . ' — الفترةُ المقابلة', $f['previous'][$k] ?? null, $k === 'gross' ? 'إيرادُ الدفاتر ناقص تكلفة المبيعات' : 'صافي حركة حسابات هذا القسم في الفترة', $before);
         }
 

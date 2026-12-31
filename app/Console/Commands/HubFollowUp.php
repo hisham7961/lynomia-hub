@@ -4,6 +4,7 @@ namespace App\Console\Commands;
 
 use App\Support\Ai\FollowUp\CommitmentExtractor;
 use App\Support\Ai\FollowUp\CommitmentResolver;
+use App\Support\Ai\FollowUp\CommitmentsElsewhere;
 use App\Support\Ai\FollowUp\FollowUp;
 use App\Support\Ai\FollowUp\FollowUpSender;
 use Illuminate\Console\Command;
@@ -34,6 +35,9 @@ class HubFollowUp extends Command
         $x = CommitmentExtractor::run($gc, $dry);
         $this->line("الاستخراج: {$x['reports']} تقريراً · {$x['found']} التزاماً جديداً · {$x['calls']} نداءً"
             . ($x['code'] ? " · توقّف: {$x['code']}" : ''));
+
+        $e = CommitmentsElsewhere::run($gc, $dry);
+        $this->line("المحاضر والتعليقات: {$e['read']} قُرئ · {$e['found']} التزاماً جديداً · {$e['calls']} نداءً" . ($e['code'] ? " · توقّف: {$e['code']}" : ''));
 
         $r = CommitmentResolver::run($gc, $dry);
         $this->line("الإغلاقُ بالدليل: {$r['closed']} أُغلق · {$r['deferred']} أُمهل · {$r['calls']} نداءً"

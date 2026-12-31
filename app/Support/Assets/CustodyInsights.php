@@ -15,7 +15,9 @@ use App\Support\Ai\Gateway\AiGateway;
 use App\Support\Ai\GovernedCompletion;
 use App\Support\Ai\Privacy\Sensitivity;
 use App\Support\Ai\Routing\AiPurposes;
+use App\Support\Ai\Verify\Checks\CheckList;
 use App\Support\Platform\Redactor;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
@@ -358,6 +360,8 @@ final class CustodyInsights
         $json = AuditorAi::json(is_string($content) ? $content : '');
         $analysis = $json === null ? null : self::clean($json);
         if ($analysis === null) return ['ok' => false, 'code' => AskFailures::MALFORMED_MODEL_RESPONSE];
+
+        if (($notes = CheckList::notes(implode("\n", Arr::flatten($analysis)), $facts, [], [], $analysis['recommendations'])) !== []) $analysis['notes'] = $notes;
 
         return ['ok' => true, 'analysis' => $analysis, 'model' => (string) ($res['model'] ?? '')];
     }

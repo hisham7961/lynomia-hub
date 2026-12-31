@@ -88,9 +88,16 @@ final class AiLedger
         ]);
         // معرّفُ الصفّ نفسُه هو معرّفُ النداء عند البوّابة، ويُكتب قبل النداء: مسارٌ يموت في وسطه تُعرف كلفتُه بعد (C-006)
         if (self::tracksBills() && ($ctx['call'] ?? true)) $e->forceFill(['call_id' => $e->id]);
+        if (($ctx['route'] ?? []) !== [] && self::tracksRoute()) $e->route = array_values((array) $ctx['route']);
         $e->save();
 
         return $e;
+    }
+
+    /** أوصلت هجرةُ أسباب التخطّي (C-009)؟ */
+    public static function tracksRoute(): bool
+    {
+        return SchemaCache::hasColumn('ai_usage_events', 'route');
     }
 
     /**

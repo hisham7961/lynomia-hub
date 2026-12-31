@@ -4,9 +4,12 @@ namespace App\Support\Ai\Center;
 
 use App\Models\AiModel;
 use App\Models\AiProvider;
+use App\Models\AiUsageEvent;
 use App\Support\Ai\Ask\AskPolicy;
 use App\Support\Ai\Gateway\AiBreaker;
 use App\Support\Ai\Gateway\AiGateway;
+use App\Support\Ai\Governance\AiLedger;
+use App\Support\Ai\Privacy\Sensitivity;
 
 /**
  * **أينَ انقطع الخيط؟** (المرحلة ٢ · W8 · §١١).
@@ -152,6 +155,26 @@ final class AiDiagnostics
         }
 
         return $out;
+    }
+
+    /**
+     * **لماذا أجاب هذا النموذجُ لا الذي قبله؟** (C-009): آخرُ نداءاتٍ سبقها تخطٍّ أو إخفاق، من الدفتر.
+     *
+     * @return list<array{correlation: string, feature: string, model: string, ok: ?bool, at: ?string, skipped: list<array{model: string, why: string}>}>
+     */
+    public static function choices(int $limit = 10): array
+    {
+        if (! AiLedger::tracksRoute()) return [];
+
+        return AiUsageEvent::query()->where('route', '!=', null)->orderByDesc('started_at')->orderByDesc('id')->limit($limit)->get()
+            ->map(fn ($e) => [
+                'correlation' => (string) $e->correlation,
+                'feature' => Sensitivity::FEATURES[(string) $e->feature] ?? (string) $e->feature,
+                'model' => (string) $e->model_name,
+                'ok' => match ((string) $e->status) { 'ok' => true, 'failed' => false, default => null },
+                'at' => $e->started_at?->toDateTimeString(),
+                'skipped' => array_map(fn (array $h) => ['model' => (string) ($h['model'] ?? '—'), 'why' => (string) ($h['why'] ?? '')], array_values((array) $e->route)),
+            ])->all();
     }
 
     /**

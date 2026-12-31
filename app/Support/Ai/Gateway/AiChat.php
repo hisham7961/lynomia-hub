@@ -107,10 +107,11 @@ final class AiChat
      * @param  array  $body              حمولةُ الطلبِ كما بُنيت أعلى
      * @param  int    $maxOutputTokens   **السقفُ المُقرّ** — يُفرَض هنا لا يُقترَح
      * @param  ?string  $callId          معرّفُ النداء كما يُكتب في سجلِّ إنفاق البوّابة (C-006)
+     * @param  ?float   $within          ما بقي من مهلة الطلب بالثواني (C-017): يقصّ مهلةَ القراءة ولا يزيدها
      * @return array{ok:bool, status:?int, failure:?string, cause:?string, data:?array,
      *               error:?string, retry_after:?int, usage:array, ms:int, sent:bool, call_id:?string}
      */
-    public static function complete(array $body, int $maxOutputTokens, ?string $callId = null): array
+    public static function complete(array $body, int $maxOutputTokens, ?string $callId = null, ?float $within = null): array
     {
         $t0 = microtime(true);
 
@@ -132,7 +133,7 @@ final class AiChat
             max(1, $maxOutputTokens)));
         $payload['stream'] = false;
 
-        return self::post($url, $gate, $payload, $t0, $callId);
+        return self::post($url, $gate, $payload, $t0, $callId, $within);
     }
 
     /**
@@ -141,7 +142,7 @@ final class AiChat
      *
      * @param  array{model: string, input: list<string>}  $body
      */
-    public static function embed(array $body, ?string $callId = null): array
+    public static function embed(array $body, ?string $callId = null, ?float $within = null): array
     {
         $t0 = microtime(true);
 
@@ -157,13 +158,14 @@ final class AiChat
                 (string) ($gate['why'] ?? 'وجهةٌ مرفوضة'), $t0, false);
         }
 
-        return self::post($url, $gate, ['model' => (string) $body['model'], 'input' => array_values((array) $body['input'])], $t0, $callId);
+        return self::post($url, $gate, ['model' => (string) $body['model'], 'input' => array_values((array) $body['input'])], $t0, $callId, $within);
     }
 
     /** الإرسالُ وتصنيفُ الردّ — مشتركٌ بين المحادثة والتضمين */
-    private static function post(string $url, array $gate, array $payload, float $t0, ?string $callId): array
+    private static function post(string $url, array $gate, array $payload, float $t0, ?string $callId, ?float $within): array
     {
         $to = AiGateway::timeouts();
+        if ($within !== null) $to['read'] = min($to['read'], max(1, (int) floor($within)));   // بقيّةُ مهلة الطلب
 
         try {
             $res = Http::withOptions(AiGateway::requestOptions($gate['ip'], $url))

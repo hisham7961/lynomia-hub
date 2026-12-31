@@ -160,6 +160,7 @@ class AiCenterController extends Controller
             'section'  => 'diagnostics',
             'chain'    => \App\Support\Ai\Center\AiDiagnostics::chain(),
             'probes'   => \App\Support\Ai\Center\AiDiagnostics::recentProbes(),
+            'choices'  => \App\Support\Ai\Center\AiDiagnostics::choices(),
             'manage'   => \App\Support\Ai\Center\AiAccess::canManage(),
             'recon'    => session('ai.recon'),
         ]);

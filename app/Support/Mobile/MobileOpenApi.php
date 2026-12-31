@@ -396,8 +396,11 @@ class MobileOpenApi
                 'body' => $ref('AskQuestion'), 'bodyAlso' => ['multipart/form-data' => $ref('AskQuestionWithFile')],
                 'ok' => $env($obj(['question' => $str, 'about' => $ref('AskAbout'), 'file' => $ref('AskFile'), 'ok' => $bool, 'answer' => $strN, 'partial' => $bool, 'failure' => $strN, 'message' => $str,
                     'sources' => ['type' => 'array', 'items' => $obj(['n' => $int, 'module' => $strN, 'label' => $strN, 'rows' => $int,
-                        'ids' => ['type' => 'array', 'items' => $str], 'complete' => $bool])],
+                        'ids' => ['type' => 'array', 'items' => $str], 'complete' => $bool,
+                        'partial' => $bool + ['description' => 'لم يصل المساعدَ كلُّ ما قُرئ: صفوفٌ قُصّت أو حقولٌ لم تُسلَّم'],
+                        'fields_left' => $int + ['description' => 'كم حقلاً تراه أنت في هذه السجلّات ولم يُسلَّم للمساعد. والمحجوبُ عنك لا يُعدّ']])],
                     'figures' => ['type' => 'array', 'items' => $ref('AskFigureSet')],
+                    'blocks' => ['type' => 'array', 'items' => $ref('AskBlock'), 'description' => 'ما يُعرض مع الجواب ممّا بناه الخادمُ من قراءته، لا من نصّ النموذج. و`answer` كاملٌ بدونها، ونوعٌ غيرُ معروفٍ يُتجاهل'],
                     'thread' => $strN, 'request' => $str, 'waiting' => $ref('AskWaiting')])), 'errors' => ['403', '404', '422']],
             'mobile.ask.threads.index' => ['tag' => 'ask', 'summary' => 'خيوطُ محادثاتي (لي وحدي · مشفَّرة · تُمحى بعد مدّة الاحتفاظ)',
                 'ok' => $env($obj(['memory' => $bool, 'retention_days' => $int,
@@ -784,6 +787,7 @@ class MobileOpenApi
                 'properties' => ['lead' => $s, 'more' => ['type' => 'integer', 'description' => 'ما بقي في الصندوق غيرَ مذكور'], 'items' => ['type' => 'array', 'items' => ['type' => 'object', 'properties' => [
                     'kind' => $s, 'label' => $s, 'title' => $sN, 'due' => $sN, 'days' => ['type' => 'integer', 'nullable' => true, 'description' => 'الأيامُ إلى الموعد، وسالبةٌ لما فات'], 'when' => ['type' => 'string', 'description' => 'الموعدُ بالكلام، أو أنه محجوبٌ عن دوره، وقد يكون فارغاً'],
                     'target' => ['$ref' => '#/components/schemas/DeepLinkTarget'], 'screen' => ['$ref' => '#/components/schemas/AppScreen']]]]]],
+            'AskBlock' => MobileAskSpec::block(),
             'AskFigureSet' => ['type' => 'object', 'description' => 'ما قاسته أداةٌ وبُني عليه الجواب: تعريفُه وفترتُه وشاشتُه. و`value` فارغةٌ في الجواب المحفوظ',
                 'properties' => ['screen' => ['$ref' => '#/components/schemas/AppScreen'], 'can_follow_up' => $b, 'title' => $sN + ['description' => 'تقريرٌ دلّ عليه الجوابُ بلا أرقام (و`items` فارغة)'], 'items' => ['type' => 'array', 'items' => ['type' => 'object', 'properties' => [
                     'label' => $s, 'value' => $sN, 'unit' => $s, 'currency' => $sN, 'definition' => $s, 'from' => $sN, 'to' => $sN, 'as_of' => $sN,

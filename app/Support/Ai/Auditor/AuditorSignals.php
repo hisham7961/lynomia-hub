@@ -6,6 +6,7 @@ use App\Models\AiFinding;
 use App\Models\SignalState;
 use App\Models\User;
 use App\Models\WorkUpdate;
+use App\Support\Ai\Auditor\Detectors\BooksFindings;
 use App\Support\Platform\Modules\ProjectLens;
 use App\Support\Workforce\ReportReview;
 use Illuminate\Support\Collection;
@@ -217,6 +218,11 @@ final class AuditorSignals
         foreach ($rows as $f) {
             if ($projectId !== null && ($projects[$f->subject_module . ':' . $f->subject_id] ?? null) !== $projectId) continue;
             if (! $owner && $f->subject_user_id !== null && (string) $f->subject_user_id === (string) $u->id) continue;
+            // ملاحظةُ الدفاتر بإذن الدفاتر وحدَه: ليست حكماً على عمل أحد، ولا يلزم قارئَها تعديلُ الشركة
+            if ($f->detector === BooksFindings::KEY) {
+                if (BooksFindings::seenBy($u, $f)) $out[] = $f;
+                continue;
+            }
             if (! self::evidenceVisible($f, $visible)) continue;
             if (! self::fieldsVisible($u, $f)) continue;
             if (! self::subjectGate($u, $f, $reports, $reviewMemo)) continue;
@@ -236,6 +242,8 @@ final class AuditorSignals
             $draftUrl = route('m.create', ['module' => $draft['module']]) . '?' . http_build_query((array) ($draft['fields'] ?? []));
         }
 
+        $books = $f->detector === BooksFindings::KEY;
+
         return [
             'key' => $f->signalKey(),
             'sev' => self::SEV[$f->severity] ?? 'اطّلاع',
@@ -246,13 +254,13 @@ final class AuditorSignals
                 . ($f->suggestion ? ' — ' . $f->suggestion : ''),
             'module' => $f->subject_module,
             'record_id' => $f->subject_id,
-            'url' => $draftUrl ?? route('m.show', [$f->subject_module, $f->subject_id]),
+            'url' => $books && is_string($draft['link'] ?? null) ? $draft['link'] : $draftUrl ?? route('m.show', [$f->subject_module, $f->subject_id]),
             'action' => $draftUrl ? 'سجّله قراراً' : 'افتح',
             'type' => self::TYPE,
             // إضافةٌ متوافقة: الكاشفُ واسمُه — لمن يجمع الإشاراتِ به (الملخّصُ الأسبوعيّ)
             'detector' => $f->detector,
             'label' => $labels[$f->detector] ?? $f->detector,
-        ];
+        ] + ($books ? ['areas' => array_keys((array) $f->fields)] : []);
     }
 
     /** سجلّاتُ الشاهدِ المرئيّةُ للمشاهد — استعلامٌ مُنطَّقٌ واحدٌ لكلِّ وحدة @return array<string, array<string, true>> */

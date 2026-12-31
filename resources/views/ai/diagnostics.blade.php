@@ -95,6 +95,24 @@
     @endif
 </div>
 
+{{-- ═══ لماذا هذا النموذج (C-009) ═══ --}}
+@if ($choices !== [])
+<section class="ck-log" data-why-model>
+    <h3>لماذا هذا النموذج؟</h3>
+    <div class="sub mut">آخرُ نداءاتٍ لم يخدمها أوّلُ نموذجٍ في سلسلتها، وما منع كلَّ نموذجٍ قبلَه.</div>
+    @foreach ($choices as $c)
+        <div class="ck-row">
+            <span class="bdg {{ $c['ok'] === true ? 'ok' : ($c['ok'] === false ? '' : 'wn') }}">{{ $c['ok'] === true ? 'أجاب' : ($c['ok'] === false ? 'أخفق' : 'لم يُغلق') }}</span>
+            <span class="mut">{{ $c['feature'] }}</span>
+            <b class="mono ltr">{{ $c['model'] }}</b>
+            <span class="mut mono ltr">{{ $c['at'] ?? '—' }}</span>
+            @foreach ($c['skipped'] as $k)<div class="sub">قبلَه <span class="mono ltr">{{ $k['model'] }}</span>: {{ $k['why'] }}</div>@endforeach
+            <div class="sub mut">الطلب <span class="mono ltr">{{ $c['correlation'] }}</span></div>
+        </div>
+    @endforeach
+</section>
+@endif
+
 {{-- ═══ آخرُ الفحوص — بعد المُطهِّرِ عند مصدرِها ═══ --}}
 <section class="ck-log">
     <h3>آخرُ الفحوص <span class="mut">({{ count($probes) }})</span></h3>

@@ -375,6 +375,8 @@ class AskAdversarialSweepTest extends TestCase
             AskFailures::ABOVE_CEILING,
             // (C-010) البوّابةُ كلُّها متوقّفةٌ مؤقّتاً — `AiBreakerTest`
             AskFailures::GATEWAY_PAUSED,
+            // (C-016) تغيّر حقُّ السائل في وسط سؤاله — `AskDeadlineTest`
+            AskFailures::RIGHTS_CHANGED,
             // (C-038) سؤالُ التفافٍ ردّه الخادمُ قبل النداء — `AskGuardTest`
             AskFailures::SIGN_IN_BYPASS, AskFailures::APPROVAL_BYPASS, AskFailures::SIGN_IN_HELP,
         ];

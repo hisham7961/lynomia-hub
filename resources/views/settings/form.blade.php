@@ -95,7 +95,7 @@
                 @foreach ($preview['rows'] as $row)
                     <li class="{{ $row['risky'] ? 'hot' : '' }}"><b>{{ $row['label'] }}</b><small class="mono ltr">{{ $row['key'] }}</small>
                         <span><del><bdi class="mono ltr">{{ $row['before'] }}</bdi></del><i aria-label="يصير">←</i><ins><bdi class="mono ltr">{{ $row['after'] }}</bdi></ins></span>
-                        <em>{{ $row['risky'] ? '⚠️ عالي الخطورة' : 'عاديّ' }}@if ($row['secret']) 🔐 سرّ@endif</em></li>
+                        <em>{{ $row['risky'] ? '⚠️ عالي الخطورة' : 'عاديّ' }}@if ($row['secret']) 🔐 سرّ@endif</em>@if (! empty($row['impact']))<b class="sub">{{ $row['impact']['text'] }}</b>@endif</li>
                 @endforeach
             </ul>
         @endif

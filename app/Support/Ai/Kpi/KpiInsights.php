@@ -12,6 +12,7 @@ use App\Support\Ai\Privacy\Classification;
 use App\Support\Ai\Privacy\Sensitivity;
 use App\Support\Ai\Reports\ProjectReportDigest;
 use App\Support\Ai\Routing\AiPurposes;
+use App\Support\Ai\Verify\Checks\CheckList;
 use App\Support\Insights\KpiCentre;
 use App\Support\Platform\SchemaCache;
 use Illuminate\Support\Facades\DB;
@@ -106,6 +107,7 @@ final class KpiInsights
                 $row += ['status' => 'failed', 'error_code' => Str::limit($res['ok'] ? AskFailures::MALFORMED_MODEL_RESPONSE : (string) $res['code'], 60, '')];
                 $out['failed']++;
             } else {
+                if (hub_has_col('kpi_insights', 'notes')) $row['notes'] = self::notes($parsed, $payload);
                 $row += ['status' => 'ok', 'error_code' => null, 'explanation' => $parsed['explanation'],
                     'actions' => json_encode($parsed['actions'], JSON_UNESCAPED_UNICODE),
                     'target' => $parsed['target'] === null ? null : json_encode($parsed['target'], JSON_UNESCAPED_UNICODE),
@@ -221,6 +223,16 @@ final class KpiInsights
         }
 
         return ['explanation' => $exp, 'actions' => $actions, 'target' => $target];
+    }
+
+    /** رقمٌ في التحليل ليس في بيانات المؤشّر. والهدفُ والإجراءاتُ تُقترح فلا تُسأل عن رقمها المقترح @param array<string, mixed> $payload */
+    private static function notes(array $parsed, array $payload): ?string
+    {
+        $why = $parsed['target'] === null ? '' : $parsed['target']['why'];
+        $notes = CheckList::notes(implode("\n", array_filter([$parsed['explanation'], ...$parsed['actions'], $why], fn (string $s) => $s !== '')),
+            $payload + ['proposed' => $parsed['target']['value'] ?? null], [], [], [...$parsed['actions'], $why]);
+
+        return $notes === [] ? null : (string) json_encode($notes, JSON_UNESCAPED_UNICODE);
     }
 
     /** @return array<string, object> رؤى المؤشّرات بمعرّف المؤشّر — وما سبق القاعدةَ الحالية ليس منها */

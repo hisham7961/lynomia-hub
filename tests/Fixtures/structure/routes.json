@@ -7687,6 +7687,18 @@
     },
     {
         "methods": "POST",
+        "uri": "company-stock/minimum",
+        "name": "companystock.minimum",
+        "action": "App\\Http\\Controllers\\Web\\CompanyStockController@minimum",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan",
+            "throttle:60,1"
+        ]
+    },
+    {
+        "methods": "POST",
         "uri": "company-stock/followup",
         "name": "companystock.followup",
         "action": "App\\Http\\Controllers\\Web\\CompanyStockController@followUp",

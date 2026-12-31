@@ -52,8 +52,8 @@ class AskToolRegistryTest extends AskReadyCase
             $role = $this->asker->role;
             $m = $role->matrix;
             $m['fin']['v'] = 0;
-            $role->forceFill(['matrix' => $m])->save();
-            $this->asker->refresh()->load('role');
+            // في الذاكرة وحدَها: ما كُتب في القاعدة يوقف السؤالَ كلَّه قبل الأداة (`AskDeadlineTest`)، وهذا حارسُ الأداةِ نفسِه
+            $role->forceFill(['matrix' => $m]);
         });
 
         AskPipeline::ask('ما الرصيد؟', $this->asker, $gen);

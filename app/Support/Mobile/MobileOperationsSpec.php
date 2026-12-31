@@ -57,7 +57,7 @@ final class MobileOperationsSpec
             'OpsCoverage' => $obj(['state' => $s, 'reason' => $sN, 'as_of' => $sN, 'complete_through' => $sN, 'notes' => $arr($s)]),
             'OpsStockRow' => $obj(['key' => $s, 'name' => $s, 'class' => $sN, 'state' => ['type' => 'string', 'enum' => array_keys(\App\Support\Metrics\Commerce\StockBook::STATES)], 'why' => $sN,
                 'on_hand' => $sN, 'reserved' => $sN, 'free' => $sN, 'rate' => $sN, 'rate_days' => $i + ['nullable' => true], 'sold' => $sN, 'cover' => $i + ['nullable' => true], 'runs_out' => $sN,
-                'incoming' => $sN, 'dead' => $sN, 'arrives' => $sN, 'late' => $b, 'lead' => $i + ['nullable' => true], 'lead_from' => $sN, 'lead_orders' => $i, 'suggest' => $sN, 'suggest_why' => $sN, 'unit' => $sN]),
+                'incoming' => $sN, 'dead' => $sN, 'arrives' => $sN, 'late' => $b, 'lead' => $i + ['nullable' => true], 'lead_from' => $sN, 'lead_orders' => $i, 'suggest' => $sN, 'suggest_why' => $sN, 'suggest_from' => $sN, 'minimum' => $sN, 'unit' => $sN]),
             'OpsCaseFollowUp' => $obj(['task' => $obj(['id' => $s, 'title' => $s, 'status' => $s, 'open' => $b]) + ['nullable' => true], 'taken' => $b, 'proposed' => $b, 'can_decide' => $b,
                 'draft' => $obj(['title' => $s, 'due' => $s, 'body' => $s]) + ['nullable' => true], 'assignees' => $arr($obj(['id' => $s, 'name' => $s]))]),
             'OpsLapsedCustomer' => $obj(['key' => $s, 'name' => $s, 'orders' => $i, 'visits' => $i, 'first' => $s, 'last' => $s, 'silent' => $i, 'every' => $s, 'longest' => $i, 'missed' => $s, 'amount' => $s, 'important' => $b]),

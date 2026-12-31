@@ -215,7 +215,7 @@ class AskSpecialistsTest extends AskReadyCase
     public function test_سؤالٌ_ماليٌّ_لا_يُرسَل_معه_أدواتُ_المجالات_الأخرى(): void
     {
         $this->everything();
-        $others = ['hub_stock_cover', 'hub_plan_standing', 'hub_plan_late', 'hub_duties_late', 'hub_top_risks', 'hub_recovery_plans', 'hub_report_compliance'];
+        $others = ['hub_stock_cover', 'hub_plan_standing', 'hub_plan_late', 'hub_duties_late', 'hub_top_risks', 'hub_recovery_plans', 'hub_report_compliance', 'hub_competitors', 'hub_impact'];
         $full = $this->names($this->asker);
         $this->assertSame([], array_diff([...AskSpecialists::DOMAINS['money']['tools'], ...$others], $full), 'التجربةُ لا تعرض كلَّ الأدوات');
 

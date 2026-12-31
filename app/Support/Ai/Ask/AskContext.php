@@ -270,6 +270,9 @@ final class AskContext
         ] + ($omitted === [] ? [] : [
             // **حقولٌ لها قيمٌ لم تُسلَّم** — تُسمّى، فلا يقول النموذجُ «لا قيمةَ» عمّا لم يَرَه
             'fields_omitted' => array_keys($omitted),
+            // والعددُ ممّا يراه السائلُ وحدَه: المحجوبُ عنه لم تُسلّمه الأداةُ فلا يُعدّ (C-015)
+            'fields_left' => count($omitted),
+            'partial' => true,
         ]) + ($registered ? ['seen' => (array) ($result['seen'] ?? []), 'measured' => $figures] : []);
 
         // الملاحظةُ نصُّ الأداةِ لا قيمةُ حقل: تُطمَس وتُحيَّد كغيرِها، وسقفُها أوسعُ من سقفِ القيمة
@@ -277,6 +280,8 @@ final class AskContext
             ? mb_substr(self::neutralize(Redactor::text($result['note'])), 0, self::MAX_NOTE_CHARS) : null;
         $this->blocks[] = ['source' => $n, 'rows' => $kept,
                            'count'  => $result['count'] ?? null]
+            + (is_string($result['by'] ?? null) && $result['by'] !== '' ? ['by' => (string) $this->clean($result['by'])] : [])
+            + (is_string($result['only'] ?? null) ? ['only' => (string) $this->clean($result['only'])] : [])
             + ($registered ? ['measured' => $measured, 'note' => $note] : []);
         $this->chars += mb_strlen((string) $note);
         $this->rows += count($kept);
