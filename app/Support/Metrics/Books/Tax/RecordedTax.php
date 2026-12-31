@@ -96,7 +96,7 @@ final class RecordedTax
     }
 
     /** أقُرئت سطورُ الدفتر كلُّها بحقول الضريبة؟ إعادةُ قراءةٍ لم تنتهِ تعطي بعضَ الضريبة، وبعضُها رقمٌ كاذب */
-    private static function read(Books $b): bool
+    public static function read(Books $b): bool
     {
         if (! hub_has_col('odoo_ledger_lines', 'tax_odoo_id')) return false;
         foreach ($b->ledger->sources as $s) {

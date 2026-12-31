@@ -51,16 +51,20 @@ final class RateBook
      */
     public static function used(string $from, string $to, string $day): ?array
     {
+        // كما يفعل المحوّل: المباشرُ أوّلاً ما دام حديثاً، وإلا المقلوبُ الحديث. ولا حديثَ في الاتجاهين: القديمُ مسمّىً قديماً
+        $old = null;
         foreach ([[$from, $to, false], [$to, $from, true]] as [$f, $t, $inverted]) {
             $hit = null;
             foreach (Currency::quotes() as $q) if (Currency::same($q['from'], $f) && Currency::same($q['to'], $t) && $q['as_of'] <= $day) $hit = $q;
             if ($hit === null) continue;
             $age = (int) Carbon::parse($hit['as_of'])->diffInDays(Carbon::parse($day));
 
-            return ['rate' => self::plain($hit['rate']), 'from' => Currency::canon($f), 'to' => Currency::canon($t), 'day' => $hit['as_of'], 'source' => self::source($hit['source']), 'inverted' => $inverted, 'age' => $age, 'old' => $age > CurrencyConverter::TOLERANCE_DAYS];
+            $said = ['rate' => self::plain($hit['rate']), 'from' => Currency::canon($f), 'to' => Currency::canon($t), 'day' => $hit['as_of'], 'source' => self::source($hit['source']), 'inverted' => $inverted, 'age' => $age, 'old' => $age > CurrencyConverter::TOLERANCE_DAYS];
+            if (! $said['old']) return $said;
+            $old ??= $said;
         }
 
-        return null;
+        return $old;
     }
 
     /**
@@ -141,6 +145,10 @@ final class RateBook
             $wrong = [];
             $saved = $same = 0;
             foreach ($rows as $i => $r) {
+                if (($back = Currency::ruling($r['to'], $r['from'], $r['day'])) !== null) {
+                    $wrong[] = "{$r['to']} ← {$r['from']} ليوم {$r['day']} مسجَّلٌ من قبل: " . self::plain((string) $back->rate) . '. سعران لزوجٍ واحدٍ في يومٍ لا يجتمعان';
+                    continue;
+                }
                 if (($is = Currency::ruling($r['from'], $r['to'], $r['day'])) === null) continue;
                 BigDecimal::of((string) $is->rate)->isEqualTo($r['rate']) ? $same++ : $wrong[] = "{$r['from']} ← {$r['to']} ليوم {$r['day']} مسجَّلٌ بسعرٍ آخر: " . self::plain((string) $is->rate);
                 unset($rows[$i]);

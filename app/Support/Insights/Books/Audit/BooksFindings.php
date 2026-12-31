@@ -138,7 +138,7 @@ final class BooksFindings
 
             return ['id' => (string) $f->id, 'check' => $f->check_key, 'title' => $c['title'], 'severity' => $c['severity'], 'severity_label' => AuditCatalogue::SEVERITY[$c['severity']], 'sure' => $c['sure'],
                 'condition' => $c['conditions'][$f->found_as] ?? $f->found_as, 'kind' => $f->kind, 'reference' => $f->reference, 'day' => $f->day === null ? null : substr((string) $f->day, 0, 10),
-                'amount' => $f->amount === null ? null : AuditScope::plain($f->amount), 'currency' => $f->currency_code, 'amount_label' => AuditCatalogue::amount($f->found_as), 'facts' => array_values(array_filter((array) json_decode((string) $f->facts, true), fn ($x) => $b->taxes || ($x['label'] ?? null) !== DocumentChecks::TAX)),
+                'amount' => $f->amount === null ? null : AuditScope::plain($f->amount), 'currency' => $f->currency_code, 'amount_label' => AuditCatalogue::amount($f->found_as), 'facts' => array_values(array_filter((array) json_decode((string) $f->facts, true), fn ($x) => $b->taxes || ! in_array($x['label'] ?? null, DocumentChecks::BY_TAX, true))),
                 'party' => $names["{$f->odoo_company_id}:{$f->partner_odoo_id}"] ?? null, 'party_hidden' => $f->partner_odoo_id !== null && ! $b->names,
                 'rule' => $c['rule'], 'do' => $c['do'], 'open' => $f->open === null ? null : array_map('strval', (array) json_decode((string) $f->open, true)), 'seen' => $f->state,
                 'state' => $f->gone_at !== null ? 'gone' : ($holds ? 'said' : 'waiting'), 'first_seen' => (string) $f->first_seen_at, 'gone_at' => $f->gone_at, 'back_at' => $f->back_at,

@@ -30,6 +30,9 @@ final class Closings
     public const TEXT_MAX = 500;
 
     /** ما يُطلب ⇒ أيلزمه تأكيدُ الهويّة؟ */
+    /** قيدٌ أُلغي: لا يُرحَّل، فلا يمنع إقفالاً */
+    private const VOID = 'ملغى';
+
     public const DOES = ['ask' => true, 'approve' => true, 'refuse' => false, 'withdraw' => false, 'reopen' => true];
 
     /** لماذا لا يفتح هذا القسم؟ */
@@ -109,7 +112,7 @@ final class Closings
     {
         $in = fn (string $table) => DB::table($table)->whereNull('deleted_at')->where('company_id', $companyId)->where('date', '<', Carbon::parse($through)->addDay()->toDateString());
 
-        return ['entries' => $in('journal_entries')->where(fn ($q) => $q->whereNull('state')->orWhere('state', '!=', JournalPosting::STATE))->count(),
+        return ['entries' => $in('journal_entries')->where(fn ($q) => $q->whereNull('state')->orWhereNotIn('state', [JournalPosting::STATE, self::VOID]))->count(),
             'documents' => $in('fin_documents')->where('state', 'مسودة')->count()];
     }
 

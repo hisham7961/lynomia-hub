@@ -26,7 +26,11 @@ final class DocumentChecks
     /** ما بعد الدفع في أودو، ولا متبقّيَ معه */
     private const SETTLED = ['paid', 'in_payment', 'reversed'];
 
-    public const TAX = 'الضريبة';   // يُحجب بحجب حقلها
+    public const TAX = 'الضريبة';
+    public const TOTAL = 'الإجماليّ';
+    public const REST = 'المتبقّي';
+    /** ما يُحجب بحجب حقل الضريبة: هي وما تُعرف منه بالطرح */
+    public const BY_TAX = [self::TAX, self::TOTAL, self::REST];
 
     public static function totals(AuditScope $a): AuditAnswer
     {
@@ -38,7 +42,7 @@ final class DocumentChecks
             $n += $a->documents($s)->count();
             foreach ($a->documents($s)->whereRaw("abs({$all} - ({$parts})) >= " . Ledger::exactly(self::TOLERANCE))->orderByDesc('i.odoo_id')->limit(AuditAnswer::MOST)->get(['i.*']) as $i) {
                 $rows[] = self::document('parts_differ', $s, $i, BigDecimal::of($i->amount_total)->minus($i->amount_untaxed)->minus($i->amount_tax)->abs(), [
-                    AuditScope::money('ما قبل الضريبة', $i->amount_untaxed, $i->currency_code), AuditScope::money(self::TAX, $i->amount_tax, $i->currency_code), AuditScope::money('الإجماليّ', $i->amount_total, $i->currency_code)]);
+                    AuditScope::money('ما قبل الضريبة', $i->amount_untaxed, $i->currency_code), AuditScope::money(self::TAX, $i->amount_tax, $i->currency_code), AuditScope::money(self::TOTAL, $i->amount_total, $i->currency_code)]);
             }
             // مبلغُ كلِّ بندٍ مقرَّبٌ لمنازل عملته: يُسمح بأصغر وحدةٍ لكلِّ بند
             $lines = DB::table('odoo_invoice_lines as x')->where('x.odoo_company_id', $s->id)->whereNull('x.removed_at')->groupBy('x.invoice_id')->selectRaw('x.invoice_id as invoice, count(*) as n, sum(' . Ledger::exactly('x.price_subtotal') . ') as total');
@@ -71,7 +75,7 @@ final class DocumentChecks
                 ->orderByDesc('i.odoo_id')->limit(AuditAnswer::MOST)->get(['i.*']) as $i) {
                 $paid = in_array($i->payment_state, self::SETTLED, true);
                 $rows[] = self::document($paid ? 'paid_with_balance' : 'open_without_balance', $s, $i, $paid ? BigDecimal::of($i->amount_residual)->abs() : $i->amount_total, [
-                    AuditScope::fact('حالُ السداد في أودو', self::PAYMENT[$i->payment_state] ?? $i->payment_state), AuditScope::money('المتبقّي', $i->amount_residual, $i->currency_code), AuditScope::money('الإجماليّ', $i->amount_total, $i->currency_code)],
+                    AuditScope::fact('حالُ السداد في أودو', self::PAYMENT[$i->payment_state] ?? $i->payment_state), AuditScope::money(self::REST, $i->amount_residual, $i->currency_code), AuditScope::money(self::TOTAL, $i->amount_total, $i->currency_code)],
                     ['state' => $i->payment_state . '|' . BigDecimal::of($i->amount_residual)->strippedOfTrailingZeros()]);
             }
         }

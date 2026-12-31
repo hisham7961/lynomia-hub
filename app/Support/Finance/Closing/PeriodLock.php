@@ -26,7 +26,7 @@ final class PeriodLock
     public const CLOSED = 'closed';
 
     /** ما يقوله المستند: تبديلُ شيءٍ منه تبديلٌ لفترةٍ وُقّع عليها */
-    private const SAYS = ['date', 'company_id', 'kind', 'doc_no', 'partner', 'amount', 'tax', 'total', 'currency', 'cat', 'cc_id'];
+    private const SAYS = ['date', 'company_id', 'kind', 'doc_no', 'partner', 'client_id', 'project_id', 'service_id', 'amount', 'tax', 'total', 'currency', 'cat', 'cc_id'];
 
     /** آخرُ يومٍ أقفلته هذه الشركة، أو null */
     public static function through(?string $companyId): ?string
@@ -48,6 +48,16 @@ final class PeriodLock
         JournalLine::deleting(self::line(...));
     }
 
+    /** لمن يحفظ بلا أحداث (`saveQuietly`): يُسأل قبل الحفظ، وما لا قفلَ عليه يمرّ */
+    public static function check(Model $m): void
+    {
+        match (true) {
+            $m instanceof JournalEntry, $m instanceof FinDocument => self::saving($m),
+            $m instanceof JournalLine => self::line($m),
+            default => null,
+        };
+    }
+
     private static function saving(Model $m): void
     {
         if ($m->exists && ! self::rewrites($m)) return;
@@ -63,8 +73,8 @@ final class PeriodLock
     private static function line(JournalLine $l): void
     {
         if (JournalEntry::$posting) return;   // قيدٌ آليٌّ فُحص تاريخُه قبل أن تُكتب سطورُه
-        $e = DB::table('journal_entries')->where('id', $l->entry_id)->first(['company_id', 'date']);
-        if ($e !== null) self::refuse((string) $e->company_id, $e->date);
+        // قيدُه الآن وقيدُه قبل هذا الحفظ: نقلُ السطر يغيّرهما معاً
+        foreach (DB::table('journal_entries')->whereIn('id', array_filter([$l->entry_id, $l->getOriginal('entry_id')]))->orderBy('id')->get(['company_id', 'date']) as $e) self::refuse((string) $e->company_id, $e->date);
     }
 
     /** أيُبدّل هذا الحفظُ أصلَ السجلّ؟ القيدُ كلُّه أصل، والمستندُ ما في `SAYS` ودخولُه في الحساب أو خروجُه منه */

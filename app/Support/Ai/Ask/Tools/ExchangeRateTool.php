@@ -45,7 +45,7 @@ final class ExchangeRateTool implements AskTool
         $source = route('currency.rates', [], false);
 
         return AskToolResult::ok($cut, array_map(fn (array $r) => new MeasuredValue("سعرُ {$r['from']} مقابل {$r['to']}", $r['rate'], 'quantity', null, $source, 'سعرٌ مسجَّلٌ ليوم ' . $r['day'] . '، المصدر: ' . ($r['source'] ?? 'لم يُسجَّل'), null, $r['day']), $cut),
-            [], 'اذكر يومَ السعر ومصدرَه معه، و`source` فارغٌ يعني لم يُسجَّل مصدرُه. و`inverted` يعني أنّ المسجَّلَ عكسُ ما سُئل عنه فلا تقلبه بحسابك. و`old` سعرٌ عمرُه فوق ' . CurrencyConverter::TOLERANCE_DAYS . ' يوماً: لا تُحوَّل به مبيعاتُ أودو ودفاترُه.', count($rows) > count($cut), ['rates' => true]);
+            [], 'اذكر يومَ السعر ومصدرَه معه، و`source` فارغٌ يعني لم يُسجَّل مصدرُه. و`inverted` يعني أنّ المسجَّلَ عكسُ ما سُئل عنه فلا تقلبه بحسابك. و`old` سعرٌ عمرُه فوق ' . CurrencyConverter::TOLERANCE_DAYS . ' يوماً: لا تُحوَّل به مبيعاتُ أودو ودفاترُه. ومستنداتُ Hub تُحوَّل بآخر سعرٍ مباشرٍ ولو قدُم.', count($rows) > count($cut), ['rates' => true]);
     }
 
     public function stillVisible(User $u, array $seen): bool

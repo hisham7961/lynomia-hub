@@ -7,6 +7,7 @@ use App\Support\Insights\Books\BooksScreen;
 use App\Support\Metrics\Books\AccountKinds;
 use App\Support\Metrics\Books\Aging;
 use App\Support\Metrics\Books\Books;
+use App\Support\Metrics\Books\Tax\RecordedTax;
 use Illuminate\Support\Facades\DB;
 
 /** المستندُ خلف الملاحظة كما هو في المستورد: رأسُه وبنودُه وسطورُ قيده. وسطرُ النقد لا يصل من حُجب عنه رصيدُ البنوك */
@@ -44,11 +45,16 @@ final class FindingDocument
         $names = $b->names ? Aging::partners($b, $rows->filter($may)->map(fn ($r) => [(string) $s->id, $r->partner_odoo_id])->values()->all()) : [];
         $notes = $lines = [];
         $withheld = false;
+        // الضريبةُ محجوبة: سطرٌ واحدٌ يُنقص من قيدٍ متوازنٍ يُستخرج بالطرح، فيُحجب القيدُ كلُّه. وما لم يُقرأ اسمُ ضريبته بعدُ لا يُعرف فيُحجب
+        $taxed = ! $b->taxes && ($one->move_type !== 'entry' && ! RecordedTax::read($b)
+            || hub_has_col('odoo_ledger_lines', 'tax_odoo_id') && DB::table('odoo_ledger_lines')->where('odoo_company_id', $s->id)->where('move_odoo_id', $move)->whereNull('removed_at')->whereNotNull('tax_odoo_id')->exists());
+        if ($taxed) $notes[] = 'في القيد ضريبة، وهي محجوبةٌ عن حسابك، فلا تُعرض سطورُه.';
         foreach ($rows->take(self::LINES) as $r) {
             if (! $b->cash && $kind($r) === AccountKinds::CASH) {
                 $withheld = true;
                 continue;
             }
+            if ($taxed) continue;
             $a = $b->ledger->account((string) $s->id, $r->account_odoo_id === null ? null : (int) $r->account_odoo_id);
             $lines[] = ['account' => trim(($a['code'] ?? '') . ' ' . $a['name']), 'party' => $may($r) ? $names["{$s->id}:{$r->partner_odoo_id}"] ?? null : null, 'debit' => AuditScope::plain($r->debit), 'credit' => AuditScope::plain($r->credit), 'currency' => (string) $r->currency_code];
         }
@@ -70,9 +76,11 @@ final class FindingDocument
         $money = fn (string $label, $v) => AuditScope::money($label, (string) $v, $i->currency_code);
 
         return ['name' => (string) ($i->name ?: '—'), 'head' => [AuditScope::fact('صنفُها', EntryChecks::type($i->move_type)), AuditScope::fact('تاريخُ الفاتورة', $i->invoice_day, 'day'), AuditScope::fact('تستحقّ', $i->due_day, 'day'),
-            AuditScope::fact('حالُ السداد في أودو', DocumentChecks::PAYMENT[$i->payment_state] ?? $i->payment_state), $money('ما قبل الضريبة', $i->amount_untaxed), ...($b->taxes ? [$money('الضريبة', $i->amount_tax)] : []), $money('الإجماليّ', $i->amount_total), $money('المتبقّي', $i->amount_residual)],
+            AuditScope::fact('حالُ السداد في أودو', DocumentChecks::PAYMENT[$i->payment_state] ?? $i->payment_state), $money('ما قبل الضريبة', $i->amount_untaxed), 
+            // والإجماليُّ والمتبقّي يُطرح منهما ما قبلها فتُعرف
+            ...($b->taxes ? [$money(DocumentChecks::TAX, $i->amount_tax), $money(DocumentChecks::TOTAL, $i->amount_total), $money(DocumentChecks::REST, $i->amount_residual)] : [])],
             'items' => $lines->map(fn ($l) => ['name' => (string) ($l->product ?: ($l->name ?: '—')), 'quantity' => AuditScope::plain($l->quantity), 'amount' => AuditScope::plain($l->price_subtotal), 'currency' => (string) $i->currency_code])->all(),
-            'entry' => ($e = self::entry($b, $s, $move))['entry'] ?? [], 'withheld' => $e['withheld'] ?? false];
+            'entry' => ($e = self::entry($b, $s, $move))['entry'] ?? [], 'notes' => $b->taxes ? [] : ($e['notes'] ?? []), 'withheld' => $e['withheld'] ?? false];
     }
 
     /** @return array<string, mixed> */

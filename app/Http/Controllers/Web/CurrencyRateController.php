@@ -63,12 +63,12 @@ class CurrencyRateController extends Controller
         $d = $r->validate([
             'from_cur' => ['required', 'string', 'max:12'],
             'to_cur'   => ['required', 'string', 'max:12'],
-            'rate'     => ['required', 'numeric', 'gt:0'],
+            'rate'     => ['required', 'numeric', 'gt:0', 'regex:/^\d{1,9}(\.\d{1,10})?$/'],
             // سعرٌ بلا يومٍ أو بلا مصدرٍ لا يُسجَّل، وسعرُ الغد لم يُنشر (E-078)
-            'as_of'    => ['required', 'date', 'before_or_equal:today'],
+            'as_of'    => ['required', 'date_format:Y-m-d', 'before_or_equal:today'],
             'source'   => ['required', 'string', 'max:60', 'not_in:' . RateBook::NO_SOURCE],
             'note'     => ['nullable', 'string', 'max:300'],
-        ], ['source.*' => 'اكتب من نشر السعر، كالبنك المركزيّ', 'as_of.*' => 'اختر يومَ السعر، ولا يكون بعد اليوم']);
+        ], ['source.*' => 'اكتب من نشر السعر، كالبنك المركزيّ', 'rate.*' => 'السعرُ رقمٌ موجبٌ بعشر منازلَ على الأكثر', 'as_of.*' => 'اختر يومَ السعر، ولا يكون بعد اليوم']);
 
         if (Currency::same($d['from_cur'], $d['to_cur'])) {
             return back()->with('err', 'العملةُ نفسُها لا تُصرَف بنفسِها — سعرُها واحدٌ دائماً.');
