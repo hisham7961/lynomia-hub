@@ -502,6 +502,10 @@ return [
                 'contracts' => ['label' => 'العقود والتوقيع', 'order' => 3, 'destinations' => [
                     ['type' => 'module', 'module' => 'contracts', 'importance' => 'primary'],
                     ['type' => 'module', 'module' => 'obligations', 'importance' => 'secondary'],
+                    ['type' => 'center', 'route' => 'terms.index', 'guard' => 'contract_terms', 'importance' => 'secondary',
+                        'key' => 'contractterms', 'label' => 'بنود العقود', 'icon' => '📑',
+                        'route_prefix' => 'terms', 'routes' => ['terms.index', 'terms.show'],
+                        'synonyms' => ['شروط العقد', 'دفعات العقد', 'دفعة لم تفوتر', 'سعر العقد', 'contract terms', 'instalments']],
                     ['type' => 'center', 'center' => 'legal', 'importance' => 'primary'],
                     ['type' => 'center', 'center' => 'esign', 'importance' => 'primary', 'route_prefix' => 'esign',
                         'routes' => ['esign.index', 'esign.edit', 'esign.tpl.edit', 'esign.doc', 'esign.pdf', 'esign.cert'],

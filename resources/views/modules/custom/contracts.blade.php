@@ -76,3 +76,4 @@
     @endif
 </section>
 @include('compliance._contract')
+@include('terms._contract')

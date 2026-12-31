@@ -194,6 +194,8 @@ final class Exceptions
             // ووجودُ الخطر في قسمه يقول نوعَه، والخطّةِ نوعَها وحالتَها
             + array_fill_keys(['mobile.ops.compliance.record', 'mobile.ops.compliance.risks'], ['issues.kind'])
             + array_fill_keys(['mobile.ops.continuity', 'mobile.ops.continuity.show'], ['policies.cat', 'policies.status'])
+            // مقطعُ البند يقول المبلغَ نفسَه، فلا تُفتح البنودُ لمن حُجب عنه
+            + array_fill_keys(['terms.index', 'terms.show', 'mobile.ops.contract_terms', 'mobile.ops.contract_terms.show'], ['contracts.value', 'contracts.currency'])
             // مراحلُ العمل من حالات سجلّاته، والتحسينُ من حال مهمّته ومن مالٍ قيس به
             + array_fill_keys(['processes.show', 'mobile.ops.strategy.process'], ['tickets.status', 'requests.status', 'purchases.status', 'approvals.status', 'tasks.status'])
             + array_fill_keys(['value.show', 'mobile.ops.strategy.improvement'], ['tasks.status']);

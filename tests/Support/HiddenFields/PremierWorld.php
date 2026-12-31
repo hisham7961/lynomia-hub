@@ -2,7 +2,12 @@
 
 namespace Tests\Support\HiddenFields;
 
+use App\Models\Attachment;
 use App\Models\Company;
+use App\Models\Contract;
+use App\Models\ContractInvoice;
+use App\Models\ContractTerm;
+use App\Support\Law\Terms\TermScope;
 use App\Models\Connect\ConnectAccount;
 use App\Models\Connect\ConnectRefused;
 use App\Models\Connect\ConnectRun;
@@ -68,7 +73,7 @@ final class PremierWorld
     use MirrorFixture, Story;
 
     /** أبوابُها، وحصّتُها في المسح وحدَها */
-    public const DOORS = '/^(law|pricing|closing|company(sales|books|outlook|customers|stock|changes)|strategy|market|markets|presence|processes|value|compliance|reportcenter|sources\.(quality|months)|ai\.workforce|connect|mobile\.ops\.(law|closing|exchange_rates|connect|books|changes|sources|sales|outlook|stock|customers|plans|reports|workforce|compliance|continuity|strategy))\b/';
+    public const DOORS = '/^(law|pricing|closing|company(sales|books|outlook|customers|stock|changes)|strategy|market|markets|presence|processes|terms|value|compliance|reportcenter|sources\.(quality|months)|ai\.workforce|connect|mobile\.ops\.(law|contract_terms|closing|exchange_rates|connect|books|changes|sources|sales|outlook|stock|customers|plans|reports|workforce|compliance|continuity|strategy))\b/';
 
     private function __construct(protected User $owner) {}
 
@@ -79,11 +84,12 @@ final class PremierWorld
         $last = (int) DB::table('audits')->max('id');
         $w->co = Company::findOrFail($ids['companies'][0]);
         $co = (string) $w->co->id;
-        foreach ([MirrorScope::FEATURE, BooksAudit::FEATURE, ChangeCatalogue::FEATURE, GivenKinds::FEATURE, OrderMargins::FEATURE, Closings::FEATURE, RecordedTax::FEATURE, PlanAccess::FEATURE, Judge::FEATURE, DutyBook::FEATURE, PlanBook::FEATURE, SalesWatch::FEATURE, BooksWatch::FEATURE, FactScope::FEATURE, 'planning.budgets', 'planning.forecast', SectionAccess::MARKET, SectionAccess::PRESENCE, SectionAccess::VALUE] as $f) CompanyFeatures::set($owner, $f, $co, true, 'مسح');
+        foreach ([MirrorScope::FEATURE, BooksAudit::FEATURE, ChangeCatalogue::FEATURE, GivenKinds::FEATURE, OrderMargins::FEATURE, Closings::FEATURE, RecordedTax::FEATURE, PlanAccess::FEATURE, Judge::FEATURE, DutyBook::FEATURE, TermScope::FEATURE, PlanBook::FEATURE, SalesWatch::FEATURE, BooksWatch::FEATURE, FactScope::FEATURE, 'planning.budgets', 'planning.forecast', SectionAccess::MARKET, SectionAccess::PRESENCE, SectionAccess::VALUE] as $f) CompanyFeatures::set($owner, $f, $co, true, 'مسح');
 
         // الملفُّ القانوني لشركات العالَم كلِّها: قضاياها ومحاضرُها ومراسلاتُها وراءه
         foreach ($ids['companies'] as $c) CompanyFeatures::set($owner, EntityScope::FEATURE, $c, true, 'مسح');
         $law = $w->law($co, $ids);
+        $deal = $w->terms($ids);
 
         // المرآة
         $w->src = $w->source($w->co, 'KWD');
@@ -148,7 +154,7 @@ final class PremierWorld
 
         DB::table('audits')->where('id', '>', $last)->delete();   // قيودُ البناء تزاحم المزروعَ في صفحات السجلّ الأولى
 
-        return self::urls($co, (string) $p->id, (string) $review, (string) $d->id, (string) $job['task']->id, $w->src, (string) $plan->id, $ids) + self::lawUrls($co, $law, $ids) + ['ai.workforce.plans.show' => ['/ai/workforce/plans/' . $asked->id], 'mobile.ops.workforce.plans.show' => ['/api/mobile/v1/ops/workforce/plans/' . $asked->id]] + $more + ['mobile.ops.workforce.voices' => ['/api/mobile/v1/ops/workforce/voices/decisions/' . $ids['decisions'][0], '/api/mobile/v1/ops/workforce/voices/meetings/' . $ids['meetings'][0]]] + [
+        return self::urls($co, (string) $p->id, (string) $review, (string) $d->id, (string) $job['task']->id, $w->src, (string) $plan->id, $ids) + self::lawUrls($co, $law, $ids) + ['terms.index' => ["/contract-terms?company=$co"], 'terms.show' => ["/contract-terms/$deal"], 'mobile.ops.contract_terms' => ["/api/mobile/v1/ops/contract-terms?company=$co"], 'mobile.ops.contract_terms.show' => ["/api/mobile/v1/ops/contract-terms/$deal"]] + ['ai.workforce.plans.show' => ['/ai/workforce/plans/' . $asked->id], 'mobile.ops.workforce.plans.show' => ['/api/mobile/v1/ops/workforce/plans/' . $asked->id]] + $more + ['mobile.ops.workforce.voices' => ['/api/mobile/v1/ops/workforce/voices/decisions/' . $ids['decisions'][0], '/api/mobile/v1/ops/workforce/voices/meetings/' . $ids['meetings'][0]]] + [
             'connect.provider' => ['/admin/connect/catalogue/woocommerce'], 'connect.account' => ["/admin/connect/accounts/$account"], 'connect.source' => ["/admin/connect/sources/$store"],
             'mobile.ops.connect.account' => ["/api/mobile/v1/ops/connect/accounts/$account"], 'mobile.ops.connect.source' => ["/api/mobile/v1/ops/connect/sources/$store"],
         ];
@@ -210,6 +216,20 @@ final class PremierWorld
         foreach ([1, 2] as $r) LegalDividendPayment::query()->create(['legal_act_id' => $ids['acts'][$r], 'holding_id' => $holding->id, 'fin_document_id' => $ids['fin'][$r + 1], 'live_key' => $ids['fin'][$r + 1], 'created_by' => $this->owner->id]);
 
         return (string) $e->id;
+    }
+
+    /** بنودٌ على عقدٍ من عقود الشركة: سعرٌ ودفعةٌ رُبطت بها فاتورة @param array<string, list<string>> $ids */
+    private function terms(array $ids): string
+    {
+        $deal = Contract::query()->whereIn('id', $ids['contracts'])->where('company_id', $this->co->id)->orderBy('id')->firstOrFail();
+        $sum = hash('sha256', 'عقد');
+        $file = Attachment::create(['module' => 'contracts', 'record_id' => $deal->id, 'disk' => 'local', 'path' => 'hub/att/deal.txt', 'original_name' => 'عقد.txt', 'size' => 6, 'checksum' => $sum, 'av_status' => 'clean']);
+        $its = ['contract_id' => $deal->id, 'attachment_id' => $file->id, 'file_sum' => $sum, 'currency' => 'KWD', 'is_matched' => true, 'state' => 'verified', 'written_by' => $this->owner->id, 'decided_by' => $this->owner->id];
+        ContractTerm::create($its + ['kind' => 'price', 'label' => 'سعر العقد', 'amount' => '7', 'tax' => 'in', 'quote' => 'قيمة العقد سبعة دنانير', 'quote_sum' => $sum]);
+        $part = ContractTerm::create($its + ['kind' => 'instalment', 'label' => 'دفعة التوقيع', 'amount' => '7', 'tax' => 'in', 'due_on' => '2026-01-05', 'quote' => 'تدفع سبعة دنانير عند التوقيع', 'quote_sum' => $sum]);
+        ContractInvoice::create(['contract_id' => $deal->id, 'term_id' => $part->id, 'fin_document_id' => $ids['fin'][0], 'live_key' => $ids['fin'][0], 'linked_by' => $this->owner->id]);
+
+        return (string) $deal->id;
     }
 
     /** @return array<string, list<string>> */
