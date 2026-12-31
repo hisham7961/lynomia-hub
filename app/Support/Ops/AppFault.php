@@ -138,7 +138,7 @@ final class AppFault
             if (count($kept) >= self::FRAMES) break;
             $line = is_string($line) ? trim(mb_substr($line, 0, 400)) : '';
             if (preg_match(self::SYMBOL, $line, $m)) {
-                $at = [$m[2], isset($m[3]) && $m[3] !== '' ? (int) $m[3] : null];
+                $at = [$m[2], isset($m[3]) ? (int) $m[3] : null];
                 $first ??= $at;
                 if ($ours === null && str_starts_with($m[2], 'package:lynomia_hub_app/')) $ours = $at;
                 $kept[] = $line;

@@ -2,10 +2,10 @@
 
 namespace App\Http\Controllers\Api;
 
-use App\Http\Controllers\Api\Concerns\MobileEndpoint;
 use App\Http\Controllers\Controller;
 use App\Support\Ops\AppFault;
 use App\Support\Ops\ErrorLog;
+use App\Support\Platform\Api;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
@@ -18,11 +18,9 @@ use Illuminate\Support\Facades\Cache;
  */
 class MobileFaultController extends Controller
 {
-    use MobileEndpoint;
-
     public function store(Request $r): JsonResponse
     {
-        $this->tagMobile($r);
+        $r->attributes->set('request_source', 'mobile');
         $in = $r->validate([
             'kind' => ['required', 'string', 'max:200'],
             'message' => ['nullable', 'string', 'max:4000'],
@@ -38,12 +36,17 @@ class MobileFaultController extends Controller
         Cache::add($key, 0, now()->endOfDay());
         $cap = max(0, (int) setting('ops.jslog_daily_cap', 50));
         $n = (int) Cache::increment($key);
-        if ($n > $cap) return $this->okData(['kept' => false, 'stop' => true]);
+        if ($n > $cap) return self::answer(false, true);
 
         $f = AppFault::from($in);
         ErrorLog::capture('app', $f['message'], $f['file'], $f['line'], $f['trace'],
             ['far' => ['screen' => $f['screen'], 'release' => $f['release'], 'device' => $f['device']]]);
 
-        return $this->okData(['kept' => true, 'stop' => $n >= $cap]);
+        return self::answer(true, $n >= $cap);
+    }
+
+    private static function answer(bool $kept, bool $stop): JsonResponse
+    {
+        return response()->json(['data' => ['kept' => $kept, 'stop' => $stop], 'request_id' => Api::requestId()]);
     }
 }
