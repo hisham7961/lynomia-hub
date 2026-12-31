@@ -17,6 +17,9 @@ final class AskOpening
 {
     private ?AskFile $file = null;
 
+    /** جُرّبت قراءةُ المرفق، فما منعها مكتوبٌ في الجواب. وقبلها يقف السؤالُ لسببٍ آخر */
+    private bool $tried = false;
+
     /** @param  bool  $typed  كتبه صاحبُه، أو صاغه الخادمُ عن السجلِّ أو الملفّ */
     private function __construct(public readonly string $question, public readonly bool $typed, public readonly ?AskThread $thread, public readonly ?AskSubject $about,
         private readonly ?UploadedFile $upload) {}
@@ -58,8 +61,8 @@ final class AskOpening
     /** يحفظ السؤالَ وجوابَه في محادثته ويعيدها. `null`: لا تُحفظ، أو محاها صاحبُها والجوابُ في الطريق */
     public function record(User $u, array $result): ?AskThread
     {
-        // ملفٌّ لم يُقرأ لا يُحفظ سؤالُه: متابعتُه كانت تُسأل بلا الملفّ ولا يُقال
-        if ($this->upload !== null && $this->file === null) return $this->current();
+        // ملفٌّ لم يُفتح لا يُحفظ سؤالُه: متابعتُه كانت تُسأل بلا الملفّ ولا يُقال
+        if ($this->upload !== null && ! $this->tried) return $this->current();
 
         return AskMemory::record($u, $this->current(), $this->question, $result, $this->about, $this->file);
     }
@@ -80,6 +83,7 @@ final class AskOpening
     public function openFile(bool $tools, ?\Closure $progress = null): ?string
     {
         if (! $tools) return null;
+        $this->tried = true;
         if ($this->upload !== null && $progress) $progress(['stage' => 'file']);
         $file = $this->upload !== null ? AskFile::read($this->upload) : AskFile::ofThread($this->thread);
         if (is_string($file)) return $file;

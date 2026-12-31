@@ -237,7 +237,7 @@ class AskFileTest extends AskReadyCase
         AiPolicyRule::create(['key' => 'no-tools', 'label' => 'بلا أدوات', 'effect' => AiPolicy::ALLOW, 'scope_type' => 'global', 'allow_tools' => false, 'enabled' => true]);
         $gen = $this->says();
         $this->ask(['q' => 'ما في الملف؟', 'file' => $this->txt()])->assertOk()->assertSee(AskFailures::message(AskFailures::POLICY_DENIED));
-        $this->assertSame([[], null], [$gen->seenEnvelopes, AskThread::query()->sole()->file]);
+        $this->assertSame([[], 0], [$gen->seenEnvelopes, AskThread::query()->count()]);
         AiPolicyRule::query()->delete();
 
         $gen = $this->says('في الملفِّ بندٌ ينتظرك [#1].');
