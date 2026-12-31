@@ -50,7 +50,7 @@ final class Recoveries
         'no_mail' => 'البريد الصادر غير مضبوط، والرابط لا يصل صاحبه إلا به.',
         'one_hand' => 'أنت تدخل هذا الحساب أو كتبت بريده، فلستما شخصين. يتولاه غيرك.',
         'same_as_opener' => 'فتحه أنت، أو من تدخل حسابه أو يدخل حسابك، أو فتح أحدُكما حسابَ الآخر أو فتحهما واحد. يوافق عليه شخصٌ ثانٍ.',
-        'nobody_second' => 'لا يوجد شخصٌ ثانٍ يحق له الموافقة. لحساب المالك الوحيد طريقٌ من الخادم مكتوبٌ في دليل التشغيل.',
+        'nobody_second' => 'لا يوجد شخصٌ ثانٍ يحق له الموافقة. ولحساب المالك طريقٌ من الخادم بلا إطفاء الإعداد: دليل التشغيل، البند 19.',
         'opener_gone' => 'من فتحه لم يعد يملك ذلك. أوقفه وافتح غيره.',
         'over' => 'انتهى هذا الاسترداد.',
         'changed' => 'تغيّر ما كان على الشاشة. اقرأه من جديد ثم قرّر.',
@@ -257,16 +257,14 @@ final class Recoveries
         return null;
     }
 
-    // ── المالكُ الوحيد، من الخادم ──
+    // ── حين لا يكتمل شخصان، من الخادم: مالكٌ وحيد، أو مالكان ضاع أحدُهما ──
 
     /** @return array{0: ?string, 1: ?string} سببُ الردّ، أو الرابط */
     public static function fromServer(User $of, string $reason): array
     {
         if (! RecoveryTerms::ready()) return ['الترحيلات غير مكتملة: شغّل php artisan migrate', null];
         if (! hub_is_owner($of) || $of->status !== User::STATUS_ACTIVE || ! $of->totp_enabled) return ['هذا الأمر لحساب مالكٍ نشط فعّل التحقق بخطوتين.', null];
-        if (User::query()->where('status', User::STATUS_ACTIVE)->where('id', '!=', $of->id)->whereHas('role', fn ($q) => $q->where('is_owner', true))->exists()) {
-            return ['للنظام مالكٌ آخر نشط، فهو من يفتح الاسترداد من صفحة الحساب.', null];
-        }
+        if (($by = self::whoCanInstead($of)) !== null) return ['لا يلزم الخادم: يستردّه «' . $by->name . '» من صفحة الحساب.', null];
         if (mb_strlen($reason = mb_substr(trim($reason), 0, 500)) < RecoveryTerms::LEAST_WORDS) return ['اكتب السبب بعشرة أحرفٍ على الأقل: --reason="..."', null];
 
         [$link, $stop] = [Str::random(48), Str::random(48)];
@@ -286,6 +284,20 @@ final class Recoveries
         foreach (hub_user_admins() as $id) if ($id !== $of->id) hub_notify($id, 'security', 'فُتح من الخادم استردادٌ لحساب المالك «' . $of->name . '»: ' . $reason, 'users', $of->id);
 
         return [null, PublicUrl::route('recover.show', $link)];
+    }
+
+    /**
+     * من يستردّ حسابَ هذا المالك من الموقع؟ بلا الإعداد مالكٌ آخر وحدَه، ومعه مالكٌ يجد ثانياً يوافقه. و`null` تفتح طريقَ
+     * الخادم: فلا يُطفأ الإعدادُ لأجل حسابٍ واحد.
+     */
+    private static function whoCanInstead(User $of): ?User
+    {
+        $q = User::query()->with('role')->where('status', User::STATUS_ACTIVE)->where('id', '!=', $of->id)->whereHas('role', fn ($q) => $q->where('is_owner', true));
+
+        $q->orderBy('id');
+
+        return $q->get()->first(fn (User $u) => ! RecoveryTerms::holds($of)
+            || ($u->isOpen() && self::mailWorks() && TwoPeople::samePerson($u, [(string) $of->id]) === null && self::others($u, $of) !== []));
     }
 
     // ── داخليّ ──

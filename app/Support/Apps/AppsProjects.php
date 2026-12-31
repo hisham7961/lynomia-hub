@@ -2,10 +2,12 @@
 
 namespace App\Support\Apps;
 
+use App\Support\Access\CompanyAuthority;
 use App\Support\Platform\Modules\FieldMask;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 
 /**
  * التطبيق والمشروع — علاقةٌ محسومة لا التباس.
@@ -210,6 +212,14 @@ class AppsProjects
             $d = self::dualModules()[$it['module']] ?? null;
             if (! $d) continue;
             if (! hub_can($user, $it['module'], 'e')) {
+                $denied++;
+                $deniedMods[$it['label'] ?? $it['module']] = true;
+                continue;
+            }
+
+            try {
+                CompanyAuthority::touching((string) $it['module'], (string) $it['id']);
+            } catch (HttpException) {
                 $denied++;
                 $deniedMods[$it['label'] ?? $it['module']] = true;
                 continue;

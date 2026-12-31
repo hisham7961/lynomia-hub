@@ -69,7 +69,7 @@ class SettingsRestoreTest extends TestCase
         $this->seedCore();
 
         // إطفاءٌ من الشاشة نفسِها كما يفعل المالك (مربّعان مُرسَلان ومطفآن)
-        $this->actingAs($this->owner)->post(route('settings.update'), [
+        $this->actingAs($this->owner)->identityConfirmed()->post(route('settings.update'), [
             'sec_hours_on__sent' => '1', 'sec_strict_files__sent' => '1',
         ])->assertRedirect();
         $this->assertNotSame('1', (string) setting('sec.hours_on', '1'));

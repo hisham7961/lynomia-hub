@@ -3,6 +3,7 @@
 namespace App\Support\Ops;
 
 use App\Models\Task;
+use App\Support\Access\CompanyAuthority;
 use Illuminate\Support\Str;
 use App\Models\User;
 use App\Support\Platform\RecordCompany;
@@ -167,6 +168,7 @@ class Remediation
         $record = (string) ($origin['record'] ?? '');
         $def = $module ? hub_mod($module) : null;
         if ($def && $record !== '' && hub_has_col((string) $def['table'], 'task_id')) {
+            CompanyAuthority::touching($module, $record);
             DB::table($def['table'])
                 ->where('id', $record)
                 ->where(fn ($q) => $previous ? $q->whereNull('task_id')->orWhere('task_id', $previous->id) : $q->whereNull('task_id'))

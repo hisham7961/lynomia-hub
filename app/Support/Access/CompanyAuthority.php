@@ -319,12 +319,16 @@ final class CompanyAuthority
         return array_values(array_intersect(...array_values($on)));
     }
 
-    /** يناديها `CompanyGate` قبل كلِّ كتابة على سجلِّ وحدة. ولمن لم يدخل بمنحةٍ لا شيءَ يُسأل */
+    /**
+     * يناديها `CompanyGate` قبل كلِّ كتابة على سجلِّ وحدة، أيّاً كان البابُ والأثر: من تحدّه شركاتُه لا يكتب في غيرها، ومن
+     * دخل بمنحةٍ فلا يكتب إلا في شركاتها.
+     */
     public static function writing(Model $m, bool $adding): void
     {
         $me = app(self::class)->current();
-        if ($me->leaned === []) return;
         $module = (string) constant($m::class . '::MODULE');
+        if (! $adding) self::within($module, $m);
+        if ($me->leaned === []) return;
         $given = self::bound($module, $adding);
         $of = array_unique([...$adding ? [] : [(string) RecordCompany::of($module, (object) $m->getRawOriginal())], (string) RecordCompany::of($module, $m), ...RecordCompany::joined($module, $m)]);
 
@@ -354,28 +358,82 @@ final class CompanyAuthority
     }
 
     /**
-     * سجلٌّ يُكتب عليه من باب غيره، ولو جملةً أو خاماً لا يمرّ بـ`CompanyGate`: شركتُه من شركات صاحب الجلسة، ومن دخل
-     * بمنحةٍ فمن شركاتها. وبلا استعلامٍ لمن لا تحدّه شركةٌ ولا منحة.
-     *
-     * @param  bool  $back  يُردّ ما كُتب عليه من قبل: يُسأل من دخل بمنحةٍ وحدَه
+     * سجلٌّ يُكتب عليه جملةً أو خاماً فلا يمرّ بـ`CompanyGate`: يُسأل عنه حيث تُكتب الكتابةُ نفسُها، بالسؤال نفسِه. وبلا
+     * استعلامٍ لمن لا تحدّه شركةٌ ولا منحة. والكتاباتُ الخامُ معدودةٌ في `EffectsAskTheirCompanyTest`، فلا تُضاف واحدةٌ صامتة.
      */
-    public static function touching(string $module, string $id, bool $back = false): void
+    public static function touching(string $module, string $id): void
     {
         $u = auth()->user();
-        if (! $u instanceof User) return;
         $me = app(self::class)->current();
-        $reach = $back ? null : hub_company_ids($u);
-        if (($reach === null && $me->leaned === []) || ($of = RecordCompany::of($module, $id)) === null) return;
-        $what = 'لا يُكتب من هنا على سجلٍّ في «' . (hub_mod($module)['label'] ?? $module) . '»';
-        // وملفُّه الوظيفيُّ له أينما كان: يطلب إجازتَه
-        $own = $module === 'hr' && DB::table('employees')->where('id', $id)->value('user_id') === $u->id;
-        abort_if($reach !== null && ! $own && ! in_array($of, $reach, true), 403, $what . ' لشركةٍ خارج نطاقك.');
+        if (! $u instanceof User) return;
+        $reach = self::limits($u);
+        if (($reach === null && $me->leaned === []) || ($row = DB::table((string) hub_mod($module)['table'])->where('id', $id)->first()) === null || ($of = RecordCompany::of($module, $row)) === null) return;
+        abort_if($reach !== null && ! in_array($of, $reach, true) && ! self::theirs($u, $module, $row), 403, self::outside($module));
         if ($me->leaned === []) return;
 
         $given = self::bound($module, false);
         if ($given === null && self::byRole($u, $module, 'e')) return;
         $given ??= $me->leanedOn();
-        abort_unless(in_array($of, $given, true), 403, $what . self::whose($u, $of));
+        abort_unless(in_array($of, $given, true), 403, 'لا يُكتب من هنا على سجلٍّ في «' . (hub_mod($module)['label'] ?? $module) . '»' . self::whose($u, $of));
+    }
+
+    /** أتحدّه شركاتُه أو منحةٌ دخل بها؟ فيُكتب ما يفعله كلُّه أو لا شيءَ منه (`whole`) */
+    public static function bounded(): bool
+    {
+        $u = auth()->user();
+
+        return $u instanceof User && (self::limits($u) !== null || CompanyGrants::holdsActs($u));
+    }
+
+    /**
+     * فعلٌ يكتب على أكثرَ من سجلّ: إن رُدّ أثرُه رُدّ معه. ولمن لا يُردّ له شيءٌ لا معاملةَ تُفتح.
+     *
+     * @template T
+     *
+     * @param  \Closure(): T  $act
+     * @return T
+     */
+    public static function whole(\Closure $act): mixed
+    {
+        return self::bounded() ? DB::transaction($act) : $act();
+    }
+
+    /** سجلٌّ قائمٌ شركتُه من شركات الكاتب. وما لا شركةَ له يُكتب كما كان، وشركةُ الجديد وما يُنقل إليه يضبطها نموذجُه (`ModuleTenancy`) */
+    private static function within(string $module, Model $m): void
+    {
+        $u = auth()->user();
+        if (! $u instanceof User || ($reach = self::limits($u)) === null || $module === 'users') return;
+        $was = (object) $m->getRawOriginal();
+        if (($of = RecordCompany::of($module, $was)) === null || in_array($of, $reach, true) || self::theirs($u, $module, $was)) return;
+        abort(403, self::outside($module));
+    }
+
+    /**
+     * شركاتُه كلُّها لا المختارةُ وحدَها، فمن له الشركتان يُتمّ ما بدأه غيرُه. و`null` لمن لا تحدّه، وللعميل: حدُّه عميلُه.
+     *
+     * @return list<string>|null
+     */
+    private static function limits(User $u): ?array
+    {
+        return ($reach = OneCompany::reach($u)) === null || hub_is_client($u) ? null : $reach;
+    }
+
+    /** ما هو له أينما كان: ملفُّه الوظيفيُّ وإجازتُه وحضورُه وتقريرُه وطلبُه */
+    private static function theirs(User $u, string $module, object $row): bool
+    {
+        return match ($module) {
+            'hr' => (string) ($row->user_id ?? '') === (string) $u->id,
+            'leaves', 'attend' => filled($row->emp_id ?? null) && DB::table('employees')->where('id', $row->emp_id)->value('user_id') === $u->id,
+            'updates' => (string) ($row->created_by ?? '') === (string) $u->id,
+            'approvals' => in_array((string) $u->id, [(string) ($row->requested_by ?? ''), (string) ($row->created_by ?? '')], true),
+            default => false,
+        };
+    }
+
+    /** ولا يُسمّى السجلُّ ولا شركتُه: هو لا يراهما */
+    private static function outside(string $module): string
+    {
+        return 'لم يُحفظ شيء: هذا الفعلُ يغيّر سجلّاً في «' . (hub_mod($module)['label'] ?? $module) . '» خارج الشركات المفتوحة لك. يُتمّه زميلٌ له الشركتان.';
     }
 
     /** ما حُفظ عن الأشخاص يُنسى حين تُكتب منحةٌ أو تُسحب، وما قيل في الطلب يبقى */

@@ -208,14 +208,45 @@ class LooserApprovalTest extends TestCase
             ['auth.oidc_on', '0', ['1'], ['0', '']], ['auth.oidc_on', '1', [], ['0', '1', '']],
             ['monitor.allow_private', '0', ['1', 'yes'], ['0', '']], ['monitor.allow_private', '1', [], ['0', '', '1']],
             ['security.csp_script', 'enforce', ['report', 'off', 'x'], ['enforce', '']], ['security.csp_script', 'off', [], ['report', 'enforce', '']],
+            ...array_map($on, $more = ['auth.pw_hibp', 'files.sealed', 'backup.encrypt', 'security.lockdown', 'security.freeze_exports', 'security.freeze_tokens']),
+            ...array_map(fn ($k) => [$k, '0', [], ['1', '0']], $more),
+            // «مفعَّل» افتراضاً: إفراغُه لا يطفئه
+            ...array_map(fn ($k) => [$k, '1', ['0', 'x'], ['1', '']], ['sec.hours_on', 'sec.strict_files', 'ask.guard']), ['auth.pw_reset_on', '0', ['1', ''], ['0']], ['auth.pw_reset_on', '1', [], ['0', '1']],
+            // رقمٌ يضعف كلّما علا، والصفرُ بلا حدٍّ حيث كُتب كذلك
+            ['auth.max_fail', '5', ['6', '999999'], ['3', '5', '']], ['security.autoblock_threshold', '10', ['11', '999999'], ['5', '0', '10', '']],
+            ['sec.strict_minutes', '10', ['11'], ['5', '']], ['portal.activation_ttl_min', '60', ['61'], ['30', '']], ['endpoint.enroll_ttl_min', '15', ['60'], ['5', '']],
+            ['mobile.access_ttl_min', '5', ['6', ''], ['1']], ['mobile.refresh_ttl_days', '30', ['31'], ['7', '']], ['mobile.mfa_challenge_min', '5', ['6'], ['1', '']],
+            ['security.alert_cooldown_min', '60', ['61'], ['1', '']],
+            ['security.export_stepup_rows', '1000', ['0', '', '1001'], ['999', '1000']], ['security.export_stepup_rows', '0', [], ['1000', '0', '']],
+            ['api.token_max_days', '90', ['0', '', '91'], ['30']], ['api.token_max_days', '0', [], ['365', '']],
+            ['auth.session_min', '60', ['61', '0', ''], ['30', '60']], ['auth.session_min', '0', ['999999'], ['5', '0', '']],
+            // ورقمٌ يضعف كلّما نزل
+            ['auth.pw_min', '12', ['11', ''], ['12', '14']], ['auth.pw_history', '5', ['0', '4'], ['6', '']], ['auth.lock_min', '15', ['1', '0'], ['30', '']],
+            ['esign.pass_min', '8', ['4', ''], ['9']], ['security.autoblock_window_min', '60', ['1'], ['90', '']], ['security.sessions_keep_days', '180', ['30'], ['400', '']],
+            ['security.ip_keep_days', '365', ['30'], ['400', '']], ['retention.visits_days', '90', ['30'], ['100', '']], ['retention.record_reads_days', '365', [], ['30']],   // ولا وحدةَ تُسجَّل قراءتُها
+           
+            // نافذةُ الليل، وسلّمُ الحظر، وما يخرج منه
+            ['sec.strict_from', '17:00', ['18:00'], ['16:00', '']], ['sec.hours_start', '08:00', ['06:00'], ['09:00', '']],
+            ['security.autoblock_steps', '15,60,1440', ['1,60,1440', '15', '1'], ['15,60,1440', '30,60,1440', '1440', '']],
+            ['security.trusted_ips', '10.0.0.1', ['10.0.0.1, 10.0.0.2', '0.0.0.0/0'], ['10.0.0.1', '']],
+            // ما تمرّ به الملفاتُ وروابطُ البريد
+            ['files.scanner', 'tcp://a:1', ['', 'tcp://b:1'], ['tcp://a:1']], ['files.scanner', '', [], ['tcp://a:1']],
+            ['mail.host', 'a.example', ['', 'b.example'], ['a.example']],
             // ما لا يحرس أحداً يبقى كما كان
-            ['auth.oidc_name', 'أ', [], ['ب', '']], ['security.trusted_ips', '', [], ['10.0.0.1']], ['auth.passkeys_on', '1', [], ['0']],
+            ['auth.oidc_name', 'أ', [], ['ب', '']], ['auth.passkeys_on', '1', [], ['0']],
         ];
         foreach ($cases as [$key, $was, $weaker, $not]) {
             $this->hubSetting($key, $was);
             foreach ($weaker as $v) $this->assertTrue(LooserApproval::by($key, $v), "{$key}: {$was} ← {$v} يُضعف");
             foreach ($not as $v) $this->assertFalse(LooserApproval::by($key, $v), "{$key}: {$was} ← {$v} لا يُضعف");
         }
+        // ومن يُسجَّل من يقرؤها: إيقافُها وتقصيرُ حفظها
+        $on = ['since' => '2026-01-01 00:00:00', 'until' => null];
+        \App\Models\Setting::updateOrCreate(['key' => 'audit.read_modules'], ['value' => ['hr' => $on]]);
+        \Illuminate\Support\Facades\Cache::forget('settings:all');
+        $this->assertTrue(LooserApproval::by('audit.read_modules', ['hr' => ['until' => '2026-02-01 00:00:00'] + $on]));
+        $this->assertFalse(LooserApproval::by('audit.read_modules', ['hr' => $on, 'banks' => $on]));
+        $this->assertTrue(LooserApproval::by('retention.record_reads_days', '30'));
         // حراسةٌ تعمل ولم تُكتب قطّ
         DB::table('settings')->where('key', 'security.stepup_ops')->delete();
         \Illuminate\Support\Facades\Cache::forget('settings:all');

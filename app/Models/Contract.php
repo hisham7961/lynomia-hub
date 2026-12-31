@@ -54,21 +54,18 @@ class Contract extends Model
                 ->where('contract_id', $c->id)
                 ->whereNotIn('status', ['مكتمل', 'ملغي'])
                 ->get(['id', 'status', 'meta']);
-            // كتابةٌ خامٌ لا يراها `CompanyGate`: التزامٌ لشركةٍ أخرى لا يُلغيه من دخل بصلاحية شركة العقد
-            foreach ($open as $o) \App\Support\Access\CompanyAuthority::touching('obligations', (string) $o->id, back: true);
             foreach ($open as $o) {
                 $meta = json_decode((string) $o->meta, true) ?: [];
                 $meta['cancelled_by_contract_delete'] = $o->status;
-                \Illuminate\Support\Facades\DB::table('contract_obligations')->where('id', $o->id)
-                    ->update(['status' => 'ملغي',
-                        'meta' => json_encode($meta, JSON_UNESCAPED_UNICODE), 'updated_at' => now()]);
+                self::writeDuty((string) $o->id, 'ملغي', $meta);
             }
         });
 
         // **الاستعادةُ تُعيد ما أُلغي بالحذف** (تناظرَ LeaveRequest): كلُّ التزامٍ
         // يحمل ختمَ الإلغاء يعود لحالته السابقة ويُمسح الختم — فلا يسقط التزامٌ
         // قانونيّ من كل رادارٍ بلا أثرٍ حين يُستعاد عقدُه.
-        static::restored(function (self $c) {
+        // وقبل أن يعود العقد: ما وقع بعد `restored` لا يُردّ معه
+        static::restoring(function (self $c) {
             $stamped = \Illuminate\Support\Facades\DB::table('contract_obligations')
                 ->where('contract_id', $c->id)->get(['id', 'meta']);
             foreach ($stamped as $o) {
@@ -76,11 +73,17 @@ class Contract extends Model
                 if (! array_key_exists('cancelled_by_contract_delete', $meta)) continue;
                 $prev = (string) $meta['cancelled_by_contract_delete'];
                 unset($meta['cancelled_by_contract_delete']);
-                \Illuminate\Support\Facades\DB::table('contract_obligations')->where('id', $o->id)
-                    ->update(['status' => $prev,
-                        'meta' => $meta ? json_encode($meta, JSON_UNESCAPED_UNICODE) : null, 'updated_at' => now()]);
+                self::writeDuty((string) $o->id, $prev, $meta);
             }
         });
+    }
+
+    /** كتابةٌ خامٌ لا يراها `CompanyGate`: التزامٌ لشركةٍ أخرى لا يُلغيه ولا يعيده من ليست له @param array<string, mixed> $meta */
+    private static function writeDuty(string $id, string $status, array $meta): void
+    {
+        \App\Support\Access\CompanyAuthority::touching('obligations', $id);
+        \Illuminate\Support\Facades\DB::table('contract_obligations')->where('id', $id)
+            ->update(['status' => $status, 'meta' => $meta ? json_encode($meta, JSON_UNESCAPED_UNICODE) : null, 'updated_at' => now()]);
     }
 
     /**

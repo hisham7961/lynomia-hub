@@ -338,6 +338,37 @@ class AccountRecoveryTest extends TestCase
         $this->assertNotNull($other->id);
     }
 
+    /** مالكان ضاع أحدُهما والإعدادُ مفعَّل: الآخر لا يجد من يوافقه، فطريقُه من الخادم. ولا يصنعه أحدٌ من الموقع وحدَه */
+    public function test_one_of_two_owners_is_let_back_in_from_the_server_with_the_protection_on(): void
+    {
+        config(['mail.default' => 'smtp']);
+        $lost = $this->owner;
+        $lost->forceFill(['totp_enabled' => true, 'totp_secret_cipher' => Totp::secret()])->saveQuietly();
+        $owner = fn (string $n) => User::create(['name' => $n, 'email' => $n . '@test.local', 'password' => 'Secret!2026x', 'role_id' => $lost->role_id, 'status' => 'نشط']);
+        $other = $owner('o2');
+        $this->assertTrue(RecoveryTerms::on());
+        $this->assertSame('nobody_second', Recoveries::cannotOpen($other, $lost->fresh()));
+        $this->as($other)->identityConfirmed()->post(route('users.twofa.off', $lost));
+        $this->assertTrue((bool) $lost->fresh()->totp_enabled);
+        $this->as($other)->get(route('users.recovery', $lost))->assertOk()->assertSee('دليل التشغيل، البند 19');
+
+        $run = fn () => Artisan::call('hub:recover-owner', ['email' => $lost->email, '--reason' => 'ضاع هاتفه في السفر']);
+        auth()->logout();
+        $this->assertSame(0, $run(), Artisan::output());
+        $this->assertTrue($lost->fresh()->isRecovering());
+        $this->assertTrue(RecoveryTerms::on());
+        $this->assertDatabaseHas('audits', ['action' => Recoveries::FROM_SERVER, 'record_id' => $lost->id]);
+        $this->assertDatabaseHas('notifications_hub', ['user_id' => $other->id, 'record_id' => $lost->id]);
+
+        // وبثالثٍ يصلح للموافقة يُردّ الأمرُ ويُسمّى من يستردّه
+        $owner('o3');
+        $this->assertSame(1, $run());
+        $this->assertStringContainsString('من صفحة الحساب', Artisan::output());
+        // ولا يصلح الثالثُ إن انقطع البريد: الطريقُ من الخادم وحدَه
+        config(['mail.default' => 'log']);
+        $this->assertSame(0, $run());
+    }
+
     public function test_the_code_before_its_migration_and_the_suggestion(): void
     {
         $this->hubSetting(RecoveryTerms::KEY, '0');

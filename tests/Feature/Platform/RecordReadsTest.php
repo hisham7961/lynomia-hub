@@ -615,6 +615,7 @@ class RecordReadsTest extends TestCase
         RecordReads::track(['hr'], 60);
         $this->actingAs($this->owner)->get(route('m.show', ['hr', $e->id]))->assertOk();
         $this->travel(1)->days();
+        $this->identityConfirmed();   // إيقافُ التسجيل يسأل «من أنت»
         RecordReads::track([], 60);
 
         $this->get(route('m.show', ['hr', $e->id]))->assertOk()->assertSee('سُجّلت القراءة من');

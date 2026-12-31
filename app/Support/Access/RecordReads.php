@@ -6,6 +6,7 @@ use App\Models\User;
 use App\Support\Platform\Api;
 use App\Support\Platform\Modules\FieldMask;
 use App\Support\Platform\SchemaCache;
+use App\Support\Platform\Approvals\LooserApproval;
 use App\Support\Platform\Settings;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Carbon;
@@ -100,9 +101,11 @@ final class RecordReads
         $set = $was = self::modules();
         foreach ($was as $k => $m) if ($m['until'] === null && ! in_array($k, $modules, true)) $set[$k]['until'] = $now;
         foreach ($modules as $k) if (! isset($was[$k]) || $was[$k]['until'] !== null) $set[$k] = ['since' => $now, 'until' => null];
+        // من يُطفئ تسجيلَ القراءة أو يقصّر حفظَه يؤكّد هويّتَه قبل أن يُكتب شيء
+        LooserApproval::confirm(['audit.read_modules' => $set, 'retention.record_reads_days' => max(self::KEEP_MIN, $keepDays)]);
         Settings::batch('security', function () use ($set, $was, $keepDays) {
-            if ($set != $was) Settings::put('audit.read_modules', $set, 'security');      // ترتيبُ مفاتيح JSON ليس تغييراً
             Settings::put('retention.record_reads_days', max(self::KEEP_MIN, $keepDays), 'security');
+            if ($set != $was) Settings::put('audit.read_modules', $set, 'security');      // ترتيبُ مفاتيح JSON ليس تغييراً
         });
         self::turn()->on = null;
     }

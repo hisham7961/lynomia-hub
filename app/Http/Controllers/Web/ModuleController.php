@@ -21,6 +21,14 @@ use Illuminate\Support\Str;
 /** متحكم عام واحد يخدم كل الوحدات — سجل الوحدات config/hub.php يقود كل شيء */
 class ModuleController extends Controller
 {
+    /** من تحدّه شركةٌ قد يُردّ أثرُ ما حفظه (رصيدٌ، مهمّةٌ، أصلٌ لشركةٍ أخرى): فيُردّ الحفظُ معه، في الويب والواجهات والجوّال */
+    public function callAction($method, $parameters)
+    {
+        $act = fn () => $this->{$method}(...array_values($parameters));
+
+        return request()->isMethodSafe() ? $act() : CompanyAuthority::whole($act);
+    }
+
     /** حل الوحدة: التعريف + صنف الموديل، مع فرض الصلاحية */
     protected function resolve(string $module, string $op): array
     {
@@ -1025,14 +1033,16 @@ class ModuleController extends Controller
                     // ── Control Plane: Phase 6 (WP-6.1) ── البوّابة داخل try: رفضُها
                     // رفضُ سجلٍّ يُنسب لصاحبه (refusal) ولا يقطع الدفعة
                     $this->guardStatusRequires($def, $m);
-                    $m->save();
+                    CompanyAuthority::whole(function () use ($m, $module) {
+                        $m->save();
+                        $this->bustProgress($module, $m);
+                    });
                 } catch (\App\Support\Security\IdentityNeeded $e) {
                     throw $e;      // لم يُرفض سجلّ: يؤكّد صاحبُ الطلب هويّتَه ثم يعيد الدفعة
                 } catch (\Throwable $e) {
                     $failed[] = $this->refusal($m, $e, $module);   // رفضُ حارسٍ خطأُ سجلٍّ لا خطأُ دفعة
                     continue;
                 }
-                $this->bustProgress($module, $m);
                 \App\Support\Platform\FlowRunner::fire('status', $module, $m, $to);
                 $n++;
             }
@@ -1050,7 +1060,7 @@ class ModuleController extends Controller
                 $m = hub_scope($class::query(), $module)->whereKey($id)->first();
                 if (! $m) continue;
                 try {
-                    $m->delete();
+                    CompanyAuthority::whole(fn () => $m->delete());
                 } catch (\Throwable $e) {
                     $failed[] = $this->refusal($m, $e, $module);
                     continue;
