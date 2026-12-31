@@ -157,10 +157,11 @@ class AccountTakeoverReviewTest extends TestCase
     public function test_تأكيد_الهوية_يمحو_نموذج_الموظف_كله_بعد_تعبئته(): void
     {
         $risky = Role::create(['name' => 'مصدّر', 'scope' => 'all', 'flags' => ['exp' => 1], 'matrix' => ['tasks' => ['v' => 1]]]);
-        $this->actingAs($this->owner)->from(route('m.create', 'hr'))->post(route('m.store', 'hr'), ['name' => 'موظفٌ عُبّئ ملفُّه',
-            'email' => 'filled@test.local', 'status' => 'نشط', '_make_account' => 1, '_account_role' => $risky->id])->assertRedirectContains('stepup');
-        $this->get(route('stepup.show', ['next' => route('m.create', 'hr', false)]))->assertOk();
-        $page = $this->withSession(['stepup.ok_until' => now()->addMinutes(10)->timestamp])->get(route('m.create', 'hr'))->assertOk()->getContent();
+        $ask = $this->actingAs($this->owner)->from(route('m.create', 'hr'))->post(route('m.store', 'hr'), ['name' => 'موظفٌ عُبّئ ملفُّه',
+            'email' => 'filled@test.local', 'status' => 'نشط', '_make_account' => 1, '_account_role' => $risky->id])->assertRedirectContains('stepup')->headers->get('Location');
+        $this->get($ask)->assertOk();
+        // أكّد بمفتاح مروره: صفحةُ التأكيد نفسُها تعيده
+        $page = $this->withSession(['stepup.ok_until' => now()->addMinutes(10)->timestamp])->followingRedirects()->get($ask)->assertOk()->getContent();
         $this->assertTrue(str_contains($page, 'موظفٌ عُبّئ ملفُّه'), 'عاد النموذجُ فارغاً بعد تأكيد الهويّة');
     }
 
