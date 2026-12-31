@@ -1,8 +1,9 @@
+@use('App\Support\Platform\Modules\FieldMask')
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>بطاقة عهدة {{ $a->code }} — {{ setting('app.name', config('app.name')) }}</title>
+<title>بطاقة عهدة {{ $a->code ?? FieldMask::title('assets', $a) }} — {{ setting('app.name', config('app.name')) }}</title>
 <meta name="robots" content="noindex, nofollow">
 <script src="{{ asset('js/actions.js') }}?v={{ config('hub.version') }}" defer></script>
 <link href="{{ asset('css/fonts.css') }}?v={{ config('hub.version') }}" rel="stylesheet">
@@ -54,9 +55,11 @@ th{text-align:right;color:#5d706c;font-weight:700;width:38%;background:#f5f9f8}
 </style>
 </head>
 <body>
+{{-- `$a` بلا المحجوب عن القارئ: والورقةُ تُطبَع وتُوزَّع، فيُكتب «محجوب» لا شرطةٌ تُقرأ «غير مسجَّل» --}}
+@php $say = fn ($k, $shown) => FieldMask::text('assets', $k, $shown); @endphp
 <div class="bar">
     <a class="btn ghost" href="{{ route('m.show', ['assets', $a->id]) }}">→ رجوع للعهدة</a>
-    <a class="btn ghost" href="{{ route('custody.label', $a->id) }}">🏷️ ملصق ٤٠×٣٠</a>
+    @unless (FieldMask::hidden('assets', 'code'))<a class="btn ghost" href="{{ route('custody.label', $a->id) }}">🏷️ ملصق ٤٠×٣٠</a>@endunless
     <button class="btn" data-print>🖨 طباعة / حفظ PDF</button>
 </div>
 
@@ -65,11 +68,11 @@ th{text-align:right;color:#5d706c;font-weight:700;width:38%;background:#f5f9f8}
         <div>
             @if ($logo)<img src="{{ asset('storage/' . $logo) }}" alt="" style="height:11mm;margin-bottom:2mm">@endif
             <div class="org">{{ $org }}</div>
-            <h1>بطاقة عهدة ومواصفات — {{ $cat['icon'] }} {{ $a->name }}</h1>
+            <h1>بطاقة عهدة ومواصفات — {{ $cat['icon'] }} {{ FieldMask::title('assets', $a) }}</h1>
         </div>
         <div class="qr">
             {!! $qr ?: '' !!}
-            <div class="code">{{ $a->code }}</div>
+            @if ($a->code)<div class="code">{{ $a->code }}</div>@endif
         </div>
     </div>
 
@@ -77,21 +80,21 @@ th{text-align:right;color:#5d706c;font-weight:700;width:38%;background:#f5f9f8}
         <div>
             <h2 class="sec">🧾 هويّة العهدة</h2>
             <table>
-                <tr><th>كود العهدة</th><td class="ltr">{{ $a->code }}</td></tr>
-                <tr><th>الصنف</th><td>{{ $cat['name'] }} <span class="ltr">({{ $cat['code'] }})</span></td></tr>
-                <tr><th>الرقم التسلسلي</th><td class="ltr">{{ $a->serial ?: '—' }}</td></tr>
-                <tr><th>Asset Tag</th><td class="ltr">{{ $a->tag ?: '—' }}</td></tr>
-                <tr><th>المورد</th><td>{{ $a->vendor ?: '—' }}</td></tr>
+                <tr><th>كود العهدة</th><td class="ltr">{{ $say('code', $a->code) }}</td></tr>
+                <tr><th>الصنف</th><td>{{ $cat['name'] }} @if ($cat['code'])<span class="ltr">({{ $cat['code'] }})</span>@endif</td></tr>
+                <tr><th>الرقم التسلسلي</th><td class="ltr">{{ $say('serial', $a->serial ?: '—') }}</td></tr>
+                <tr><th>Asset Tag</th><td class="ltr">{{ $say('tag', $a->tag ?: '—') }}</td></tr>
+                <tr><th>المورد</th><td>{{ $say('vendor', $a->vendor ?: '—') }}</td></tr>
             </table>
         </div>
         <div>
             <h2 class="sec">📍 الحالة والموقع</h2>
             <table>
-                <tr><th>الحائز الحالي</th><td>{{ $holder ?: 'المخزن (بلا حائز)' }}</td></tr>
-                <tr><th>الحالة</th><td>{{ $a->status ?: '—' }}</td></tr>
-                <tr><th>الموقع / الراك</th><td>{{ $a->loc ?: '—' }}</td></tr>
-                <tr><th>تاريخ الشراء</th><td class="ltr">{{ $a->buy_date?->toDateString() ?: '—' }}</td></tr>
-                <tr><th>انتهاء الضمان</th><td class="ltr">{{ $a->warranty?->toDateString() ?: '—' }}</td></tr>
+                <tr><th>الحائز الحالي</th><td>{{ $say('holderId', $holder ?: 'المخزن (بلا حائز)') }}</td></tr>
+                <tr><th>الحالة</th><td>{{ $say('status', $a->status ?: '—') }}</td></tr>
+                <tr><th>الموقع / الراك</th><td>{{ $say('loc', $a->loc ?: '—') }}</td></tr>
+                <tr><th>تاريخ الشراء</th><td class="ltr">{{ $say('buyDate', $a->buy_date?->toDateString() ?: '—') }}</td></tr>
+                <tr><th>انتهاء الضمان</th><td class="ltr">{{ $say('warranty', $a->warranty?->toDateString() ?: '—') }}</td></tr>
                 @if ($seesPrice && $a->price)
                     <tr><th>قيمة الشراء</th><td>{{ number_format((float) $a->price, 3) }} {{ $cur }}</td></tr>
                 @endif
@@ -113,7 +116,7 @@ th{text-align:right;color:#5d706c;font-weight:700;width:38%;background:#f5f9f8}
             @endforeach
         </table>
     @else
-        <div class="empty">لم تُسجَّل مواصفاتٌ داخلية لهذه العهدة بعد — تُدخَل من بطاقة العهدة في صفحة الأصل.</div>
+        <div class="empty">{{ FieldMask::hidden('assets', 'type') ? 'المواصفات ' . FieldMask::TEXT . '.' : 'لم تُسجَّل مواصفاتٌ داخلية لهذه العهدة بعد — تُدخَل من بطاقة العهدة في صفحة الأصل.' }}</div>
     @endif
 
     @if ($a->notes)
@@ -146,7 +149,7 @@ th{text-align:right;color:#5d706c;font-weight:700;width:38%;background:#f5f9f8}
     </div>
 
     <div class="foot">
-        <span>{{ $org }} — بطاقة عهدة {{ $a->code }}</span>
+        <span>{{ $org }} — بطاقة عهدة {{ $a->code ?? FieldMask::title('assets', $a) }}</span>
         <span class="ltr">{{ now()->format('Y-m-d H:i') }}</span>
     </div>
 </div>

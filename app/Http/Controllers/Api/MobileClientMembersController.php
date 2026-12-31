@@ -6,6 +6,7 @@ use App\Models\Client;
 use App\Models\ClientMembership;
 use App\Models\MobileSession;
 use App\Support\Platform\Api;
+use App\Support\Platform\Modules\FieldMask;
 use App\Support\Collaboration\ClientMembers;
 use App\Support\Mobile\MobileSessionService;
 use App\Support\Security\StepUp;
@@ -171,7 +172,7 @@ class MobileClientMembersController extends V1Controller
             'user' => [
                 'id' => (string) $m->user_id,
                 'name' => (string) ($m->user->name ?? ''),
-                'email' => (string) ($m->user->email ?? ''),
+                'email' => FieldMask::hidden('users', 'email') ? null : (string) ($m->user->email ?? ''),
                 'activated' => ($m->user->password_changed_at ?? null) !== null,
             ],
         ];

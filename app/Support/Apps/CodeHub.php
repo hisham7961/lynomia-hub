@@ -4,6 +4,7 @@ namespace App\Support\Apps;
 
 use App\Models\Attachment;
 use App\Models\CodeRelease;
+use App\Support\Platform\Modules\FieldMask;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -82,15 +83,19 @@ class CodeHub
     {
         if (! hub_can(auth()->user(), 'code', 'v') || ! Schema::hasTable('code_releases')) return [];
 
+        // والحصرُ بحقلٍ محجوبٍ يقول قيمتَه: يُهمَل
         $q = self::scoped();
-        if ($appId) $q->where('app_id', $appId);
-        if ($projectId) $q->where('project_id', $projectId);
+        if ($appId && ! FieldMask::hidden('code', 'appId')) $q->where('app_id', $appId);
+        if ($projectId && ! FieldMask::hidden('code', 'projectId')) $q->where('project_id', $projectId);
 
         // `date` تاريخٌ بلا وقتٍ فتتساوى قيمُه، و`created_at` بدقّة الثانية —
         // فالمفتاحُ فاصلُ التعادل الحاسم كي لا تُقرع القائمةُ بين المحرّكين.
-        $rows = $q->orderByDesc('date')->orderByDesc('created_at')->orderByDesc('id')
+        $rows = $q->when(! FieldMask::hidden('code', 'date'), fn ($w) => $w->orderByDesc('date'))
+            ->orderByDesc('created_at')->orderByDesc('id')
             ->limit($limit)->get();
         if ($rows->isEmpty()) return [];
+        // قبل الترتيب: فلا تقول مواضعُها وسماً ولا تاريخاً محجوباً
+        FieldMask::rows('code', $rows);
 
         // **ترتيبٌ دلاليّ**: `v10.0.0` بعد `v9.9.9` لا قبله — والترتيبُ الأبجديّ
         // يعكسهما. وعند تساوي الوسم يفصل التاريخُ ثم المفتاح.
@@ -119,7 +124,7 @@ class CodeHub
             $out[] = [
                 'row'    => $r,
                 'id'     => $r->id,
-                'ver'    => (string) ($r->ver ?: '—'),
+                'ver'    => FieldMask::title('code', $r) ?: '—',
                 'sem'    => self::semver($r->ver),
                 'latest' => $i === 0,
                 'date'   => $r->date ? substr((string) $r->date, 0, 10) : null,
@@ -162,9 +167,9 @@ class CodeHub
         }
 
         // حزمةُ الإصدار المرفوعة في حقل `file` — ملفٌّ على القرص لا مرفقٌ مسجَّل
-        foreach (CodeRelease::whereIn('id', $ids)->whereNotNull('file_id')->get(['id', 'file_id', 'ver']) as $r) {
+        foreach (FieldMask::hidden('code', 'file') ? [] : CodeRelease::whereIn('id', $ids)->whereNotNull('file_id')->get(['id', 'file_id', 'ver']) as $r) {
             $out[$r->id][] = [
-                'name' => 'حزمة ' . ($r->ver ?: 'الإصدار'),
+                'name' => 'حزمة ' . ((FieldMask::hidden('code', 'ver') ? null : $r->ver) ?: 'الإصدار'),
                 'size' => null,
                 'url'  => route('file.show', ['path' => $r->file_id, 'dl' => 1]),
                 'n'    => null,

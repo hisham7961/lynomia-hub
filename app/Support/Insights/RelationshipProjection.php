@@ -2,6 +2,8 @@
 
 namespace App\Support\Insights;
 
+use App\Support\Platform\Modules\FieldMask;
+
 /**
  * **خدمةُ الإسقاط متعدّدِ القفزات** (Work OS · الطور H · WP-H.2 · §33–36)
  *
@@ -27,6 +29,9 @@ namespace App\Support\Insights;
  *
  * **المخبَّأُ معزولٌ بقارئه:** المفتاحُ `hub_scope_key` (دورٌ ومستخدمٌ وشركةٌ
  * وعميلٌ وعدسةٌ وختمُ الصلاحيات) — قارئان لا يتقاسمان إسقاطاً أبداً.
+ *
+ * **والحقلُ المحجوبُ لا يُرسَم حافّةً:** الحافّةُ هي قيمةُ حقلِ الربط، فمن حُجب عنه الحقلُ لا
+ * يراها ولا يرى عدَّ من وراءها، ويقول له `unseen` كم رابطاً لم يُرسَم لذلك.
  *
  * **الأسرارُ مراجع:** العقدةُ تحمل قيمةَ حقلِ العرض وحدَها (عنوانَ السرّ في
  * الخزنة) — لا `secret_cipher` ولا أيَّ حقلٍ آخر في الحمولة إطلاقاً.
@@ -69,7 +74,7 @@ class RelationshipProjection
      * `$history`: (§54/§100) يُدرِج الحوافَّ الزمنيّةَ المُنهاةَ موسومةً `active=false`
      * (تخصيصاتُ الأصل↔المشروع المنتهية) — الافتراضُ النشطُ فقط، بلا خلطٍ صامت.
      *
-     * @return array{root:string,hops:int,max_nodes:int,max_hops:int,capped:bool,history:bool,nodes:array,edges:array}|null
+     * @return array{root:string,hops:int,max_nodes:int,max_hops:int,capped:bool,history:bool,unseen:int,nodes:array,edges:array}|null
      */
     public static function expand(string $module, string $id, ?int $hops = null, bool $fresh = false, bool $history = false): ?array
     {
@@ -99,6 +104,13 @@ class RelationshipProjection
         $nodes = [];   // key => عقدة (ترتيبُ الاكتشاف = ترتيبُ العرض)
         $edges = [];   // "from|to|via" => حافّة (مفتاحُ الإزالة المكرَّرة حتميّ)
         $capped = false;
+        $unseen = [];  // حقولُ ربطٍ محجوبةٌ عن القارئ مررنا بها
+        $veiled = function (string $m, string $key) use (&$unseen): bool {
+            if (! FieldMask::hidden($m, $key)) return false;
+            $unseen["$m.$key"] = true;
+
+            return true;
+        };
 
         // إدراجُ عقدة — يعيد مفتاحَها، أو null حين يمتلئ السقف (فتُرفع الراية صراحةً)
         $push = function (string $m, object $row, int $hop) use (&$nodes, &$capped, $maxNodes): ?string {
@@ -133,6 +145,7 @@ class RelationshipProjection
             if ($hop < $hops) {
                 foreach ($def['fields'] as $f) {
                     if (($f['type'] ?? '') !== 'ref' || ($f['ref'] ?? '') === '' || ! hub_mod($f['ref'])) continue;
+                    if ($veiled($m, (string) $f['key'])) continue;
                     $raw = $row->{$f['col']} ?? null;
                     $targets = empty($f['multi'])
                         ? [$raw]
@@ -162,7 +175,7 @@ class RelationshipProjection
             // ── الاتجاهُ العكسيّ: من يشير إلى هذا السجل (الأبناء) — بترتيب السجل الثابت ──
             foreach (hub_children($m) as [$ck, $cf]) {
                 $cq = hub_read($ck);                            // صلاحيةٌ + نطاقٌ بالبناء
-                if (! $cq) continue;
+                if (! $cq || $veiled($ck, (string) $cf['key'])) continue;
                 $base = empty($cf['multi'])
                     ? $cq->where($cf['col'], $row->id)
                     : $cq->whereJsonContains($cf['col'], $row->id);
@@ -206,7 +219,7 @@ class RelationshipProjection
             // وكلُّ طرفٍ يمرّ بقارئه المحروس (`hub_read`) — لا رافدٌ ثانٍ، ولا مخزنَ رسمٍ ثانٍ: من لا
             // يرى الطرفَ الآخرَ لا يرى الحافّة. الحافّةُ موجّهةٌ من الأصلِ للمشروعِ دائماً (تسميةٌ واضحة).
             if ($hop < $hops && in_array($m, ['assets', 'projects'], true)
-                && hub_has_col('asset_project_assignments', 'asset_id')) {
+                && hub_has_col('asset_project_assignments', 'asset_id') && ! $veiled('assets', 'projectId')) {
                 $isAsset = $m === 'assets';
                 $other   = $isAsset ? 'projects' : 'assets';
                 $col     = $isAsset ? 'asset_id' : 'project_id';
@@ -243,7 +256,8 @@ class RelationshipProjection
             // الوسيطُ (الأصل) والمشروعُ كلاهما عبر `hub_read` — لا تسريبَ عبر وسيط. موسومةٌ
             // `kind=derived` بوضوح فلا تُخلَط بإسنادٍ مباشر، وورقةٌ لا تُوسَّع (لا انفجارَ طوبولوجيا).
             if ($hop < $hops && $m === 'stations'
-                && hub_has_col('assets', 'station_id') && hub_has_col('asset_project_assignments', 'asset_id')) {
+                && hub_has_col('assets', 'station_id') && hub_has_col('asset_project_assignments', 'asset_id')
+                && ! $veiled('assets', 'stationId') && ! $veiled('assets', 'projectId')) {
                 $aq = hub_read('assets');
                 $assetIds = $aq ? $aq->where('station_id', $row->id)->limit($maxNodes)->pluck('id')->all() : [];
                 if ($assetIds) {
@@ -270,6 +284,7 @@ class RelationshipProjection
             'max_nodes' => $maxNodes,
             'capped'    => $capped,
             'history'   => $history,
+            'unseen'    => count($unseen),
             'nodes'     => array_values($nodes),
             'edges'     => array_values($edges),
         ];

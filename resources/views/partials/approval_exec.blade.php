@@ -1,3 +1,4 @@
+@use('App\Support\Platform\Modules\FieldMask')
 {{-- بطاقة تنفيذ العملية المحمية على صفحة الموافقة — يتوقع: $row (Approval) --}}
 @php
     $tdef   = $row->mod ? hub_mod($row->mod) : null;
@@ -9,6 +10,8 @@
             $held = \App\Support\Platform\Approvals\HeldSecrets::open((string) $row->mod, (array) $row->payload);
             foreach ($tdef['fields'] as $f) {
                 if (! array_key_exists($f['key'], (array) $row->payload)) continue;
+                // المحجوبُ يُسمَّى ولا تُطبع قيمتاه: المعتمِدُ يعرف أنّ في الطلب ما لا يراه
+                if (FieldMask::hidden($row->mod, $f['key'])) { $diff[] = ['label' => $f['label'], 'cur' => FieldMask::TEXT, 'new' => FieldMask::TEXT]; continue; }
                 $new = $row->payload[$f['key']];
                 $cur = $target->{$f['col']} ?? null;
                 if (is_array($cur)) $cur = implode('، ', $cur);
@@ -22,25 +25,26 @@
             }
         }
     }
-    $pending  = in_array($row->status, [null, '', 'معلّق'], true);
+    $apHid = fn (string|array $k) => FieldMask::hidden('approvals', $k);
+    $pending  = $apHid('status') ? $row->decided_at === null : in_array($row->status, [null, '', 'معلّق'], true);
     $canJudge = hub_approver();
     $reqName  = ($by = $row->requester()) ? (\App\Models\User::find($by)?->name ?? '—') : null;
 @endphp
 @php
-    $apOk   = hub_ar_norm((string) $row->status) !== hub_ar_norm('مرفوض');
+    $apOk   = $apHid('status') || hub_ar_norm((string) $row->status) !== hub_ar_norm('مرفوض');
     $apWho  = fn ($id) => $id ? (\App\Models\User::whereKey($id)->value('name') ?? '—') : null;
-    $apWait = collect((array) $row->chain)->map($apWho)->filter()->implode('، ') ?: $apWho($row->approver_id);
+    $apWait = $apHid(['chain', 'approverId']) ? null : (collect((array) $row->chain)->map($apWho)->filter()->implode('، ') ?: $apWho($row->approver_id));
     $apPath = [
         ['label' => 'قُدّم الطلب', 'state' => 'done', 'sub' => trim(($reqName ?? $apWho($row->created_by) ?? '') . ' · ' . $row->created_at?->format('Y-m-d H:i'), ' ·')],
         ['label' => $pending ? 'بانتظار الحسم' : 'رُوجع', 'state' => $pending ? 'now' : 'done',
          'sub' => $pending ? (($apWait ? 'لدى ' . $apWait . ' · ' : '') . 'منذ ' . $row->created_at?->diffForHumans(null, true)) : null],
-        ['label' => $pending ? ($row->mod ? 'التنفيذ' : 'القرار') : (string) $row->status, 'state' => $pending ? 'todo' : ($apOk ? 'done' : 'bad'),
+        ['label' => $pending ? ($row->mod ? 'التنفيذ' : 'القرار') : ($apHid('status') ? 'القرار ' . FieldMask::TEXT : (string) $row->status), 'state' => $pending ? 'todo' : ($apOk ? 'done' : 'bad'),
          'sub' => $row->decided_at ? trim(($apWho($row->decided_by) ?? '') . ' · ' . $row->decided_at->format('Y-m-d H:i'), ' ·') : null],
     ];
 @endphp
 @php
     // السابق والتالي بين ما ينتظر الحسم — بنطاق القارئ نفسِه
-    $apQ = $pending ? hub_read('approvals', auth()->user()) : null;
+    $apQ = $pending && ! $apHid('status') ? hub_read('approvals', auth()->user()) : null;
     $apIds = $apQ ? $apQ->where('status', 'معلّق')->orderBy('created_at')->orderBy('id')->limit(200)->pluck('id')->all() : [];
     $apAt = array_search($row->id, $apIds, true);
 @endphp
@@ -78,7 +82,7 @@
     @elseif ($row->op === 'e')
         <div class="sub">لا فروقات عن القيم الحالية</div>
     @elseif ($row->op === 'd' && $target)
-        <div class="sub">سيُنقل السجل «{{ \Illuminate\Support\Str::limit((string) ($target->{hub_display_col($row->mod)} ?? $row->record_id), 50) }}» إلى السلة عند الاعتماد</div>
+        <div class="sub">سيُنقل السجل «{{ \Illuminate\Support\Str::limit(FieldMask::title($row->mod, $target) ?: $row->record_id, 50) }}» إلى السلة عند الاعتماد</div>
     @elseif (! $target)
         <div class="sub txt-bad">السجل الهدف لم يعد موجوداً</div>
     @endif
@@ -107,19 +111,21 @@
 <div class="card appaper">
     @include('partials.approval_stamp')
     <h3>{{ $pending ? '✋ طلبُ عملٍ بانتظار الحسم' : '✋ طلبُ عمل' }}</h3>
-    @if ($row->amount !== null)<div class="apsum">{{ number_format((float) $row->amount, 2) }} <small>{{ $row->currency ?: setting('app.currency', 'د.ك') }}</small></div>@endif
+    @if ($apHid(['amount', 'currency']))<p class="sub">المبلغ {{ FieldMask::TEXT }}: اسأل من يراه قبل أن تحسم.</p>
+    @elseif ($row->amount !== null)<div class="apsum">{{ number_format((float) $row->amount, 2) }} <small>{{ $row->currency ?: setting('app.currency', 'د.ك') }}</small></div>@endif
     @include('lds.path', ['steps' => $apPath])
     <div class="crow" style="margin-bottom:10px">
-        @if ($row->type)<span class="chip">{{ $row->type }}</span>@endif
-        @if ($row->amount !== null)
+        @if ($row->type && ! $apHid('type'))<span class="chip">{{ $row->type }}</span>@endif
+        @if ($row->amount !== null && ! $apHid(['amount', 'currency']))
             <span class="chip">{{ number_format((float) $row->amount, 2) }}
                 {{ $row->currency ?: setting('app.currency', 'د.ك') }}</span>
         @endif
         @if ($reqName)<span class="chip">طلبها: {{ $reqName }}</span>@endif
-        @if ($row->due)<span class="chip">الاستحقاق: {{ $row->due->format('Y-m-d') }}</span>@endif
+        @if ($row->due && ! $apHid('due'))<span class="chip">الاستحقاق: {{ $row->due->format('Y-m-d') }}</span>@endif
         @if ($row->decided_at)<span class="chip">حُسمت {{ $row->decided_at->diffForHumans() }}</span>@endif
     </div>
-    @if ($row->reason)<div class="sub" style="margin-bottom:10px">{{ $row->reason }}</div>@endif
+    @if ($apHid('reason'))<div class="sub" style="margin-bottom:10px">سبب الطلب {{ FieldMask::TEXT }}</div>
+    @elseif ($row->reason)<div class="sub" style="margin-bottom:10px">{{ $row->reason }}</div>@endif
 
     <div class="apsign">
         <div><b>{{ $reqName ?? $apWho($row->created_by) ?? 'غير مسجَّل' }}</b><span>قدّم الطلب</span></div>

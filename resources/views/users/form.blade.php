@@ -15,16 +15,18 @@
 <div class="us-ed">
     <form class="us-form" method="POST" action="{{ $u ? route('users.update', $u) : route('users.store') }}">
         @csrf @if($u)@method('PUT')@endif
+        @if ($hid)<p class="sub">ما كُتب عنده «محجوب عن دورك» لا يتغيّر بحفظك.</p>@endif
         @if ($lack)<div class="flash wn" role="note" style="margin:0 0 12px">🔒 {{ \App\Support\Security\Escalation::refusal($lack, $u) }} ولك هنا اسمُه وهاتفُه ومسمّاه وإيقافُه.</div>@endif
         <fieldset><legend>من هو</legend>
             <label><span>الاسم <b class="req">*</b></span><input class="inp" name="name" value="{{ old('name', $u?->name) }}" required></label>
-            <label><span>المسمى الوظيفي</span><input class="inp" name="job_title" value="{{ old('job_title', $u?->job_title) }}"></label>
-            <label><span>البريد @unless($lack)<b class="req">*</b>@endunless</span>@if ($lack)<input class="inp mono ltr" value="{{ $u->email }}" readonly>@else<input class="inp mono ltr" type="email" name="email" value="{{ old('email', $u?->email) }}" required>@endif</label>
-            <label><span>الهاتف</span><input class="inp mono ltr" name="phone" value="{{ old('phone', $u?->phone) }}"></label>
+            <label><span>المسمى الوظيفي</span>@if (isset($hid['job_title']))<b class="sub">محجوب عن دورك</b>@else<input class="inp" name="job_title" value="{{ old('job_title', $u?->job_title) }}">@endif</label>
+            <label><span>البريد @unless($lack)<b class="req">*</b>@endunless</span>@if (isset($hid['email']))<b class="sub">محجوب عن دورك</b>@elseif ($lack)<input class="inp mono ltr" value="{{ $u->email }}" readonly>@else<input class="inp mono ltr" type="email" name="email" value="{{ old('email', $u?->email) }}" required>@endif</label>
+            <label><span>الهاتف</span>@if (isset($hid['phone']))<b class="sub">محجوب عن دورك</b>@else<input class="inp mono ltr" name="phone" value="{{ old('phone', $u?->phone) }}">@endif</label>
         </fieldset>
         <fieldset><legend>بماذا يدخل</legend>
             <label><span>الدور @unless($lack || $self)<b class="req">*</b>@endunless</span>
-                @if ($lack || $self)
+                @if (isset($hid['role_id']))<b class="sub">محجوب عن دورك</b>
+                @elseif ($lack || $self)
                     <select class="inp" disabled><option value="{{ $u->role_id }}" selected>{{ $u->role?->name ?? 'بلا دور' }}</option></select>
                     @if ($self)<small>دورُك يغيّره مالكُ النظام.</small>@endif
                 @else
@@ -42,7 +44,7 @@
             @endunless
             <div class="us-wide"><span>الحالة</span>
                 <div class="us-seg">
-                    @foreach (\App\Models\User::STATUSES as $st)<label><input type="radio" name="status" value="{{ $st }}" @checked(old('status', $u?->status ?? \App\Models\User::STATUS_ACTIVE) === $st)><span>{{ $st }}</span></label>@endforeach
+                    @if (isset($hid['status']))<b class="sub">محجوب عن دورك</b>@else @foreach (\App\Models\User::STATUSES as $st)<label><input type="radio" name="status" value="{{ $st }}" @checked(old('status', $u?->status ?? \App\Models\User::STATUS_ACTIVE) === $st)><span>{{ $st }}</span></label>@endforeach @endif
                 </div>
                 @error('status')<span class="ferr">{{ $message }}</span>@enderror
             </div>
@@ -50,12 +52,14 @@
         {{-- حارسا دخولٍ يفرضهما AuthController فعلاً ولم يكن لهما مدخلٌ إطلاقاً --}}
         <fieldset><legend>حدود دخوله</legend>
             <label><span>انتهاء الحساب</span>
-                @if ($lack || $self)<input class="inp" value="{{ $u->expires_at ? substr((string) $u->expires_at, 0, 10) : 'بلا انتهاء' }}" readonly>
+                @if (isset($hid['expires_at']))<b class="sub">محجوب عن دورك</b>
+                @elseif ($lack || $self)<input class="inp" value="{{ $u->expires_at ? substr((string) $u->expires_at, 0, 10) : 'بلا انتهاء' }}" readonly>
                 @else<input class="inp ltr" type="date" name="expires_at" value="{{ old('expires_at', $u?->expires_at ? substr((string) $u->expires_at, 0, 10) : '') }}">@endif
                 <small>بعده يُردّ الدخول. {{ $self ? 'مهلتُك يغيّرها مالكُ النظام.' : ($lack ? '' : 'فارغ = بلا انتهاء.') }}</small>
             </label>
             <label><span>عناوين الشبكة المسموحة</span>
-                @if ($lack || $self)<input class="inp {{ $u->allowed_ips ? 'mono ltr' : '' }}" value="{{ $u->allowed_ips ?: 'من أي مكان' }}" readonly>
+                @if (isset($hid['allowed_ips']))<b class="sub">محجوب عن دورك</b>
+                @elseif ($lack || $self)<input class="inp {{ $u->allowed_ips ? 'mono ltr' : '' }}" value="{{ $u->allowed_ips ?: 'من أي مكان' }}" readonly>
                 @else<input class="inp mono ltr" name="allowed_ips" value="{{ old('allowed_ips', $u?->allowed_ips) }}" placeholder="10.0.0.0/8, 203.0.113.7">@endif
                 @unless ($lack)<small>{{ $self ? 'عناوينُك يغيّرها مالكُ النظام.' : 'مفصولةٌ بفاصلة، وتقبل CIDR. فارغ = من أي مكان.' }}</small>@endunless
             </label>
@@ -95,7 +99,9 @@
         @endphp
         <section class="us-reach lead">
             <h3>ماذا يبلغ هذا الحساب</h3>
-            @if ($reach && $reach['owner'])
+            @if (isset($hid['role_id']))
+                <p>دورُه محجوب عن دورك.</p>
+            @elseif ($reach && $reach['owner'])
                 <p><b>مالك النظام</b> بدور {{ $u->role->name }}: يتجاوز المصفوفة والرايات وعزل الشركات كلها، ويرى كل سجلٍ في كل وحدة.</p>
             @elseif ($reach)
                 <dl><div class="h-sky"><dt>يرى</dt><dd>{{ $reach['v'] }}</dd></div><div class="h-amber"><dt>يعدّل</dt><dd>{{ $reach['e'] }}</dd></div><div class="h-coral"><dt>يحذف</dt><dd>{{ $reach['d'] }}</dd></div></dl>

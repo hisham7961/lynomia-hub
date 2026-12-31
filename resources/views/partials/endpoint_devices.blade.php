@@ -1,3 +1,4 @@
+@use('App\Support\Platform\Modules\FieldMask')
 {{--
     **النقاطُ الطرفيّةُ المرتبطة في ملفّ الأصل/الموظف/المحطّة (360)** — مسارُ التصحيح §15.
 
@@ -32,7 +33,9 @@
         if ($cids !== null) {
             $q->whereIn('company_id', $cids);
         }
-        $epDevices = $q->orderByDesc('last_heartbeat_at')->orderByDesc('id')->limit(20)->get();
+        // وربطُ الجهاز بالأصل والموظف والمحطة حقولٌ في الجهاز: من حُجب عنه الربطُ لا يُسرَد له ما يقوله
+        $epNoLink = FieldMask::hidden('endpoints', ['assets' => 'assetId', 'stations' => 'stationId', 'hr' => 'employeeId'][$epModule]);
+        $epDevices = $epNoLink ? collect() : FieldMask::rows('endpoints', $q->when(! FieldMask::hidden('endpoints', 'lastHeartbeatAt'), fn ($w) => $w->orderByDesc('last_heartbeat_at'))->orderByDesc('id')->limit(20)->get());
     }
 
     $epTech = hub_field_mode($epUser, 'endpoints', 'hw') !== 'hide';
@@ -46,20 +49,20 @@
 <div class="card">
     <div class="cardtitle">💻 النقاط الطرفيّة المرتبطة</div>
     @forelse ($epDevices as $dev)
-        @php [$epStLabel, $epStTone] = $epStatusMap[$dev->status] ?? [$dev->status, 'wn']; @endphp
+        @php [$epStLabel, $epStTone] = FieldMask::hidden('endpoints', 'status') ? ['الحالة ' . FieldMask::TEXT, ''] : ($epStatusMap[$dev->status] ?? [$dev->status, 'wn']); @endphp
         <div class="row" style="gap:10px;align-items:center;flex-wrap:wrap;padding:4px 0">
             <a href="{{ route('endpoints.show', $dev->id) }}"><b>{{ $dev->hostname ?? '—' }}</b></a>
-            <span class="chip">{{ \App\Support\Endpoint\Endpoint::label($dev->os) }}</span>
+            @unless (FieldMask::hidden('endpoints', 'os'))<span class="chip">{{ \App\Support\Endpoint\Endpoint::label($dev->os) }}</span>@endunless
             <span class="bdg {{ $epStTone }}">{{ $epStLabel }}</span>
-            @unless (\App\Support\Endpoint\Endpoint::isSupported($dev->os))<span class="bdg wn">نظامٌ قديم</span>@endunless
-            <span class="sub">آخر نبضة: {{ $dev->last_heartbeat_at?->format('Y-m-d H:i') ?? 'لم ينبض' }}</span>
+            @unless (FieldMask::hidden('endpoints', 'os') || \App\Support\Endpoint\Endpoint::isSupported($dev->os))<span class="bdg wn">نظامٌ قديم</span>@endunless
+            <span class="sub">آخر نبضة: {{ FieldMask::text('endpoints', 'lastHeartbeatAt', $dev->last_heartbeat_at?->format('Y-m-d H:i') ?? 'لم ينبض') }}</span>
             @if ($epTech && $dev->pubkey_fp)
                 <span class="sub mono ltr">بصمة: {{ \Illuminate\Support\Str::limit((string) $dev->pubkey_fp, 16) }}</span>
             @endif
         </div>
     @empty
         {{-- الصدق: الغيابُ يُقال، لا يُخفى --}}
-        <div class="sub">لا جهازَ طرفيّ مرتبطٌ بهذا السجل.</div>
+        <div class="sub">{{ $epNoLink ? 'الأجهزة الطرفيّة المرتبطة ' . FieldMask::TEXT . '.' : 'لا جهازَ طرفيّ مرتبطٌ بهذا السجل.' }}</div>
     @endforelse
 </div>
 @endif

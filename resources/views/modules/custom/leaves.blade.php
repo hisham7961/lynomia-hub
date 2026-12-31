@@ -1,14 +1,16 @@
 {{-- لوحةُ قرار طلب الإجازة (الجولة 1 · F5) — أزرارٌ صريحة بدل تحرير السجلّ الخام --}}
+@use('App\Support\Platform\Modules\FieldMask')
 @php
-    $lvAb = \App\Http\Controllers\Web\LeaveDecisionController::abilities(auth()->user(), $row);
+    // القرارُ يُحسب من الطلب كما هو، فحجبُ حقلٍ لا يُسقط حقَّ صاحبه فيه؛ والمحجوبُ لا يُطبع
+    $lvAb = \App\Http\Controllers\Web\LeaveDecisionController::abilities(auth()->user(), $full ?? $row);
 @endphp
 
 @if ($lvAb['pending'] && ($lvAb['mgr_approve'] || $lvAb['final_approve'] || $lvAb['reject']))
 <section class="pe-decide">
-    @if ($row->date_from)<div class="span"><b>{{ substr((string) $row->date_from, 5, 5) }}</b><i aria-hidden="true"></i><b>{{ substr((string) $row->date_to, 5, 5) }}</b></div>@endif
+    @if ($row->date_from && $row->date_to)<div class="span"><b>{{ substr((string) $row->date_from, 5, 5) }}</b><i aria-hidden="true"></i><b>{{ substr((string) $row->date_to, 5, 5) }}</b></div>@endif
     <div><h3>بانتظار قرارك</h3>
     <p>
-        الحالة الآن: <span class="bdg {{ hub_tone($row->status) }}">{{ $row->status }}</span>
+        الحالة الآن: <span class="bdg {{ hub_tone($row->status) }}">{{ FieldMask::text('leaves', 'status', $row->status) }}</span>
         @if ($lvAb['mgr_approve'] && ! $lvAb['final_approve'])، موافقتُك توصيةُ مديرٍ — الاعتمادُ النهائيّ للموارد البشرية @endif</p>
     <form method="post" action="{{ route('leaves.decide', $row->id) }}" class="pe-ask">
         @csrf

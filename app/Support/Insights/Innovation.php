@@ -2,6 +2,7 @@
 
 namespace App\Support\Insights;
 
+use App\Support\Platform\Modules\FieldMask;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
@@ -14,14 +15,19 @@ use Illuminate\Support\Facades\Schema;
  */
 class Innovation
 {
+    /** حقولُ درجة ICE: من حُجب عنه أحدُها لا يرى الدرجة ولا متوسطَها ولا ترتيباً بها */
+    public const ICE = ['impact', 'confidence', 'ease'];
+
     /** درجة إسهام كل مقترِح — عددٌ وجودةٌ وما وصل إلى التنفيذ */
     public static function contributors(int $limit = 12): array
     {
         // القائمةُ منطَّقة والملخّصُ فوقها كان يقرأ الجدول خاماً: عددٌ واسمُ
         // مقترِحٍ من شركةٍ لا يراها القارئ. `hub_read` تحرس الوجودَ والصلاحيةَ
         // والنطاقَ والحذفَ الناعم دفعةً واحدة.
-        $q = hub_read('ideas');
+        $q = FieldMask::hidden('ideas', 'byId') ? null : hub_read('ideas');
         if (! $q) return [];
+        $noIce = FieldMask::hidden('ideas', self::ICE);
+        $noOut = FieldMask::hidden('ideas', 'projectId');
 
         $rows = $q->whereNotNull('by_id')
             ->get(['by_id', 'impact', 'confidence', 'ease', 'project_id', 'status', 'created_at']);
@@ -30,35 +36,35 @@ class Innovation
         $names = DB::table('users')->whereNull('deleted_at')
             ->whereIn('id', $rows->pluck('by_id')->filter()->unique()->all())->pluck('name', 'id');
 
-        return $rows->groupBy('by_id')->map(function ($g, $uid) use ($names) {
-            $scored = $g->filter(fn ($i) => $i->impact && $i->confidence && $i->ease);
+        return $rows->groupBy('by_id')->map(function ($g, $uid) use ($names, $noIce, $noOut) {
+            $scored = $noIce ? collect() : $g->filter(fn ($i) => $i->impact && $i->confidence && $i->ease);
             $ice = $scored->count()
                 ? (int) round($scored->avg(fn ($i) => (int) $i->impact * (int) $i->confidence * (int) $i->ease))
                 : null;
-            $promoted = $g->filter(fn ($i) => (string) $i->project_id !== '')->count();
+            $promoted = $noOut ? null : $g->filter(fn ($i) => (string) $i->project_id !== '')->count();
             $recent = $g->filter(fn ($i) => $i->created_at && \Illuminate\Support\Carbon::parse($i->created_at)->gt(now()->subDays(90)))->count();
 
             return [
                 'id' => $uid, 'name' => $names[$uid] ?? '—',
                 'n' => $g->count(), 'ice' => $ice, 'promoted' => $promoted, 'recent' => $recent,
-                // الإسهام: كثرةٌ وجودةٌ ووصولٌ للتنفيذ — والتنفيذ أثقلها وزناً
-                'score' => $g->count() + ($promoted * 3) + ($ice ? (int) round($ice / 100) : 0),
+                // الإسهام: كثرةٌ وجودةٌ ووصولٌ للتنفيذ — والتنفيذ أثقلها وزناً. و`null` = بعضُ ما يُحسب منه محجوب
+                'score' => $noIce || $noOut ? null : $g->count() + ($promoted * 3) + ($ice ? (int) round($ice / 100) : 0),
             ];
-        })->sortByDesc('score')->take($limit)->values()->all();
+        })->sortByDesc(fn ($c) => $c['score'] ?? $c['n'])->take($limit)->values()->all();
     }
 
     /** أفكار شخصٍ بعينه — لتظهر في ملفه لا في قائمةٍ عامة وحدها */
     public static function byPerson(?string $userId, int $limit = 12): array
     {
-        if (! $userId) return [];
+        if (! $userId || FieldMask::hidden('ideas', 'byId')) return [];
         $q = hub_read('ideas');
         if (! $q) return [];
 
-        return $q->where('by_id', $userId)
+        return FieldMask::rows('ideas', $q->where('by_id', $userId)
             ->orderByDesc('created_at')->orderByDesc('id')->limit($limit)
-            ->get(['id', 'title', 'cat', 'impact', 'confidence', 'ease', 'project_id', 'status', 'created_at'])
+            ->get(['id', 'title', 'cat', 'impact', 'confidence', 'ease', 'project_id', 'status', 'created_at']))
             ->map(fn ($i) => [
-                'id' => $i->id, 'title' => $i->title, 'cat' => $i->cat, 'status' => $i->status,
+                'id' => $i->id, 'title' => FieldMask::title('ideas', $i), 'cat' => $i->cat, 'status' => $i->status,
                 'ice' => ($i->impact && $i->confidence && $i->ease)
                     ? (int) $i->impact * (int) $i->confidence * (int) $i->ease : null,
                 'promoted' => (string) $i->project_id !== '',
@@ -76,7 +82,7 @@ class Innovation
             ->groupBy('record_id')->pluck(DB::raw('COUNT(*)'), 'record_id')->all();
     }
 
-    /** نبض المركز */
+    /** نبض المركز — و`null` في رقمٍ يعني أنّ حقلَه محجوبٌ عن القارئ */
     public static function pulse(): array
     {
         $q = hub_read('ideas');
@@ -86,9 +92,9 @@ class Innovation
 
         return [
             'n' => $rows->count(),
-            'scored' => $rows->filter(fn ($i) => $i->impact && $i->confidence && $i->ease)->count(),
-            'promoted' => $rows->filter(fn ($i) => (string) $i->project_id !== '')->count(),
-            'people' => $rows->pluck('by_id')->filter()->unique()->count(),
+            'scored' => FieldMask::hidden('ideas', self::ICE) ? null : $rows->filter(fn ($i) => $i->impact && $i->confidence && $i->ease)->count(),
+            'promoted' => FieldMask::hidden('ideas', 'projectId') ? null : $rows->filter(fn ($i) => (string) $i->project_id !== '')->count(),
+            'people' => FieldMask::hidden('ideas', 'byId') ? null : $rows->pluck('by_id')->filter()->unique()->count(),
             'q90' => $rows->filter(fn ($i) => $i->created_at
                 && \Illuminate\Support\Carbon::parse($i->created_at)->gt(now()->subDays(90)))->count(),
         ];

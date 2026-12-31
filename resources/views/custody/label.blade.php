@@ -1,3 +1,4 @@
+@use('App\Support\Platform\Modules\FieldMask')
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
@@ -72,7 +73,7 @@ body{font-family:Tajawal,sans-serif;background:#eceff0;color:#000;padding:16px}
                 <div class="qr">{!! $qr ?: '' !!}</div>
                 <div class="tx">
                     <div class="org">{{ \Illuminate\Support\Str::limit($org, 26) }}</div>
-                    <div class="nm">{{ \Illuminate\Support\Str::limit($cat['icon'] . ' ' . $a->name, 38) }}</div>
+                    <div class="nm">{{ \Illuminate\Support\Str::limit($cat['icon'] . ' ' . FieldMask::title('assets', $a), 38) }}</div>
                     @if ($a->serial)<div class="sr">S/N {{ \Illuminate\Support\Str::limit($a->serial, 20) }}</div>@endif
                 </div>
             </div>

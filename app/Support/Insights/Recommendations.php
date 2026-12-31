@@ -2,6 +2,9 @@
 
 namespace App\Support\Insights;
 
+use App\Support\Finance\Currency;
+use App\Support\Platform\Modules\FieldMask;
+
 /**
  * محرّكاتٌ نُقلت من `helpers.php` بلا تغيير (docs/REORG_PLAN.md §R5) — والدوالُّ العامّةُ بأسمائها
  * باقيةٌ هناك أغلفةً من سطرٍ واحد، فلا Blade ولا متحكّمَ يتغيّر.
@@ -83,17 +86,37 @@ final class Recommendations
                 $out[] = compact('sev', 'ico', 'title', 'why', 'url', 'action', 'key', 'module', 'recordId');
             };
 
+            /*
+             * **والتنبيهُ لا يقول ما حُجب**: كتلةٌ يقوم عددُها أو نصُّها على حقلٍ محجوبٍ عن القارئ لا تُبثّ
+             * له، ويُحفظ اسمُها في `masked` فتقول الشاشةُ «محجوبٌ عن دورك» لا «لا تنبيهات».
+             * وكتلةٌ تُسقط ما أُغلق تقوم على الحالة، والمضيَّقةُ بعدسةِ مشروعٍ (`$in`) تقوم على ربط السجلّ به.
+             */
+            $masked = [];
+            $in = $projectId ? ['projectId'] : [];
+            $may = function (string $label, array $need) use (&$masked): bool {
+                foreach ($need as $m => $keys) {
+                    if (! FieldMask::hidden($m, $keys)) continue;
+                    if (hub_can(auth()->user(), $m, 'v')) $masked[] = $label;
+
+                    return false;
+                }
+
+                return true;
+            };
+
             // ١) خدمات تبيع بأقل من كلفتها
             try {
                 $svc = hub_service_costs();
+                $sure = $svc['sees']['price'] && $svc['sees']['cost'] && $svc['sees']['live'];
+                if (! $sure && hub_can(auth()->user(), 'services', 'v')) $masked[] = 'خدمة تبيع بخسارة';
                 // ترتيبٌ حتميّ قبل القصّ: الأسوأ هامشاً أولاً ثم `id` فاصلاً — كان القصُّ
                 // يأخذ أوائلَ الصفوف بترتيب القاعدة (قرعةٌ بين المحرّكين عند تساوي الهامش).
-                $losers = array_filter($svc['rows'], fn ($r) => $r['margin'] !== null && $r['margin'] < 0);
+                $losers = array_filter($svc['rows'], fn ($r) => $sure && $r['margin'] !== null && $r['margin'] < 0);
                 usort($losers, fn ($a, $b) => [$a['margin'], $a['id'] ?? 0] <=> [$b['margin'], $b['id'] ?? 0]);
                 foreach (array_slice($losers, 0, 5) as $s) {
-                    $add('حرج', '🌊', 'خدمة تبيع بخسارة: ' . $s['name'],
+                    $add('حرج', '🌊', 'خدمة تبيع بخسارة: ' . FieldMask::text('services', 'name', $s['name']),
                         'سعرها الشهري ' . number_format((float) $s['priceM'], 1) . ' وكلفتها ' . number_format((float) $s['costM'], 1)
-                        . ' — هامش ' . number_format((float) $s['margin'], 1) . ' شهرياً. راجع السعر أو الكلفة.',
+                        . ' — هامش ' . number_format((float) $s['margin'], 1) . ' ' . $s['cur'] . ' شهرياً. راجع السعر أو الكلفة.',
                         route('m.show', ['services', $s['id']]), 'راجع الخدمة',
                         'svc.loss:' . $s['id'], 'services', $s['id']);
                 }
@@ -107,6 +130,7 @@ final class Recommendations
             // ٢) فريق فوق طاقته هذا الأسبوع
             try {
                 $cap = hub_capacity(null, null, $projectId);
+                if (! $cap['sees']['load'] && $cap['rows']) $masked[] = 'فريق فوق طاقته';
                 $over = array_filter($cap['rows'], fn ($r) => ($r['load'] ?? 0) > 100);
                 usort($over, fn ($a, $b) => $b['load'] <=> $a['load']);
                 foreach (array_slice($over, 0, 4) as $r) {
@@ -122,18 +146,18 @@ final class Recommendations
             // يَسرد كلَّ مشاريع المنشأة (اسماً ودرجةَ صحّة) لمستخدمٍ محصورٍ بمشاريعه،
             // بينما كتلتا الركود والحواجب على الجدول نفسِه تحصرانه — تسريبٌ ثابتُ التناقض.
             try {
-                $projects = hub_scope(\Illuminate\Support\Facades\DB::table('projects')->whereNull('deleted_at'), 'projects')
+                $projects = ! $may('مشروع متعثر', ['projects' => ['status']]) ? [] : hub_scope(\Illuminate\Support\Facades\DB::table('projects')->whereNull('deleted_at'), 'projects')
                     ->where(fn ($w) => $w->whereNull('status')->orWhereNotIn('status', hub_closed_states()))
                     ->when($projectId, fn ($q) => $q->where('id', $projectId))
                     ->orderBy('id')->limit(40)->get(['id', 'name']);   // حتميّةُ اختيار الأربعين بين المحرّكين
                 $sick = [];
                 foreach ($projects as $p) {
-                    $h = hub_project_health($p->id);
+                    $h = hub_project_health_for(auth()->user(), $p->id);   // بعين القارئ: عاملٌ حُجب أصلُه لا يدخل الدرجة
                     if (($h['score'] ?? 100) < 55) $sick[] = ['p' => $p, 'h' => $h];
                 }
                 usort($sick, fn ($a, $b) => $a['h']['score'] <=> $b['h']['score']);
                 foreach (array_slice($sick, 0, 5) as $s) {
-                    $add($s['h']['score'] < 40 ? 'حرج' : 'مهم', '🩺', 'مشروع متعثر: ' . $s['p']->name,
+                    $add($s['h']['score'] < 40 ? 'حرج' : 'مهم', '🩺', 'مشروع متعثر: ' . FieldMask::text('projects', 'name', $s['p']->name),
                         'صحته ' . $s['h']['score'] . '/١٠٠ (' . ($s['h']['label'] ?? '') . '). راجع عوامل التعثر في صفحته.',
                         route('m.show', ['projects', $s['p']->id]), 'افتح المشروع',
                         'proj.health:' . $s['p']->id, 'projects', $s['p']->id);
@@ -142,7 +166,10 @@ final class Recommendations
 
             // ٤) تطبيقات كثيرة الأخطاء الحرجة أو التراجع عن النشر
             try {
-                foreach (hub_app_quality() as $a) {
+                $apps = hub_app_quality();
+                if (in_array('critBugs', $apps[0]['hidden'] ?? [], true)) $masked[] = 'أخطاء حرجة مفتوحة';
+                if (in_array('rollback', $apps[0]['hidden'] ?? [], true)) $masked[] = 'نشر غير مستقر';
+                foreach ($apps as $a) {
                     if (($a['critBugs'] ?? 0) >= 1) {
                         $add('حرج', '🐞', 'أخطاء حرجة مفتوحة: ' . $a['name'],
                             $a['critBugs'] . ' خطأ حرج مفتوح' . (($a['openBugs'] ?? 0) ? ' من ' . $a['openBugs'] . ' مفتوح' : '') . '. عالجها قبل النشر القادم.',
@@ -159,18 +186,23 @@ final class Recommendations
             try {
                 // صلاحيّةُ `fin:v` تُفرَض عند مُصدِرِ البطاقة (`$add`) لا هنا —
                 // قاعدةٌ واحدةٌ لكلِّ الكُتل، وتحترم السياقَ النظاميَّ بلا جلسة (L5-03).
-                if (\Illuminate\Support\Facades\Schema::hasTable('fin_documents')) {
+                if (\Illuminate\Support\Facades\Schema::hasTable('fin_documents')
+                    && $may('مستحق متأخر', ['fin' => ['kind', 'state', 'due', 'total', 'paid', ...$in]])) {
                     // التعريفُ الموحَّد `hub_fin_outstanding` (أنواعُ الدخل الحقيقية لا
                     // «فاتورة» المجرّدة)، منطَّقٌ بـhub_scope كبقيّة كُتل المركز.
                     $base = hub_scope(\Illuminate\Support\Facades\DB::table('fin_documents')->whereNull('deleted_at'), 'fin')
                         ->when($projectId, fn ($q) => $q->where('project_id', $projectId));
                     $overdue = hub_fin_outstanding($base)
-                        ->orderBy('due')->orderBy('id')->limit(6)->get(['id', 'doc_no', 'partner', 'total', 'paid', 'due']);
+                        ->orderBy('due')->orderBy('id')->limit(6)->get(['id', 'doc_no', 'partner', 'total', 'paid', 'due', 'currency']);
+                    $cur = fn ($d) => FieldMask::hidden('fin', 'currency') ? '' : ' ' . Currency::canon($d->currency);
+                    $who = FieldMask::columns('fin');
                     foreach ($overdue as $d) {
+                        $name = in_array('partner', $who, true) ? '' : (string) $d->partner;
+                        $name = $name !== '' ? $name : (in_array('doc_no', $who, true) ? 'فاتورة' : ($d->doc_no ?: 'فاتورة'));
                         $rem = (float) ($d->total ?? 0) - (float) ($d->paid ?? 0);
                         $days = (int) \Illuminate\Support\Carbon::parse($d->due)->diffInDays(now());
-                        $add($days > 60 ? 'حرج' : 'مهم', '💸', 'مستحق متأخر: ' . ($d->partner ?: ($d->doc_no ?: 'فاتورة')),
-                            'باقٍ ' . number_format($rem, 1) . ' متأخر ' . $days . ' يوماً. تابع التحصيل.',
+                        $add($days > 60 ? 'حرج' : 'مهم', '💸', 'مستحق متأخر: ' . $name,
+                            'باقٍ ' . number_format($rem, 1) . $cur($d) . ' متأخر ' . $days . ' يوماً. تابع التحصيل.',
                             route('m.show', ['fin', $d->id]), 'افتح الفاتورة',
                             'fin.overdue:' . $d->id, 'fin', $d->id);
                     }
@@ -179,6 +211,7 @@ final class Recommendations
 
             // ٦) انتهاءات وشيكة (٧ أيام)
             try {
+                if (ExpiryRadar::withheld()) $masked[] = 'بعض المواعيد القريبة';
                 $soon = collect(hub_expiry())->filter(fn ($i) => ($i['days'] ?? 99) <= 7)->take(6);
                 foreach ($soon as $i) {
                     $add($i['days'] < 0 ? 'حرج' : 'مهم', '⏳', 'ينتهي قريباً: ' . $i['name'],
@@ -194,7 +227,8 @@ final class Recommendations
 
             // ٧) عرضٌ مقبولٌ لم يُحوَّل إلى تسليم (فجوةُ CPQ→تنفيذ) — منطَّقٌ بـhub_scope
             try {
-                if (\Illuminate\Support\Facades\Schema::hasTable('quotes')) {
+                if (\Illuminate\Support\Facades\Schema::hasTable('quotes')
+                    && $may('عرض مقبول لم يُحوَّل', ['quotes' => ['status', 'projectId', 'engagementId']])) {
                     $stuck = hub_scope(\App\Models\Quote::query(), 'quotes')
                         ->where('status', 'مقبول')->whereNotNull('accepted_at')
                         ->where('accepted_at', '<', now()->subDays(2))
@@ -213,7 +247,7 @@ final class Recommendations
                          */
                         if ($q->linkedProjectId() || ! empty($meta['engagement_id'])) continue;
                         $days = (int) \Illuminate\Support\Carbon::parse($q->accepted_at)->diffInDays(now());
-                        $add($days > 7 ? 'حرج' : 'مهم', '🔗', 'عرضٌ مقبولٌ لم يُحوَّل: ' . ($q->title ?: $q->doc_no),
+                        $add($days > 7 ? 'حرج' : 'مهم', '🔗', 'عرضٌ مقبولٌ لم يُحوَّل: ' . (FieldMask::hidden('quotes', 'title') ? $q->doc_no : ($q->title ?: $q->doc_no)),
                             'قُبل منذ ' . $days . ' يوماً ولا مشروعَ ولا ارتباط. حوّله لتبدأ التسليمَ والتحصيل.',
                             route('m.show', ['quotes', $q->id]), 'حوّله لمشروع',
                             'quote.unconverted:' . $q->id, 'quotes', $q->id);
@@ -236,7 +270,7 @@ final class Recommendations
             // (تدقيقُ المشروع + آخرُ تحديثِ مهمّة)، منطَّقةٌ بـhub_scope كالبقية.
             try {
                 $paused = hub_paused_states();   // السلطةُ نفسُها التي يسألها الحاسب — F-05
-                $projs = hub_scope(\Illuminate\Support\Facades\DB::table('projects')->whereNull('deleted_at'), 'projects')
+                $projs = ! $may('مشروع راكد', ['projects' => ['status']]) ? collect() : hub_scope(\Illuminate\Support\Facades\DB::table('projects')->whereNull('deleted_at'), 'projects')
                     ->where(fn ($w) => $w->whereNull('status')
                         ->orWhere(fn ($q) => $q->whereNotIn('status', hub_closed_states())->whereNotIn('status', $paused)))
                     ->when($projectId, fn ($q) => $q->where('id', $projectId))
@@ -264,7 +298,7 @@ final class Recommendations
                     }
                     usort($stalled, fn ($a, $b) => [$b['days'], $a['p']->id] <=> [$a['days'], $b['p']->id]);
                     foreach (array_slice($stalled, 0, 6) as $s) {
-                        $add($s['days'] > 21 ? 'حرج' : 'مهم', '🕸️', 'مشروعٌ راكد: ' . $s['p']->name,
+                        $add($s['days'] > 21 ? 'حرج' : 'مهم', '🕸️', 'مشروعٌ راكد: ' . FieldMask::text('projects', 'name', $s['p']->name),
                             'لا حِراكَ (مهامٌ أو تدقيق) منذ ' . $s['days'] . ' يوماً — آخرُ نشاطٍ ' . $s['last'] . '. راجعه أو اطلب تحديثاً.',
                             route('m.show', ['projects', $s['p']->id]), 'افتح المشروع',
                             'proj.stalled:' . $s['p']->id, 'projects', $s['p']->id);
@@ -280,6 +314,7 @@ final class Recommendations
                 if (! $projectId && hub_can(auth()->user(), 'hr', 'v')
                     && \Illuminate\Support\Facades\Schema::hasTable('attendance')) {
                     $team = \App\Support\Workforce\Workday::teamToday();
+                    if ($team['n'] && $team['n']['noreport'] === null) $masked[] = 'تقارير يومية ناقصة';
                     $missing = (int) ($team['n']['noreport'] ?? 0);
                     if ($missing > 0) {
                         $add($missing >= 5 ? 'مهم' : 'اطّلاع', '📝', $missing . ' تقريرٌ يوميٌّ ناقصٌ اليوم',
@@ -297,7 +332,8 @@ final class Recommendations
             // كيانَ حاجبٍ جديد**: يُقرأ من `work_updates.problems` (نفسُ ما يعدّه
             // `teamCalc`)، منطَّقٌ بالمشروع عبر hub_scope، وعمرُ الحاجب من أقدمِ بلاغ.
             try {
-                if (\Illuminate\Support\Facades\Schema::hasTable('work_updates')) {
+                if (\Illuminate\Support\Facades\Schema::hasTable('work_updates')
+                    && $may('حواجب مبلَّغة', ['updates' => ['problems', 'projectId', 'workDate']])) {
                     $projIds = hub_scope(\Illuminate\Support\Facades\DB::table('projects')->whereNull('deleted_at'), 'projects')
                         ->when($projectId, fn ($q) => $q->where('id', $projectId))->pluck('id');
                     if ($projIds->isNotEmpty()) {
@@ -311,7 +347,7 @@ final class Recommendations
                         $names = hub_ref_labels('projects', $rows->pluck('project_id')->all());
                         foreach ($rows as $r) {
                             $age = (int) \Illuminate\Support\Carbon::parse($r->firstd)->diffInDays(now());
-                            $add($r->c >= 3 ? 'حرج' : 'مهم', '🚧', 'حواجبُ مبلَّغة: ' . ($names[$r->project_id] ?? '—'),
+                            $add($r->c >= 3 ? 'حرج' : 'مهم', '🚧', 'حواجبُ مبلَّغة: ' . FieldMask::text('projects', 'name', $names[$r->project_id] ?? '—'),
                                 $r->c . ' تقريرُ عملٍ يذكر مشكلةً/حاجباً، أقدمُها منذ ' . $age . ' يوماً. راجع المعوّقات مع الفريق.',
                                 route('m.show', ['projects', $r->project_id]), 'افتح المشروع',
                                 'proj.blockers:' . $r->project_id, 'projects', $r->project_id);
@@ -325,7 +361,8 @@ final class Recommendations
             // ردٍّ غيرِ داخليّ + حالةُ الإغلاق)، منطَّقةٌ بـhub_scope ومحروسةٌ بصلاحية الرؤية.
             // تُحَلّ تلقائياً بحلِّ التذكرة (لا تعود resLate). لا مؤقّتاتٍ جديدة: تُشتقّ من القائم.
             try {
-                if (\Illuminate\Support\Facades\Schema::hasTable('tickets') && hub_can(auth()->user(), 'tickets', 'v')) {
+                if (\Illuminate\Support\Facades\Schema::hasTable('tickets') && hub_can(auth()->user(), 'tickets', 'v')
+                    && $may('خرق SLA', ['tickets' => ['status', 'priority', ...$in]])) {
                     $open = hub_scope(\Illuminate\Support\Facades\DB::table('tickets')->whereNull('deleted_at'), 'tickets')
                         ->whereNotIn('status', ['تم الحل', 'مغلقة'])
                         ->when($projectId, fn ($q) => $q->where('project_id', $projectId))
@@ -348,7 +385,7 @@ final class Recommendations
                         }
                         usort($breached, fn ($a, $b) => [$b['over'], $a['t']->id] <=> [$a['over'], $b['t']->id]);
                         foreach (array_slice($breached, 0, 6) as $b) {
-                            $add($b['over'] > 3 ? 'حرج' : 'مهم', '⏱️', 'خرقُ SLA: ' . ($b['t']->subject ?: 'تذكرة'),
+                            $add($b['over'] > 3 ? 'حرج' : 'مهم', '⏱️', 'خرقُ SLA: ' . FieldMask::text('tickets', 'subject', $b['t']->subject ?: 'تذكرة'),
                                 'تجاوزت موعدَ الحلّ بـ' . $b['over'] . ' يوماً' . ($b['noresp'] ? ' وبلا ردٍّ أوّلَ بعد' : '') . '. عالِجها أو صعّدها.',
                                 route('m.show', ['tickets', $b['t']->id]), 'افتح التذكرة',
                                 'sla.breach:' . $b['t']->id, 'tickets', $b['t']->id);
@@ -362,8 +399,9 @@ final class Recommendations
             // `meta.baseline` القائم (الأصل + value_delta لكلِّ أمرٍ مطبَّق، يُحدَّث
             // معاملاتيّاً عند التطبيق في ChangeOrderController) — منطَّقٌ بـhub_scope.
             // نسبةٌ لا مبلغَ كلفةٍ داخليّ؛ القيمةُ التعاقدية إيرادٌ تراه لوحاتُ الرصد.
+            // والنسبةُ قسمةُ فرقِ أوامر التغيير على إجمالي العرض: تُحجب بحجب أيِّهما.
             try {
-                $rows = hub_scope(\Illuminate\Support\Facades\DB::table('projects')->whereNull('deleted_at'), 'projects')
+                $rows = ! $may('انحراف نطاق', ['quotes' => ['total'], 'changeorders' => ['valueDelta'], 'projects' => ['revExp', 'status']]) ? [] : hub_scope(\Illuminate\Support\Facades\DB::table('projects')->whereNull('deleted_at'), 'projects')
                     ->where(fn ($w) => $w->whereNull('status')->orWhereNotIn('status', hub_closed_states()))
                     ->when($projectId, fn ($q) => $q->where('id', $projectId))
                     ->orderBy('id')->limit(80)->get(['id', 'name', 'meta']);
@@ -383,7 +421,7 @@ final class Recommendations
                 }
                 usort($drift, fn ($a, $b) => [$b['pct'], $a['p']->id] <=> [$a['pct'], $b['p']->id]);
                 foreach (array_slice($drift, 0, 6) as $d) {
-                    $add($d['pct'] >= 50 ? 'حرج' : 'مهم', '📐', 'انحرافُ نطاق: ' . $d['p']->name,
+                    $add($d['pct'] >= 50 ? 'حرج' : 'مهم', '📐', 'انحرافُ نطاق: ' . FieldMask::text('projects', 'name', $d['p']->name),
                         'أوامرُ التغيير المطبَّقة (' . $d['n'] . ') غيّرت القيمةَ التعاقدية بنسبة '
                         . number_format($d['pct'], 0) . '٪ عن خطِّ الأساس. راجع النطاقَ والتسعير.',
                         route('m.show', ['projects', $d['p']->id]), 'افتح المشروع',
@@ -398,7 +436,9 @@ final class Recommendations
             // «مهم»، و≥ ٢٠ نقطةً أو انقلابُ الهامش إلى الخسارة «حرج». هامشٌ داخليٌّ
             // بحت: يبقى خلف `hub_org_analytics_guard` وصلاحيةِ المالية كسائر الكلفة.
             try {
-                if (\Illuminate\Support\Facades\Schema::hasTable('metric_points') && hub_can(auth()->user(), 'fin', 'v')) {
+                $seesProfit = ProjectEconomics::sees()['profit'] && ! FieldMask::hidden('projects', 'status');
+                if (! $seesProfit && hub_can(auth()->user(), 'fin', 'v')) $masked[] = 'تدهور هامش';
+                if ($seesProfit && \Illuminate\Support\Facades\Schema::hasTable('metric_points') && hub_can(auth()->user(), 'fin', 'v')) {
                     $rows = hub_scope(\Illuminate\Support\Facades\DB::table('projects')->whereNull('deleted_at'), 'projects')
                         ->where(fn ($w) => $w->whereNull('status')->orWhereNotIn('status', hub_closed_states()))
                         ->when($projectId, fn ($q) => $q->where('id', $projectId))
@@ -425,7 +465,7 @@ final class Recommendations
                     usort($decl, fn ($a, $b) => [$b['drop'], $a['p']->id] <=> [$a['drop'], $b['p']->id]);
                     foreach (array_slice($decl, 0, 6) as $d) {
                         $add(($d['drop'] >= 20 || $d['flip']) ? 'حرج' : 'مهم', '📉',
-                            'تدهورُ هامش: ' . $d['p']->name,
+                            'تدهورُ هامش: ' . FieldMask::text('projects', 'name', $d['p']->name),
                             'هبط الهامشُ من ' . number_format($d['from'], 1) . '٪ إلى ' . number_format($d['to'], 1)
                             . '٪ خلال ' . $d['days'] . ' يوماً (−' . number_format($d['drop'], 1) . ' نقطة). راجع الكلفةَ والفوترة.',
                             route('m.show', ['projects', $d['p']->id]), 'افتح المشروع',
@@ -456,7 +496,9 @@ final class Recommendations
             // فلا يُنفِق مستبعَدٌ شيئاً من الميزانيّة. وفحصُ PHP بعد الجلب يبقى حزاماً.
             try {
                 if (\App\Support\Platform\SchemaCache::hasColumn('quote_milestones', 'reached_at')
-                    && hub_can(auth()->user(), 'quotes', 'v')) {
+                    && hub_can(auth()->user(), 'quotes', 'v')
+                    && $may('معلم دفع بلا فاتورة', ['quotes' => ['status', 'total', 'amount', ...$in], 'fin' => ['state']])) {
+                    $cur = fn ($q) => FieldMask::hidden('quotes', 'currency') ? '' : ' ' . Currency::canon($q->currency);
                     $dead = (array) config('hub.fin.dead', []);
                     $qSub = hub_scope(\App\Models\Quote::query(), 'quotes')
                         ->whereIn('status', ['مقبول', 'محوّل'])
@@ -483,7 +525,7 @@ final class Recommendations
                         ->when($dead, fn ($y) => $y->where(fn ($w) => $w->whereNull('state')->orWhereNotIn('state', $dead)));
                     // عروضُ المرشَّحين كلُّها مرّةً (لا لكلّ صفحة) — منها تُحسَب استبعاداتُ العرض:
                     $qs = \App\Models\Quote::query()->whereIn('id', (clone $msQ)->reorder()->distinct()->select('quote_id'))
-                        ->get(['id', 'doc_no', 'title', 'total', 'meta'])->keyBy('id');
+                        ->get(['id', 'doc_no', 'title', 'total', 'currency', 'meta'])->keyBy('id');
                     // (أ) عرضٌ مفوتَرٌ كاملاً بفاتورةٍ حيّة (meta.invoice_id من do=invoice): إيرادُه
                     //     مُطالَبٌ به كلُّه، فمعالمُه ليست «بلا فاتورة» (لا إشارةَ كاذبة ولا ازدواجَ فوترة)
                     $fullInv = $qs->map(fn ($q) => ((array) $q->meta)['invoice_id'] ?? null)
@@ -532,8 +574,8 @@ final class Recommendations
                             if ($n++ >= 8) break 2;
                             $days = (int) \Illuminate\Support\Carbon::parse($m->reached_at)->diffInDays(now());
                             $add($days >= 7 ? 'حرج' : 'مهم', '🧾',
-                                'معلمُ دفعٍ بلا فاتورة: ' . $m->title . ' — ' . ($q->title ?: $q->doc_no),
-                                'أُعلن بلوغُه منذ ' . $days . ' يوماً بقيمة ' . number_format($amt, 3)
+                                'معلمُ دفعٍ بلا فاتورة: ' . $m->title . ' — ' . (FieldMask::hidden('quotes', 'title') ? $q->doc_no : ($q->title ?: $q->doc_no)),
+                                'أُعلن بلوغُه منذ ' . $days . ' يوماً بقيمة ' . number_format($amt, 3) . $cur($q)
                                 . ' ولم تُسكّ فاتورتُه' . ($m->invoice_id ? ' (فاتورتُه السابقة أُلغيت أو حُذفت)' : '') . '. الإيرادُ المستحقّ لا يُحصَّل بلا فاتورة.',
                                 route('m.show', ['quotes', $q->id]), 'سُكّ الفاتورة',
                                 'milestone.uninvoiced:' . $m->id, 'quotes', $q->id);
@@ -547,6 +589,7 @@ final class Recommendations
 
             return [
                 'items'  => $out,
+                'masked' => array_values(array_unique($masked)),
                 'counts' => [
                     'حرج'    => count(array_filter($out, fn ($r) => $r['sev'] === 'حرج')),
                     'مهم'    => count(array_filter($out, fn ($r) => $r['sev'] === 'مهم')),

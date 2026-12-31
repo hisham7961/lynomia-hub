@@ -7,6 +7,7 @@ use App\Models\MobileSession;
 use App\Models\PushDelivery;
 use App\Models\PushToken;
 use App\Support\Platform\Api;
+use App\Support\Platform\Modules\FieldMask;
 use Illuminate\Support\Facades\Route as RouteFacade;
 
 /**
@@ -200,9 +201,11 @@ class MobilePlatform
         $term = trim($term);
         if ($term === '') return;
         $like = '%' . str_replace(['!', '%', '_'], ['!!', '!%', '!_'], $term) . '%';
+        // البريدُ المحجوبُ عن القارئ لا يُبحث فيه: ظهورُ الجلسة يقول إنّ ما كتبه منه
+        $byMail = ! FieldMask::hidden('users', 'email');
         $q->whereHas('user', fn ($u) => $u->where(fn ($w) => $w
             ->whereRaw('name LIKE ? ESCAPE \'!\'', [$like])
-            ->orWhereRaw('email LIKE ? ESCAPE \'!\'', [$like])));
+            ->when($byMail, fn ($x) => $x->orWhereRaw('email LIKE ? ESCAPE \'!\'', [$like]))));
     }
 
     /** حالةُ الجلسة الدلاليّة: revoked | active | expired (+ نبرة) */

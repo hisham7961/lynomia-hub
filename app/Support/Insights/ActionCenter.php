@@ -52,7 +52,15 @@ class ActionCenter
             'dismissed' => $signals['dismissed'],
             // «ما ينتظرني» يبقى من الصندوق القائم — لا يُعاد تجميعُه
             'awaiting' => self::awaiting(),
+            'masked' => self::masked($projectId),
         ];
+    }
+
+    /** تنبيهاتٌ لا تُبثّ لأنّ أصلَها محجوبٌ عن القارئ: تُسمّى له فلا يقرأ غيابَها «لا شيء» @return list<string> */
+    public static function masked(?string $projectId = null): array
+    {
+        return [...hub_recommendations(false, $projectId)['masked'] ?? [], ...AttentionQueue::masked(),
+            ...($projectId && AuditorSignals::offLens() ? ['ملاحظات المدقّق'] : [])];
     }
 
     /**

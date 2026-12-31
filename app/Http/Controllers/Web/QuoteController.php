@@ -13,6 +13,7 @@ use App\Models\Quote;
 use App\Models\QuoteMilestone;
 use App\Models\User;
 use App\Support\Finance\QuoteActions;
+use App\Support\Platform\Modules\FieldMask;
 use App\Support\Platform\Modules\VersionRestore;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -29,7 +30,7 @@ class QuoteController extends Controller
     {
         abort_unless(hub_can(auth()->user(), 'quotes', 'v'), 403);
         $q = hub_scope(Quote::query(), 'quotes')->findOrFail($id);
-        $client = $q->client_id ? Client::find($q->client_id) : null;
+        $client = $q->client_id && ! FieldMask::hidden('quotes', 'clientId') ? Client::find($q->client_id) : null;
 
         // إثراء البنود بحساب الكراتين (تعبئة المنتجات) بعزل شركة المستند
         $items = \App\Support\Assets\Items::cartons(
@@ -37,14 +38,12 @@ class QuoteController extends Controller
 
         // **قفلُ الحقل يسري على الورقة كما على الشاشة** (v2.323): ما حُجب في
         // القائمة كان يُطبع هنا كاملاً — والمستندُ يُرسَل للعميل ويُطبَع ويُؤرشَف.
-        $u = auth()->user();
-        $hide = fn (string $f) => hub_field_mode($u, 'quotes', $f) === 'hide';
-
+        // وفي العرض وفي ملف عميله سواء.
         return view('quotes.doc', [
-            'q' => $q, 'client' => $client,
+            'q' => FieldMask::rows('quotes', $q), 'client' => FieldMask::rows('clients', $client),
             'items' => $items,
-            'hideTotal' => $hide('total'),
-            'hideItems' => $hide('items'),
+            'hideTotal' => FieldMask::hidden('quotes', 'total'),
+            'hideItems' => FieldMask::hidden('quotes', 'items'),
             'showCartons' => \App\Support\Assets\Items::anyCartons($items),
             'totalCartons' => \App\Support\Assets\Items::totalCartons($items),
             'logo' => setting('app.logo'),
@@ -63,7 +62,7 @@ class QuoteController extends Controller
         $belt = hub_doc_belt('quotes');
         $q = hub_scope(Quote::query(), 'quotes')->findOrFail($id);
 
-        $html = \App\Support\Documents\Proposal::html($q);
+        $html = \App\Support\Documents\Proposal::html($q, masked: true);
         $bin = \App\Support\Documents\DocRenderer::pdf($html, 'عرض ' . $q->doc_no);
         if ($bin === null) {
             // بلا mPDF: تُقدَّم نسخةٌ HTML قابلةٌ للطباعة من المتصفح — **وتُسجَّل**
@@ -616,10 +615,11 @@ class QuoteController extends Controller
             'status' => 'الحالة', 'title' => 'العنوان', 'scope' => 'النطاق',
             'exec_summary' => 'الملخّص التنفيذي', 'valid' => 'صالح حتى', 'currency' => 'العملة',
         ];
-        $hideCost = hub_field_mode(auth()->user(), 'quotes', 'cost') === 'hide';
+        // الإيرادُ المتكرّرُ ليس حقلاً في السجلّ، وهو محسوبٌ من المال المحجوب
+        $keys = ['mrr' => $sum = ['cost', 'total', 'amount', 'items'], 'arr' => $sum, 'exec_summary' => 'execSummary'];
+        $masked = array_filter($watch, fn ($col) => FieldMask::hidden('quotes', $keys[$col] ?? $col), ARRAY_FILTER_USE_KEY);
         $changes = [];
-        foreach ($watch as $col => $label) {
-            if ($hideCost && in_array($col, ['cost', 'mrr', 'arr'], true)) continue;
+        foreach (array_diff_key($watch, $masked) as $col => $label) {
             $old = (string) ($baseSnap[$col] ?? '');
             $new = (string) ($cur[$col] ?? '');
             if (! VersionRestore::alike($old, $new)) $changes[] = ['label' => $label, 'old' => $old, 'new' => $new];
@@ -627,7 +627,7 @@ class QuoteController extends Controller
 
         return view('quotes.diff', [
             'q' => $q, 'versions' => $versions,
-            'baseVersion' => $base->version ?? null, 'changes' => $changes,
+            'baseVersion' => $base->version ?? null, 'changes' => $changes, 'masked' => array_values($masked),
         ]);
     }
 

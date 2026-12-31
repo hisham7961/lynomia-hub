@@ -1,3 +1,4 @@
+@use('App\Support\Platform\Modules\FieldMask')
 {{-- مركزُ المحطة 360 (الكيان 360 · §19–27) — قشرةُ تبويباتٍ فوق المصادر القائمة:
      النظرة · الأشخاص+تاريخ · الأصول+تاريخ · النقاط · الجرد · المشروع · النشاط.
      **تجميعٌ لا محرّكٌ ثانٍ:** الشاغلُ `current_employee_id`، والأصولُ `assets.station_id`،
@@ -8,6 +9,7 @@
     $u = auth()->user();
     $st360 = new \App\Support\Assets\Station360;
     $stCan = hub_can($u, 'stations', 'e');
+    $stNoWho = FieldMask::hidden('stations', 'currentEmployeeId');   // محجوبٌ لا «متاحة»
     $stHolder = $row->current_employee_id
         ? (hub_ref_labels('users', [$row->current_employee_id])[$row->current_employee_id] ?? 'حسابٌ محذوف')
         : null;
@@ -18,7 +20,7 @@
     $stAssetHist = $st360->assetHistory($row, $u);
     $stProj = $st360->projectContext($row, $u);
 
-    $stHist = \App\Models\StationAssignment::where('station_id', $row->id)
+    $stHist = $stNoWho ? collect() : \App\Models\StationAssignment::where('station_id', $row->id)
         ->orderByDesc('at')->orderByDesc('id')->limit(20)->get();
     $stNames = \Illuminate\Support\Facades\DB::table('users')
         ->whereIn('id', $stHist->pluck('user_id')->merge($stHist->pluck('by_id'))->filter()->unique())
@@ -48,9 +50,9 @@
     {{-- ═══════════ ① النظرة ═══════════ --}}
     <section id="ccs-overview" data-cspanel="overview" class="ccpanel {{ $stFirst === 'overview' ? 'on' : '' }}">
         {{-- المقعدُ كما هو في المكان: لافتتُه بكودها، والجالسُ عليه، وما حوله --}}
-        <div class="plate {{ $stOv['occupant'] ? 'taken' : 'free' }}">
-            <div class="sign">{!! $stQr ?: '' !!}<div><small>كود المحطة</small><b class="mono">{{ $row->code ?: '—' }}</b><small>يُمسَح بـ<code>s/{code}</code></small></div></div>
-            <div class="chair"><i aria-hidden="true">{{ $stOv['occupant'] ? mb_substr($stOv['occupant'], 0, 1) : '' }}</i><div><small>الشاغلُ الحاليّ</small><b>{{ $stOv['occupant'] ?: 'متاحة' }}</b></div></div>
+        <div class="plate {{ $stOv['occupant'] || $stNoWho ? 'taken' : 'free' }}">
+            <div class="sign">{!! $stQr ?: '' !!}<div><small>كود المحطة</small><b class="mono">{{ FieldMask::text('stations', 'code', $row->code ?: '—') }}</b><small>يُمسَح بـ<code>s/{code}</code></small></div></div>
+            <div class="chair"><i aria-hidden="true">{{ $stOv['occupant'] ? mb_substr($stOv['occupant'], 0, 1) : '' }}</i><div><small>الشاغلُ الحاليّ</small><b>{{ $stNoWho ? FieldMask::TEXT : ($stOv['occupant'] ?: 'متاحة') }}</b></div></div>
             <p class="where">
                 @foreach ([$row->facility, $row->zone, $row->desk, $row->dept] as $pl)@if ($pl)<span>{{ \Illuminate\Support\Str::limit($pl, 30) }}</span>@endif @endforeach
             </p>
@@ -72,7 +74,7 @@
     <section id="ccs-people" data-cspanel="people" class="ccpanel {{ $stFirst === 'people' ? 'on' : '' }}">
         <div class="card">
             <h3 class="cardtitle">👤 الإشغال
-                @if ($stHolder)<span class="bdg ok">لـ{{ $stHolder }}</span>@else<span class="bdg g">متاحة — بلا شاغل</span>@endif
+                @if ($stNoWho)<span class="bdg">الشاغل {{ FieldMask::TEXT }}</span>@elseif ($stHolder)<span class="bdg ok">لـ{{ $stHolder }}</span>@else<span class="bdg g">متاحة — بلا شاغل</span>@endif
                 @if ($row->current_employee_id && hub_can($u, 'hr', 'v'))
                     @php $stOccEmp = \App\Models\Employee::where('user_id', $row->current_employee_id)->whereNull('deleted_at')->orderBy('id')->first(); @endphp
                     @if ($stOccEmp)<a class="btn ghost xs" href="{{ route('portal.employee', $stOccEmp->id) }}">🗂️ ملفُّ الموظف 360 ←</a>@endif
@@ -138,15 +140,17 @@
     @if (hub_can($u, 'assets', 'v'))
         <section id="ccs-assets" data-cspanel="assets" class="ccpanel {{ $stFirst === 'assets' ? 'on' : '' }}">
             <div class="card">
-                <h3 class="cardtitle">💻 أصولُ المحطة الحاليّة <span class="bdg g">{{ $stAssets->count() }}</span></h3>
-                @if ($stAssets->isEmpty())
+                <h3 class="cardtitle">💻 أصولُ المحطة الحاليّة @unless ($stOv['assets_masked'])<span class="bdg g">{{ $stAssets->count() }}</span>@endunless</h3>
+                @if ($stOv['assets_masked'])
+                    <div class="sub">محطةُ الأصل {{ FieldMask::TEXT }}، فلا تُسرَد أصولُ هذا المقعد.</div>
+                @elseif ($stAssets->isEmpty())
                     @include('partials.empty', ['text' => 'لا أصلَ مُسنَدٌ لهذه المحطة الآن', 'icon' => '💻'])
                 @else
                     <ul class="desk">
                         @foreach ($stAssets as $a)
-                            <li><a href="{{ route('m.show', ['assets', $a->id]) }}">{{ $a->name }}</a>
+                            <li><a href="{{ route('m.show', ['assets', $a->id]) }}">{{ FieldMask::title('assets', $a) }}</a>
                                 @if ($a->code)<span class="mono">{{ $a->code }}</span>@endif
-                                <small>{{ $a->type ?: '—' }} · {{ $a->holder_id ? ($stHolderNames[$a->holder_id] ?? '—') : 'بلا حائز' }}</small>
+                                <small>{{ FieldMask::text('assets', 'type', $a->type ?: '—') }} · {{ FieldMask::hidden('assets', 'holderId') ? 'الحائز ' . FieldMask::TEXT : ($a->holder_id ? ($stHolderNames[$a->holder_id] ?? '—') : 'بلا حائز') }}</small>
                                 @if ($a->status)<span class="bdg {{ hub_tone($a->status) }}">{{ $a->status }}</span>@endif</li>
                         @endforeach
                     </ul>
@@ -190,7 +194,7 @@
                     <div class="sub" style="margin-top:8px">لا رابطَ جردٍ مباشرٌ للمحطة — يُشتقُّ عبرَ أصولِها (`assets.station_id`).
                         <a href="{{ route('inventory.center') }}">مركزُ الجرد ←</a></div>
                 @else
-                    <div class="sub">لا فحصَ جردٍ مسجَّلٌ لأصولِ هذه المحطة بعد.</div>
+                    <div class="sub">{{ $stOv['assets_masked'] ? 'محطةُ الأصل ' . FieldMask::TEXT . '، فلا يُحسَب جردُ هذا المقعد.' : 'لا فحصَ جردٍ مسجَّلٌ لأصولِ هذه المحطة بعد.' }}</div>
                 @endif
             </div>
         </section>
@@ -206,7 +210,7 @@
                         <a class="chip" href="{{ route('m.show', ['projects', $stProj['direct']['id']]) }}">🗂️ {{ $stProj['direct']['name'] }}</a></div>
                     <div class="sub" style="margin:4px 0 10px">إسنادٌ مباشرٌ للمحطة (`stations.project_id`).</div>
                 @else
-                    <div class="sub" style="margin-bottom:10px">لا مشروعَ مُسنَدٌ مباشرةً لهذه المحطة.</div>
+                    <div class="sub" style="margin-bottom:10px">{{ FieldMask::hidden('stations', 'projectId') ? 'مشروعُ المحطة ' . FieldMask::TEXT . '.' : 'لا مشروعَ مُسنَدٌ مباشرةً لهذه المحطة.' }}</div>
                 @endif
                 @if ($stProj['derived']->isNotEmpty())
                     <div class="sub" style="margin-bottom:6px"><span class="bdg wn">مشتقٌّ لا مباشر</span> — مشاريعُ أصولٍ عند المحطة مخصَّصةٌ لها (سياقٌ غيرُ مباشرٍ، لا إسناد):</div>

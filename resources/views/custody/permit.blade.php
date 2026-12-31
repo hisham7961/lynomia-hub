@@ -1,3 +1,4 @@
+@use('App\Support\Platform\Modules\FieldMask')
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
@@ -59,13 +60,14 @@ th{text-align:right;color:#5d706c;font-weight:700;width:34%;background:#f5f9f8}
 </style>
 </head>
 <body>
+@php $say = fn ($k, $shown) => FieldMask::text('assets', $k, $shown); @endphp
 <div class="bar">
     <a class="btn ghost" href="{{ route('m.show', ['assets', $a->id]) }}">→ رجوع للعهدة</a>
     @if (hub_can(auth()->user(), 'contracts', 'a'))
         <a class="btn ghost" href="{{ route('esign.index', [
                 'link' => 'assets:' . $a->id,
                 'permit' => $p->id,
-                'title' => 'تصريح ' . $p->action . ' عهدة ' . $p->permit_no . ' — ' . \Illuminate\Support\Str::limit($a->name, 60),
+                'title' => 'تصريح ' . $p->action . ' عهدة ' . $p->permit_no . ' — ' . \Illuminate\Support\Str::limit(FieldMask::title('assets', $a), 60),
             ]) }}">✍️ أرسله للتوقيع الإلكتروني</a>
     @endif
     <button class="btn" data-print>🖨 طباعة / حفظ PDF</button>
@@ -93,10 +95,10 @@ th{text-align:right;color:#5d706c;font-weight:700;width:34%;background:#f5f9f8}
 
     <h2 class="sec">📦 العهدة المصرَّح بها</h2>
     <table>
-        <tr><th>كود العهدة</th><td class="ltr">{{ $a->code }}</td></tr>
-        <tr><th>الأصل</th><td>{{ $cat['icon'] }} {{ $a->name }} <span style="color:#7d8e8a">({{ $cat['name'] }})</span></td></tr>
-        <tr><th>الرقم التسلسلي</th><td class="ltr">{{ $a->serial ?: '—' }}</td></tr>
-        <tr><th>الموقع قبل الحركة</th><td>{{ $a->loc ?: '—' }}</td></tr>
+        <tr><th>كود العهدة</th><td class="ltr">{{ $say('code', $a->code) }}</td></tr>
+        <tr><th>الأصل</th><td>{{ $cat['icon'] }} {{ FieldMask::title('assets', $a) }} <span style="color:#7d8e8a">({{ $cat['name'] }})</span></td></tr>
+        <tr><th>الرقم التسلسلي</th><td class="ltr">{{ $say('serial', $a->serial ?: '—') }}</td></tr>
+        <tr><th>الموقع قبل الحركة</th><td>{{ $say('loc', $a->loc ?: '—') }}</td></tr>
     </table>
 
     <h2 class="sec">🚚 تفاصيل الحركة</h2>
@@ -147,7 +149,7 @@ th{text-align:right;color:#5d706c;font-weight:700;width:34%;background:#f5f9f8}
     </div>
 
     <div class="foot">
-        <span>{{ $org }} — تصريح {{ $p->permit_no }} · عهدة {{ $a->code }}</span>
+        <span>{{ $org }} — تصريح {{ $p->permit_no }}{{ $a->code ? ' · عهدة ' . $a->code : '' }}</span>
         <span class="ltr">{{ now()->format('Y-m-d H:i') }}</span>
     </div>
 </div>

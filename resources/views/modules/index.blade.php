@@ -4,7 +4,10 @@
 {{-- خطاف لافتة الوحدة (تنبيهات الأرشفة والتحويل) — لا أثر لوحدةٍ بلا ملف --}}
 @includeIf('modules.notice.' . $module)
 {{-- ترويسة هوية الوحدة: أيقونة ولون مجموعتها + العدد الحي --}}
-@php $look = hub_mod_look($module); @endphp
+@php
+    $look = hub_mod_look($module);
+    $stHid = in_array(hub_status_col($module), \App\Support\Platform\Modules\FieldMask::columns($module), true);
+@endphp
 <div class="lx-head" style="--mh:{{ $look['color'] }}">
     <span class="lx-ico">{{ $look['icon'] }}</span>
     <div>
@@ -27,7 +30,7 @@
             <a class="btn {{ $asgOn ? 'p' : 'ghost' }} sm"
                href="{{ $asgOn ? route('m.index', $module) : route('m.index', ['module' => $module, 'f' => [$asgF['key'] => auth()->id()]]) }}">👤 المُسنَد إليّ</a>
         @endif
-        @if (! $trash && ($def['status'] ?? null))
+        @if (! $trash && ($def['status'] ?? null) && ! $stHid)
             <a class="btn ghost sm" href="{{ route('m.board', $module) }}">🗂 كانبان</a>
         @endif
         @if (! $trash && (hub_exporter() || hub_can(auth()->user(), $module, 'export')))
@@ -211,7 +214,7 @@
                             @if ($module === 'fin' && $f['key'] === 'state')
                                 {{-- (الجولة 1 · F18) «متأخرة فعلاً» تُحسب من الاستحقاق والمدفوع لا من الحالة
                                      المكتوبة — فحالة «متأخرة» لا يكتبها أحدٌ آلياً ويخفيها فلترُ الحالة --}}
-                                @php $odDays = \App\Models\FinDocument::overdueDays($row); @endphp
+                                @php $odDays = \App\Support\Platform\Modules\FieldMask::hidden('fin', ['due', 'state', 'total', 'paid']) ? null : \App\Models\FinDocument::overdueDays($row); @endphp
                                 @if ($odDays !== null)<span class="bdg bad" title="تجاوز تاريخ الاستحقاق ولم يُسدَّد">⏰ متأخرة فعلاً ({{ $odDays }} يوماً)</span>@endif
                             @endif
                         </td>

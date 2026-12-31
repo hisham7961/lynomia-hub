@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Web;
 
 use App\Http\Controllers\Controller;
 use App\Models\Ticket;
+use App\Support\Platform\Modules\FieldMask;
 use Illuminate\Support\Facades\DB;
 
 /** لوحة الدعم — طابور التذاكر بمؤقتات SLA ومتوسطات الأداء */
@@ -14,6 +15,13 @@ class SupportController extends Controller
     public function index()
     {
         abort_unless(hub_can(auth()->user(), 'tickets', 'v'), 403);
+
+        // الطابورُ «مفتوحة» والمتوسطاتُ «مغلقة»: من حُجبت عنه الحالةُ لا طابورَ له، ويُقال له ذلك
+        if (FieldMask::hidden('tickets', 'status')) {
+            return view('support.index', ['queue' => collect(), 'kpi' => null, 'noSla' => true]);
+        }
+        // والمهلةُ من الأولوية: من حُجبت عنه لا يقرؤها من موعدٍ ولا من ترتيب
+        $noSla = FieldMask::hidden('tickets', 'priority');
 
         // التذاكر المفتوحة + أول رد لكل واحدة باستعلام واحد
         $openQ = fn () => hub_scope(Ticket::query()->whereNull('deleted_at'), 'tickets')
@@ -40,7 +48,7 @@ class SupportController extends Controller
         $queue = $open->map(function ($t) use ($firstReplies) {
             $t->sla = hub_sla($t, $firstReplies[$t->id] ?? null);
             return $t;
-        })->sortBy(fn ($t) => $t->sla['resDue'])->values();
+        })->when(! $noSla, fn ($c) => $c->sortBy(fn ($t) => $t->sla['resDue']))->values();
 
         $kpi = [
             'open'     => $openTotal,
@@ -48,9 +56,10 @@ class SupportController extends Controller
             // الصفحة وحدَها، فيُعلَن حجمُها بدل أن يُقرأ الجزءُ كأنه الكلّ
             'shown'    => $queue->count(),
             'capped'   => $openTotal > $queue->count(),
-            'respLate' => $queue->filter(fn ($t) => $t->sla['respPending'] && $t->sla['respLate'])->count(),
-            'resLate'  => $queue->filter(fn ($t) => $t->sla['resLate'])->count(),
+            'respLate' => $noSla ? null : $queue->filter(fn ($t) => $t->sla['respPending'] && $t->sla['respLate'])->count(),
+            'resLate'  => $noSla ? null : $queue->filter(fn ($t) => $t->sla['resLate'])->count(),
         ];
+        FieldMask::rows('tickets', $queue);
 
         // متوسطات آخر ٣٠ يوماً (المغلقة)
         $doneRows = hub_scope(Ticket::query()->whereNull('deleted_at'), 'tickets')
@@ -70,9 +79,9 @@ class SupportController extends Controller
         }
         $kpi['avgResp'] = $respTimes ? round(abs(array_sum($respTimes) / count($respTimes)) / 60, 1) : null;
         $kpi['avgRes']  = $resTimes ? round(abs(array_sum($resTimes) / count($resTimes)) / 60, 1) : null;
-        $kpi['slaPct']  = count($resTimes) ? (int) round($met * 100 / count($resTimes)) : null;
+        $kpi['slaPct']  = ! $noSla && count($resTimes) ? (int) round($met * 100 / count($resTimes)) : null;
         $kpi['done30']  = $doneRows->count();
 
-        return view('support.index', compact('queue', 'kpi'));
+        return view('support.index', compact('queue', 'kpi', 'noSla'));
     }
 }

@@ -2,7 +2,7 @@
 @php $mon = null; @endphp
 <div class="fc-ledger">
 @foreach ($xs as $x)
-    @php $d = $x->date('at'); $k = $d ? $F::month($d) . ' ' . $d->year : 'بلا تاريخ'; $amt = $x->num('amt'); $paid = $x->num('paid'); $pp = $amt && $paid !== null ? max(0, min(100, $paid / $amt * 100)) : null; $dl = $x->days('at'); @endphp
+    @php $d = $x->date('at'); $k = $d ? $F::month($d) . ' ' . $d->year : $x->nil('at', 'بلا تاريخ'); $amt = $x->num('amt'); $paid = $x->num('paid'); $pp = $amt && $paid !== null ? max(0, min(100, $paid / $amt * 100)) : null; $dl = $x->days('at'); @endphp
     @if ($k !== $mon)<div class="lg-mon"><b>{{ $k }}</b><small>{{ $x->label('at') }}</small></div>@php $mon = $k; @endphp@endif
     <article class="fx {{ 'h-' . $x->hue() }}">
         <time class="{{ $dl !== null && $dl < 0 && ! $x->done() ? 'late' : '' }}">@if ($d)<b>{{ $d->format('d') }}</b><small>{{ $F::weekday($d) }}</small>@else<b>—</b>@endif</time>

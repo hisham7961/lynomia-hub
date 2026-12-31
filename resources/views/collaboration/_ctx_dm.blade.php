@@ -7,7 +7,7 @@
 <div class="cx-ctxsec cx-face">
     <span class="cv-ava lg {{ 'h-' . \App\Support\Platform\Modules\Face::HUES[crc32((string) $other->id) % 8] }}"><span>{{ mb_substr($other->name, 0, 1) }}</span></span>
     <div><b>{{ $other->name }}</b></div>
-    @if ($other->job_title)<div class="sub">{{ $other->job_title }}</div>@endif
+    @if ($other->job_title && ! \App\Support\Platform\Modules\FieldMask::hidden('users', 'title'))<div class="sub">{{ $other->job_title }}</div>@endif
     <div class="sub">{{ $presenceLabel[$st] ?? 'غير متصل' }}</div>
 </div>
 

@@ -9,6 +9,7 @@ use App\Models\DmMessage;
 use App\Models\HubNotification;
 use App\Models\User;
 use App\Support\Collaboration\DmService;
+use App\Support\Platform\Modules\FieldMask;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
 
@@ -162,12 +163,14 @@ class DmController extends Controller
      */
     public static function reachableColleagues(User $me): \Illuminate\Support\Collection
     {
+        $noTitle = FieldMask::hidden('users', 'title', $me);
+
         return User::whereNull('deleted_at')->where('status', 'نشط')
             ->where('id', '!=', $me->getKey())->with('role')->orderBy('name')->get()
             ->filter(fn ($u) => ! hub_is_client($u) && self::dmReachable($u, $me))
             ->mapWithKeys(fn ($u) => [(string) $u->id => [
                 'name' => $u->name,
-                'sub'  => trim((string) ($u->job_title ?? $u->title ?? '')),
+                'sub'  => $noTitle ? '' : trim((string) ($u->job_title ?? $u->title ?? '')),
             ]]);
     }
 

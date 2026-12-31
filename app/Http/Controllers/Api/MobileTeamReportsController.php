@@ -6,7 +6,9 @@ use App\Models\Employee;
 use App\Models\User;
 use App\Models\WorkUpdate;
 use App\Support\Platform\Api;
+use App\Support\Platform\Modules\FieldMask;
 use App\Support\Workforce\DailyWorkCompliance;
+use App\Support\Workforce\DayMask;
 use App\Support\Workforce\ReportReview;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -47,7 +49,9 @@ class MobileTeamReportsController extends MobileWorkflowController
         $mineOnly = $scope === 'mine' || (! $wide && ! in_array($scope, ['team', 'all'], true));
         $status = in_array($s = (string) $r->query('status', 'all'), ['pending', 'accepted', 'needs_revision', 'all'], true) ? $s : 'all';
 
-        $q = ReportReview::reviewableQuery($u, $mineOnly)->whereDate('work_date', $date);
+        // بنودُ يومٍ بعينه تقول يومَها: من حُجب عنه يومُ التقرير لا تُسرد له بيومها ولا تُعدّ
+        $noDay = FieldMask::hidden('updates', 'workDate', $u);
+        $q = ReportReview::reviewableQuery($u, $mineOnly)->whereDate('work_date', $date)->when($noDay, fn ($w) => $w->whereRaw('1 = 0'));
         $all = (clone $q)->get(['id', 'review_status']);
         if ($status === 'pending') {
             $q->where(fn ($w) => $w->whereNull('review_status')->orWhere('review_status', ReportReview::PENDING));
@@ -63,7 +67,7 @@ class MobileTeamReportsController extends MobileWorkflowController
             'date' => $date,
             'scope' => $mineOnly ? 'mine' : 'team',
             'status' => $status,
-            'summary' => [
+            'summary' => $noDay ? ['total' => null, 'pending' => null, 'accepted' => null, 'needs_revision' => null] : [
                 'total' => $all->count(),
                 'pending' => $all->filter(fn ($w) => ! $w->review_status || $w->review_status === ReportReview::PENDING)->count(),
                 'accepted' => $all->where('review_status', ReportReview::ACCEPTED)->count(),
@@ -117,12 +121,12 @@ class MobileTeamReportsController extends MobileWorkflowController
     {
         $out = [
             'id' => (string) $w->id,
-            'work_date' => $w->work_date ? substr((string) $w->work_date, 0, 10) : null,
+            'work_date' => $w->work_date && ! FieldMask::hidden('updates', 'workDate', $u) ? substr((string) $w->work_date, 0, 10) : null,
             'author' => ['id' => (string) $w->created_by, 'name' => (string) ($names[$w->created_by] ?? '')],
-            'project' => $w->project_id ? ['id' => (string) $w->project_id,
-                'name' => hub_can($u, 'projects', 'v') ? optional($w->project)->name : null] : null,
-            'task' => $w->task_id ? ['id' => (string) $w->task_id,
-                'title' => hub_can($u, 'tasks', 'v') ? optional($w->task)->title : null] : null,
+            'project' => $w->project_id && ! FieldMask::hidden('updates', 'projectId', $u) ? ['id' => (string) $w->project_id,
+                'name' => hub_can($u, 'projects', 'v') && ! FieldMask::hidden('projects', 'name', $u) ? optional($w->project)->name : null] : null,
+            'task' => $w->task_id && ! FieldMask::hidden('updates', 'taskId', $u) ? ['id' => (string) $w->task_id,
+                'title' => hub_can($u, 'tasks', 'v') && ! FieldMask::hidden('tasks', 'title', $u) ? optional($w->task)->title : null] : null,
         ];
         foreach (self::FIELDS as $key => $col) {
             $v = hub_field_mode($u, 'updates', $key) === 'hide' ? null : $w->{$col};
@@ -144,7 +148,7 @@ class MobileTeamReportsController extends MobileWorkflowController
         $emps = hub_company_scope(hub_scope(Employee::query(), 'hr'), 'hr')
             ->whereNull('deleted_at')->where('status', 'نشط')
             ->orderBy('name')->orderBy('id')->limit(500)->get(['id', 'name', 'dept', 'user_id']);
-        $comp = DailyWorkCompliance::resolveMany($emps, $date);
+        $comp = (new DayMask())->cells(DailyWorkCompliance::resolveMany($emps, $date));
 
         return $emps->map(fn ($e) => [
             'employee_id' => (string) $e->id,

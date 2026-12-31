@@ -30,4 +30,7 @@
         لا شيء ينتهي خلال {{ hub_radar_window() }} يوماً فيما تراه صلاحيّتُك
     </div>
 @endif
+@if ($withheld)
+    <p class="sub">🔒 مواعيد لا تظهر لك هنا لأن تاريخها أو حالتها محجوبة عن دورك: {{ implode(' · ', $withheld) }}</p>
+@endif
 @endsection

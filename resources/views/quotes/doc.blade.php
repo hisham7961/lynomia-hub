@@ -1,3 +1,5 @@
+@use('App\Support\Platform\Modules\FieldMask')
+@php $hid = fn ($k) => FieldMask::hidden('quotes', $k); $who = fn ($k) => $client && FieldMask::hidden('clients', $k); @endphp
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
@@ -49,23 +51,24 @@ tr{break-inside:avoid}
         <div class="qno">
             <span class="sub">عرض سعر</span>
             <b>{{ $q->doc_no }}</b>
-            <span class="sub">التاريخ: {{ $q->date ? substr($q->date, 0, 10) : now()->toDateString() }}</span><br>
-            @if ($q->valid)<span class="sub">صالح حتى: {{ substr($q->valid, 0, 10) }}</span>@endif
+            <span class="sub">التاريخ: {{ $hid('date') ? FieldMask::TEXT : ($q->date ? substr($q->date, 0, 10) : now()->toDateString()) }}</span><br>
+            @if ($q->valid || $hid('valid'))<span class="sub">صالح حتى: {{ $q->valid ? substr($q->valid, 0, 10) : FieldMask::TEXT }}</span>@endif
         </div>
     </div>
 
     <div class="grid">
         <div class="box">
             <h3>مقدم إلى</h3>
-            <b>{{ $client?->name ?? '—' }}</b><br>
+            <b>{{ $hid('clientId') || $who('name') ? FieldMask::TEXT : ($client?->name ?? '—') }}</b><br>
+            @if ($who(['contact', 'email', 'phone']))<span class="sub">بيانات الاتصال: {{ FieldMask::TEXT }}</span><br>@endif
             @if ($client?->contact){{ $client->contact }}<br>@endif
             @if ($client?->email)<span dir="ltr">{{ $client->email }}</span><br>@endif
             @if ($client?->phone)<span dir="ltr">{{ $client->phone }}</span>@endif
         </div>
         <div class="box">
             <h3>حالة العرض</h3>
-            <b>{{ $q->status ?? 'مسودة' }}</b><br>
-            <span class="sub">العملة: {{ $q->currency ?? setting('app.currency', 'د.ك') }}</span>
+            <b>{{ $hid('status') ? FieldMask::TEXT : ($q->status ?? 'مسودة') }}</b><br>
+            <span class="sub">العملة: {{ $hid('currency') ? FieldMask::TEXT : ($q->currency ?? setting('app.currency', 'د.ك')) }}</span>
         </div>
     </div>
 
@@ -73,9 +76,9 @@ tr{break-inside:avoid}
          يُحسب في `QuoteController` ويُمرَّر إلى هذه الورقة **ولا يُقرأ** سطراً
          واحداً — فمن حُجبت عنه البنودُ في القائمة يقرؤها كاملةً في المستند
          الذي يُطبَع ويُرسَل ويُؤرشَف. حسابٌ بلا قارئٍ ليس حراسةً بل قناعةٌ بها. --}}
-    @if (($hideItems ?? false) && count($items))
+    @if ($hideItems ?? false)
         <div style="border:1px dashed #bbb;border-radius:8px;padding:14px;text-align:center;color:#525a6b;margin-bottom:14px">
-            ••• بنودُ العرض محجوبةٌ عنك ({{ count($items) }} بنداً) •••
+            ••• بنودُ العرض محجوبةٌ عن دورك •••
         </div>
     @endif
     @if (! ($hideItems ?? false) && count($items))
@@ -98,17 +101,17 @@ tr{break-inside:avoid}
     @endif
 
     <div class="tot"><table>
-        @if (! empty($showCartons) && ($totalCartons ?? 0) > 0)<tr><td>إجمالي الكراتين الكاملة</td><td>{{ $totalCartons }} كرتونة</td></tr>@endif
+        @if (! ($hideItems ?? false) && ! empty($showCartons) && ($totalCartons ?? 0) > 0)<tr><td>إجمالي الكراتين الكاملة</td><td>{{ $totalCartons }} كرتونة</td></tr>@endif
         {{-- الصافيُّ المخزَّن بعد الخصم؛ فيُعرَض «قبل الخصم» = صافٍ + خصم كي يتصالح
              المستند: (صافٍ قبل الخصم) − خصم + ضريبة = المستحق (كما في Proposal). --}}
-        @if ($q->amount !== null)<tr><td>الإجمالي قبل الضريبة</td><td>{{ ($hideTotal ?? false) ? '•••' : number_format((float) $q->amount + (float) $q->discount, 3) }}</td></tr>@endif
-        @if ((float) $q->discount > 0)<tr><td>الخصم</td><td>{{ ($hideTotal ?? false) ? '•••' : '−' . number_format((float) $q->discount, 3) }}</td></tr>@endif
-        @if ($q->tax)<tr><td>الضريبة</td><td>{{ ($hideTotal ?? false) ? '•••' : number_format((float) $q->tax, 3) }}</td></tr>@endif
+        @if ($q->amount !== null || $hid('amount'))<tr><td>الإجمالي قبل الضريبة</td><td>{{ ($hideTotal ?? false) || $hid(['amount', 'discount']) ? '•••' : number_format((float) $q->amount + (float) $q->discount, 3) }}</td></tr>@endif
+        @if ((float) $q->discount > 0 || $hid('discount'))<tr><td>الخصم</td><td>{{ ($hideTotal ?? false) || $hid('discount') ? '•••' : '−' . number_format((float) $q->discount, 3) }}</td></tr>@endif
+        @if ($q->tax || $hid('tax'))<tr><td>الضريبة</td><td>{{ ($hideTotal ?? false) || $hid('tax') ? '•••' : number_format((float) $q->tax, 3) }}</td></tr>@endif
         <tr class="g"><td>الإجمالي المستحق</td><td>{{ ($hideTotal ?? false) ? '••• محجوب' : number_format((float) $q->total, 3) }} {{ ($hideTotal ?? false) ? '' : ($q->currency ?? '') }}</td></tr>
     </table></div>
 
-    @if ($q->terms)<div class="terms"><b>الشروط والأحكام:</b>
-{{ $q->terms }}</div>@endif
+    @if ($q->terms || $hid('terms'))<div class="terms"><b>الشروط والأحكام:</b>
+{{ $q->terms ?: FieldMask::TEXT }}</div>@endif
 
     <div class="sign">
         <div>اعتماد العميل (الاسم والتوقيع والتاريخ)</div>

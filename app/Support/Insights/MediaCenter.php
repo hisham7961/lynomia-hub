@@ -2,6 +2,8 @@
 
 namespace App\Support\Insights;
 
+use App\Support\Finance\Currency;
+use App\Support\Platform\Modules\FieldMask;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -16,6 +18,9 @@ use Illuminate\Support\Facades\DB;
  * واحداً يتحدث باسم المنشأة كلها.
  *
  * وكل ما هنا مقروءٌ من تلك الحقول — لا تكامل ولا تخمين.
+ *
+ * **والمحجوبُ عن القارئ يسقط من الصفّ عند القراءة**، فلا يبلغ مجموعاً ولا نموّاً ولا ملاحظةً ولا
+ * ترتيباً. وما غاب للحجب `null` يقوله القالبُ محجوباً، ولا يُحسَب «غير مسجَّل».
  */
 class MediaCenter
 {
@@ -36,8 +41,9 @@ class MediaCenter
     /** خطّ الزمن: وصولٌ وعددُ ظهوراتٍ لكل شهر — النموّ يُرى لا يُخمَّن */
     public static function timeline(int $months = 12): array
     {
-        if (! self::live('media_items')) return [];
+        if (! self::live('media_items') || FieldMask::hidden('media', 'date')) return [];
 
+        [$seesReach, $seesTone] = [! FieldMask::hidden('media', 'reach'), ! FieldMask::hidden('media', 'impact')];
         $from = now()->startOfMonth()->subMonths($months - 1);
         $rows = self::live('media_items')->whereNotNull('date')
             ->where('date', '>=', $from->toDateString())
@@ -46,18 +52,20 @@ class MediaCenter
         $out = [];
         for ($i = 0; $i < $months; $i++) {
             $m = $from->copy()->addMonths($i);
-            $out[$m->format('Y-m')] = ['label' => $m->format('Y-m'), 'n' => 0, 'reach' => 0, 'neg' => 0];
+            $out[$m->format('Y-m')] = ['label' => $m->format('Y-m'), 'n' => 0, 'reach' => $seesReach ? 0 : null, 'neg' => 0];
         }
         foreach ($rows as $r) {
             $k = substr((string) $r->date, 0, 7);
             if (! isset($out[$k])) continue;
             $out[$k]['n']++;
-            $out[$k]['reach'] += (int) ($r->reach ?? 0);
-            if (self::isNegative($r->impact)) $out[$k]['neg']++;
+            if ($seesReach) $out[$k]['reach'] += (int) ($r->reach ?? 0);
+            if ($seesTone && self::isNegative($r->impact)) $out[$k]['neg']++;
         }
 
-        $max = max(1, max(array_column($out, 'reach')));
-        foreach ($out as &$m) $m['pct'] = (int) round($m['reach'] / $max * 100);
+        // ارتفاعُ العمود رقمٌ مقروء: بلا رؤية «الوصول» يُرسم بعدد الظهورات
+        $by = $seesReach ? 'reach' : 'n';
+        $max = max(1, max(array_column($out, $by)));
+        foreach ($out as &$m) $m['pct'] = (int) round($m[$by] / $max * 100);
         unset($m);
 
         return array_values($out);
@@ -73,9 +81,10 @@ class MediaCenter
     {
         if (! self::live('media_items')) return [];
 
-        $rows = self::live('media_items')->orderByDesc('date')->limit($limit)
+        $rows = FieldMask::rows('media', self::live('media_items')
+            ->when(! FieldMask::hidden('media', 'date'), fn ($q) => $q->orderByDesc('date'))->orderByDesc('id')->limit($limit)
             ->get(['id', 'title', 'type', 'outlet', 'date', 'url', 'brand_id', 'speaker_id',
-                   'lang', 'reach', 'impact', 'att_id', 'summary', 'status']);
+                   'lang', 'reach', 'impact', 'att_id', 'summary', 'status']));
 
         $brands = hub_ref_labels('brands', $rows->pluck('brand_id')->all());
         $people = DB::table('users')->whereNull('deleted_at')->pluck('name', 'id');
@@ -96,20 +105,21 @@ class MediaCenter
     {
         if (! self::live('media_items')) return ['outlets' => [], 'voices' => []];
 
-        $rows = self::live('media_items')->get(['outlet', 'speaker_id', 'reach', 'impact']);
+        $rows = FieldMask::rows('media', self::live('media_items')->orderBy('id')->get(['outlet', 'speaker_id', 'reach', 'impact']));
+        $reach = FieldMask::hidden('media', 'reach') ? fn ($g) => null : fn ($g) => (int) $g->sum(fn ($x) => (int) ($x->reach ?? 0));
         $people = DB::table('users')->whereNull('deleted_at')->pluck('name', 'id');
 
         $outlets = $rows->filter(fn ($r) => trim((string) $r->outlet) !== '')
             ->groupBy(fn ($r) => trim((string) $r->outlet))
             ->map(fn ($g, $k) => ['name' => $k, 'n' => $g->count(),
-                                  'reach' => (int) $g->sum(fn ($x) => (int) ($x->reach ?? 0)),
+                                  'reach' => $reach($g),
                                   'neg' => $g->filter(fn ($x) => self::isNegative($x->impact))->count()])
-            ->sortByDesc('reach')->values()->take(12)->all();
+            ->sortByDesc(FieldMask::hidden('media', 'reach') ? 'n' : 'reach')->values()->take(12)->all();
 
         $voices = $rows->filter(fn ($r) => (string) $r->speaker_id !== '')
             ->groupBy('speaker_id')
             ->map(fn ($g, $k) => ['name' => $people[$k] ?? '—', 'n' => $g->count(),
-                                  'reach' => (int) $g->sum(fn ($x) => (int) ($x->reach ?? 0))])
+                                  'reach' => $reach($g)])
             ->sortByDesc('n')->values()->take(10)->all();
 
         return ['outlets' => $outlets, 'voices' => $voices];
@@ -120,9 +130,10 @@ class MediaCenter
     {
         if (! self::live('events')) return [];
 
-        $rows = self::live('events')->orderByDesc('date_start')->limit(40)
+        $rows = FieldMask::rows('events', self::live('events')
+            ->when(! FieldMask::hidden('events', 'dateStart'), fn ($q) => $q->orderByDesc('date_start'))->orderByDesc('id')
             ->get(['id', 'title', 'type', 'venue', 'date_start', 'date_end', 'brand_id', 'owner_id',
-                   'budget', 'actual_cost', 'currency', 'goals', 'results', 'leads', 'roi', 'att_id', 'status']);
+                   'budget', 'actual_cost', 'currency', 'goals', 'results', 'leads', 'roi', 'att_id', 'status']));
 
         $brands = hub_ref_labels('brands', $rows->pluck('brand_id')->all());
         $people = DB::table('users')->whereNull('deleted_at')->pluck('name', 'id');
@@ -147,24 +158,35 @@ class MediaCenter
         })->all();
     }
 
-    /** النبض: أرقامٌ تُقرأ في ثانية */
+    /**
+     * النبض: أرقامٌ تُقرأ في ثانية. والإنفاقُ بعملته: بأكثرَ من عملةٍ يُجمَع بأسعارِ الصرف المسجَّلة،
+     * وإلا بقيت كلُّ عملةٍ وحدَها (`spendBy`) و`spend` فارغاً، ولا كلفةَ عميلٍ من عملتين.
+     */
     public static function pulse(array $tl, array $ev): array
     {
-        $year = collect($tl)->sum('reach');
-        $items = collect($tl)->sum('n');
-        $neg = collect($tl)->sum('neg');
-        $spend = collect($ev)->sum(fn ($e) => (float) ($e['spent'] ?? 0));
-        $leads = collect($ev)->sum(fn ($e) => (int) ($e['leads'] ?? 0));
+        $m = fn (string ...$keys) => ! FieldMask::hidden('media', array_values($keys));
+        $e = fn (string ...$keys) => ! FieldMask::hidden('events', array_values($keys));
+        $spends = $e('actualCost', 'currency') ? hub_money_rows(array_filter($ev, fn ($x) => $x['spent'] !== null), 'spent', 'currency', 'start') : [];
+        $by = [];
+        foreach ($spends as $r) {
+            $c = Currency::canon($r['currency']);
+            $by[$c] = round(($by[$c] ?? 0) + $r['amount'], 3);
+        }
+        $spend = count($by) < 2 ? (float) array_sum($by) : hub_money_base_total($spends, 'amount', 'currency', 'date');
+        $leads = collect($ev)->sum(fn ($x) => (int) ($x['leads'] ?? 0));
 
         // النموّ: نصف السنة الأخير مقابل الذي قبله
         $half = (int) floor(count($tl) / 2);
         $recent = collect($tl)->slice($half)->sum('reach');
         $before = collect($tl)->slice(0, $half)->sum('reach');
-        $growth = $before > 0 ? (int) round(($recent - $before) / $before * 100) : null;
+        $growth = $m('date', 'reach') && $before > 0 ? (int) round(($recent - $before) / $before * 100) : null;
 
-        return ['reach' => $year, 'items' => $items, 'neg' => $neg, 'growth' => $growth,
-                'events' => count($ev), 'spend' => $spend, 'leads' => $leads,
-                'perLead' => $leads ? round($spend / $leads, 2) : null];
+        return ['reach' => $m('date', 'reach') ? collect($tl)->sum('reach') : null, 'items' => $m('date') ? collect($tl)->sum('n') : null,
+                'neg' => $m('date', 'impact') ? collect($tl)->sum('neg') : null, 'growth' => $growth,
+                'events' => count($ev), 'spend' => $e('actualCost', 'currency') ? $spend : null, 'spendBy' => $by,
+                'spendCur' => count($by) < 2 ? (string) (array_key_first($by) ?? Currency::canon(null)) : Currency::base(), 'converted' => count($by) > 1 && $spend !== null,
+                'leads' => $e('leads') ? $leads : null,
+                'perLead' => $e('actualCost', 'currency', 'leads') && $leads && $spend !== null ? round($spend / $leads, 2) : null];
     }
 
     /** ما يستحق التفاتاً */
@@ -175,8 +197,8 @@ class MediaCenter
         foreach ($cat as $m) {
             if ($m['negative']) {
                 $out[] = ['tone' => 'bad', 'icon' => '📉', 'title' => 'ظهورٌ سلبي',
-                    'what' => $m['title'], 'why' => 'من ' . ($m['outlet'] ?: 'منبرٍ غير مسمّى')
-                        . ' بتاريخ ' . substr((string) $m['date'], 0, 10) . ' — الردّ المتأخّر لا يُقرأ.'];
+                    'what' => $m['title'], 'why' => ($m['outlet'] ? 'من ' . $m['outlet'] : 'منبرُه ' . FieldMask::text('media', 'outlet', 'غير مسمّى'))
+                        . ($m['date'] ? ' بتاريخ ' . substr((string) $m['date'], 0, 10) : '') . ' — الردّ المتأخّر لا يُقرأ.'];
             }
         }
 
@@ -187,7 +209,8 @@ class MediaCenter
                 'why' => 'الحضور الإعلامي يتآكل بالانقطاع لا بالخطأ.'];
         }
 
-        $noReach = collect($cat)->filter(fn ($m) => $m['reach'] === null)->count();
+        // «غير مسجَّل» نقصُ بيانات، والمحجوبُ عن القارئ ليس منه
+        $noReach = FieldMask::hidden('media', 'reach') ? 0 : collect($cat)->filter(fn ($m) => $m['reach'] === null)->count();
         if ($noReach) {
             $out[] = ['tone' => 'wn', 'icon' => '❔', 'title' => 'ظهوراتٌ بلا وصولٍ مسجَّل',
                 'what' => "{$noReach} مادة", 'why' => 'بلا رقمٍ للوصول لا يُقاس أثرٌ ولا نموّ — والتقدير خيرٌ من الفراغ.'];
@@ -200,16 +223,17 @@ class MediaCenter
                 'why' => 'كل الظهورات بمتحدثٍ واحد — خطرُ اعتمادٍ على شخص، وفرصةٌ ضائعة لبقية القيادات.'];
         }
 
+        [$seesResults, $seesLeads] = [! FieldMask::hidden('events', 'results'), ! FieldMask::hidden('events', 'leads')];
         foreach ($ev as $e) {
             if ($e['over']) {
                 $out[] = ['tone' => 'bad', 'icon' => '💸', 'title' => 'حدثٌ تجاوز ميزانيته',
                     'what' => $e['title'], 'why' => "أُنفق أكثر من المعتمد بـ{$e['overPct']}٪ — والتجاوز يتكرّر إن لم يُراجَع."];
             }
-            if ($e['ended'] && blank($e['results'])) {
+            if ($seesResults && $e['ended'] && blank($e['results'])) {
                 $out[] = ['tone' => 'wn', 'icon' => '📝', 'title' => 'حدثٌ انتهى بلا نتائج مسجَّلة',
                     'what' => $e['title'], 'why' => 'بلا نتيجةٍ مكتوبة لا يُعرف إن كان يستحق التكرار — والذاكرة تخون بعد شهر.'];
             }
-            if ($e['ended'] && ($e['leads'] === null || $e['leads'] === 0) && $e['spent']) {
+            if ($seesLeads && $e['ended'] && ($e['leads'] === null || $e['leads'] === 0) && $e['spent']) {
                 $out[] = ['tone' => 'wn', 'icon' => '🎯', 'title' => 'إنفاقٌ بلا عميلٍ محتمل',
                     'what' => $e['title'], 'why' => 'أُنفق ولم يُسجَّل عميلٌ محتمل واحد — إمّا لم يُقَس أو لم يُجدِ.'];
             }
@@ -224,17 +248,20 @@ class MediaCenter
     {
         // المفتاح ببصمة القارئ **وختم جداوله**: مادةٌ إعلاميةٌ أو حدثٌ جديد يظهر
         // فوراً لا بعد انقضاء المهلة (الختم يسبق المهلة).
-        $key = hub_scope_key('media:all') . hub_data_stamp(['media_items', 'events', 'users']);
+        $key = hub_scope_key('media:all') . hub_data_stamp(['media_items', 'events', 'users', 'currency_rates']);
 
         return hub_cached($key, self::TTL, $fresh, function () {
             $tl = self::timeline();
             $cat = self::catalogue();
-            $ev = self::events();
+            // الأعدادُ والإنفاقُ من الفعاليات كلِّها، والقائمةُ والملاحظاتُ من أحدثها
+            $all = self::events();
+            $ev = array_slice($all, 0, 40);
             $ov = self::outletsAndVoices();
 
             return ['timeline' => $tl, 'catalogue' => $cat, 'events' => $ev,
                     'outlets' => $ov['outlets'], 'voices' => $ov['voices'],
-                    'pulse' => self::pulse($tl, $ev),
+                    'may' => ['media' => self::live('media_items') !== null, 'events' => self::live('events') !== null],
+                    'pulse' => self::pulse($tl, $all),
                     'insights' => self::insights($tl, $cat, $ev, $ov),
                     'at' => now()->toDateTimeString()];
         });

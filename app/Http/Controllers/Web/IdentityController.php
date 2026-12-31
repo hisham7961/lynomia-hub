@@ -10,6 +10,7 @@ use App\Models\RecordIdentifier;
 use App\Support\Documents\Barcode;
 use App\Support\Assets\Custody;
 use App\Support\Discovery\Engine;
+use App\Support\Platform\Modules\FieldMask;
 use App\Support\Security\Identity;
 use App\Support\Documents\Qr;
 use Illuminate\Http\Request;
@@ -48,15 +49,15 @@ class IdentityController extends Controller
 
         return view('identity.center', [
             'nProducts' => $canP ? $pQ()->count() : null,
-            'nVerified' => $canP ? $pQ()->where('status', 'موثّق')->count() : null,
+            'nVerified' => $canP && ! FieldMask::hidden('products', 'status') ? $pQ()->where('status', 'موثّق')->count() : null,
             'nAssets' => hub_can($u, 'assets', 'v') ? $aQ()->count() : null,
-            'nLinked' => hub_can($u, 'assets', 'v') ? $aQ()->whereNotNull('product_id')->count() : null,
+            'nLinked' => hub_can($u, 'assets', 'v') && ! FieldMask::hidden('assets', 'productId') ? $aQ()->whereNotNull('product_id')->count() : null,
             'nIds' => RecordIdentifier::count(),
             'lookups' => $canP
                 ? IdentityLookup::orderByDesc('checked_at')->orderByDesc('id')->limit(8)->get()
                 : collect(),
             'recent' => $canP
-                ? $pQ()->orderByDesc('created_at')->orderByDesc('id')->limit(6)->get()
+                ? FieldMask::rows('products', $pQ()->orderByDesc('created_at')->orderByDesc('id')->limit(6)->get())
                 : collect(),
         ]);
     }
@@ -77,17 +78,19 @@ class IdentityController extends Controller
         $out = ['type' => $hit['type'], 'via' => $hit['via'] ?? null,
             'viaLabel' => Identity::KINDS[$hit['via'] ?? ''] ?? null, 'q' => $q];
 
+        // المعرّفُ كتبه القارئ أو مسحه، فيُفتح به سجلُّه؛ وما في السجلّ بعد ذلك بحقول دوره
         if ($hit['type'] === 'asset') {
-            $a = $hit['row'];
+            $a = FieldMask::rows('assets', $hit['row']);
             $out['asset'] = [
-                'id' => $a->id, 'code' => $a->code, 'name' => $a->name,
-                'serial' => hub_masked('assets', 'serial') ? null : $a->serial,
+                'id' => $a->id, 'code' => $a->code, 'name' => FieldMask::title('assets', $a),
+                'serial' => $a->serial,
                 'type' => $a->type, 'status' => $a->status,
                 'holder' => $a->holder_id ? optional($a->holder)->name : null,
+                'holderHidden' => FieldMask::hidden('assets', 'holderId'),
                 'loc' => $a->loc,
                 'product' => $a->product_id ? optional(Product::find($a->product_id))->name : null,
                 'url' => route('m.show', ['assets', $a->id]),
-                'label' => route('custody.label', $a->id),
+                'label' => FieldMask::hidden('assets', 'code') ? null : route('custody.label', $a->id),
                 'canMove' => hub_can($u, 'assets', 'e'),
             ];
         } elseif ($hit['type'] === 'product') {
@@ -95,7 +98,7 @@ class IdentityController extends Controller
             $out['product'] = $this->productPayload($p);
         } elseif ($hit['type'] === 'stock') {
             $s = $hit['row'];
-            $out['stock'] = ['id' => $s->id, 'name' => $s->name, 'sku' => $s->sku,
+            $out['stock'] = ['id' => $s->id, 'name' => FieldMask::title('stock', $s), 'sku' => FieldMask::hidden('stock', 'sku') ? null : $s->sku,
                 'url' => route('m.show', ['stock', $s->id])];
         } else {
             $out['gtin'] = (bool) ($hit['gtin'] ?? false);
@@ -267,18 +270,19 @@ class IdentityController extends Controller
                 'holder' => $d['holder_id'] ?? null],
         ]);
 
-        $codes = collect($assets)->pluck('code')->implode(' · ');
-        $msg = 'سُجّل ' . count($assets) . ' أصلاً من «' . $product->name . '» (' . $codes . ')'
+        $noCode = FieldMask::hidden('assets', 'code');
+        $codes = $noCode ? '' : ' (' . collect($assets)->pluck('code')->implode(' · ') . ')';
+        $msg = 'سُجّل ' . count($assets) . ' أصلاً من «' . $product->name . '»' . $codes
             . (($d['holder_id'] ?? null) ? ' وأُسندت العهدة' : '')
             . ($warnings ? ' — ' . implode(' · ', $warnings) : '');
 
         if ($r->wantsJson()) {
             return response()->json([
                 'ok' => true, 'msg' => $msg,
-                'product' => ['id' => $product->id, 'code' => $product->code, 'name' => $product->name],
-                'assets' => collect($assets)->map(fn ($a) => ['id' => $a->id, 'code' => $a->code,
-                    'url' => route('m.show', ['assets', $a->id]), 'label' => route('custody.label', $a->id)])->all(),
-                'labels' => route('identity.labels', ['ids' => collect($assets)->pluck('id')->implode(',')]),
+                'product' => ['id' => $product->id, 'code' => FieldMask::hidden('products', 'code') ? null : $product->code, 'name' => $product->name],
+                'assets' => collect($assets)->map(fn ($a) => ['id' => $a->id, 'code' => $noCode ? null : $a->code,
+                    'url' => route('m.show', ['assets', $a->id]), 'label' => $noCode ? null : route('custody.label', $a->id)])->all(),
+                'labels' => $noCode ? null : route('identity.labels', ['ids' => collect($assets)->pluck('id')->implode(',')]),
             ]);
         }
 
@@ -320,11 +324,13 @@ class IdentityController extends Controller
         $p = hub_company_scope(hub_scope(Product::query(), 'products', auth()->user()), 'products')
             ->findOrFail($id);
 
+        abort_if(FieldMask::hidden('products', 'code'), 403, 'كودُ المنتج محجوب عن دورك، والملصقُ يُطبع به');
+
         $copies = max(1, min(60, (int) $r->input('copies', 1)));
         hub_audit('طباعة ملصق منتج', 'products', $p->id, (string) $p->name, ['after' => ['copies' => $copies]]);
 
         return view('identity.label', [
-            'p' => $p, 'copies' => $copies,
+            'p' => FieldMask::rows('products', clone $p), 'copies' => $copies,
             'qr' => Qr::svg(route('products.code', $p->code), 220),
             'bar' => Barcode::svg((string) $p->code, 40, false),
             'org' => setting('app.company', setting('app.name', 'Lynomia')),
@@ -336,12 +342,16 @@ class IdentityController extends Controller
     {
         abort_unless(hub_can(auth()->user(), 'assets', 'v'), 403, 'لا تملك عرض الأصول والعهد');
 
+        abort_if(FieldMask::hidden('assets', 'code'), 403, 'كودُ العهدة محجوب عن دورك، والملصقُ يُطبع به');
+
         $ids = array_slice(array_filter(explode(',', (string) $r->query('ids', ''))), 0, Identity::BULK_MAX);
         $assets = Custody::scoped()->whereIn('id', $ids)->orderBy('code')->get();
         abort_if($assets->isEmpty(), 404);
 
         hub_audit('طباعة ملصقات دفعية', 'assets', null, $assets->count() . ' ملصقاً',
             ['after' => ['codes' => $assets->pluck('code')->implode(' ')]]);
+
+        FieldMask::rows('assets', $assets);
 
         return view('identity.labels', [
             'assets' => $assets,
@@ -366,12 +376,15 @@ class IdentityController extends Controller
     protected function productPayload(Product $p): array
     {
         $u = auth()->user();
+        FieldMask::rows('products', $p);
 
         return [
-            'id' => $p->id, 'code' => $p->code, 'name' => $p->name,
+            'id' => $p->id, 'code' => $p->code, 'name' => FieldMask::title('products', $p),
             'brand' => $p->brand, 'model' => $p->model, 'type' => $p->type,
             'barcode' => $p->barcode, 'status' => $p->status,
-            'assets' => Asset::where('product_id', $p->id)->count(),
+            // قطعُ هذا الطراز بنطاق القارئ — و`null` لمن لا يفتح الأصول أو حُجب عنه الربط
+            'assets' => hub_can($u, 'assets', 'v') && ! FieldMask::hidden('assets', 'productId')
+                ? Custody::scoped()->where('product_id', $p->id)->count() : null,
             'url' => route('m.show', ['products', $p->id]),
             'canRegister' => hub_can($u, 'assets', 'a'),
             'canAssign' => hub_can($u, 'assets', 'e'),

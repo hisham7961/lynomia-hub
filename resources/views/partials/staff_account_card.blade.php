@@ -11,7 +11,9 @@
 @php
     // مدخلان لملفّ الموظف: «كل الحقول» يمرّر $row، و«الملف الشامل» يمرّر $emp —
     // والبطاقةُ واحدةٌ لهما، فبابٌ في أحدهما وحده بابٌ لا يراه نصفُ الداخلين
-    $stEmp = $acctRow ?? ($row ?? ($emp ?? null));
+    // والمنطقُ على السجلّ الكامل ($full): الصفُّ المعروضُ قد نُزع منه ما حُجب عن القارئ
+    $stEmp = $acctFull ?? ($full ?? ($acctRow ?? ($row ?? ($emp ?? null))));
+    $stHid = fn (string $m, $k) => \App\Support\Platform\Modules\FieldMask::hidden($m, $k);
     $stAcct = ($stEmp && $stEmp->user_id) ? \App\Models\User::find($stEmp->user_id) : null;
     $stMay = $stEmp && hub_flag(auth()->user(), 'users')
         && hub_can(auth()->user(), 'hr', 'e') && ! $stEmp->trashed();
@@ -19,14 +21,19 @@
 
 @if ($stEmp)
 
-@if ($stAcct)
+@if ($stHid('hr', 'userId'))
+    <div class="card">
+        <div class="cardtitle">🔑 حساب النظام</div>
+        <div class="fhint">محجوب عن دورك.</div>
+    </div>
+@elseif ($stAcct)
     <div class="card">
         <div class="cardtitle">🔑 حساب النظام</div>
         <div class="row" style="gap:10px;align-items:center;flex-wrap:wrap">
-            <b>{{ $stAcct->name }}</b>
-            <span class="ltr mono sub">{{ $stAcct->email }}</span>
-            <span class="chip">{{ $stAcct->status }}</span>
-            @if ($stAcct->role)<span class="sub">دور: {{ $stAcct->role->name }}</span>@endif
+            <b>{{ \App\Support\Platform\Modules\FieldMask::title('users', $stAcct) }}</b>
+            @if (! $stHid('users', 'email') && ! $stHid('hr', 'email'))<span class="ltr mono sub">{{ $stAcct->email }}</span>@endif
+            @if (! $stHid('users', 'status'))<span class="chip">{{ $stAcct->status }}</span>@endif
+            @if ($stAcct->role && ! $stHid('users', 'roleId'))<span class="sub">دور: {{ $stAcct->role->name }}</span>@endif
             {{-- العَلَمُ لا الخانة: `UserController::gate` يحرس بـ`hub_flag(...,'users')`
                  وحده، فرابطٌ يُعرض بخانةِ المصفوفة كان يظهر لمن يُردّ عنه ٤٠٣ --}}
             @if (hub_flag(auth()->user(), 'users'))
@@ -37,7 +44,9 @@
 @elseif ($stMay)
     <div class="card">
         <div class="cardtitle">🔑 لا حساب نظام لهذا الموظف</div>
-        @if (blank($stEmp->email))
+        @if ($stHid('hr', 'email'))
+            <div class="fhint">بريدُ الموظف محجوب عن دورك، والحسابُ يُفتح به. يفتحه من يرى البريد.</div>
+        @elseif (blank($stEmp->email))
             <div class="fhint">
                 البريدُ الإلكتروني ناقصٌ في الملف — <b>وهو هويةُ الدخول</b> فلا حساب بدونه.
                 أضِفه أولاً ثم عُد لتفتح له حساباً.

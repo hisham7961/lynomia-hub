@@ -1,8 +1,11 @@
+@use('App\Support\Platform\Modules\FieldMask')
 {{-- (WP-6.1) غرفةُ قيادة الحادثة — يتوقع $row و$module من modules/show:84.
      الرأسُ يجيب أسئلةَ §8.1 الخمسة: ما شدّتُها؟ من قائدُها؟ متى بدأت وكُشفت
      وأُقرّت وحُلّت؟ وكم دامت؟ — و«أُقرّت» من سكّة record_acks نفسِها التي
      ترسم بطاقةَ الإقرار في هذه الصفحة، لا من عمودٍ ثانٍ يتخلّف عنها. --}}
 @php
+    $ihNo = fn (string|array $k) => FieldMask::hidden('incidents', $k);   // و`$row` بلا قيم المحجوب: فلا يُقرأ غيابُها «لم يحدث»
+    $ihNoWin = $ihNo(['startedAt', 'resolvedAt']);
     $ihLead = $row->lead_id ? (hub_ref_labels('users', [$row->lead_id])[$row->lead_id] ?? 'مستخدم محذوف') : null;
     $ihAck = \App\Support\Collaboration\Acks::state('incidents', $row);
     $ihAckAt = $ihAck ? (collect($ihAck['people'])->firstWhere('acked', true)['at'] ?? null) : null;
@@ -29,13 +32,13 @@
 {{-- مسارُ الحادثة: أربعُ محطّاتٍ على خطٍّ واحد، والمدّةُ في صدره. المحطةُ التي لم تقع مفرغةٌ لا مُلوَّنة --}}
 @php
     $ihSteps = [
-        ['بدأت', $ihFmt($row->started_at), null, 't-bad'],
-        ['كُشفت', $ihFmt($row->detected_at), $ihGap !== null ? 'فجوة الكشف ' . $ihGap . ' د' : null, 't-wn'],
-        ['أُقرّت', $ihAckAt ? $ihFmt($ihAckAt) : null, $ihAckAt ? 'تسلّمها القائد' : ($ihLead ? 'لم تُقرّ بعد' : 'بلا قائد — لا مُقِرَّ لها أصلاً'), 't-wn'],
-        ['حُلّت', $ihFmt($row->resolved_at), $row->resolved_at ? 'استُعيدت الخدمة' : 'ما زالت مفتوحة', 't-ok'],
+        ['بدأت', $ihFmt($row->started_at), $ihNo('startedAt') ? 'محجوب' : null, 't-bad'],
+        ['كُشفت', $ihFmt($row->detected_at), $ihNo('detectedAt') ? 'محجوب' : ($ihGap !== null ? 'فجوة الكشف ' . $ihGap . ' د' : null), 't-wn'],
+        ['أُقرّت', $ihAckAt ? $ihFmt($ihAckAt) : null, $ihNo('leadId') ? 'محجوب' : ($ihAckAt ? 'تسلّمها القائد' : ($ihLead ? 'لم تُقرّ بعد' : 'بلا قائد — لا مُقِرَّ لها أصلاً')), 't-wn'],
+        ['حُلّت', $ihFmt($row->resolved_at), $ihNo('resolvedAt') ? 'محجوب' : ($row->resolved_at ? 'استُعيدت الخدمة' : 'ما زالت مفتوحة'), 't-ok'],
     ];
 @endphp
-<section class="tc-siren {{ $row->resolved_at ? 't-ok' : ($ihHigh ? 't-bad' : 't-wn') }}">
+<section class="tc-siren {{ $ihNo(['resolvedAt', 'severity']) ? '' : ($row->resolved_at ? 't-ok' : ($ihHigh ? 't-bad' : 't-wn')) }}">
     <header>
         <h3>غرفة قيادة الحادثة</h3>
         @if ($row->severity)<span class="tc-lamp">{{ $row->severity }}</span>@endif
@@ -46,6 +49,8 @@
         @if ($ihDur !== null)
             <b class="mono" data-ih-dur>{{ $ihDur }}<small> د</small></b>
             <span>المدّة @if (! ($row->started_at && $row->resolved_at)) · من «مدة التعطل» المسجّلة @endif</span>
+        @elseif ($ihNoWin || $ihNo('downtimeMin'))
+            <b>—</b><span>المدّة {{ FieldMask::TEXT }}</span>
         @else
             <b>—</b><span>لا مدّة بعد — سجّل وقتَ الاستعادة أو مدةَ التعطل</span>
         @endif
@@ -57,7 +62,9 @@
     </ol>
     {{-- القائد: حادثةٌ بلا قائدٍ تُقال كما هي — لا «أُقرّت» ولا صمت --}}
     <p class="lead-by">
-        @if ($ihLead)
+        @if ($ihNo('leadId'))
+            قائد الحادثة {{ FieldMask::TEXT }}.
+        @elseif ($ihLead)
             قائد الحادثة: <b>{{ $ihLead }}</b>
             @if (data_get($row->meta, 'auto')) · فُتحت آليّاً وأُسند القائدُ افتراضياً — أعد الإسناد لمن يتولّاها فعلاً @endif
         @else
@@ -79,7 +86,7 @@
 @php
     $ihFrom = $row->started_at;
     $ihTo = $row->resolved_at ?: now();
-    $ihWin = $ihFrom && $ihTo && $ihFrom <= $ihTo;
+    $ihWin = ! $ihNoWin && $ihFrom && $ihTo && $ihFrom <= $ihTo;
 
     // ثلاثةُ أرقامٍ باستعلامٍ واحد لا بثلاثة: الصفحةُ تُفتح في وسط حادثةٍ حيّة.
     // و`count(distinct user_id)` يُسقط NULL في المحرّكين معاً — فهو نفسُه
@@ -125,7 +132,9 @@
     <h3>الأثر في نافذة الحادثة
         @if ($ihWin)<small><bdi class="mono ltr">{{ $ihFrom->format('Y-m-d H:i') }}</bdi> ← <bdi class="mono ltr">{{ \Illuminate\Support\Carbon::parse($ihTo)->format('Y-m-d H:i') }}</bdi>
             @if (! $row->resolved_at) <span class="bdg wn">مستمرّة — الحدّ الأعلى هو الآن</span> @endif</small>@endif</h3>
-    @if (! $ihWin)
+    @if ($ihNoWin)
+        <p>وقتُ البدء أو الاستعادة {{ FieldMask::TEXT }}، فلا يُحسَب أثرُ النافذة.</p>
+    @elseif (! $ihWin)
         @include('partials.empty', ['icon' => '📉',
             'text' => 'لا نافذةَ بعد — سجّل «بدأت» (ووقتَ الاستعادة إن انتهت) ليُحسب الأثرُ من مصادره لا من عدّاداتٍ تراكمية'])
     @else
@@ -139,7 +148,7 @@
                 @else
                     {{-- «لا قياس» ليس «صفراً»: صفرٌ هنا يقول «لم تتعثّر الخدمة» وهو
                          ادّعاءٌ لا دليلَ عليه حين لا فحصَ أصلاً — فالشرطةُ أصدق --}}
-                    <dd class="mono">—</dd><dt>{{ $row->server_id ? 'لا فحوصَ إتاحةٍ في النافذة — لا قياسَ لا صفر' : 'بلا خادمٍ مرتبط — لا سلسلةَ إتاحةٍ تُقرأ' }}</dt>
+                    <dd class="mono">—</dd><dt>{{ $ihNo('serverId') ? 'الخادمُ المرتبط ' . FieldMask::TEXT : ($row->server_id ? 'لا فحوصَ إتاحةٍ في النافذة — لا قياسَ لا صفر' : 'بلا خادمٍ مرتبط — لا سلسلةَ إتاحةٍ تُقرأ') }}</dt>
                 @endif
             </div>
         </dl>
@@ -195,9 +204,11 @@
     @endphp
     <section class="tc-pir">
         <h3>مراجعة ما بعد الحادثة (PIR)
-            <span class="bdg {{ $row->postmortem ? 'ok' : 'wn' }}">{{ $row->postmortem ? 'كُتب التقرير' : 'التقرير لم يُكتب' }}</span>
+            @unless ($ihNo('postmortem'))<span class="bdg {{ $row->postmortem ? 'ok' : 'wn' }}">{{ $row->postmortem ? 'كُتب التقرير' : 'التقرير لم يُكتب' }}</span>@endunless
         </h3>
-        @if (! $ihPirAny)
+        @if (! $ihPirAny && $ihNo(['postmortem', 'lessons', 'prevention', 'reviewDate', 'att']))
+            <p>من المراجعة ما هو {{ FieldMask::TEXT }}.</p>
+        @elseif (! $ihPirAny)
             @include('partials.empty', ['icon' => '📝',
                 'text' => 'لا مراجعة بعد — حادثةٌ ' . $row->severity . ' تستحق PIR: ماذا تعلّمنا، وما الوقاية، ومتى تُراجَع؟',
                 'cta' => route('m.edit', ['incidents', $row->id]), 'ctaLabel' => '✍️ ابدأ المراجعة'])

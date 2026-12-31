@@ -66,6 +66,7 @@ class WorkspaceController extends Controller
             ->when((string) session('hub.company', ''), fn ($q, $c) => $q->where(
                 fn ($w) => $w->where('company_id', $c)->orWhereNull('company_id')))
             ->orderByDesc('created_at')->limit(8)->get();
+        \App\Support\Insights\ActivityFeed::named($activity);
         $actors = \App\Models\User::whereIn('id', $activity->pluck('user_id')->filter())->pluck('name', 'id');
 
         // تنبيهات الانتهاء الخاصة بوحدات هذه المساحة — من الرادار القائم بصلاحيات المستخدم
@@ -102,6 +103,7 @@ class WorkspaceController extends Controller
         return view('workspaces.show', [
             'ws' => $ws, 'cards' => $cards, 'activity' => $activity, 'expiryN' => $expiryN,
             'actors' => $actors, 'expiry' => $expiry, 'attention' => $attention,
+            'withheld' => \App\Support\Insights\ExpiryRadar::withheld($u, $wsModules),
             'all' => Workspaces::for($u), 'layout' => $layout,
         ]);
     }

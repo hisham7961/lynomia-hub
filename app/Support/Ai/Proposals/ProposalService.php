@@ -5,6 +5,9 @@ namespace App\Support\Ai\Proposals;
 use App\Models\AiProposal;
 use App\Models\User;
 use App\Support\Ai\Assist\DraftAssistant;
+use App\Support\Ai\Brief\RequestEstimator;
+use App\Support\Ai\Reports\DigestAccess;
+use App\Support\Platform\Modules\FieldMask;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -299,7 +302,7 @@ final class ProposalService
     }
 
     /**
-     * الدليلُ كما يُعرض لهذا القارئ — اقتباسُ سجلٍّ لا يراه يُستبدل بجملةٍ لا تكشفه.
+     * الدليلُ كما يُعرض لهذا القارئ — اقتباسُ سجلٍّ لا يراه، أو من حقلٍ محجوبٍ عنه، يُستبدل بجملةٍ لا تكشفه.
      *
      * @return list<array{quote:?string, url:?string, module:string}>
      */
@@ -311,11 +314,38 @@ final class ProposalService
             $id = (string) ($e['record_id'] ?? '');
             $visible = hub_mod($m) !== null && hub_can($u, $m, 'v') && self::scoped($u, $m)->where('id', $id)->exists();
             $out[] = $visible
-                ? ['quote' => (string) ($e['quote'] ?? ''), 'url' => route('m.show', [$m, $id]), 'module' => $m]
+                ? ['quote' => self::quoteSeen($u, $m, $id, (string) ($e['quote'] ?? '')), 'url' => route('m.show', [$m, $id]), 'module' => $m]
                 : ['quote' => null, 'url' => null, 'module' => $m];
         }
 
         return $out;
+    }
+
+    /** الاقتباسُ إن كان في حقلٍ يراه القارئ — وإلا null */
+    private static function quoteSeen(User $u, string $module, string $id, string $quote): ?string
+    {
+        $hidden = FieldMask::columns($module, $u);
+        if ($hidden === []) return $quote;
+        $row = array_diff_key((array) self::row($module, $id), array_flip($hidden));
+        $hay = self::norm(implode("\n", array_filter($row, 'is_string')));
+
+        // المحفوظُ قد قُصّ بعلامةٍ في آخره (`verifyEvidence`)
+        return $quote !== '' && str_contains($hay, self::norm(rtrim($quote, '…'))) ? $quote : null;
+    }
+
+    /** سببُ الاقتراح كما يراه القارئ — النموذجُ قرأ حقولَ المصدر معاً، فما حُجب منها قد يكون في نصّه */
+    public static function rationaleFor(User $u, AiProposal $p): string
+    {
+        $hidden = false;
+        foreach (array_unique(array_column((array) $p->evidence, 'module')) as $m) {
+            $hidden = $hidden || match ($m) {
+                'updates' => DigestAccess::masked($u),
+                'requests' => FieldMask::hidden('requests', RequestEstimator::READS, $u),
+                default => FieldMask::columns((string) $m, $u) !== [],
+            };
+        }
+
+        return $hidden && filled($p->rationale) ? 'السبب ' . FieldMask::TEXT : (string) $p->rationale;
     }
 
     /** عنوانُ السجلّ الهدف كما يراه القارئ (بعد التحقّق من رؤيته في `openFor`) */
@@ -328,7 +358,7 @@ final class ProposalService
             if ($def === null || ! $col) continue;
             $names = DB::table((string) $def['table'])->whereIn('id', $group->pluck('record_id')->unique()->values())
                 ->pluck($col, 'id');
-            foreach ($names as $id => $name) $out[$mod . ':' . $id] = (string) $name;
+            foreach ($names as $id => $name) $out[$mod . ':' . $id] = (string) FieldMask::named((string) $mod, (string) $name);
         }
 
         return $out;

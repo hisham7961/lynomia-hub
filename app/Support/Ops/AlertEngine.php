@@ -13,6 +13,7 @@ use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use App\Support\Platform\Api;
 use App\Support\Platform\FlowRunner;
+use App\Support\Platform\Modules\FieldMask;
 use App\Support\Platform\Redactor;
 use App\Support\Platform\Severity;
 use App\Support\Security\SecurityEvents;
@@ -88,6 +89,24 @@ class AlertEngine
         if ($this->logger) ($this->logger)($msg);
     }
 
+    /**
+     * الأعمدةُ التي تسأل عنها قاعدةٌ حقليّة: عمودُها، والعمودُ الذي تقيسه عليه. وصولُ تنبيهها
+     * يقول إنّ الشرطَ تحقّق — فهو قولٌ عنها لمن حُجبت عنه.
+     *
+     * @return list<string>
+     */
+    public static function ruleColumns(AlertRule|string $rule): array
+    {
+        if (is_string($rule)) {
+            $all = once(fn () => AlertRule::query()->get()->keyBy('id'));
+            $rule = $all[$rule] ?? null;
+        }
+        if (! $rule || filled($rule->source) || ! ($md = hub_mod((string) $rule->mod))) return [];
+        $col = fn ($key) => (string) (collect($md['fields'])->firstWhere('key', $key)['col'] ?? $key);
+
+        return str_ends_with((string) $rule->op, 'من عمود') ? [$col($rule->field), $col($rule->val)] : [$col($rule->field)];
+    }
+
     /* ═════════ ١) السكّة اليومية — منقولةٌ حرفياً من HubAutomation::alertRules ═════════ */
 
     public function daily(): array
@@ -160,6 +179,9 @@ class AlertEngine
             if (filled($rule->mod)) {
                 $to = $to->filter(fn ($ru) => $ru->role?->is_owner || hub_can($ru, $rule->mod, 'v'))->values();
             }
+            // **وحجبُ الحقل كذلك**: «فاتورةٌ تجاوزت استحقاقَها» قولٌ عن تاريخها، فلا يصل من حُجب عنه
+            $asks = self::ruleColumns($rule);
+            $to = $to->reject(fn ($ru) => array_intersect($asks, FieldMask::columns((string) $rule->mod, $ru)) !== [])->values();
             if ($to->isEmpty()) continue;
 
             /*
@@ -405,10 +427,12 @@ class AlertEngine
                  */
                 if (! $this->dry) {
                     $told = [];
-                    $tell = function ($uid, string $text) use (&$told, $t, &$out) {
+                    $tell = function ($uid, string $text) use (&$told, $t, &$out, $subject) {
                         $uid = (string) ($uid ?: '');
                         if ($uid === '' || isset($told[$uid])) return;
                         $told[$uid] = true;
+                        // الموعدُ من الأولوية والحالة: من حُجب عنه أحدُهما يُدعى إلى التذكرة بلا مدّتها
+                        if (FieldMask::hiddenFrom($uid, 'tickets', ['priority', 'status'])) $text = "📣 تذكرة «{$subject}» تحتاج متابعتك الآن";
                         hub_notify($uid, 'ticket', $text, 'tickets', $t->id);
                         $out['notifs']++;
                     };

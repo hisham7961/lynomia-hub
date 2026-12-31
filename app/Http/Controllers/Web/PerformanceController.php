@@ -3,6 +3,8 @@
 namespace App\Http\Controllers\Web;
 
 use App\Http\Controllers\Controller;
+use App\Support\Finance\Currency;
+use App\Support\Platform\Modules\FieldMask;
 use App\Support\Workforce\ExecutionStats;
 use Illuminate\Support\Facades\DB;
 
@@ -46,6 +48,7 @@ class PerformanceController extends Controller
             'company' => $this->companyKpis(),
             'okrs'    => $this->okrs(),
             'people'  => $this->peopleKpis($range),
+            'peopleHid' => FieldMask::hidden('tasks', ['status', 'assigneeId']) || FieldMask::hidden('tickets', ['status', 'assigneeId']),
             'range'   => $range,
             'currency' => setting('app.currency', 'د.ك'),
         ]);
@@ -56,15 +59,25 @@ class PerformanceController extends Controller
     {
         // hub_fin_not_dead تُبقي «بلا حالة»: whereNotIn وحدها كانت تُسقط state=NULL صامتاً
         $fin = fn () => hub_fin_not_dead(DB::table('fin_documents')->whereNull('deleted_at'), $this->dead);
-        $sum = fn ($kinds, $a, $b) => (float) $fin()->whereIn('kind', $kinds)->whereBetween('date', [$a, $b])->sum('total');
+        $docs = fn ($kinds, $a, $b) => $fin()->whereIn('kind', $kinds)->whereBetween('date', [$a, $b])->get(['total', 'currency', 'date']);
+        // مبلغان بعملتين لا يُجمعان بلا سعر: المجموعُ بعملة النظام، و`null` حين لا سعر فيُكتب المبلغُ بعملاته
+        $base = fn ($rows) => hub_money_base_total($rows, 'total', 'currency', 'date');
+        // والمحجوبُ عن القارئ أو المشتقُّ منه `null` لا صفر، ويُسمّى في `hid`
+        $hid = [
+            'money' => FieldMask::hidden('fin', ['total', 'currency', 'date', 'kind', 'state']),
+            'partners' => FieldMask::hidden('fin', ['partner', 'date']),
+            'projects' => FieldMask::hidden('projects', 'status'),
+            'crit' => FieldMask::hidden('issues', ['severity', 'status']),
+        ];
 
         $m0 = now()->startOfMonth()->toDateString(); $mEnd = now()->toDateString();
         $p0 = now()->subMonthNoOverflow()->startOfMonth()->toDateString();
         $p1 = now()->subMonthNoOverflow()->endOfMonth()->toDateString();
 
-        $rev  = $sum($this->income, $m0, $mEnd);
-        $exp  = $sum($this->expense, $m0, $mEnd);
-        $prev = $sum($this->income, $p0, $p1);
+        $in   = $hid['money'] ? collect() : $docs($this->income, $m0, $mEnd);
+        $rev  = $hid['money'] ? null : $base($in);
+        $exp  = $hid['money'] ? null : $base($docs($this->expense, $m0, $mEnd));
+        $prev = $hid['money'] ? null : $base($docs($this->income, $p0, $p1));
 
         $projTotal = DB::table('projects')->whereNull('deleted_at')->count();
         $projDone  = DB::table('projects')->whereNull('deleted_at')
@@ -76,15 +89,18 @@ class PerformanceController extends Controller
             ->whereNotNull('partner')->where('partner', '!=', '')->distinct()->count('partner');
 
         return [
+            'hid'      => $hid,
             'rev'      => $rev,
-            'margin'   => $rev > 0 ? (int) round(($rev - $exp) * 100 / $rev) : null,
-            'growth'   => $prev > 0 ? (int) round(($rev - $prev) * 100 / $prev) : null,
+            'revBy'    => $rev !== null ? null : $in->groupBy(fn ($d) => Currency::canon($d->currency))
+                ->map(fn ($g, $cur) => Currency::text((float) $g->sum('total'), (string) $cur))->implode(' و'),
+            'margin'   => $rev > 0 && $exp !== null ? (int) round(($rev - $exp) * 100 / $rev) : null,
+            'growth'   => $prev > 0 && $rev !== null ? (int) round(($rev - $prev) * 100 / $prev) : null,
             'newClients' => DB::table('clients')->whereNull('deleted_at')->where('created_at', '>=', $m0)->count(),
             'clients'  => $clientsTotal,
-            'activeP'  => $activePartners,
-            'projPct'  => $projTotal ? (int) round($projDone * 100 / $projTotal) : null,
-            'projDone' => $projDone, 'projTotal' => $projTotal,
-            'crit'     => hub_open_scope(DB::table('issues')->whereNull('deleted_at')
+            'activeP'  => $hid['partners'] ? null : $activePartners,
+            'projPct'  => $projTotal && ! $hid['projects'] ? (int) round($projDone * 100 / $projTotal) : null,
+            'projDone' => $hid['projects'] ? null : $projDone, 'projTotal' => $projTotal,
+            'crit'     => $hid['crit'] ? null : hub_open_scope(DB::table('issues')->whereNull('deleted_at')
                             ->where('severity', 'LIKE', '%حرج%'))->count(),
         ];
     }
@@ -149,23 +165,26 @@ class PerformanceController extends Controller
         $emp = DB::table('employees')->whereNull('deleted_at')->whereIn('user_id', $ids)
             ->orderBy('id')->get(['id', 'user_id', 'perf'])->keyBy('user_id');
 
-        // صلاحيةُ الحقل تسري على الشاشة كما على ملفّ الموظف — لا حقلَ محجوبٌ يُقرأ
-        $showPerf = hub_field_mode(auth()->user(), 'hr', 'perf') !== 'hide';
+        // صلاحيةُ الحقل تسري على الشاشة كما على ملفّ الموظف — لا حقلَ محجوبٌ يُقرأ.
+        // والملفُّ يُعرف من حسابه: من حُجب عنه الربطُ لا رابطَ له ولا تقييم
+        $showFile = ! FieldMask::hidden('hr', 'userId');
+        $showPerf = $showFile && ! FieldMask::hidden('hr', 'perf');
 
         // إسقاطُ الأشخاص من القارئ الواحد؛ بلا قارئٍ لأن اللوحةَ خلف
         // hub_org_analytics_guard() فأرقامُها أرقامُ المنشأة كاملةً
         $stats = ExecutionStats::people($ids, $range);
 
-        return $users->map(function ($u) use ($emp, $stats, $showPerf) {
+        return $users->map(function ($u) use ($emp, $stats, $showPerf, $showFile) {
             $x = $stats[$u->id] ?? [];
             $e = $emp[$u->id] ?? null;
 
             return (object) [
-                'id' => $u->id, 'name' => $u->name, 'empId' => $e->id ?? null,
-                'done' => $x['completed'] ?? 0,
+                'id' => $u->id, 'name' => FieldMask::title('users', $u), 'empId' => $showFile ? ($e->id ?? null) : null,
+                'hid' => $x['hid'] ?? [],
+                'done' => $x['completed'] ?? null,
                 'onTimePct' => $x['on_time']['pct'] ?? null,
-                'lateNow' => $x['overdue'] ?? 0,
-                'tix' => $x['tickets_resolved'] ?? 0,
+                'lateNow' => $x['overdue'] ?? null,
+                'tix' => $x['tickets_resolved'] ?? null,
                 'avgRes' => $x['resolution']['avg_h'] ?? null,
                 'rating' => $showPerf ? ($e->perf ?? null) : null,
             ];

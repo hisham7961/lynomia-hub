@@ -7,7 +7,9 @@ use App\Models\Attendance;
 use App\Models\Employee;
 use App\Models\User;
 use App\Models\WorkUpdate;
+use App\Support\Platform\Modules\FieldMask;
 use App\Support\Workforce\DailyWorkCompliance;
+use App\Support\Workforce\DayMask;
 use App\Support\Workforce\ReportReview;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -23,6 +25,9 @@ use Illuminate\Support\Facades\DB;
  */
 class ReportsController extends Controller
 {
+    /** ما ينقله «حوّله إلى بلاغ» من التقرير إلى البلاغ */
+    public const BLOCKER = ['problems', 'projectId', 'workDate'];
+
     /* ────────── الحرّاس ────────── */
 
     /** حسابُ العميلِ لا يرى أيَّ تقريرٍ داخليٍّ إطلاقاً (§79/§114) */
@@ -66,14 +71,20 @@ class ReportsController extends Controller
 
         $emps = hub_company_scope(hub_scope(Employee::query(), 'hr'), 'hr')
             ->whereNull('deleted_at')->where('status', 'نشط');
-        if ($dept = trim((string) $r->query('dept'))) $emps->where('dept', $dept);
+        // قسمٌ محجوبٌ لا يُرشَّح به: القائمةُ الناتجةُ تفضحه
+        if (($dept = trim((string) $r->query('dept'))) && ! FieldMask::hidden('hr', 'dept')) $emps->where('dept', $dept);
         if ($eq = trim((string) $r->query('q'))) $emps->where('name', 'like', '%' . $eq . '%');
         $emps = $emps->orderBy('name')->get(['id', 'name', 'dept', 'user_id']);
 
-        $comp = DailyWorkCompliance::resolveMany($emps, $date);
+        $mask = new DayMask();
+        $comp = $mask->cells(DailyWorkCompliance::resolveMany($emps, $date));
+        FieldMask::rows('hr', $emps);
 
-        // مرشّحُ الامتثال (اختياريّ)
+        // مرشّحُ الامتثال (اختياريّ) — ولا يُرشَّح بمحجوبٍ عن القارئ
+        $filters = array_keys(array_filter(['reported' => 'report', 'missing' => 'verdict', 'pending' => 'verdict', 'absence' => 'verdict', 'present' => 'came'],
+            fn ($part) => ! $mask->hides($part)));
         $filter = (string) $r->query('compliance', '');
+        if ($filter !== '' && ! in_array($filter, $filters, true)) $filter = '';
         $rows = collect($comp)->values();
         if ($filter !== '') {
             $rows = $rows->filter(fn ($c) => match ($filter) {
@@ -81,8 +92,7 @@ class ReportsController extends Controller
                 'missing' => $c['state'] === DailyWorkCompliance::PRESENT_WITHOUT_REPORT,
                 'pending' => $c['compliance'] === 'pending',
                 'absence' => $c['effective'] === 'absent_due_to_missing_report',
-                'present' => $c['checked_in'],
-                default => true,
+                default => $c['checked_in'],     // present
             })->values();
         }
 
@@ -97,10 +107,14 @@ class ReportsController extends Controller
             'pending_review' => collect($comp)->sum(fn ($c) => $c['review']['pending']),
             'needs_revision' => collect($comp)->sum(fn ($c) => $c['review']['needs_revision']),
         ];
+        // عددٌ بعضُه محجوبٌ محجوبٌ كلُّه: `null` لا صفر
+        foreach (['reported' => 'report', 'pending_review' => 'report', 'needs_revision' => 'report', 'missing' => 'verdict', 'pending' => 'verdict', 'late' => 'verdict', 'absence' => 'verdict'] as $k => $part) {
+            if ($mask->hides($part)) $summary[$k] = null;
+        }
         $projLabels = hub_ref_labels('projects',
             collect($comp)->pluck('projects')->flatten(1)->filter()->unique()->values()->all());
 
-        return view('reports.index', compact('date', 'rows', 'summary', 'projLabels')
+        return view('reports.index', compact('date', 'rows', 'summary', 'projLabels', 'filters')
             + ['filter' => $filter, 'q' => $r->query('q'), 'dept' => $r->query('dept')]);
     }
 
@@ -115,19 +129,33 @@ class ReportsController extends Controller
             ->whereKey($emp->id)->exists(), 404);
 
         $date = $this->validDate($r->query('date')) ?: \App\Support\Platform\BusinessDate::today();
-        $c = DailyWorkCompliance::resolve($emp, $date);
+        $mine = (string) $emp->user_id === (string) auth()->id();
+        $mask = new DayMask();
+        $c = $mask->cell(DailyWorkCompliance::resolve($emp, $date));
 
-        // بنودُ اليوم — مع المشروع والمهمّة (§68 · بلا N+1)
-        $entries = $emp->user_id
-            ? WorkUpdate::with(['project:id,name', 'task:id,title,progress,est_h,act_h'])
-                ->whereNull('deleted_at')->where('created_by', $emp->user_id)
-                ->whereDate('work_date', $date)->orderBy('submitted_at')->orderBy('id')->get()
+        // بنودُ اليوم — مع المشروع والمهمّة (§68 · بلا N+1). وسردُها بيومها يقول اليوم، فإن حُجب فلا تُسرد
+        $entries = $emp->user_id && ($mine || ! $mask->hides('report'))
+            ? WorkUpdate::with(['project:id,name', 'task:id,title,progress,est_h,act_h'])->where('created_by', $emp->user_id)
+                ->tap(fn ($q) => $q->whereNull('deleted_at')->whereDate('work_date', $date)->orderBy('submitted_at')->orderBy('id'))->get()
             : collect();
 
         // ملاحظاتُ المدقّق على بنود اليوم — لمن يراجعها وحدَه، بالشروطِ الخمسةِ نفسِها (§٣.٤)
         $auditNotes = \App\Support\Ai\Auditor\AuditorSignals::notesFor(auth()->user(), $entries);
+        // والمراجعةُ تُسأل عن البند كاملاً، ثم يُعرض بلا محجوبه
+        $canReview = $entries->mapWithKeys(fn ($w) => [(string) $w->id => ReportReview::canReview(auth()->user(), $w)])->all();
+        if (! $mine) self::veil($entries);
 
-        return view('reports.day', compact('emp', 'date', 'c', 'entries', 'auditNotes'));
+        return view('reports.day', compact('emp', 'date', 'c', 'entries', 'auditNotes', 'canReview', 'mine'));
+    }
+
+    /** بنودُ تقريرٍ بلا المحجوب عن القارئ: قيمُها، واسمُ مشروعها ومهمّتها وتقدّمُها */
+    private static function veil(iterable $entries): void
+    {
+        [$noProject, $noTask] = [FieldMask::hidden('updates', 'projectId'), FieldMask::hidden('updates', 'taskId')];
+        foreach (FieldMask::rows('updates', $entries) as $w) {
+            $w->setRelation('project', $noProject ? null : FieldMask::rows('projects', $w->project));
+            $w->setRelation('task', $noTask ? null : FieldMask::rows('tasks', $w->task));
+        }
     }
 
     /* ═══════════ §31 مركزُ المراجعة — طابورُ التقارير ═══════════ */
@@ -156,18 +184,26 @@ class ReportsController extends Controller
         } else {
             $q->where('review_status', $status);
         }
-        if ($pid = $r->query('project')) $q->where('project_id', $pid);
-        if ($from = $this->validDate($r->query('from'))) $q->whereDate('work_date', '>=', $from);
-        if ($to = $this->validDate($r->query('to'))) $q->whereDate('work_date', '<=', $to);
+        // ولا ترشيحَ ولا ترتيبَ بمحجوب
+        $noDay = FieldMask::hidden('updates', 'workDate');
+        if (($pid = $r->query('project')) && ! FieldMask::hidden('updates', 'projectId')) $q->where('project_id', $pid);
+        if (! $noDay && ($from = $this->validDate($r->query('from')))) $q->whereDate('work_date', '>=', $from);
+        if (! $noDay && ($to = $this->validDate($r->query('to')))) $q->whereDate('work_date', '<=', $to);
 
         $items = $q->with(['project:id,name', 'task:id,title'])
-            ->orderByDesc('work_date')->orderByDesc('id')->paginate(30)->withQueryString();
+            ->orderByDesc($noDay ? 'created_at' : 'work_date')->orderByDesc('id')->paginate(30)->withQueryString();
 
         // كاتبو البنود (لأسماء الموظّفين) دفعةً — لا N+1
         $names = User::whereIn('id', $items->pluck('created_by')->filter()->unique())
             ->pluck('name', 'id');
+        // القدرةُ والموظّفُ من البند كاملاً، ثم يُعرض بلا محجوبه. ورابطُ «اليوم كاملاً» يقول إنّ لكاتبه ملفّاً مربوطاً بحسابه
+        $noLink = $noDay || FieldMask::hidden('hr', 'userId');
+        $canAct = $items->mapWithKeys(fn ($w) => [(string) $w->id => ReportReview::canReview($uu, $w)])->all();
+        $days = $items->mapWithKeys(fn ($w) => [(string) $w->id => ! $noLink && ($e = ReportReview::employeeOf($w))
+            ? ['emp' => $e->id, 'date' => optional($w->work_date)->format('Y-m-d')] : null])->all();
+        self::veil($items);
 
-        return view('reports.review', compact('items', 'names', 'status', 'mineOnly'));
+        return view('reports.review', compact('items', 'names', 'status', 'mineOnly', 'canAct', 'days'));
     }
 
     /**
@@ -192,6 +228,9 @@ class ReportsController extends Controller
         $this->guardInternal();
         abort_unless(hub_can(auth()->user(), 'issues', 'a'), 403,
             'إنشاء البلاغات يحتاج صلاحية الإضافة على وحدة البلاغات');
+
+        // البلاغُ يحمل نصَّ العائق ومشروعَه ويومَه، فلا يُنشئه من حُجب عنه واحدٌ منها
+        abort_if(FieldMask::hidden('updates', self::BLOCKER), 403, 'تفاصيل العائق محجوبة عن دورك، فلا يُحوَّل إلى بلاغ من هنا');
 
         // لا يُحوَّل ما لا يُقرأ — تنطيقُ وحدةِ التقارير نفسُه
         $w = hub_scope(\Illuminate\Support\Facades\DB::table('work_updates')
@@ -344,13 +383,20 @@ class ReportsController extends Controller
         $this->guardMonthly();
         $month = \App\Support\Workforce\MonthlyAttendance::normMonth($r->query('month'));
         $emps = $this->monthlyEmployees()->orderBy('name')->limit(1000)->get(['id', 'name', 'dept', 'user_id', 'company_id']);
-        $summary = \App\Support\Workforce\MonthlyAttendance::summary($emps, $month);
+        $rows = $this->maskedTotals(\App\Support\Workforce\MonthlyAttendance::summary($emps, $month)['rows'], $mask = new DayMask());
+        FieldMask::rows('hr', $emps);
 
         return view('reports.monthly', [
-            'month' => $month, 'rows' => $summary['rows'],
+            'month' => $month, 'rows' => $rows, 'mask' => $mask,
             'days' => count(\App\Support\Workforce\MonthlyAttendance::daysOf($month)),
             'canExport' => true,
         ]);
+    }
+
+    /** عدّاداتُ الشهر لكلِّ موظّفٍ بلا المحجوب عن القارئ */
+    private function maskedTotals(array $rows, DayMask $mask): array
+    {
+        return array_map(fn (array $r) => ['totals' => $mask->totals($r['totals'], $r['employee'])] + $r, $rows);
     }
 
     /** سجلُّ موظّفٍ واحدٍ يوماً بيوم في الشهر */
@@ -361,7 +407,11 @@ class ReportsController extends Controller
         abort_unless($this->monthlyEmployees()->whereKey($emp->id)->exists(), 404);
         $month = \App\Support\Workforce\MonthlyAttendance::normMonth($r->query('month'));
 
-        return view('reports.monthly-employee', \App\Support\Workforce\MonthlyAttendance::sheet($emp, $month));
+        $sheet = \App\Support\Workforce\MonthlyAttendance::sheet($emp, $month);
+        $mask = new DayMask();
+
+        return view('reports.monthly-employee', ['days' => array_map(fn (array $d) => $mask->day($d, $emp), $sheet['days']),
+            'totals' => $mask->totals($sheet['totals'], $emp)] + $sheet);
     }
 
     /**
@@ -424,14 +474,20 @@ class ReportsController extends Controller
         $emps = $empQ->orderBy('name')->orderBy('id')->limit(1000)->get($cols);
 
         // عدُّ الصفوفِ المُصدَّرةِ فعلاً (نفسُ شرطِ البثِّ أدناه) — لعتبةِ التصعيدِ وبصمةِ التدقيق
-        $range = $payroll ? [] : \App\Support\Workforce\DailyWorkCompliance::resolveRange($emps, $dates);
+        $mask = new DayMask();
+        $range = $payroll ? [] : array_map(fn (array $days) => $mask->cells($days), \App\Support\Workforce\DailyWorkCompliance::resolveRange($emps, $dates));
+        // صفٌّ لكلِّ يومٍ مسجَّل. ومن حُجب عنه الحضورُ أو الإجازة فصفٌّ لكلِّ يومِ عملٍ مضى: وجودُ الصفّ وحدَه كان سيقولهما
+        $today = \App\Support\Platform\BusinessDate::today();
+        $logged = fn (array $c, string $d): bool => isset($c['hid']['away'])
+            ? $d <= $today && ! \App\Support\Workforce\MonthlyAttendance::isWeekend($d)
+            : (bool) ($c['checked_in'] || $c['on_leave'] || $c['attendance']);
         $rowCount = $emps->count();
         if (! $payroll) {
             $rowCount = 0;
             foreach ($emps as $emp) {
                 foreach ($dates as $d) {
                     $c = $range[$emp->id][$d] ?? null;
-                    if ($c && ($c['checked_in'] || $c['on_leave'] || $c['attendance'])) $rowCount++;
+                    if ($c && $logged($c, $d)) $rowCount++;
                 }
             }
         }
@@ -461,7 +517,7 @@ class ReportsController extends Controller
         $headers = ['الموظف', 'القسم', 'اليوم', 'الحضور', 'الانصراف', 'الساعات', 'الحالة الفعلية', 'التقرير', 'الحالة المحتسَبة'];
         $file = 'attendance-' . $month . '.csv';
 
-        return response()->streamDownload(function () use ($emps, $dates, $range, $headers, $nameHidden, $deptHidden) {
+        return response()->streamDownload(function () use ($emps, $dates, $range, $headers, $nameHidden, $deptHidden, $logged) {
             $out = fopen('php://output', 'w');
             fwrite($out, "\xEF\xBB\xBF");
             $safe = fn ($v) => (is_string($v) && $v !== '' && strpbrk($v[0], "=+-@\t\r") !== false) ? "'" . $v : $v;
@@ -469,12 +525,14 @@ class ReportsController extends Controller
             foreach ($emps as $emp) {
                 foreach ($dates as $d) {
                     $c = $range[$emp->id][$d] ?? null;
-                    if (! $c || (! $c['checked_in'] && ! $c['on_leave'] && ! $c['attendance'])) continue; // تخطّي العطلِ غيرِ المسجَّلة
+                    if (! $c || ! $logged($c, $d)) continue; // تخطّي العطلِ غيرِ المسجَّلة
+                    $h = $c['hid'];
+                    $came = isset($h['came']) ? 'محجوب' : ($c['checked_in'] ? (isset($h['status']) ? 'حاضر' : ($c['labels']['physical'] ?? 'حاضر')) : null);
                     fputcsv($out, array_map($safe, [
                         $nameHidden ? '' : $emp->name, $deptHidden ? '' : ($emp->dept ?: ''), $d,
-                        $c['time_in'] ?: '', $c['time_out'] ?: '',
-                        $c['hours'] ? number_format((float) $c['hours'], 2) : '',
-                        $c['on_leave'] ? 'إجازة' : ($c['checked_in'] ? ($c['labels']['physical'] ?? 'حاضر') : 'غائب'),
+                        isset($h['in']) ? 'محجوب' : ($c['time_in'] ?: ''), isset($h['out']) ? 'محجوب' : ($c['time_out'] ?: ''),
+                        isset($h['hours']) ? 'محجوب' : ($c['hours'] ? number_format((float) $c['hours'], 2) : ''),
+                        $c['on_leave'] ? 'إجازة' : ($came ?? (isset($h['leave']) ? 'محجوب' : 'غائب')),
                         $c['on_leave'] ? '—' : $c['labels']['compliance'],
                         $c['labels']['effective'],
                     ]), ',', '"', '');
@@ -494,35 +552,37 @@ class ReportsController extends Controller
      */
     protected function monthlyPayrollCsv($emps, string $month, bool $nameHidden, bool $deptHidden, bool $salaryHidden)
     {
-        $rows = \App\Support\Workforce\MonthlyAttendance::summary($emps, $month)['rows'];
+        $rows = $this->maskedTotals(\App\Support\Workforce\MonthlyAttendance::summary($emps, $month)['rows'], new DayMask());
+        // `null` عدٌّ محجوبٌ عن الدور يُكتب «محجوب» كالراتب، لا صفراً يُبنى عليه خصم
+        $n = fn (array $t, string ...$keys) => in_array(null, array_map(fn ($k) => $t[$k] ?? (array_key_exists($k, $t) ? null : 0), $keys), true)
+            ? 'محجوب' : (int) array_sum(array_map(fn ($k) => (int) ($t[$k] ?? 0), $keys));
 
         $headers = ['الموظف', 'معرّف الموظف', 'القسم', 'أيام العمل', 'أيام الحضور',
             'غياب بلا عذر', 'غياب لعدم التقرير', 'أيام الإجازة', 'مجموع الساعات',
             'أيام التأخّر', 'انصراف مفقود', 'شذوذات', 'الراتب الأساسي'];
         $file = 'payroll-attendance-' . $month . '.csv';
 
-        return response()->streamDownload(function () use ($emps, $rows, $headers, $nameHidden, $deptHidden, $salaryHidden) {
+        return response()->streamDownload(function () use ($emps, $rows, $headers, $nameHidden, $deptHidden, $salaryHidden, $n) {
             $out = fopen('php://output', 'w');
             fwrite($out, "\xEF\xBB\xBF");
             $safe = fn ($v) => (is_string($v) && $v !== '' && strpbrk($v[0], "=+-@\t\r") !== false) ? "'" . $v : $v;
             fputcsv($out, $headers, ',', '"', '');
             foreach ($emps as $emp) {
                 $t = $rows[$emp->id]['totals'] ?? [];
-                // الشذوذُ يُجمَع ظاهراً: انصرافٌ مفقودٌ + يومٌ مستحيلٌ (مدّةٌ سالبة)
-                $anomalies = (int) ($t['missing_out'] ?? 0) + (int) ($t['invalid_span'] ?? 0);
                 fputcsv($out, array_map($safe, [
                     $nameHidden ? '' : $emp->name,
                     (string) $emp->id,
                     $deptHidden ? '' : ($emp->dept ?: ''),
-                    (int) ($t['scheduled'] ?? 0),
-                    (int) ($t['workdays'] ?? 0),
-                    (int) ($t['absent'] ?? 0) + (int) ($t['unexcused'] ?? 0),
-                    (int) ($t['absence_report'] ?? 0),
-                    (int) ($t['leave'] ?? 0),
-                    number_format((float) ($t['attendance_hours'] ?? 0), 2, '.', ''),
-                    (int) ($t['late'] ?? 0),
-                    (int) ($t['missing_out'] ?? 0),
-                    $anomalies,
+                    $n($t, 'scheduled'),
+                    $n($t, 'workdays'),
+                    $n($t, 'absent', 'unexcused'),
+                    $n($t, 'absence_report'),
+                    $n($t, 'leave'),
+                    array_key_exists('attendance_hours', $t) && $t['attendance_hours'] === null ? 'محجوب' : number_format((float) ($t['attendance_hours'] ?? 0), 2, '.', ''),
+                    $n($t, 'late'),
+                    $n($t, 'missing_out'),
+                    // الشذوذُ يُجمَع ظاهراً: انصرافٌ مفقودٌ + يومٌ مستحيلٌ (مدّةٌ سالبة)
+                    $n($t, 'missing_out', 'invalid_span'),
                     $salaryHidden ? 'محجوب'
                         : ($emp->salary === null ? '' : number_format((float) $emp->salary, 3, '.', '')),
                 ]), ',', '"', '');

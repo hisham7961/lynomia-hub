@@ -4,6 +4,7 @@ namespace App\Support\Ai\Reports;
 
 use App\Models\Employee;
 use App\Models\User;
+use App\Support\Platform\Modules\FieldMask;
 
 /**
  * **من يرى تقريرَ أداء الموظّف؟** — قاعدةٌ واحدةٌ لتبويب الملفّ الشامل وصفحة التقرير وزرِّ التحديث.
@@ -14,13 +15,24 @@ use App\Models\User;
  *    `LeaveDecision::parties` («مدير الموظّف»)، لا علاقةٌ مخترعة.
  *  · **والموظّفُ نفسُه لا يرى السرد** (سياسةُ المالك: يرى الموظّفُ ملاحظاتِ مديره المعتمدةَ وحدَها) —
  *    ولا يستثنيه `hr:v` في دوره؛ والمالكُ وحده مستثنى.
- *  · **حجبُ الحقول يُغلق:** من حُجب عنه «آخر تقييم أداء» (`hr.perf`) أو حقلٌ حرٌّ من التقارير اليوميّة
- *    (والسردُ مبنيٌّ منها) لا يرى التقرير — فشلٌ مغلقٌ لا ترشيحٌ جزئيٌّ لنصٍّ مولَّد.
+ *  · **حجبُ الحقول يُغلق:** من حُجب عنه حقلٌ يُبنى منه التقرير (`BUILT_FROM`) — تقييمُ الأداء، أو الحضور،
+ *    أو الإجازة، أو التقريرُ اليوميّ، أو حالُ المهمّة وموعدُها — لا يراه: فشلٌ مغلقٌ لا ترشيحٌ جزئيٌّ لنصٍّ مولَّد.
  */
 final class PerformanceAccess
 {
     /** حقولُ الموارد البشريّة التي يعكسها التقرير — حجبُ أيٍّ منها يحجبه */
     public const HR_FIELDS = ['perf'];
+
+    /** وما تُحسب منه حقائقُه (`PerformanceFacts`) من الوحدات الأخرى: الرقمُ المشتقُّ من المحجوب محجوب */
+    public const BUILT_FROM = [
+        'updates' => [...ProjectReportDigest::TEXT_FIELDS, 'hours', 'progress', 'workDate', 'projectId'],
+        'attend' => ['date', 'in', 'out', 'hours', 'status'],
+        'leaves' => ['type', 'from', 'to', 'status'],
+        'tasks' => ['status', 'due', 'assigneeId'],
+        'tickets' => ['status', 'assigneeId'],
+        'issues' => ['status', 'closed', 'assigneeId'],
+        'assets' => ['holderId'],
+    ];
 
     /**
      * أيبلغ هذا المستخدمُ سطحَ تقارير الأداء أصلاً؟ — وسيطٌ رخو (`hub_top_links` يمرّر «مالكاً صوريّاً»).
@@ -76,11 +88,8 @@ final class PerformanceAccess
     /** أيُحجب عنه حقلٌ يعكسه التقرير؟ ⇒ التقريرُ محجوبٌ عنه */
     public static function masked(User $u): bool
     {
-        foreach (self::HR_FIELDS as $f) {
-            if (hub_field_mode($u, 'hr', $f) === 'hide') return true;
-        }
-        foreach (ProjectReportDigest::TEXT_FIELDS as $f) {
-            if (hub_field_mode($u, 'updates', $f) === 'hide') return true;
+        foreach (['hr' => self::HR_FIELDS] + self::BUILT_FROM as $module => $fields) {
+            if (FieldMask::hidden($module, $fields, $u)) return true;
         }
 
         return false;

@@ -7,6 +7,7 @@ use App\Models\Asset;
 use App\Models\AssetProjectAssignment;
 use App\Models\Project;
 use App\Support\Assets\AssetProjectService;
+use App\Support\Platform\Modules\FieldMask;
 use Illuminate\Http\Request;
 
 /**
@@ -54,11 +55,12 @@ class AssetProjectApiController extends Controller
         $project = $this->scopedProject($id);
 
         // 16.3 — القارئُ المحصورُ بشركاتٍ لا يرى أصولَ غيرِها في تخصيصاتِ المشروع
+        $noCode = FieldMask::hidden('assets', 'code');
         $rows = $this->svc->activeForProject((string) $project->getKey(), 200, auth()->user())->map(fn ($a) => [
             'assignment_id' => (string) $a->id,
             'asset_id'      => (string) $a->asset_id,
-            'asset_code'    => $a->asset?->code,
-            'asset_name'    => $a->asset?->name,
+            'asset_code'    => $noCode ? null : $a->asset?->code,
+            'asset_name'    => $a->asset ? FieldMask::title('assets', $a->asset) : null,
             'purpose'       => $a->purpose,
             'assigned_at'   => optional($a->assigned_at)->toIso8601String(),
         ])->all();
@@ -76,7 +78,7 @@ class AssetProjectApiController extends Controller
         $rows = $this->svc->activeForAsset((string) $asset->getKey(), 100, auth()->user())->map(fn ($a) => [
             'assignment_id' => (string) $a->id,
             'project_id'    => (string) $a->project_id,
-            'project_name'  => $a->project?->name,
+            'project_name'  => $a->project ? FieldMask::title('projects', $a->project) : null,
             'purpose'       => $a->purpose,
             'assigned_at'   => optional($a->assigned_at)->toIso8601String(),
         ])->all();

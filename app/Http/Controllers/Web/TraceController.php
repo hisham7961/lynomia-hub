@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Web;
 
 use App\Http\Controllers\Controller;
+use App\Support\Platform\Modules\FieldMask;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -15,14 +16,17 @@ class TraceController extends Controller
     /** العمود الفقري بالترتيب + عمود الربط الصاعد لكل مرحلة */
     protected const SPINE = [
         ['stage' => 'requests', 'up' => null],
-        ['stage' => 'feats',    'up' => 'request_id'],
-        ['stage' => 'tasks',    'up' => 'feat_id'],
-        ['stage' => 'changes',  'up' => 'task_id'],
-        ['stage' => 'deploys',  'up' => 'change_id'],
+        ['stage' => 'feats',    'up' => 'request_id', 'key' => 'requestId'],
+        ['stage' => 'tasks',    'up' => 'feat_id',    'key' => 'featId'],
+        ['stage' => 'changes',  'up' => 'task_id',    'key' => 'taskId'],
+        ['stage' => 'deploys',  'up' => 'change_id',  'key' => 'changeId'],
     ];
 
     /** مراحل جانبية تتعلق بالنشر: الإصدار المنشور والحادث الناتج */
     protected const SIDES = ['code' => 'release_id', 'incidents' => 'incident_id'];
+
+    /** حقلُ كلِّ رابطٍ جانبيّ في سجلّ النشر */
+    protected const SIDE_KEYS = ['code' => 'releaseId', 'incidents' => 'incidentId'];
 
     public function show(string $module, string $id)
     {
@@ -38,10 +42,16 @@ class TraceController extends Controller
         $S = array_fill_keys($stages, []);
         $S[$module] = [$id];
 
+        // الخيطُ من حقول الربط: رابطٌ محجوبٌ عن القارئ يقف عنده الخيطُ ويُقال له ذلك
+        $cut = [];
+        $hides = fn (int $i) => FieldMask::hidden(self::SPINE[$i]['stage'], self::SPINE[$i]['key']);
+        $sideHides = fn (string $side) => FieldMask::hidden('deploys', self::SIDE_KEYS[$side]);
+
         // مرحلة جانبية كبذرة: صِلها بعمليات النشر أولاً ثم اسلك العمود الفقري
         $seed = $module;
         if (isset(self::SIDES[$module])) {
-            $S['deploys'] = DB::table('deployments')->whereNull('deleted_at')
+            if ($sideHides($module)) $cut = array_fill_keys(array_diff($stages, [$module]), true);
+            else $S['deploys'] = DB::table('deployments')->whereNull('deleted_at')
                 ->where(self::SIDES[$module], $id)->pluck('id')->all();
             $seed = 'deploys';
         }
@@ -51,6 +61,7 @@ class TraceController extends Controller
         // صعوداً: من البذرة إلى الطلب الأصلي
         for ($i = $idx; $i > 0 && $S[self::SPINE[$i]['stage']]; $i--) {
             $cur = self::SPINE[$i];
+            if ($hides($i)) { for ($j = $i - 1; $j >= 0; $j--) $cut[self::SPINE[$j]['stage']] = true; break; }
             $parents = DB::table(hub_mod($cur['stage'])['table'])->whereNull('deleted_at')
                 ->whereIn('id', $S[$cur['stage']])->pluck($cur['up'])->filter()->unique()->values()->all();
             $S[self::SPINE[$i - 1]['stage']] = $parents;
@@ -59,6 +70,11 @@ class TraceController extends Controller
         // نزولاً: من البذرة إلى النشر
         for ($i = $idx; $i < count(self::SPINE) - 1 && $S[self::SPINE[$i]['stage']]; $i++) {
             $next = self::SPINE[$i + 1];
+            if ($hides($i + 1)) {
+                for ($j = $i + 1; $j < count(self::SPINE); $j++) $cut[self::SPINE[$j]['stage']] = true;
+                foreach (array_keys(self::SIDES) as $sk) if ($sk !== $module) $cut[$sk] = true;
+                break;
+            }
             $S[$next['stage']] = array_values(array_unique(array_merge(
                 $S[$next['stage']],
                 DB::table(hub_mod($next['stage'])['table'])->whereNull('deleted_at')
@@ -70,6 +86,7 @@ class TraceController extends Controller
         if ($S['deploys']) {
             $dep = DB::table('deployments')->whereIn('id', $S['deploys'])->get(['release_id', 'incident_id']);
             foreach (self::SIDES as $sk => $col) {
+                if ($sideHides($sk)) { if ($sk !== $module) $cut[$sk] = true; continue; }
                 $S[$sk] = array_values(array_unique(array_merge($S[$sk], $dep->pluck($col)->filter()->all())));
             }
         }
@@ -84,7 +101,7 @@ class TraceController extends Controller
                 ? hub_scope($c::query(), $st)->whereIn('id', array_slice($S[$st], 0, 50))
                     ->orderBy('created_at')->get()
                 : collect();
-            $cols[$st] = ['def' => $d, 'rows' => $rows, 'display' => hub_display_col($st)];
+            $cols[$st] = ['def' => $d, 'rows' => FieldMask::rows($st, $rows), 'display' => hub_display_col($st), 'cut' => isset($cut[$st])];
         }
 
         return view('trace', [

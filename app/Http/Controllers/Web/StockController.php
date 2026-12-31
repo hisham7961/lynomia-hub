@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Web;
 use App\Http\Controllers\Controller;
 use App\Models\StockItem;
 use App\Models\StockMove;
+use App\Support\Platform\Modules\FieldMask;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -22,6 +23,12 @@ class StockController extends Controller
         'صرف' => -1, 'تالف' => -1, 'مرتجع صادر' => -1,
         'تحويل بين المستودعات' => 0, 'جرد' => 0,
     ];
+
+    /** أيُحجب عنه رقمٌ في رسالة الترحيل؟ كميّةُ الصنف أو كميّةُ الحركة */
+    private function noQty(): bool
+    {
+        return FieldMask::hidden('stock', 'qty') || FieldMask::hidden('stockmv', 'qty');
+    }
 
     public function act(Request $r, string $id)
     {
@@ -66,6 +73,7 @@ class StockController extends Controller
                 : $sign * $qty;
 
             if ($delta < 0 && (float) $item->qty + $delta < 0) {
+                abort_if($this->noQty(), 422, 'الرصيد لا يكفي لهذه الحركة، وكميّتُه محجوبة عن دورك');
                 abort(422, 'الرصيد لا يكفي: المتاح ' . rtrim(rtrim(number_format((float) $item->qty, 3), '0'), '.')
                     . ' والمطلوب صرف ' . rtrim(rtrim(number_format(abs($delta), 3), '0'), '.'));
             }
@@ -88,7 +96,7 @@ class StockController extends Controller
         });
         hub_audit('ترحيل حركة مخزون', 'stockmv', $mv->id, (string) $mv->doc_no);
 
-        return back()->with('ok', '📦 رُحّلت الحركة وتحرّك رصيد الصنف — حالته الآن: ' . $mv->item?->fresh()?->status);
+        return back()->with('ok', '📦 رُحّلت الحركة وتحرّك رصيد الصنف' . (FieldMask::hidden('stock', 'status') ? '' : ' — حالته الآن: ' . $mv->item?->fresh()?->status));
     }
 
     protected function cancel(StockMove $mv)
@@ -106,6 +114,7 @@ class StockController extends Controller
                 // حارس النقص نفسُه الذي يحرس الترحيل (confirm): عكسُ استلامٍ استُهلك
                 // رصيدُه بحركاتٍ لاحقة يُنزل qty تحت الصفر. يُرفض بوضوح لا بصمت.
                 if ((float) $item->qty - $delta < 0) {
+                    abort_if($this->noQty(), 422, 'لا يمكن إلغاء الحركة: عكسُ أثرها يُنزل الرصيد تحت الصفر. عالِج الحركات اللاحقة على الصنف أولاً.');
                     abort(422, 'لا يمكن إلغاء الحركة: عكسُ أثرها يُنزل الرصيد تحت الصفر — المتاح '
                         . rtrim(rtrim(number_format((float) $item->qty, 3), '0'), '.')
                         . ' وعكسُها يخصم ' . rtrim(rtrim(number_format($delta, 3), '0'), '.')

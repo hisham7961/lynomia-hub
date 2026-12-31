@@ -53,11 +53,11 @@
 @endif
 
 <section class="pe-log">
-    <h3>أحدث التقارير <span class="bdg g">{{ $reports->count() }}</span></h3>
+    <h3>أحدث التقارير @if ($see['link']) <span class="bdg g">{{ $reports->count() }}</span> @endif</h3>
     @forelse ($reports as $w)
         @php $rs = $w->review_status ?: 'pending_review'; @endphp
         <article class="{{ $rs === 'accepted' ? 'ok' : ($rs === 'needs_revision' ? 'wn' : '') }}">
-            <span class="mono">{{ substr((string) $w->work_date, 0, 10) }}</span> · <b>{{ $authors[$w->created_by] ?? '—' }}</b>
+            @if ($see['day'])<span class="mono">{{ substr((string) $w->work_date, 0, 10) }}</span> · @endif <b>{{ $authors[$w->created_by] ?? '—' }}</b>
             @if ($see['hours'] && $w->hours !== null)<span class="sub">· {{ number_format((float) $w->hours, 1) }} ساعة</span>@endif
             @if ($see['progress'] && $w->progress !== null)<span class="bdg g">{{ (float) $w->progress }}٪</span>@endif
             <span class="bdg {{ $rs==='accepted'?'ok':($rs==='needs_revision'?'wn':'') }}">{{ ['pending_review'=>'بانتظار','accepted'=>'مقبول','needs_revision'=>'تنقيح'][$rs] ?? 'بانتظار' }}</span>
@@ -68,7 +68,7 @@
             @if ($see['next'] && trim((string) $w->next) !== '')<div class="sub">➡️ {{ \Illuminate\Support\Str::limit((string) $w->next, 200) }}</div>@endif
         </article>
     @empty
-        @include('partials.empty', ['text' => 'لا تقاريرَ لهذا المشروع في نطاقك', 'icon' => '📋'])
+        @include('partials.empty', $see['link'] ? ['text' => 'لا تقاريرَ لهذا المشروع في نطاقك', 'icon' => '📋'] : ['text' => 'تقارير المشروع محجوبة عن دورك.', 'icon' => '🔒'])
     @endforelse
 </section>
 </div>
@@ -84,7 +84,9 @@
                 </form>
             @endif
         </h3>
-        @if (! $understanding)
+        @if ($understandingMasked)
+            <div class="sub">محجوب عن دورك: بُني من حقولٍ لا تراها.</div>
+        @elseif (! $understanding)
             <div class="sub">لم يُبنَ بعد — يُبنى في الجولة اليوميّة، أو بزرّ «تحديث الفهم».</div>
         @else
             @if ($understanding->status !== 'ok')<div class="sub"><span class="bdg wn">آخرُ محاولةٍ تعذّرت</span> {{ $understanding->error_code }}</div>@endif

@@ -8,6 +8,7 @@ use App\Models\EndpointDevice;
 use App\Models\EndpointEvent;
 use App\Models\EndpointPolicy;
 use App\Models\User;
+use App\Support\Platform\Modules\FieldMask;
 
 /**
  * **مركزُ النقاط الطرفية** — Work OS · الطور J · WP-J.3 · §43/§63.
@@ -50,8 +51,13 @@ class EndpointCentreController extends Controller
         // الحقيقيّ للإعداد نفسِه الذي يبلّغه heartbeat (لا عتبةَ ثانية)
         $interval = max(1, (int) setting('endpoint.heartbeat_interval_min', 5));
         $silentBefore = now()->subMinutes($interval * 3);
-        $silent = $devices->filter(fn ($d) => $d->status === 'active'
+        // وما حُجب من حقول الجهاز لا يُعدّ ولا يُقال: `null` = محجوبٌ لا صفر
+        $noStatus = FieldMask::hidden('endpoints', 'status');
+        $noSilent = $noStatus || FieldMask::hidden('endpoints', 'lastHeartbeatAt');
+        $silent = $noSilent ? collect() : $devices->filter(fn ($d) => $d->status === 'active'
             && ($d->last_heartbeat_at === null || $d->last_heartbeat_at->lt($silentBefore)));
+        $active = $noStatus ? null : $devices->where('status', 'active')->count();
+        FieldMask::rows('endpoints', $devices);
 
         // أسماءُ الحاملين دفعةً واحدة — لا استعلامَ لكل صفّ
         $holders = User::whereIn('id', $devices->pluck('employee_id')->filter()->unique())
@@ -64,8 +70,8 @@ class EndpointCentreController extends Controller
             'intervalMin' => $interval,
             'stats' => [
                 'total' => $devices->count(),
-                'active' => $devices->where('status', 'active')->count(),
-                'silent' => $silent->count(),
+                'active' => $active,
+                'silent' => $noSilent ? null : $silent->count(),
                 'events7' => EndpointEvent::whereIn('device_id', $devices->pluck('id'))
                     ->where('created_at', '>=', now()->subDays(7))->count(),
             ],
@@ -99,11 +105,13 @@ class EndpointCentreController extends Controller
         $usbEffectiveMode = \App\Support\Endpoint\MdmService::effectiveUsbMode($policy, $mdmConn);
 
         return view('endpoints.show', [
-            'device' => $device,
+            'device' => FieldMask::rows('endpoints', clone $device),
+            // سببُ عدم الأهليّة يقول شركةَ الأصل وملكيّتَه وحالتَه: لا يُقال لمن حُجب عنه أحدُها
+            'assetReason' => FieldMask::hidden('assets', ['companyId', 'owner', 'status']) ? null : $device->asset?->endpointIneligibleReason(),
             'events' => $events,
             'commands' => $commands,
             'policy' => $policy,
-            'holder' => $device->employee_id ? User::find($device->employee_id) : null,
+            'holder' => $device->employee_id && ! FieldMask::hidden('endpoints', 'employeeId') ? User::find($device->employee_id) : null,
             'usbEffectiveMode' => $usbEffectiveMode,
             'mdmStatus' => \App\Support\Endpoint\MdmService::status($mdmConn),
         ]);

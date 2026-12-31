@@ -6,6 +6,7 @@ use App\Models\Approval;
 use App\Support\Platform\Api;
 use App\Support\Platform\ApprovalResult;
 use App\Support\Platform\ApprovalService;
+use App\Support\Platform\Modules\FieldMask;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -62,9 +63,10 @@ class MobileWorkController extends V1Controller
             return Api::list(new \Illuminate\Pagination\LengthAwarePaginator([], 0, $per), [], ['status' => 'معلّق']);
         }
 
+        // والموعدُ المحجوبُ لا يُقرأ من ترتيب الطابور: الأقدمُ طلباً أولاً
         $page = hub_scope(Approval::query(), 'approvals')
             ->where('status', 'معلّق')->whereNull('decided_at')
-            ->orderBy('due')->orderBy('id')->paginate($per);
+            ->orderBy(FieldMask::hidden('approvals', 'due', $u) ? 'created_at' : 'due')->orderBy('id')->paginate($per);
 
         return Api::list($page, collect($page->items())->map(fn ($a) => $this->approvalCard($a))->all(),
             ['status' => 'معلّق']);
@@ -398,7 +400,7 @@ class MobileWorkController extends V1Controller
             'tasks', $r);
 
         $cols = array_values(array_unique(array_filter(['id', $disp, $st, 'due'])));
-        $rows = $base()->orderByDesc('created_at')->orderByDesc('id')->limit(8)->get($cols);
+        $rows = FieldMask::rows('tasks', $base()->orderByDesc('created_at')->orderByDesc('id')->limit(8)->get($cols), $u);
 
         return [
             'count' => $base()->count(),
@@ -497,7 +499,7 @@ class MobileWorkController extends V1Controller
             'projects', $r);
 
         $cols = array_values(array_unique(array_filter(['id', $disp, $st])));
-        $rows = $base()->orderByDesc('created_at')->orderByDesc('id')->limit(8)->get($cols);
+        $rows = FieldMask::rows('projects', $base()->orderByDesc('created_at')->orderByDesc('id')->limit(8)->get($cols), $u);
 
         return [
             'count' => $base()->count(),
@@ -555,16 +557,18 @@ class MobileWorkController extends V1Controller
      */
     private function approvalCard(Approval $a): array
     {
+        $seen = fn (string $key, mixed $v) => FieldMask::hidden('approvals', $key) ? null : $v;
+
         return [
             'id'             => (string) $a->id,
-            'title'          => (string) $a->title,
-            'type'           => $a->type !== null ? (string) $a->type : null,
-            'status'         => (string) $a->status,
+            'title'          => FieldMask::title('approvals', $a),
+            'type'           => $seen('type', $a->type !== null ? (string) $a->type : null),
+            'status'         => $seen('status', (string) $a->status),
             'op'             => $a->op ? (string) $a->op : null,   // e (تعديل) | d (حذف)
-            'amount'         => $a->amount !== null ? (string) $a->amount : null,
-            'currency'       => $a->currency ?? null,
-            'due'            => $a->due?->toDateString(),
-            'reason'         => $a->reason ?? null,
+            'amount'         => $seen('amount', $a->amount !== null ? (string) $a->amount : null),
+            'currency'       => $seen('currency', $a->currency ?? null),
+            'due'            => $seen('due', $a->due?->toDateString()),
+            'reason'         => $seen('reason', $a->reason ?? null),
             'requested_by'   => $a->requester(),
             'target'         => ($a->mod && $a->record_id)
                 ? ['module' => (string) $a->mod, 'id' => (string) $a->record_id]

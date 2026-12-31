@@ -1,6 +1,7 @@
 {{-- زر التعيين — يتوقع $row (المرشح). يظهر لعرضٍ وظيفي لم يُعيَّن بعد --}}
 @php $rcMeta = (array) ($row->meta ?? []); @endphp
 @if (empty($rcMeta['employee_id']) && ! in_array((string) $row->stage, ['مرفوض'], true)
+     && ! \App\Support\Platform\Modules\FieldMask::hidden('recruit', 'stage'){{-- لا يُعيَّن من لا تُرى مرحلتُه: قد يكون مرفوضاً --}}
      && hub_can(auth()->user(), 'recruit', 'e') && hub_can(auth()->user(), 'hr', 'a'))
     <section class="pe-offer">
         <h3>جاهزٌ للتعيين؟</h3>

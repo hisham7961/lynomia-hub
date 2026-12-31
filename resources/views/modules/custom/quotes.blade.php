@@ -1,11 +1,19 @@
+@use('App\Support\Platform\Modules\FieldMask')
 {{-- بنّاء العرض المهنيّ: بنودٌ مهيكلة، مراحلُ دفع، وربحيةٌ داخلية مخفيّة عن العميل --}}
 @php
-    $qLines = $row->lines()->get();
+    // `$row` بلا المحجوب للعرض، و`$full` للحساب والقدرة وحدَهما
+    $qHid = fn (string|array $k) => FieldMask::hidden('quotes', $k);
+    // البندُ والدفعةُ أجزاءُ الإجماليّ: من حُجب عنه الكلُّ لا يجمعه من أجزائه
+    $qNoSum = $qHid(['total', 'amount']);
+    $qNum = fn ($v, string|array $k = []) => $qNoSum || $qHid($k) ? FieldMask::TEXT : number_format((float) $v, 3);
+    $qNoSt = $qHid('status');
+    $qLines = $qHid('items') ? collect() : $row->lines()->get();
     $qMs = $row->milestones()->get();
-    $qLocked = in_array($row->status, ['مقبول', 'محوّل'], true);
-    $canEdit = hub_can(auth()->user(), 'quotes', 'e') && ! $qLocked;
+    $qLocked = in_array($full->status, ['مقبول', 'محوّل'], true);
+    // الحالةُ المحجوبةُ لا تُقرأ من غياب أدوات التحرير: الخادمُ يردّ تعديلَ المجمَّد
+    $canEdit = hub_can(auth()->user(), 'quotes', 'e') && ($qNoSt || ! $qLocked);
     // الربحيةُ الداخلية تظهر فقط لمن لا يُخفى عنه حقلُ التكلفة (قواعد الدور)
-    $showInternal = hub_field_mode(auth()->user(), 'quotes', 'cost') !== 'hide';
+    $showInternal = ! $qHid('cost');
     // كتالوجُ الخدمات المنطَّق — لملء البند من مصدرٍ واحد (CPQ)
     $qServices = \Illuminate\Support\Facades\Schema::hasTable('services')
         ? hub_scope(\App\Models\Service::query(), 'services')->orderBy('name')->limit(400)->get(['id', 'name'])
@@ -14,7 +22,9 @@
     $qMeta = (array) $row->meta;
     // (الجولة 2 · G18ب) حقيقةُ التحويل لا أثرُه في meta وحدَه: مشروعٌ مرتبطٌ بالعمود
     // كان يبقى خفيّاً فتقول الشاشةُ «لم يُحوَّل» ومشروعُه قائم.
-    $qPrjId = $row->linkedProjectId();
+    $qPrjId = $qHid('projectId') ? null : $full->linkedProjectId();
+    if ($qHid('engagementId')) unset($qMeta['engagement_id']);
+    if ($qHid('projectId')) unset($qMeta['project_id']);
 @endphp
 
 {{-- عرض ٣٦٠: سلسلةُ الأثر التجاريّ — من العميل حتى المشروع والفاتورة بنقرة --}}
@@ -30,7 +40,7 @@
 
 {{-- الفعلُ الأفضلُ التالي (محرّك NextAction) — الخطوةُ المنطقيةُ حسب حالة العرض --}}
 @php
-    $qNext = \App\Support\Insights\NextAction::for('quotes', $row);
+    $qNext = \App\Support\Insights\NextAction::for('quotes', $full);
     /*
      * (الجولة 2 · G18ب) **الخطوةُ تفعل أو لا تُعرض**: كان chip «حوّله لمشروعٍ
      * وارتباط» رابطاً إلى الصفحة التي أنت فيها — وعدٌ يعيد التحميلَ ولا يفعل شيئاً،
@@ -44,8 +54,8 @@
         && str_starts_with((string) ($s['label'] ?? ''), 'حوّله لمشروع'))));
     // مشروعٌ مرتبطٌ بالعمود وحدَه: المحرّكُ لا يعرفه فيُعرض فتحُه هنا (لا تكرارَ حين يعرفه)
     $qOpenPrj = $qPrjId && empty($qMeta['project_id']);
-    $qActPrj = ! $qPrjId && $row->status === 'مقبول' && ! $row->trashed()
-        && $row->convertGate('project') === null;
+    $qActPrj = ! $qHid(['status', 'projectId']) && ! $qPrjId && $row->status === 'مقبول' && ! $row->trashed()
+        && $full->convertGate('project') === null;
 @endphp
 @if (! empty($qNext) || $qOpenPrj || $qActPrj)
 <section class="wq-next solo"><p>الخطوة التالية @if (! empty($qNext))<small>{{ $qNext[0]['why'] }}</small>@endif</p><div>
@@ -63,7 +73,7 @@
 
 {{-- العرضُ ورقةٌ: بنودُها أسطرٌ، ومجموعُها في ذيلها كما يراه العميل --}}
 <section class="wq-sheet wq-offer">
-    <header><h3>بنود العرض</h3><span>{{ $qLines->count() }} بند@if ($qLocked)، مجمَّد ({{ $row->status }})@endif</span></header>
+    <header><h3>بنود العرض</h3>@unless ($qHid('items'))<span>{{ $qLines->count() }} بند@if ($qLocked && ! $qNoSt)، مجمَّد ({{ $row->status }})@endif</span>@endunless</header>
     @if ($qLines->isNotEmpty())
         <ol class="wq-lines">
         @foreach ($qLines as $l)
@@ -71,8 +81,8 @@
             <li class="{{ $committed ? '' : 'off' }}">
                 <div><b>{{ $l->title }}</b>@if ($l->description)<p>{{ \Illuminate\Support\Str::limit($l->description, 60) }}</p>@endif
                     <small>{{ implode('، ', array_filter([$modeLabels[$lm] ?? $lm, $lm === 'alternative' ? $l->opt_group : null, $l->kind, $l->phase])) }}@if (! $committed)، غير مُدرَج@endif</small></div>
-                <span class="mono">{{ rtrim(rtrim(number_format((float) $l->qty, 3), '0'), '.') }} × {{ number_format((float) $l->unit_price, 3) }}</span>
-                <strong class="mono">{{ number_format((float) $l->line_total, 3) }}</strong>
+                <span class="mono">{{ rtrim(rtrim(number_format((float) $l->qty, 3), '0'), '.') }} @unless ($qNoSum)× {{ number_format((float) $l->unit_price, 3) }}@endunless</span>
+                <strong class="mono">{{ $qNum($l->line_total) }}</strong>
                 @if ($canEdit)<div class="wq-fa">
                     @if ($lm !== 'required')<form method="POST" action="{{ route('quotes.line.toggle', [$row->id, $l->id]) }}">@csrf<button>{{ $committed ? 'إخراج' : 'إدراج' }}</button></form>@endif
                     <form method="POST" action="{{ route('quotes.line.destroy', [$row->id, $l->id]) }}">@csrf @method('DELETE')<button data-confirm="حذف البند؟">حذف</button></form></div>@endif
@@ -80,16 +90,16 @@
         @endforeach
         </ol>
         <dl class="wq-sum">
-            @if ((float) $row->discount > 0)<div><dt>الصافي قبل الخصم</dt><dd class="mono">{{ number_format((float) $row->amount + (float) $row->discount, 3) }}</dd></div><div><dt>الخصم</dt><dd class="mono">−{{ number_format((float) $row->discount, 3) }}</dd></div>@endif
-            <div><dt>الصافي{{ (float) $row->discount > 0 ? ' الخاضع' : '' }}</dt><dd class="mono">{{ number_format((float) $row->amount, 3) }}</dd></div>
-            <div><dt>الضريبة</dt><dd class="mono">{{ number_format((float) $row->tax, 3) }}</dd></div>
-            <div class="t"><dt>الإجمالي</dt><dd class="mono">{{ number_format((float) $row->total, 3) }} {{ $row->currency }}</dd></div>
+            @if ((float) $row->discount > 0)<div><dt>الصافي قبل الخصم</dt><dd class="mono">{{ $qNum((float) $row->amount + (float) $row->discount) }}</dd></div><div><dt>الخصم</dt><dd class="mono">−{{ number_format((float) $row->discount, 3) }}</dd></div>@elseif ($qHid('discount'))<div><dt>الخصم</dt><dd>{{ FieldMask::TEXT }}</dd></div>@endif
+            <div><dt>الصافي{{ (float) $row->discount > 0 ? ' الخاضع' : '' }}</dt><dd class="mono">{{ $qNum($row->amount) }}</dd></div>
+            <div><dt>الضريبة</dt><dd class="mono">{{ $qNum($row->tax, 'tax') }}</dd></div>
+            <div class="t"><dt>الإجمالي</dt><dd class="mono">{{ $qNum($row->total) }} {{ $qHid('currency') ? '(العملة محجوبة)' : $row->currency }}</dd></div>
         </dl>
     @else
-        <p class="wq-nil">لا بنود بعد — أضِف بنداً ليُحسَب الإجماليُّ تلقائياً.</p>
+        <p class="wq-nil">{{ $qHid('items') ? 'بنود العرض ' . FieldMask::TEXT . '.' : 'لا بنود بعد — أضِف بنداً ليُحسَب الإجماليُّ تلقائياً.' }}</p>
     @endif
 
-    @if ($canEdit)
+    @if ($canEdit && ! $qHid('items'))
         <details class="wq-more" @if ($qLines->isEmpty()) open @endif><summary>＋ بند جديد</summary>
         <form method="POST" action="{{ route('quotes.line.store', $row->id) }}" class="wq-addl">
             @csrf
@@ -129,8 +139,8 @@
     @endif
 </section>
 
-@if ($showInternal)
-    @php $cs = $row->commercialSummary(); $floor = (float) setting('quotes.margin_floor', 0); $mBad = $cs['margin'] !== null && ($floor > 0 ? $cs['margin'] < $floor : $cs['margin'] < 20); @endphp
+@if ($showInternal && ! $qNoSum && ! $qHid(['currency', 'items']))
+    @php $cs = $full->commercialSummary(); $floor = (float) setting('quotes.margin_floor', 0); $mBad = $cs['margin'] !== null && ($floor > 0 ? $cs['margin'] < $floor : $cs['margin'] < 20); @endphp
 <section class="wq-inner"><h3>الملخّص التجاريّ والربحية الداخلية <small>لا يظهر للعميل</small></h3>
     <div class="wq-cut" aria-hidden="true">@if ((float) $row->total > 0)<i class="c" style="--w:{{ min(100, max(0, round($cs['cost'] / (float) $row->total * 100))) }}%"></i>@endif</div>
     <dl><div><dt>التكلفة</dt><dd class="mono">{{ number_format($cs['cost'], 3) }}</dd></div><div><dt>الربح</dt><dd class="mono">{{ number_format((float) $row->total - $cs['cost'], 3) }}</dd></div>
@@ -139,7 +149,8 @@
         @if (($cs['upside'] ?? 0) > 0)<div><dt>فرصةٌ عُلويّة (اختياريّ)</dt><dd class="mono">{{ number_format($cs['upside'], 3) }}</dd></div>@endif</dl></section>
 @endif
 
-@php $qc = $row->qualityCheck(); @endphp
+{{-- تنبيهاتُه تقول ما في الحقول (الهامش، العميل، العملة): لمن يراها كلَّها --}}
+@php $qc = $qHid(['clientId', 'currency', 'items', 'cost', 'total', 'amount']) ? [] : $full->qualityCheck(); @endphp
 @if ($canEdit && ! empty($qc))
 <section class="wq-red"><h3>فحص الجودة التجاريّ <small>{{ count($qc) }} تنبيه قبل الإرسال</small></h3><ul>@foreach ($qc as $issue)<li>{{ $issue }}</li>@endforeach</ul></section>
 @endif
@@ -150,19 +161,20 @@
             $pctSum = $qMs->sum(fn ($m) => (float) $m->pct);
             // بعد القبول يصير الجدولُ التزاماً: البلوغُ والفوترةُ (v2.399) تُتاح هنا
             // تحديداً — الجدولُ نفسُه مجمَّدٌ في البنّاء (لا إضافةَ ولا حذف).
-            $msTrack = $qLocked && \Illuminate\Support\Facades\Schema::hasColumn('quote_milestones', 'reached_at');
+            $msTrack = $qLocked && ! $qNoSt && \Illuminate\Support\Facades\Schema::hasColumn('quote_milestones', 'reached_at');
             $msCanReach = $msTrack && hub_can(auth()->user(), 'quotes', 'e');
             // فاتورةٌ كاملةٌ حيّةٌ للعرض (do=invoice) تمنع فواتيرَ الدفعات — لا ازدواجَ فوترة
-            $msFullInv = $msTrack && $row->hasLiveFullInvoice();
+            $msFullInv = $msTrack && $full->hasLiveFullInvoice();
             // عرضٌ لم يُسعَّر (إجماليُّه صفر): سقفُه صفرٌ فلا سكَّ — ويُقال سببُه لا «أَلغِ فاتورةً»
-            $msZeroTotal = $msTrack && (float) $row->total <= 0;
+            $msZeroTotal = $msTrack && (float) $full->total <= 0;
             // سقفُ العقد: ما بقي من إجماليّ العرض بعد فواتير الدفعات الحيّة — صفرٌ فلا زرَّ سكّ
-            $msRemaining = $msTrack ? round((float) $row->total - $row->liveMilestoneInvoicedTotal(), 3) : 0.0;
+            $msRemaining = $msTrack ? round((float) $full->total - $full->liveMilestoneInvoicedTotal(), 3) : 0.0;
             $msCapped = $msTrack && ! $msFullInv && ! $msZeroTotal && $msRemaining <= 0;
             // السكُّ فعلٌ على العرض (quotes:e — كما يفرضه المتحكّم) ويُنشئ مستنداً ماليّاً (fin:a)
             $msCanInvoice = $msTrack && ! $msFullInv && ! $msCapped && ! $msZeroTotal && hub_can(auth()->user(), 'quotes', 'e') && hub_can(auth()->user(), 'fin', 'a');
             // رقمُ الفاتورة ورابطُها لمن يرى الماليّة؛ وغيرُه يرى أنّ فاتورةً سُكّت لا أكثر
             $msFinView = hub_can(auth()->user(), 'fin', 'v');
+            $msNoState = FieldMask::hidden('fin', 'state');
             // فواتيرُ المعالم كلُّها — الحاليّةُ والسوابقُ (قد تعود سابقةٌ إلى الحياة من الماليّة)
             $msInvIds = $msTrack ? $qMs->flatMap(fn ($m) => $m->invoiceIds())->unique()->values()->all() : [];
             $msInvoices = $msInvIds
@@ -179,13 +191,13 @@
                     $mLiveId = collect($m->invoiceIds())->first(fn ($id) => $msIsLive($msInvoices[$id] ?? null));
                     $mInv = $mLiveId ? $msInvoices[$mLiveId] : ($m->invoice_id ? ($msInvoices[$m->invoice_id] ?? null) : null);
                     $mInvLive = (bool) $mLiveId;
-                    $mInvNote = $mInv && ! $mInvLive ? ' (' . ($mInv->trashed() ? 'محذوفة' : $mInv->state) . ')' : '';
+                    $mInvNote = $mInv && ! $mInvLive && ! $msNoState ? ' (' . ($mInv->trashed() ? 'محذوفة' : $mInv->state) . ')' : '';
                     // قيمةُ الدفعة بقاعدة المتحكّم نفسِها (`amountDue`، مقرَّبةً) — ما يُقرَّب إلى صفر لا يُسكّ فلا يُعرَض زرُّه
-                    $mVal = $m->amountDue($row);
+                    $mVal = $m->amountDue($full);
                 @endphp
                 <li class="{{ $mInvLive ? 'done' : (($msTrack && $m->reached_at) ? 'soon' : '') }}">
                     <b class="mono">{{ (float) $m->pct ? (float) $m->pct . '%' : '—' }}</b>
-                    <div><strong>{{ $m->title }}</strong><span class="mono">{{ (float) $m->amount ? number_format((float) $m->amount, 3) : ((float) $m->pct ? number_format((float) $row->total * (float) $m->pct / 100, 3) : '—') }}</span><small>{{ $m->trigger ?: '—' }}</small></div>
+                    <div><strong>{{ $m->title }}</strong><span class="mono">{{ $qNoSum ? FieldMask::TEXT : ((float) $m->amount ? number_format((float) $m->amount, 3) : ((float) $m->pct ? number_format((float) $row->total * (float) $m->pct / 100, 3) : '—')) }}</span><small>{{ $m->trigger ?: '—' }}</small></div>
                     @if ($msTrack)
                         <div>
                             @if ($m->reached_at)
@@ -207,7 +219,7 @@
                         </div>
                         <div>
                             @if ($mInv && $msFinView)
-                                <a class="chip" href="{{ route('m.show', ['fin', $mInv->id]) }}" title="{{ $mInv->state }}">{{ $mInv->doc_no }}{{ $mInvNote }}</a>
+                                <a class="chip" href="{{ route('m.show', ['fin', $mInv->id]) }}" title="{{ $msNoState ? '' : $mInv->state }}">{{ FieldMask::text('fin', 'no', $mInv->doc_no) }}{{ $mInvNote }}</a>
                             @elseif ($mInv)
                                 <span class="chip" title="تفاصيلُ الفاتورة لمن يرى الماليّة">فاتورةٌ مسكوكة{{ $mInvNote }}</span>
                             @endif
@@ -226,7 +238,8 @@
             @endforeach
         </ol>
         @if ($pctSum > 0)<div class="wq-nil {{ abs($pctSum - 100) > 0.01 ? 'late' : '' }}">مجموع النسب: {{ rtrim(rtrim(number_format($pctSum, 2), '0'), '.') }}%@if (abs($pctSum - 100) > 0.01) — يُفترض ١٠٠٪@endif</div>@endif
-        @if ($msFullInv ?? false)<div class="wq-nil">للعرض فاتورةٌ كاملةٌ حيّة — الدفعاتُ لا تُفوتَر فوقها (أَلغِها من الماليّة إن كان القصدُ الفوترةَ بالدفعات).</div>
+        @if ($qNoSum)
+        @elseif ($msFullInv ?? false)<div class="wq-nil">للعرض فاتورةٌ كاملةٌ حيّة — الدفعاتُ لا تُفوتَر فوقها (أَلغِها من الماليّة إن كان القصدُ الفوترةَ بالدفعات).</div>
         @elseif ($msZeroTotal ?? false)<div class="wq-nil">إجماليُّ العرض صفر — لا تُسكّ دفعاتٌ على عرضٍ لم يُسعَّر (اضبط إجماليَّه أولاً).</div>
         @elseif ($msCapped ?? false)<div class="wq-nil">فواتيرُ الدفعات الحيّةُ تغطّي إجماليَّ العرض — لا تُسكّ دفعةٌ أخرى (أَلغِ إحداها من الماليّة إن كان ثمّة خطأ).</div>
         @elseif ($msTrack)<div class="wq-nil">بعد القبول يصير الجدولُ التزاماً: أعلِن بلوغَ الدفعة حين تتحقّق، وسُكّ فاتورتَها — معلمٌ بُلغ ولم يُفوتَر ٣ أيامٍ يظهر في مركز التوصيات.@if ($msRemaining < (float) $row->total) المتبقّي من الإجماليّ بعد الفواتير الحيّة: <span class="mono">{{ number_format($msRemaining, 3) }}</span>.@endif</div>@endif
@@ -267,7 +280,8 @@
 
     {{-- مكتبةُ الشروط: إدراجُ شروطِ عرضٍ قالبٍ جاهز بلا إعادة كتابة --}}
     @php
-        $qTermTpls = hub_scope(\App\Models\Quote::query(), 'quotes')->where('is_template', true)
+        // من هو القالبُ وما شروطُه: كلاهما حقلٌ قد يُحجب، فلا تُسرد القوالب به
+        $qTermTpls = $qHid('isTemplate', 'terms') ? collect() : hub_scope(\App\Models\Quote::query(), 'quotes')->where('is_template', true)
             ->whereNotNull('terms')->where('terms', '!=', '')->orderBy('title')->limit(50)->get(['id', 'doc_no', 'title']);
     @endphp
     @if ($qTermTpls->isNotEmpty())

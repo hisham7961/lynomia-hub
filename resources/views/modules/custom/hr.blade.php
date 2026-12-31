@@ -1,4 +1,5 @@
 {{-- أفكار هذا الموظف — الاقتراح إسهامٌ يُذكر في ملفه لا سطرٌ في قائمةٍ عامة --}}
+@use('App\Support\Platform\Modules\FieldMask')
 @php
     $ideaUser = $row->user_id ?? null;
     $myIdeas = $ideaUser ? \App\Support\Insights\Innovation::byPerson($ideaUser) : [];
@@ -8,7 +9,7 @@
     <section class="pe-box2">
         <div class="crow" style="justify-content:space-between;flex-wrap:wrap;gap:8px">
             <h3 style="margin:0">💡 أفكاره ومساهمته في الابتكار</h3>
-            @if ($myScore)<span class="bdg ok">درجة الإسهام {{ $myScore['score'] }}</span>@endif
+            @if ($myScore && $myScore['score'] !== null)<span class="bdg ok">درجة الإسهام {{ $myScore['score'] }}</span>@endif
         </div>
         @if (count($myIdeas))
             <div class="sub" style="margin:4px 0 8px">
@@ -29,7 +30,7 @@
                 @endforeach
             </table>
         @else
-            <div class="sub" style="margin-top:6px">لم يقترح فكرةً بعد — والاقتراح يُحسب إسهاماً في ملفه.</div>
+            <div class="sub" style="margin-top:6px">{{ FieldMask::text('ideas', 'byId', 'لم يقترح فكرةً بعد — والاقتراح يُحسب إسهاماً في ملفه.') }}</div>
         @endif
         <div style="margin-top:8px"><a class="btn ghost xs" href="{{ route('innovation') }}">مركز الابتكار ←</a></div>
     </section>
@@ -52,7 +53,7 @@
     <section class="pe-box2" data-cctab="custody">
         <div class="crow" style="justify-content:space-between;flex-wrap:wrap;gap:8px">
             <h3 style="margin:0">💰 العهدة المالية</h3>
-            <span class="bdg {{ (float) $cBal > 0 ? 'wn' : 'ok' }}">{{ $cAmt === 'hide' ? '••• محجوب' : number_format((float) $cBal, 3, '.', '') }} {{ $cCur }}</span>
+            <span class="bdg {{ $cAmt === 'hide' ? '' : ((float) $cBal > 0 ? 'wn' : 'ok') }}">{{ $cAmt === 'hide' ? '••• محجوب' : number_format((float) $cBal, 3, '.', '') }} {{ $cCur }}</span>
         </div>
         @if ($cMoves->isEmpty())
             <div class="sub" style="margin-top:6px">لا حركاتِ عهدةٍ بعد.</div>

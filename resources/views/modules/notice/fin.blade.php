@@ -4,7 +4,8 @@
      يلتقطها بالاستحقاق (?overdue=1) — نفسُ الشرط الذي يطبّقه buildQuery. --}}
 @php
     $finNotOverdue = array_merge((array) config('hub.fin.dead', []), ['مدفوعة']);
-    $finOverdueN = request()->boolean('overdue') || request()->boolean('trash') ? 0
+    $finOverdueN = request()->boolean('overdue') || request()->boolean('trash')
+        || \App\Support\Platform\Modules\FieldMask::hidden('fin', ['due', 'state', 'total', 'paid']) ? 0
         : hub_client_scope(hub_company_scope(hub_scope(\App\Models\FinDocument::query(), 'fin'), 'fin'), 'fin')
             ->whereNotNull('due')->whereDate('due', '<', now()->toDateString())
             ->where(fn ($w) => $w->whereNull('state')->orWhereNotIn('state', $finNotOverdue))

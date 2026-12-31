@@ -4,6 +4,7 @@ namespace App\Support\Insights;
 
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use App\Support\Platform\Modules\FieldMask;
 use App\Support\Workforce\ExecutionStats;
 
 /**
@@ -34,6 +35,53 @@ class OkrCentre
     public const OTHER = 'أخرى';
 
     /**
+     * ما حُجب عن القارئ ممّا تُحسب منه أرقامُ الأهداف:
+     * `link` ربطُ النتائج بهدفها · `kr` قيمُ النتيجة ونسبتُها · `pct` نسبةُ الهدف · `pace` إيقاعُه · والباقي حقولُه.
+     *
+     * @return array{link: bool, kr: bool, pct: bool, pace: bool, due: bool, status: bool, level: bool, owner: bool, project: bool}
+     */
+    public static function hides($user = null): array
+    {
+        $okr = fn ($keys) => FieldMask::hidden('okrs', $keys, $user);
+        $link = FieldMask::hidden('krs', 'objectiveId', $user);
+        $kr = FieldMask::hidden('krs', ['startValue', 'targetValue', 'currentValue'], $user);
+
+        return [
+            'link' => $link, 'kr' => $kr,
+            // نسبةُ الهدف متوسطُ نتائجه بأوزانها، وهي نفسُها حقلُ «الإنجاز» في سجلّه
+            'pct' => $link || $kr || FieldMask::hidden('krs', 'weight', $user) || $okr('progress'),
+            'pace' => $okr(['start', 'due']), 'due' => $okr('due'), 'status' => $okr('status'),
+            'level' => $okr('level'), 'owner' => $okr('ownerId'), 'project' => $okr('projectId'),
+        ];
+    }
+
+    /**
+     * مخرَجُ `hub_okr_progress` كما يراه القارئ: الرقمُ المحجوبُ أو المشتقُّ من محجوبٍ `null`.
+     * ويُستدعى بعد التثبيت لا قبله: ما يُحفظ على الهدف رقمُه الكامل أيّاً كان قارئُه.
+     */
+    public static function masked(array $p): ?array
+    {
+        $h = self::hides();
+        if ($h['link']) return null;   // نتائجُ الهدف نفسُها محجوبةُ الربط: لا تُسرد ولا يُقال «بلا نتائج»
+
+        $off = [];
+        foreach (['current' => 'currentValue', 'target' => 'targetValue', 'start' => 'startValue', 'weight' => 'weight', 'unit' => 'unit', 'status' => 'status', 'source' => 'source'] as $out => $key) {
+            if (FieldMask::hidden('krs', $key)) $off[$out] = null;
+        }
+        if ($h['kr']) $off['pct'] = null;
+        if (array_key_exists('source', $off)) $off += ['auto' => null, 'readAt' => null];
+        foreach ($p['krs'] as $i => $kr) $p['krs'][$i] = array_replace($kr, $off, ['title' => FieldMask::text('krs', 'title', $kr['title'])]);
+
+        if ($h['kr'] || $h['pct']) $p['measured'] = null;
+        if ($h['pct']) $p['pct'] = null;
+        if (array_key_exists('source', $off)) $p['autoCount'] = null;
+        if ($h['pace']) $p = array_replace($p, ['expected' => null, 'daysLeft' => null]);
+        if ($h['pct'] || $h['pace']) $p = array_replace($p, ['gap' => null, 'pace' => '', 'tone' => '']);
+
+        return $p + ['hid' => $h];
+    }
+
+    /**
      * اللوحةُ كاملةً: صفوفُ `hub_okr_board` مُغنّاةً بأعلامها ومالكِها ومشروعِها،
      * ثم العدّادات، ثم التسلسل. كلُّ الأرقام من الصفوف نفسِها — لا استعلامَ
      * عدٍّ ثانٍ يجيب رقماً يخالف الجدولَ تحته.
@@ -44,9 +92,11 @@ class OkrCentre
         $b = hub_okr_board($user);
         $rows = $b['rows'] ?? [];
 
+        $h = $b['hid'];
+
         // الأسماءُ دفعةً واحدة: مالكٌ ومشروعٌ لكلّ الصفوف باستعلامين لا باستعلامٍ لكل صفّ
-        $ownerIds = collect($rows)->map(fn ($r) => $r['o']->owner_id ?? null)->filter()->unique()->values()->all();
-        $projIds = collect($rows)->map(fn ($r) => $r['o']->project_id ?? null)->filter()->unique()->values()->all();
+        $ownerIds = collect($h['owner'] ? [] : $rows)->map(fn ($r) => $r['o']->owner_id ?? null)->filter()->unique()->values()->all();
+        $projIds = collect($h['project'] ? [] : $rows)->map(fn ($r) => $r['o']->project_id ?? null)->filter()->unique()->values()->all();
         $owners = $ownerIds ? DB::table('users')->whereIn('id', $ownerIds)->orderBy('id')->pluck('name', 'id')->all() : [];
         $projects = $projIds ? DB::table('projects')->whereIn('id', $projIds)->orderBy('id')->pluck('name', 'id')->all() : [];
 
@@ -70,15 +120,16 @@ class OkrCentre
             $o = $r['o'];
             $p = $r['p'] ?? null;
             $pct = $p['pct'] ?? null;
-            $closed = in_array((string) ($o->status ?? ''), hub_closed_states(), true);
+            $closed = ! $h['status'] && in_array((string) ($o->status ?? ''), hub_closed_states(), true);
+            $level = $h['level'] ? 'المستوى محجوب' : (string) ($o->level ?: self::OTHER);
 
             // ① فات موعدَه: تاريخُ الاستحقاق مضى والهدفُ لم يُغلق ولم يبلغ ١٠٠٪
-            $overdue = ! $closed && $o->due
+            $overdue = ! $h['status'] && ! $h['due'] && ! $h['pct'] && ! $closed && $o->due
                 && Carbon::parse($o->due)->startOfDay()->lt($today)
                 && ($pct === null || $pct < 100);
 
             // ② متعثّر: **حالةٌ معلنة في السجل** لا استنتاج — من كتبها قصدها
-            $blocked = (string) ($o->status ?? '') === 'متعثر';
+            $blocked = ! $h['status'] && (string) ($o->status ?? '') === 'متعثر';
 
             // ③ راكد: هدفٌ **يُقاس** ولم يُلمس قياسُه منذ العتبة. والمَلمَسُ بترتيب
             //    الصدق: آخرُ قراءةٍ آليّة لنتائجه، فآخرُ تثبيتٍ محسوب، فآخرُ تعديل.
@@ -88,14 +139,14 @@ class OkrCentre
             $touched = $lastRead
                 ?? ($o->computed_at ? Carbon::parse($o->computed_at) : null)
                 ?? ($o->updated_at ? Carbon::parse($o->updated_at) : null);
-            $stalled = ! $closed && $p !== null && $pct !== null
+            $stalled = ! $h['status'] && ! $closed && $p !== null && $pct !== null
                 && ($touched === null || $touched->lt(now()->subDays(self::STALL_DAYS)));
 
             $out[] = $r + [
                 'pct' => $pct,
                 'owner' => $o->owner_id ? ($owners[$o->owner_id] ?? null) : null,
                 'project' => $o->project_id ? ($projects[$o->project_id] ?? null) : null,
-                'level' => (string) ($o->level ?: self::OTHER),
+                'level' => $level,
                 'closed' => $closed,
                 'overdue' => (bool) $overdue,
                 'blocked' => (bool) $blocked,
@@ -104,13 +155,15 @@ class OkrCentre
             ];
         }
 
+        FieldMask::rows('okrs', array_column($out, 'o'), $user);
+
         // `array_merge` لا `+`: العاملُ `+` يُبقي مفتاحَ اليسار، فكان `rows`
         // الأصليّةُ (بلا أعلامٍ ولا مالك) تغلب المُغنّاةَ صامتةً
         return array_merge($b, [
             'rows' => $out,
-            'overdue' => count(array_filter($out, fn ($r) => $r['overdue'])),
-            'blocked' => count(array_filter($out, fn ($r) => $r['blocked'])),
-            'stalled' => count(array_filter($out, fn ($r) => $r['stalled'])),
+            'overdue' => $h['status'] || $h['due'] || $h['pct'] ? null : count(array_filter($out, fn ($r) => $r['overdue'])),
+            'blocked' => $h['status'] ? null : count(array_filter($out, fn ($r) => $r['blocked'])),
+            'stalled' => $h['status'] || $h['pct'] ? null : count(array_filter($out, fn ($r) => $r['stalled'])),
             'stallDays' => self::STALL_DAYS,
             'levels' => self::levels($out),
             'attention' => self::attention($out),

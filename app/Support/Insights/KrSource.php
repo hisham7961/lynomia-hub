@@ -6,6 +6,7 @@ use App\Models\KeyResult;
 use App\Models\KpiDef;
 use App\Models\Objective;
 use App\Models\User;
+use App\Support\Platform\Modules\FieldMask;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -173,10 +174,14 @@ final class KrSource
     /**
      * أيقرأ هذا المقياسَ من سجلٍّ يراه؟ هامشُ المشروع (`pl_margin`) من دفاتر المالية وحقولِ تكلفته،
      * فلا يكفيه أن يرى المشروع — والقاعدةُ هي قاعدةُ شاشةِ التكاليف (`hub_can_project_finance`).
+     * والمقياسُ المنسوخُ من حقلٍ في السجلّ (`Metrics::MEASURED`) محجوبٌ عمّن حُجب عنه الحقل.
      */
     public static function seesMetric(string $module, string $metric, $user): bool
     {
+        $col = \App\Support\Ops\Metrics::MEASURED[$module][$metric] ?? null;
+        if ($col !== null && in_array($col, FieldMask::columns($module, $user), true)) return false;
+
         return $module !== 'projects' || $metric !== 'pl_margin'
-            || (hub_can($user, 'fin', 'v') && hub_can_project_finance($user));
+            || (hub_can($user, 'fin', 'v') && hub_can_project_finance($user) && ProjectEconomics::sees($user)['profit']);
     }
 }

@@ -3,6 +3,7 @@
 namespace App\Support\Collaboration;
 
 use App\Support\Ops\ErrorLog;
+use App\Support\Platform\Modules\FieldMask;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -20,7 +21,8 @@ use Illuminate\Support\Facades\Schema;
  * متأخر ← اليوم ← هذا الأسبوع ← لاحقاً ← بلا موعد. والعدّ في الشريط الجانبي
  * من المتأخر والمستحق اليوم وحدهما — عدّادٌ يشمل كل شيء لا يُنظر إليه.
  *
- * وكل مصدرٍ خلف `hub_can` ونطاقه: الصندوق يجمع، ولا يفتح باباً مغلقاً.
+ * وكل مصدرٍ خلف `hub_can` ونطاقه: الصندوق يجمع، ولا يفتح باباً مغلقاً. وما حُجب عن
+ * صاحبه من حقول الوحدة يسقط من صفِّه قبل أن يُكتب منه نصٌّ أو يُحسَب منه موعد (`seen`).
  */
 class Inbox
 {
@@ -35,6 +37,11 @@ class Inbox
         // assets: مصدرُ الإقرارات (Acks::pending) يقرأ عهدَ الأصول عبر holder_id،
         // وكان غائباً عن الختم — فعهدةٌ جديدة تنتظر إقراري لا تُبطل الصندوق
         'assets'];
+
+    /** المصدرُ ⇒ وحدتُه ومفتاحُ موعده: الموعدُ المحجوبُ يُقال محجوباً، لا «بلا موعد» */
+    private const DUE = ['approvals' => ['approvals', 'due'], 'policies' => ['policies', 'effDate'], 'requests' => ['requests', 'needBy'],
+        'leaves' => ['leaves', 'from'], 'tasks' => ['tasks', 'due'], 'decisions' => ['decisions', 'due'], 'meetings' => ['meetings', 'dt'],
+        'obligations' => ['obligations', 'due'], 'compliance' => ['compliance', 'due']];
 
     /** الحاويات مرتّبةً — الرقم هو الترتيب */
     public const BUCKETS = [
@@ -68,7 +75,11 @@ class Inbox
         foreach (['approvals', 'acks', 'signatures', 'policies', 'mustRead', 'requests',
                   'leaves', 'tasks', 'decisions', 'tickets', 'meetings', 'obligations', 'compliance'] as $src) {
             try {
-                foreach (self::{$src}($user) as $one) $out[] = self::stamp($one);
+                $blind = isset(self::DUE[$src]) && FieldMask::hidden(self::DUE[$src][0], self::DUE[$src][1], $user);
+                foreach (self::{$src}($user) as $one) {
+                    if ($blind) $one = ['veil' => true, 'why' => ltrim($one['why'] . ' · موعدُه ' . FieldMask::TEXT, ' ·')] + $one;
+                    $out[] = self::stamp($one);
+                }
             } catch (\Throwable $e) {
                 // مصدرٌ سقط لا يُسقط الصندوق كله — البوابة أهمّ من أيّ صفٍّ فيها
                 // الصنف `App\Models\ErrorLog` لا وجود له — فكانت المِصْيدة نفسها
@@ -78,8 +89,9 @@ class Inbox
             }
         }
 
-        usort($out, fn ($a, $b) => [$a['bucket'], $a['due'] ?? '9999', $a['label']]
-                              <=> [$b['bucket'], $b['due'] ?? '9999', $b['label']]);
+        // والعنوانُ يفصل المتساوي: بلا موعدٍ ظاهرٍ لا يبقى ترتيبُ القاعدة دليلاً على الأعجل
+        usort($out, fn ($a, $b) => [$a['bucket'], $a['due'] ?? '9999', $a['label'], $a['title']]
+                              <=> [$b['bucket'], $b['due'] ?? '9999', $b['label'], $b['title']]);
 
         return $out;
     }
@@ -105,6 +117,17 @@ class Inbox
 
     /* ────────── المصادر ────────── */
 
+    /** الصفوفُ كما يراها صاحبُ الصندوق: بلا قيم ما حُجب عنه، وعنوانُها مقنَّعٌ إن حُجب */
+    private static function seen(string $module, $rows, $u)
+    {
+        $title = hub_display_col($module);
+        $blind = in_array($title, FieldMask::columns($module, $u), true);
+        FieldMask::rows($module, $rows, $u);
+        if ($blind) foreach ($rows as $r) $r->{$title} = FieldMask::TEXT;
+
+        return $rows;
+    }
+
     /** موافقاتٌ أنا معتمِدها ولم تُحسم — والحسم من الصندوق مباشرةً */
     protected static function approvals($u): array
     {
@@ -115,11 +138,14 @@ class Inbox
             ->tap(fn ($q) => hub_open_scope($q, 'status', ['موافق', 'موافقة', 'معتمد', 'معتمدة']))
             ->orderByRaw('due IS NULL, due')->limit(40)
             ->get(['id', 'title', 'type', 'amount', 'currency', 'due', 'mod', 'record_id'])
+            ->pipe(fn ($x) => self::seen('approvals', $x, $u))
             ->map(fn ($a) => [
                 'kind' => 'approval', 'icon' => '🔏', 'label' => 'موافقة',
                 'title' => $a->title, 'due' => $a->due,
+                // والحسمُ من هنا بضغطة: من حُجب عنه المبلغُ يُقال له ذلك قبل أن يعتمد
                 'why' => trim(($a->type ?: 'طلب اعتماد')
-                    . ($a->amount ? ' · ' . number_format((float) $a->amount, 0) . ' ' . $a->currency : '')),
+                    . (FieldMask::hidden('approvals', ['amount', 'currency'], $u) ? ' · المبلغ ' . FieldMask::TEXT
+                        : ($a->amount ? ' · ' . number_format((float) $a->amount, 0) . ' ' . $a->currency : ''))),
                 'url' => route('m.show', ['approvals', $a->id]),
                 // الحسم بضغطة: مَن ينتظر منه قرارٌ لا يُفترض أن يتنقّل بين ثلاث شاشات
                 'act' => hub_flag($u, 'approve') || hub_is_owner($u)
@@ -174,6 +200,7 @@ class Inbox
             // فاصلُ تعادلٍ على id: eff_date تاريخٌ بلا وقت، فتساوي القيم قرعةٌ بين المحرّكين
             ->orderByRaw('eff_date IS NULL, eff_date')->orderBy('id')->limit(40)
             ->get(['id', 'title', 'ver', 'cat', 'eff_date'])
+            ->pipe(fn ($x) => self::seen('policies', $x, $u))
             ->map(fn ($p) => [
                 'kind' => 'policy', 'icon' => '📜', 'label' => 'إقرار سياسة',
                 'title' => $p->title, 'due' => $p->eff_date,
@@ -209,7 +236,7 @@ class Inbox
             ->get(['id', 'title', 'cat', 'ver'])
             // النسخة جزءٌ من المفتاح كما في السياسات — ونصٌّ حُدّث يُقرأ من جديد
             ->reject(fn ($k) => in_array($k->id . '|' . ((string) $k->ver ?: '1.0'), $acked, true))
-            ->take(20)
+            ->take(20)->pipe(fn ($x) => self::seen('kb', $x, $u))
             ->map(fn ($k) => [
                 'kind' => 'kb', 'icon' => '📕', 'label' => 'قراءة إلزامية',
                 'title' => $k->title, 'due' => null, 'why' => $k->cat ?: 'من قاعدة المعرفة',
@@ -228,6 +255,7 @@ class Inbox
             ->tap(fn ($q) => hub_open_scope($q))
             ->orderByRaw('need_by IS NULL, need_by')->limit(20)
             ->get(['id', 'title', 'req_type', 'need_by', 'est_cost', 'prio_req'])
+            ->pipe(fn ($x) => self::seen('requests', $x, $u))
             ->map(fn ($r) => [
                 'kind' => 'request', 'icon' => '📨', 'label' => 'طلب داخلي',
                 'title' => $r->title, 'due' => $r->need_by,
@@ -251,12 +279,13 @@ class Inbox
             ->whereIn('status', ['مقدّم', 'مقدم', 'موافقة المدير', 'موافقة الموارد البشرية'])
             ->orderBy('date_from')->limit(20)
             ->get(['id', 'emp_id', 'type', 'date_from', 'days', 'status'])
+            ->pipe(fn ($x) => self::seen('leaves', $x, $u))
             ->map(fn ($l) => [
                 'kind' => 'leave', 'icon' => '🏖️', 'label' => 'طلب إجازة',
-                'title' => ($names[$l->emp_id] ?? 'موظف') . ' — ' . ($l->type ?: 'إجازة'),
+                'title' => ($names[$l->emp_id] ?? FieldMask::text('leaves', 'empId', 'موظف', $u)) . ' — ' . ($l->type ?: 'إجازة'),
                 // موعد البتّ هو بدء الإجازة: قرارٌ بعده لا معنى له
                 'due' => $l->date_from,
-                'why' => $l->days ? $l->days . ' يوم من ' . substr((string) $l->date_from, 0, 10) : 'بانتظار البتّ',
+                'why' => $l->days ? $l->days . ' يوم' . ($l->date_from ? ' من ' . substr((string) $l->date_from, 0, 10) : '') : 'بانتظار البتّ',
                 'url' => route('m.show', ['leaves', $l->id]),
             ])->all();
     }
@@ -269,6 +298,7 @@ class Inbox
         return hub_open_scope(DB::table('tasks')->whereNull('deleted_at')->where('assignee_id', $u->id))
             ->orderByRaw('due IS NULL, due')->limit(30)
             ->get(['id', 'title', 'due', 'priority', 'progress', 'status'])
+            ->pipe(fn ($x) => self::seen('tasks', $x, $u))
             ->map(fn ($t) => [
                 'kind' => 'task', 'icon' => '✅', 'label' => 'مهمة',
                 'title' => $t->title, 'due' => $t->due,
@@ -288,9 +318,10 @@ class Inbox
             ->whereIn('status', ['لم يبدأ', 'قيد التنفيذ', 'متعثر'])
             ->orderByRaw('due IS NULL, due')->limit(20)
             ->get(['id', 'title', 'due', 'status'])
+            ->pipe(fn ($x) => self::seen('decisions', $x, $u))
             ->map(fn ($d) => [
                 'kind' => 'decision', 'icon' => '🧭', 'label' => 'قرار أنفّذه',
-                'title' => $d->title, 'due' => $d->due, 'why' => $d->status,
+                'title' => $d->title, 'due' => $d->due, 'why' => (string) $d->status,
                 'url' => route('m.show', ['decisions', $d->id]),
             ])->all();
     }
@@ -303,6 +334,7 @@ class Inbox
         return hub_scope(hub_open_scope(DB::table('tickets')->whereNull('deleted_at')->where('assignee_id', $u->id)), 'tickets', $u)
             ->orderByDesc('created_at')->limit(20)
             ->get(['id', 'subject', 'customer', 'priority', 'status', 'created_at'])
+            ->pipe(fn ($x) => self::seen('tickets', $x, $u))
             ->map(fn ($t) => [
                 'kind' => 'ticket', 'icon' => '🎫', 'label' => 'تذكرة',
                 // لا استحقاق للتذكرة — لكن «عاجلة منذ أسبوع» ليست «بلا موعد»
@@ -336,10 +368,11 @@ class Inbox
             ->where('dt', '>=', now()->startOfDay())
             ->orderBy('dt')->limit(12)
             ->get(['id', 'title', 'dt', 'link'])
+            ->pipe(fn ($x) => self::seen('meetings', $x, $u))
             ->map(fn ($m) => [
                 'kind' => 'meeting', 'icon' => '📅', 'label' => 'اجتماع',
                 'title' => $m->title, 'due' => $m->dt,
-                'why' => Carbon::parse($m->dt)->translatedFormat('l j F · H:i')
+                'why' => ($m->dt ? Carbon::parse($m->dt)->translatedFormat('l j F · H:i') : '')
                     . ($m->link ? ' · عن بُعد' : ''),
                 'url' => route('m.show', ['meetings', $m->id]),
             ])->all();
@@ -354,11 +387,12 @@ class Inbox
                 ->where('owner_id', $u->id)), 'obligations', $u)
             ->orderByRaw('due IS NULL, due')->limit(20)
             ->get(['id', 'title', 'due', 'amount', 'currency', 'status'])
+            ->pipe(fn ($x) => self::seen('obligations', $x, $u))
             ->map(fn ($o) => [
                 'kind' => 'obligation', 'icon' => '📑', 'label' => 'التزام تعاقدي',
                 'title' => $o->title, 'due' => $o->due,
                 'why' => trim(($o->status ?: 'قائم')
-                    . ($o->amount ? ' · ' . number_format((float) $o->amount, 0) . ' ' . $o->currency : '')),
+                    . ($o->amount && ! FieldMask::hidden('obligations', 'currency', $u) ? ' · ' . number_format((float) $o->amount, 0) . ' ' . $o->currency : '')),
                 'url' => route('m.show', ['obligations', $o->id]),
             ])->all();
     }
@@ -373,6 +407,7 @@ class Inbox
             ->where('due', '<=', now()->addDays(60)->toDateString())
             ->orderBy('due')->limit(20)
             ->get(['id', 'title', 'due', 'kind', 'authority', 'status'])
+            ->pipe(fn ($x) => self::seen('compliance', $x, $u))
             ->map(fn ($c) => [
                 'kind' => 'compliance', 'icon' => '⚖️', 'label' => 'التزام نظامي',
                 'title' => $c->title, 'due' => $c->due,

@@ -2,6 +2,7 @@
 
 namespace App\Support\Assets;
 
+use App\Support\Platform\Modules\FieldMask;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -22,6 +23,9 @@ use Illuminate\Support\Facades\Schema;
  *   ٤) **صحة التشغيل** — نسخٌ متقادمة واشتراكاتٌ تنتهي وحساباتٌ بلا تحقّق
  *
  * ولا تُعرض قيمة سرٍّ واحدة: المقارنة على البصمات، والنتيجة عددٌ لا نصّ.
+ *
+ * **وما حُجب عن القارئ لا يُحسب له ولا يُعَدّ**: كلُّ قسمٍ يسأل عن الحقول التي يُبنى منها، والقسمُ الذي
+ * حُجب مصدرُه يعود اسمُه في `hid` فتقول الشاشةُ «محجوب عن دورك» لا «لا شيء». والمخبأُ مفتاحُه دورُ قارئه.
  */
 class DigitalAssets
 {
@@ -59,7 +63,7 @@ class DigitalAssets
         };
 
         if (self::has('platform_accounts', 'owner_id')) {
-            foreach (self::live('platform_accounts')->get(['id', 'platform', 'username', 'owner_id', 'manager_id']) as $a) {
+            foreach (FieldMask::rows('accounts', self::live('platform_accounts')->get(['id', 'platform', 'username', 'owner_id', 'manager_id'])) as $a) {
                 $name = trim(($a->platform ?: 'حساب') . ' — ' . ($a->username ?: ''));
                 $add((string) $a->owner_id, 'حساب منصة', 'accounts', $a->id, $name);
                 if ($a->manager_id && $a->manager_id !== $a->owner_id) {
@@ -69,33 +73,35 @@ class DigitalAssets
         }
 
         if (self::has('email_accounts', 'owner_id')) {
-            foreach (self::live('email_accounts')->get(['id', 'address', 'owner_id']) as $m) {
-                $add((string) $m->owner_id, 'صندوق بريد', 'emails', $m->id, (string) $m->address);
+            foreach (FieldMask::rows('emails', self::live('email_accounts')->get(['id', 'address', 'owner_id'])) as $m) {
+                $add((string) $m->owner_id, 'صندوق بريد', 'emails', $m->id, FieldMask::title('emails', $m));
             }
         }
 
         if (self::has('vault_secrets', 'allowed_ids')) {
-            foreach (self::live('vault_secrets')->get(['id', 'title', 'allowed_ids']) as $s) {
+            foreach (FieldMask::rows('vault', self::live('vault_secrets')->get(['id', 'title', 'allowed_ids'])) as $s) {
                 $ids = is_array($s->allowed_ids) ? $s->allowed_ids : (json_decode((string) $s->allowed_ids, true) ?: []);
-                foreach ((array) $ids as $uid) $add((string) $uid, 'سرّ مخوَّل عليه', 'vault', $s->id, (string) $s->title);
+                foreach ((array) $ids as $uid) $add((string) $uid, 'سرّ مخوَّل عليه', 'vault', $s->id, FieldMask::title('vault', $s));
             }
         }
 
         if (self::has('servers', 'owner_id')) {
-            foreach (self::live('servers')->get(['id', 'name', 'owner_id']) as $s) {
-                $add((string) $s->owner_id, 'خادم', 'servers', $s->id, (string) $s->name);
+            foreach (FieldMask::rows('servers', self::live('servers')->get(['id', 'name', 'owner_id'])) as $s) {
+                $add((string) $s->owner_id, 'خادم', 'servers', $s->id, FieldMask::title('servers', $s));
             }
         }
 
         $names = DB::table('users')->whereNull('deleted_at')->pluck('name', 'id');
         $status = DB::table('users')->whereNull('deleted_at')->pluck('status', 'id');
 
+        [$noName, $noStatus] = [FieldMask::hidden('users', 'name'), FieldMask::hidden('users', 'status')];
+
         foreach ($out as $uid => &$row) {
-            $row['name'] = $names[$uid] ?? '— حسابٌ محذوف —';
-            $row['status'] = $status[$uid] ?? 'محذوف';
+            $row['name'] = isset($names[$uid]) ? ($noName ? FieldMask::TEXT : $names[$uid]) : '— حسابٌ محذوف —';
+            $row['status'] = isset($names[$uid]) && $noStatus ? 'الحالة محجوبة' : ($status[$uid] ?? 'محذوف');
             $row['n'] = count($row['items']);
             // من غادر أو حسابه محذوف وما زال يملك أصولاً: أوّل ما يجب نقله
-            $row['urgent'] = $row['status'] !== 'نشط';
+            $row['urgent'] = $row['status'] !== 'نشط' && $row['status'] !== 'الحالة محجوبة';
         }
         unset($row);
 
@@ -116,31 +122,35 @@ class DigitalAssets
      */
     public static function mailboxBlastRadius(): array
     {
-        if (! self::has('email_accounts', 'address')) return [];
+        // العنوانُ هو الرابط: من حُجب عنه لا يُقال له ما يعتمد على أيِّ صندوق
+        if (! self::has('email_accounts', 'address') || FieldMask::hidden('emails', 'address')) return [];
+        $no = fn (string $m, string $k) => FieldMask::hidden($m, $k);
 
         $boxes = self::live('email_accounts')->get(['id', 'address', 'owner_id', 'two_f_a', 'recovery', 'status']);
         if ($boxes->isEmpty()) return [];
 
         $addrs = $boxes->pluck('address')->filter()->map(fn ($a) => mb_strtolower(trim((string) $a)))->all();
 
-        $byLogin = self::has('platform_accounts', 'email')
-            ? self::live('platform_accounts')->whereIn(DB::raw('LOWER(email)'), $addrs)
-                ->get(['id', 'platform', 'username', 'email'])->groupBy(fn ($a) => mb_strtolower(trim((string) $a->email)))
+        $byLogin = self::has('platform_accounts', 'email') && ! $no('accounts', 'email')
+            ? FieldMask::rows('accounts', self::live('platform_accounts')->whereIn(DB::raw('LOWER(email)'), $addrs)
+                ->get(['id', 'platform', 'username', 'email']))->groupBy(fn ($a) => mb_strtolower(trim((string) $a->email)))
             : collect();
 
-        $byRecovery = self::has('email_accounts', 'recovery')
+        $byRecovery = self::has('email_accounts', 'recovery') && ! $no('emails', 'recovery')
             ? self::live('email_accounts')->whereIn(DB::raw('LOWER(recovery)'), $addrs)
                 ->get(['id', 'address', 'recovery'])->groupBy(fn ($m) => mb_strtolower(trim((string) $m->recovery)))
             : collect();
 
-        $byVault = self::has('vault_secrets', 'username')
+        $byVault = self::has('vault_secrets', 'username') && ! $no('vault', 'username')
             ? self::live('vault_secrets')->whereIn(DB::raw('LOWER(username)'), $addrs)
                 ->get(['id', 'title', 'username'])->groupBy(fn ($v) => mb_strtolower(trim((string) $v->username)))
             : collect();
 
         $names = DB::table('users')->whereNull('deleted_at')->pluck('name', 'id');
 
-        return $boxes->map(function ($b) use ($byLogin, $byRecovery, $byVault, $names) {
+        [$noOwner, $noTwofa, $noStatus] = [$no('emails', 'ownerId') || $no('users', 'name'), $no('emails', 'twoFA'), $no('emails', 'status')];
+
+        return $boxes->map(function ($b) use ($byLogin, $byRecovery, $byVault, $names, $noOwner, $noTwofa, $noStatus) {
             $k = mb_strtolower(trim((string) $b->address));
             $logins = collect($byLogin[$k] ?? []);
             $recov  = collect($byRecovery[$k] ?? []);
@@ -148,12 +158,12 @@ class DigitalAssets
 
             return [
                 'id' => $b->id, 'address' => $b->address,
-                'owner' => $names[$b->owner_id] ?? null,
-                'twofa' => (bool) ($b->two_f_a ?? false),
-                'status' => $b->status,
+                'owner' => $noOwner ? 'المسؤولُ محجوب' : ($names[$b->owner_id] ?? null),
+                'twofa' => $noTwofa ? null : (bool) ($b->two_f_a ?? false),   // `null` محجوب، لا «بلا تحقّق»
+                'status' => $noStatus ? null : $b->status,
                 'logins' => $logins->map(fn ($a) => ['id' => $a->id, 'label' => trim(($a->platform ?: '') . ' ' . ($a->username ?: ''))])->values()->all(),
                 'recovers' => $recov->map(fn ($m) => ['id' => $m->id, 'label' => $m->address])->values()->all(),
-                'vaults' => $vaults->map(fn ($v) => ['id' => $v->id, 'label' => $v->title])->values()->all(),
+                'vaults' => $vaults->map(fn ($v) => ['id' => $v->id, 'label' => FieldMask::title('vault', $v)])->values()->all(),
                 'blast' => $logins->count() + $recov->count() + $vaults->count(),
             ];
         })->filter(fn ($x) => $x['blast'] > 0)->sortByDesc('blast')->values()->all();
@@ -168,20 +178,20 @@ class DigitalAssets
             $servers = self::live('servers')->get(['id', 'name', 'status']);
             foreach ($servers as $s) {
                 $deps = [];
-                foreach ([['websites', 'server_id', 'المواقع'], ['databases_reg', 'server_id', 'قواعد البيانات'],
-                          ['vault_secrets', 'server_id', 'أسرار الخزنة'], ['applications', 'server_id', 'التطبيقات']] as [$t, $c, $lbl]) {
-                    if (! self::has($t, $c)) continue;
+                foreach ([['websites', 'server_id', 'المواقع', 'websites'], ['databases_reg', 'server_id', 'قواعد البيانات', 'dbs'],
+                          ['vault_secrets', 'server_id', 'أسرار الخزنة', 'vault'], ['applications', 'server_id', 'التطبيقات', 'apps']] as [$t, $c, $lbl, $mod]) {
+                    if (! self::has($t, $c) || FieldMask::hidden($mod, 'serverId')) continue;
                     $n = self::live($t)->where($c, $s->id)->count();
                     if ($n) $deps[$lbl] = $n;
                 }
                 if ($deps) $out[] = ['kind' => 'خادم', 'module' => 'servers', 'id' => $s->id,
-                                     'name' => $s->name, 'status' => $s->status,
+                                     'name' => FieldMask::title('servers', $s), 'status' => FieldMask::hidden('servers', 'status') ? null : $s->status,
                                      'deps' => $deps, 'blast' => array_sum($deps)];
             }
         }
 
         if (self::has('databases_reg', 'name')) {
-            foreach (self::live('databases_reg')->get(['id', 'name', 'status', 'env', 'last_bk', 'backup']) as $d) {
+            foreach (FieldMask::rows('dbs', self::live('databases_reg')->get(['id', 'name', 'status', 'env', 'last_bk', 'backup'])) as $d) {
                 $deps = [];
                 if (self::has('applications', 'db_id')) {
                     $n = self::live('applications')->where('db_id', $d->id)->count();
@@ -191,7 +201,7 @@ class DigitalAssets
                     // ربطٌ صريح فقط — لا تخمين
                 }
                 $out[] = ['kind' => 'قاعدة بيانات', 'module' => 'dbs', 'id' => $d->id,
-                          'name' => $d->name, 'status' => $d->status, 'env' => $d->env,
+                          'name' => FieldMask::title('dbs', $d), 'status' => $d->status, 'env' => $d->env,
                           'deps' => $deps, 'blast' => array_sum($deps)];
             }
         }
@@ -223,9 +233,14 @@ class DigitalAssets
             ->get(['id', 'title', 'type', 'secret_cipher', 'updated_at',
                    'company_id', 'project_id', 'app_id', 'server_id']);
 
+        $noSecret = FieldMask::hidden('vault', 'secret');   // الضعفُ والتكرارُ من السرِّ نفسِه
+        $noLinks = FieldMask::hidden('vault', ['companyId', 'projectId', 'appId', 'serverId']);
+        if (FieldMask::hidden('vault', 'type')) $rows->each(fn ($r) => $r->type = 'النوعُ محجوب');
+        if (FieldMask::hidden('vault', 'title')) $rows->each(fn ($r) => $r->title = FieldMask::TEXT);
+
         $byHash = [];
         $weak = [];
-        foreach ($rows as $r) {
+        foreach ($noSecret ? [] : $rows as $r) {
             $v = (string) ($r->secret_cipher ?? '');
             if ($v === '') continue;
             $byHash[hash('sha256', $v)][] = ['id' => $r->id, 'title' => (string) $r->title];
@@ -243,7 +258,7 @@ class DigitalAssets
                               'days' => (int) $r->updated_at->diffInDays(now())])
             ->sortByDesc('days')->values()->all();
 
-        $orphan = $rows->filter(fn ($r) => ! $r->company_id && ! $r->project_id && ! $r->app_id && ! $r->server_id)
+        $orphan = ($noLinks ? $rows->take(0) : $rows)->filter(fn ($r) => ! $r->company_id && ! $r->project_id && ! $r->app_id && ! $r->server_id)
             ->map(fn ($r) => ['id' => $r->id, 'title' => (string) $r->title])->values()->all();
 
         return ['reused' => $reused, 'weak' => $weak, 'stale' => $stale,
@@ -273,19 +288,24 @@ class DigitalAssets
             ->leftJoin('users', 'users.id', '=', 'audits.user_id')
             ->orderByDesc('audits.created_at')->limit(20)
             ->get(['users.name as uname', 'audits.name', 'audits.module', 'audits.record_id',
-                   'audits.ip', 'audits.created_at'])->map(fn ($r) => (array) $r)->all();
+                   'audits.ip', 'audits.created_at'])->map(fn ($r) => [
+                       'uname' => FieldMask::text('users', 'name', $r->uname), 'name' => FieldMask::named($r->module, $r->name),
+                   ] + (array) $r)->all();
     }
 
     // ───────────────────── ٤) صحة التشغيل ─────────────────────
 
     public static function opsHealth(): array
     {
+        $no = fn (string $m, $keys) => FieldMask::hidden($m, $keys);
         $out = ['dbNoBackup' => [], 'dbStaleBackup' => [], 'subsSoon' => [],
                 'accountsNoTwofa' => [], 'accountsNoOwner' => [], 'accountsNoSecret' => [],
-                'mailNoTwofa' => [], 'mailNoRecovery' => [], 'yearlyCost' => 0.0];
+                'mailNoTwofa' => [], 'mailNoRecovery' => [], 'yearlyCost' => $no('accounts', 'cost') ? null : 0.0];
+        $hid = self::hides();
 
-        if (self::has('databases_reg', 'name')) {
+        if (self::has('databases_reg', 'name') && ! isset($hid['backups'])) {
             $dbs = self::live('databases_reg')->get(['id', 'name', 'env', 'backup', 'last_bk', 'status']);
+            if ($no('dbs', ['env', 'name'])) FieldMask::rows('dbs', $dbs)->each(fn ($d) => $d->name = FieldMask::title('dbs', $d));
             foreach ($dbs as $d) {
                 $prod = in_array((string) $d->env, ['إنتاج', 'production'], true);
                 if (blank($d->backup)) $out['dbNoBackup'][] = ['id' => $d->id, 'name' => $d->name, 'prod' => $prod];
@@ -300,17 +320,18 @@ class DigitalAssets
         if (self::has('platform_accounts', 'platform')) {
             $accs = self::live('platform_accounts')->get(['id', 'platform', 'username', 'owner_id',
                 'verified', 'sub_exp', 'cost', 'email']);
+            FieldMask::rows('accounts', $accs);
             $vaultLogins = self::has('vault_secrets', 'username')
                 ? self::live('vault_secrets')->pluck('username')->filter()
                     ->map(fn ($u) => mb_strtolower(trim((string) $u)))->all() : [];
 
             foreach ($accs as $a) {
                 $label = trim(($a->platform ?: 'حساب') . ' — ' . ($a->username ?: $a->email ?: ''));
-                if (! $a->owner_id) $out['accountsNoOwner'][] = ['id' => $a->id, 'label' => $label];
-                if (! $a->verified) $out['accountsNoTwofa'][] = ['id' => $a->id, 'label' => $label];
+                if (! $a->owner_id && ! isset($hid['accountsNoOwner'])) $out['accountsNoOwner'][] = ['id' => $a->id, 'label' => $label];
+                if (! $a->verified && ! isset($hid['accountsNoTwofa'])) $out['accountsNoTwofa'][] = ['id' => $a->id, 'label' => $label];
 
                 $login = mb_strtolower(trim((string) ($a->username ?: $a->email ?: '')));
-                if ($login !== '' && ! in_array($login, $vaultLogins, true)) {
+                if ($login !== '' && ! isset($hid['accountsNoSecret']) && ! in_array($login, $vaultLogins, true)) {
                     $out['accountsNoSecret'][] = ['id' => $a->id, 'label' => $label];
                 }
 
@@ -326,12 +347,45 @@ class DigitalAssets
 
         if (self::has('email_accounts', 'address')) {
             foreach (self::live('email_accounts')->get(['id', 'address', 'two_f_a', 'recovery']) as $m) {
-                if (! ($m->two_f_a ?? false)) $out['mailNoTwofa'][] = ['id' => $m->id, 'label' => $m->address];
-                if (blank($m->recovery)) $out['mailNoRecovery'][] = ['id' => $m->id, 'label' => $m->address];
+                $label = FieldMask::title('emails', $m);
+                if (! ($m->two_f_a ?? false) && ! isset($hid['mailNoTwofa'])) $out['mailNoTwofa'][] = ['id' => $m->id, 'label' => $label];
+                if (blank($m->recovery) && ! isset($hid['mailNoRecovery'])) $out['mailNoRecovery'][] = ['id' => $m->id, 'label' => $label];
             }
         }
 
         return $out;
+    }
+
+    /**
+     * الأقسامُ التي حُجب عن القارئ حقلٌ تُبنى منه — تُسمّى «محجوبة» ولا تُعرض فارغة.
+     *
+     * والأقسامُ ذاتُ المصادر المتعدّدة (من يملك ماذا، وما يعتمد على البريد والخادم) تُعدّ ممّا يُرى،
+     * وتُسمّى المصادرُ التي لا تدخلها.
+     *
+     * @return array<string, true|list<string>>
+     */
+    public static function hides(): array
+    {
+        $no = fn (string $m, $keys) => FieldMask::hidden($m, $keys);
+        $names = fn (array $of) => array_keys(array_filter($of));
+
+        return array_filter([
+            'owners' => $names(['حسابات المنصّات' => $no('accounts', ['ownerId', 'managerId']), 'صناديق البريد' => $no('emails', 'ownerId'), 'الأسرار' => $no('vault', 'allowedIds'), 'الخوادم' => $no('servers', 'ownerId')]),
+            'mail' => $no('emails', 'address') ? ['كلُّ الصناديق'] : $names(['حسابات المنصّات' => $no('accounts', 'email'), 'بريد الاسترداد' => $no('emails', 'recovery'), 'الأسرار' => $no('vault', 'username')]),
+            'infra' => $names(['المواقع' => $no('websites', 'serverId'), 'قواعد البيانات' => $no('dbs', 'serverId'), 'الأسرار' => $no('vault', 'serverId')]),
+            'secrets' => $no('vault', 'secret'),
+            'orphan' => $no('vault', ['companyId', 'projectId', 'appId', 'serverId']),
+            'backups' => $no('dbs', ['backup', 'lastBk']),
+            'prod' => $no('dbs', 'env'),
+            'urgent' => $no('users', 'status'),
+            'cost' => $no('accounts', 'cost'),
+            'subs' => $no('accounts', 'subExp'),
+            'accountsNoOwner' => $no('accounts', 'ownerId'),
+            'accountsNoTwofa' => $no('accounts', 'verified'),
+            'accountsNoSecret' => $no('accounts', ['username', 'email']) || $no('vault', 'username'),
+            'mailNoTwofa' => $no('emails', 'twoFA'),
+            'mailNoRecovery' => $no('emails', 'recovery'),
+        ]);
     }
 
     /** كل ما تحتاجه الشاشة — بمخبأٍ واحد */
@@ -352,6 +406,7 @@ class DigitalAssets
             'vault'     => self::vaultHealth(),
             'reveals'   => self::recentReveals(),
             'ops'       => self::opsHealth(),
+            'hid'       => self::hides(),
             'at'        => now()->toDateTimeString(),
         ]);
     }

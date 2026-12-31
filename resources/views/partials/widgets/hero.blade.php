@@ -2,16 +2,16 @@
      $inbox = مخرجاتُ ودجة inbox · $flows = مخرجاتُ ودجة flows أو null --}}
 @php
     $wv = collect($inbox['weave'] ?? []);
-    $from = $wv->take(6)->map(fn ($v, $k) => ['name' => \Illuminate\Support\Str::limit($k, 17), 'v' => [(int) ($v[0] ?? 0), (int) ($v[1] ?? 0), (int) ($v[2] ?? 0), (int) ($v[3] ?? 0)]])->values();
+    $from = $wv->take(6)->map(fn ($v, $k) => ['name' => \Illuminate\Support\Str::limit($k, 17), 'v' => array_map(fn ($b) => (int) ($v[$b] ?? 0), range(0, 4))])->values();
     if ($wv->count() > 6) {
         $rest = $wv->skip(6);
-        $from->push(['name' => 'غيرها', 'v' => array_map(fn ($b) => (int) $rest->sum(fn ($v) => $v[$b] ?? 0), [0, 1, 2, 3])]);
+        $from->push(['name' => 'غيرها', 'v' => array_map(fn ($b) => (int) $rest->sum(fn ($v) => $v[$b] ?? 0), range(0, 4))]);
     }
-    $to = [['name' => 'متأخر', 'hue' => 'coral'], ['name' => 'اليوم', 'hue' => 'amber'], ['name' => 'هذا الأسبوع', 'hue' => 'aqua'], ['name' => 'بعد ذلك', 'hue' => 'azure']];
+    $to = [['name' => 'متأخر', 'hue' => 'coral'], ['name' => 'اليوم', 'hue' => 'amber'], ['name' => 'هذا الأسبوع', 'hue' => 'aqua'], ['name' => 'بعد ذلك', 'hue' => 'azure'], ['name' => 'موعدُه محجوب', 'hue' => 'violet']];
     // طرفٌ بلا عمل لا يُرسم
     $live = collect($to)->keys()->filter(fn ($k) => $from->sum(fn ($f) => $f['v'][$k]) > 0)->values();
     $weave = ['from' => $from->map(fn ($f) => ['name' => $f['name'], 'v' => $live->map(fn ($k) => $f['v'][$k])->all()])->all(), 'to' => $live->map(fn ($k) => $to[$k])->all()];
-    $late = (int) ($inbox['late'] ?? 0); $today = (int) ($inbox['today'] ?? 0);
+    $late = (int) ($inbox['late'] ?? 0); $today = (int) ($inbox['today'] ?? 0); $veil = (int) ($inbox['veil'] ?? 0);
 @endphp
 @if ($from->isNotEmpty())
 <div class="uxgrip">
@@ -23,9 +23,10 @@
     <div class="uxgcol">
         <ux-piece class="block {{ $late + $today ? 'uxnow' : 'h-teal' }}" cuts="te:60,60">
             <a class="way" href="{{ route('portal.me') }}" aria-label="افتح بوابتي">↖</a>
-            <h3 class="uxh">{{ $late + $today ? 'لا يحتمل التأجيل' : 'لا شيء متأخر' }}</h3>
-            <span class="uxn">{{ $late + $today }}</span>
-            <span class="uxs">{{ $late }} متأخر، {{ $today }} اليوم، من أصل {{ $inbox['total'] }}</span>
+            {{-- موعدٌ محجوبٌ عن القارئ لا يُقال عنه «لا شيء متأخر» --}}
+            <h3 class="uxh">{{ $late + $today ? 'لا يحتمل التأجيل' : ($veil ? 'مواعيد محجوبة' : 'لا شيء متأخر') }}</h3>
+            <span class="uxn">{{ $late + $today ?: $veil }}</span>
+            <span class="uxs">@if ($late + $today || ! $veil){{ $late }} متأخر، {{ $today }} اليوم، @endif @if ($veil){{ $veil }} موعدُها محجوب عن دورك، @endif من أصل {{ $inbox['total'] }}</span>
         </ux-piece>
         @if (! empty($flows['total']))
             <ux-piece class="block h-violet" cuts="te:60,60">

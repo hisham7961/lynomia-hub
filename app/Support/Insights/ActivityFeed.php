@@ -2,8 +2,10 @@
 
 namespace App\Support\Insights;
 
+use App\Support\Platform\Modules\FieldMask;
 use App\Support\Platform\SchemaCache;
 use Illuminate\Database\Query\Builder;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -39,5 +41,15 @@ final class ActivityFeed
         }
 
         return $q;
+    }
+
+    /** أسماءُ السجلّات في القيود كما يحقّ للقارئ: ما حُجب عنه في شاشة السجلّ لا يقرؤه في نشاطه */
+    public static function named(Collection $rows, $u = null): Collection
+    {
+        foreach ($rows as $a) {
+            if ((string) $a->name !== '') $a->name = FieldMask::entry($a->module, $a->action, $a->name, $u);
+        }
+
+        return $rows;
     }
 }
