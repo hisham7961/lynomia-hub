@@ -147,13 +147,14 @@ final class TwoPeople
             && ! $row->isDirty(self::SUBSTANCE[$module] ?? ['id']);   // ولا يكتب المبلغَ ويعتمده في حفظةٍ واحدة
     }
 
-    /** قيدُ الاستثناء حين يحسم المالكُ طلبَ نفسه — بعد نجاح الحسم */
-    public static function recordOwner(User $u, string $module, Model $row, string $decision): void
+    /** قيدُ الاستثناء حين يحسم المالكُ طلبَ نفسه — بعد نجاح الحسم @param list<string> $hands ومن أعدّ ما حُسم غيرُ من كُتب على السجلّ */
+    public static function recordOwner(User $u, string $module, Model $row, string $decision, array $hands = []): void
     {
-        if (! hub_is_owner($u) || ! self::isOwn($u, $row)) return;
+        $own = self::isOwn($u, $row);
+        if (! hub_is_owner($u) || ! $own && ! in_array((string) $u->id, $hands, true)) return;
         hub_audit(self::AUDIT_OWNER_SELF, $module, (string) $row->getKey(),
             (string) ($row->getAttribute('title') ?? $row->getAttribute('doc_no') ?? $row->getAttribute('name')),
-            ['reason' => 'مقدّمُ الطلب هو من حسمه — مسموحٌ للمالك وحدَه', 'after' => ['decision' => $decision]]);
+            ['reason' => ($own ? 'مقدّمُ الطلب' : 'من أعدّ ما حُسم') . ' هو من حسمه — مسموحٌ للمالك وحدَه', 'after' => ['decision' => $decision]]);
     }
 
     /** يُسجَّل الاستثناءُ من أيّ بابٍ كُتب منه القرار — يُربط من `booted()` للنموذج */

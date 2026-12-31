@@ -271,7 +271,7 @@ class DividendsTest extends TestCase
         $this->assertSame([(string) $new->id, 'هدى الراشد'], [$r['lines'][0]['holding'], $r['lines'][0]['name']]);
         // ومن سُحبت حصّتُه من ذلك اليوم تبقى دفعتُه مكتوبةً باسمه، وتُقال
         FactBook::withdraw($this->owner, $this->entity, (string) $new->id, 'لم تكن مالكة');
-        $this->actingAs($this->clerk)->get(route('m.show', ['acts', $this->act->id]))->assertOk()->assertSee('هدى الراشد')->assertSee('ليس من ملّاك يوم القرار كما هم مكتوبون الآن');
+        $this->actingAs($this->clerk)->get(route('m.show', ['acts', $this->act->id]))->assertOk()->assertSee('هدى الراشد')->assertSee('لا يُعرف لمن هي</b> من ملّاك يوم القرار كما هم مكتوبون الآن', false);
         $this->assertNotNull($a);
     }
 

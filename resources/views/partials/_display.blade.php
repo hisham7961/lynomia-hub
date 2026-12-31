@@ -59,5 +59,6 @@
 @elseif ($t === 'ta')
     @if (($ctx ?? 'table') === 'show'){!! nl2br(e($v)) !!}@else{{ \Illuminate\Support\Str::limit($v, 60) }}@endif
 @else
-    {{ ($ctx ?? 'table') === 'table' ? \Illuminate\Support\Str::limit($v, 48) : $v }}
+    {{-- معزولٌ باتجاهه: رقمُ محضرٍ مثل 2026/DIV-0014 ينقلب وسطَ العربية بلا هذا --}}
+    <bdi>{{ ($ctx ?? 'table') === 'table' ? \Illuminate\Support\Str::limit($v, 48) : $v }}</bdi>
 @endif

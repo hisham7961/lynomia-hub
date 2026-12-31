@@ -20,9 +20,9 @@ final class LawLog
         hub_audit($action, null, null, ($of instanceof Company ? (string) $of->name_ar : $of->name()) . ': ' . $what, $extra + ['company_id' => $company]);
     }
 
-    /** المالكُ تحقّق ممّا كتبه هو: مسموحٌ له وحدَه، ويُسجَّل استثناءً (`TwoPeople`) */
-    public static function ownerDecidedOwn(User $u, object $row, LegalEntity|Company $of, string $what): void
+    /** المالكُ تحقّق ممّا كتبه هو: مسموحٌ له وحدَه، ويُسجَّل استثناءً (`TwoPeople`) @param list<string> $hands ومن أعدّه غيرُ من كُتب على صفِّه */
+    public static function ownerDecidedOwn(User $u, object $row, LegalEntity|Company $of, string $what, array $hands = []): void
     {
-        if (hub_is_owner($u) && TwoPeople::isOwn($u, $row)) self::write(TwoPeople::AUDIT_OWNER_SELF, $of, $what, ['reason' => 'كاتبُه هو من تحقّق منه، ومسموحٌ للمالك وحدَه']);
+        if (hub_is_owner($u) && (TwoPeople::isOwn($u, $row) || in_array((string) $u->id, $hands, true))) self::write(TwoPeople::AUDIT_OWNER_SELF, $of, $what, ['reason' => 'كاتبُه هو من تحقّق منه، ومسموحٌ للمالك وحدَه']);
     }
 }

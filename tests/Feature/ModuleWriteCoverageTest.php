@@ -89,6 +89,24 @@ class ModuleWriteCoverageTest extends TestCase
             'عُدَّ موقوفٌ أو عميلٌ كاتباً — فالرقمُ يُطمئن كاذباً');
     }
 
+    /** حاملان لدورٍ واحد: من قُيِّد بعملاءَ لا يبلغ ما هو على مستوى الشركة، بقائمته أو بعضويّاته، ولا يُعدّ فيه أيُّهما أُدخل أولاً */
+    public function test_a_limited_holder_is_not_counted_where_only_the_whole_company_reads(): void
+    {
+        $this->seedCore();
+        $role = Role::create(['name' => 'كاتبُ قضايا', 'scope' => 'all', 'flags' => [], 'matrix' => ['cases' => ['v' => 1, 'a' => 1], 'tasks' => ['v' => 1, 'a' => 1]]]);
+        $base = PermissionInspector::moduleCoverage();
+        $client = \App\Models\Client::create(['name' => 'عميل'])->id;
+        $mk = fn (string $n, array $more = []) => User::create(['name' => $n, 'email' => $n . '@test.local', 'password' => 'Secret!2026x', 'role_id' => $role->id, 'status' => 'نشط', 'account_type' => 'internal', 'password_changed_at' => now()] + $more);
+        $mk('a', ['clients' => [$client]]);
+        \App\Models\ClientMembership::create(['user_id' => $mk('b')->id, 'client_id' => $client, 'status' => 'active']);
+        foreach (['c', 'd', 'e'] as $n) $mk($n);
+        [$now, $asked] = $this->counted(fn () => PermissionInspector::moduleCoverage());
+        $more = fn (string $m) => [$now[$m]['viewers'] - $base[$m]['viewers'], $now[$m]['writers'] - $base[$m]['writers']];
+        $this->assertSame([[3, 3], [5, 5]], [$more('cases'), $more('tasks')]);
+        foreach (['cases', 'tasks'] as $m) $this->assertSame(User::where('role_id', $role->id)->get()->filter(fn (User $u) => hub_can($u, $m, 'a'))->count(), $more($m)[1]);
+        $this->assertLessThanOrEqual(3, $asked);
+    }
+
     /** والشاشةُ تعرضه للمالك — لا يبقى الجوابُ في دالّةٍ لا يراها أحد */
     public function test_the_roles_screen_shows_the_module_view(): void
     {
@@ -103,7 +121,7 @@ class ModuleWriteCoverageTest extends TestCase
     /**
      * **الكلفةُ ثابتةٌ مهما كثر الموظّفون** — والحكمُ ليس رقماً سحريّاً.
      *
-     * `hub_can` لا تقرأ من المستخدمِ إلّا دورَه، فسؤالُ كلِّ حاملٍ تكرارُ الجوابِ
+     * `hub_can` تقرأ الدورَ وقيدَ الحساب وحدَهما، فسؤالُ كلِّ حاملٍ تكرارُ الجوابِ
      * نفسِه. وقِيست الصفحةُ بعد إضافةِ هذا القسمِ فإذا هي **أبطأُ صفحةٍ في
      * التطبيق** (p50 ٦٥١ms تحت عشرةِ متزامنين). فصار العدُّ على الأدوارِ
      * المتمايزةِ ثمّ يُضرَب في عددِ حامليها — ونزلت إلى p50 ٤٤٧ms.

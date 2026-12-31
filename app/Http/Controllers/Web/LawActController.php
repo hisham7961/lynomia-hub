@@ -20,6 +20,6 @@ class LawActController extends Controller
         $do = hub_str($r->input('do'));
         $said = LawActions::onAct($u, $a, $do, $r->all());
 
-        return redirect()->to(route('m.show', ['acts', $a->id]) . (in_array($do, ['pay', 'unpay'], true) ? '#dividend' : '#state'))->with('ok', $said);
+        return redirect()->to(route('m.show', ['acts', $a->id]) . (in_array($do, ['pay', 'unpay', 'whose'], true) ? '#dividend' : '#state'))->with('ok', $said);
     }
 }

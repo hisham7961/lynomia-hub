@@ -176,7 +176,7 @@ class MobileLawController extends MobileWorkflowController
         return $this->ok(LawShape::minute($u, $a));
     }
 
-    /** `POST ops/law/acts/{id}` — `do`: ask · cancel · approve · reject · pay · unpay */
+    /** `POST ops/law/acts/{id}` — `do`: ask · cancel · approve · reject · pay · unpay · whose */
     public function decide(Request $r, string $id): Response
     {
         [$u, $a] = $this->row($r, GovernanceAct::class, $id);
