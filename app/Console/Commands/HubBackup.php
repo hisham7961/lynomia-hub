@@ -67,6 +67,8 @@ class HubBackup extends Command
         'competitor_items', 'competitor_prices',
         // صفحاتٌ كتبها إنسانٌ لتُراقَب وما تغيّر فيها: التغيُّرُ لا يُعاد استخراجُه
         'watched_pages', 'watched_page_changes',
+        // نصوصُ ما استُخرج منه وأسعارُه بسطورها وما حُسم فيها: صفحةٌ تغيّرت لا يُعاد نصُّها القديم
+        'page_versions', 'page_facts',
         // إيقافُ القراءة من الإنترنت، والمواقعُ الممنوعةُ والمأذونُ بها، وحدودُ الشركات: قراراتُ المالك
         'outside_stops', 'outside_hosts', 'outside_company_limits',
         // أسواقٌ ندرس دخولها، وما نعرفه عنها بمصدره، وأوراقُ دخولها وما قُرّر فيها

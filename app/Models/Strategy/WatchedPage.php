@@ -9,7 +9,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
- * صفحةٌ عامة كتبها إنسانٌ لنراقبها. يُحفظ منها بصماتُ سطورها لا نصُّها
+ * صفحةٌ عامة كتبها إنسانٌ لنراقبها. يُحفظ منها بصماتُ سطورها لا نصُّها، إلا إن طُلب الاستخراجُ منها (`facts`)
  *
  * @property string $id
  * @property string $company_id
@@ -34,6 +34,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property ?\Illuminate\Support\Carbon $looks_on
  * @property int $looks
  * @property ?\Illuminate\Support\Carbon $busy_until
+ * @property ?bool $facts
+ * @property ?int $within
  * @property ?\Illuminate\Support\Carbon $created_at
  * @property-read \Illuminate\Database\Eloquent\Collection<int, WatchedPageChange> $news
  */
@@ -45,7 +47,7 @@ class WatchedPage extends Model
 
     protected $attributes = ['every' => 'day', 'state' => 'on', 'misses' => 0, 'in_a_row' => 0, 'looks' => 0];
 
-    protected $casts = ['tried_at' => 'datetime', 'read_at' => 'datetime', 'next_at' => 'datetime', 'busy_until' => 'datetime', 'looks_on' => 'date', 'kept' => 'array', 'misses' => 'integer', 'in_a_row' => 'integer', 'looks' => 'integer'];
+    protected $casts = ['tried_at' => 'datetime', 'read_at' => 'datetime', 'next_at' => 'datetime', 'busy_until' => 'datetime', 'looks_on' => 'date', 'kept' => 'array', 'misses' => 'integer', 'in_a_row' => 'integer', 'looks' => 'integer', 'facts' => 'boolean', 'within' => 'integer'];
 
     /** @return BelongsTo<Competitor, $this> */
     public function competitor(): BelongsTo

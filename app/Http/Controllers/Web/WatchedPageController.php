@@ -2,12 +2,16 @@
 
 namespace App\Http\Controllers\Web;
 
+use App\Models\Strategy\Market;
 use App\Models\Strategy\WatchedPage;
 use App\Support\Insights\Strategy\Market\PageBook;
 use App\Support\Insights\Strategy\Market\PageDesk;
+use App\Support\Insights\Strategy\Market\PageFinds;
 use App\Support\Insights\Strategy\Market\PageWatch;
 use App\Support\Insights\Strategy\Market\RivalBook;
+use App\Support\Insights\Strategy\Market\RivalDesk;
 use App\Support\Insights\Strategy\SectionAccess;
+use App\Support\Research\Search\FindsPages;
 use Illuminate\Http\Request;
 
 /** الصفحاتُ التي نراقبها. المنطقُ في `App\Support\Insights\Strategy\Market\Page*` */
@@ -15,12 +19,12 @@ class WatchedPageController extends StrategySectionController
 {
     protected const SECTION = SectionAccess::MARKET;
 
-    protected const NAMES = ['url' => 'عنوان الصفحة', 'name' => 'اسمها', 'words' => 'ما يهمّك فيها', 'every' => 'موعد القراءة', 'rival' => 'المنافس'];
+    protected const NAMES = ['url' => 'عنوان الصفحة', 'name' => 'اسمها', 'words' => 'ما يهمّك فيها', 'every' => 'موعد القراءة', 'rival' => 'المنافس', 'within' => 'صفحاتٌ أخرى', 'why' => 'السبب', 'item' => 'الصنف', 'currency' => 'العملة', 'passage' => 'الكلام المقتبس', 'question' => 'السؤال', 'market' => 'السوق', 'number' => 'الرقم', 'number_to' => 'إلى', 'counts' => 'ماذا يعدّ الرقم', 'year' => 'العام'];
 
     /** قواعدُ الصفحة، يقرؤها الجوال @return array<string, list<mixed>> */
     public static function rules(bool $new): array
     {
-        return ($new ? ['url' => ['required', 'string', 'max:700']] : []) + ['name' => ['required', 'string', 'max:160'], 'words' => ['nullable', 'string', 'max:160'], 'every' => ['nullable', 'in:day,week'], 'rival' => ['nullable', 'uuid']];
+        return ($new ? ['url' => ['required', 'string', 'max:700']] : []) + ['name' => ['required', 'string', 'max:160'], 'words' => ['nullable', 'string', 'max:160'], 'every' => ['nullable', 'in:day,week'], 'rival' => ['nullable', 'uuid'], 'facts' => ['nullable', 'in:0,1'], 'within' => ['nullable', 'integer', 'between:0,' . PageFinds::WITHIN]];
     }
 
     public function index(Request $r)
@@ -29,7 +33,9 @@ class WatchedPageController extends StrategySectionController
         [$companies, $company] = $this->companies($r, $u);
         $pages = $company === null ? [] : PageBook::pages($u, $company);
 
-        return view('market.pages', ['companies' => $companies, 'company' => $company, 'pages' => $pages, 'waiting' => PageBook::waiting($pages), 'used' => $company === null ? 0 : PageWatch::used($company), 'daily' => PageWatch::daily(), 'sees' => RivalBook::seesPrices($u),
+        $finds = PageFinds::of($u, array_column(array_filter($pages, static fn (array $p) => $p['facts'] && $p['on']), 'id'));
+
+        return view('market.pages', ['finds' => $finds, 'theirs' => $finds === [] ? [] : PageFinds::items((string) $company), 'reads' => PageFinds::ready(), 'searches' => app()->bound(FindsPages::class), 'companies' => $companies, 'company' => $company, 'pages' => $pages, 'waiting' => PageBook::waiting($pages), 'used' => $company === null ? 0 : PageWatch::used($company), 'daily' => PageWatch::daily(), 'sees' => RivalBook::seesPrices($u),
             'rivals' => $company === null ? collect() : RivalBook::rivals($u, $company)->mapWithKeys(fn ($c) => [$c->id => RivalBook::name($u, $c)]), 'mayWrite' => $company !== null && SectionAccess::mayWrite(self::SECTION, $u, $company), 'mayTask' => hub_can($u, 'tasks', 'a'),
             // من زرِّ «راقب هذه الصفحة»: ما يُملأ به النموذجُ ولا يُحفظ وحدَه
             'fill' => array_map(fn ($k) => mb_substr(hub_str($r->query($k)), 0, 700), ['url' => 'url', 'name' => 'name', 'rival' => 'rival'])]);
@@ -61,6 +67,19 @@ class WatchedPageController extends StrategySectionController
                 PageDesk::done($u, $p, (int) $this->read($r, ['change' => ['required', 'integer', 'min:1']])['change']);
 
                 return $this->back($p, 'سُجّل أنك قرأته');
+            case 'accept':
+                PageFinds::accept($u, $p, $this->read($r, ['fact' => ['required', 'uuid']])['fact'], $this->read($r, ['seen' => ['required', 'string', 'size:64'], 'item' => ['nullable', 'uuid'], 'name' => ['nullable', 'string', 'max:200'], 'currency' => ['nullable', 'in:' . implode(',', RivalDesk::CURRENCIES)]]));
+
+                return $this->back($p, 'كُتب السعرُ في سجلِّ المنافس بيومه ورابطه');
+            case 'refuse':
+                PageFinds::refuseOne($u, $p, $this->read($r, ['fact' => ['required', 'uuid']])['fact'], $this->read($r, ['seen' => ['required', 'string', 'size:64']])['seen'], $this->read($r, ['why' => ['required', 'string', 'max:300']])['why']);
+
+                return $this->back($p, 'رُدّ، ولا يُقترح ثانيةً ما دامت الصفحةُ تقوله كما هو');
+            case 'quote':
+                $fact = MarketEntryController::rules('fact');
+                $m = PageFinds::quote($u, $p, $this->read($r, ['version' => ['required', 'integer', 'min:1'], 'market' => ['required', 'uuid'], 'passage' => ['required', 'string', 'max:600']] + array_intersect_key($fact, array_flip(['question', 'number', 'number_to', 'currency', 'counts', 'year']))));
+
+                return redirect()->route('markets.show', $m->id)->with('ok', 'حُفظ الجوابُ بكلام الصفحة ورابطها ويوم قراءتها');
             case 'look':
                 return $this->back($p, PageDesk::look($u, $p));
             case 'task':
@@ -68,6 +87,15 @@ class WatchedPageController extends StrategySectionController
             default:
                 abort(422);
         }
+    }
+
+    /** نصُّ الصفحة كما قرأناه، يقتبس منه من يكتب جواباً عن سوق */
+    public function text(Request $r, string $id, int $version)
+    {
+        $u = $this->reader($r);
+        $p = PageBook::page($u, $id);
+
+        return view('market.page_text', ['p' => $p, 'v' => PageFinds::text($u, $p, $version), 'mayWrite' => SectionAccess::mayWrite(self::SECTION, $u, $p->company_id), 'markets' => Market::query()->where('company_id', $p->company_id)->where('state', 'open')->orderBy('name')->orderBy('id')->pluck('name', 'id')->all()]);
     }
 
     /** ما حان موعدُه بعد الحفظ يُقرأ الآن */

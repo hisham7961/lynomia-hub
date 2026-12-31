@@ -58,6 +58,7 @@ use Illuminate\Support\Facades\Route;
     Route::controller(\App\Http\Controllers\Web\WatchedPageController::class)->prefix('market/pages')->name('market.pages')->group(function () {
         Route::get('/', 'index');
         Route::post('/', 'act')->middleware('throttle:30,1')->name('.act');
+        Route::get('{id}/text/{version}', 'text')->whereUuid('id')->whereNumber('version')->name('.text');
     });
     Route::controller(\App\Http\Controllers\Web\MarketEntryController::class)->prefix('markets')->name('markets.')->group(function () {
         Route::get('/', 'index')->name('index');

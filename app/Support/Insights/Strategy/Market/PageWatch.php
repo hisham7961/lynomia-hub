@@ -63,7 +63,7 @@ final class PageWatch
             $site = (string) WebHost::of($url);
             if (($sites[$site] ?? 0) >= self::A_SITE) continue;
             try {
-                $came = self::look((string) $id);
+                $came = self::look((string) $id, deep: true);
             } catch (\Throwable $e) {
                 $told['broken']++;
                 report($e);
@@ -83,13 +83,15 @@ final class PageWatch
      *
      * @return string 'first' · 'same' · 'changed' · 'missed' · 'held' · 'busy' · 'early' · 'off' · 'shut'، أو سببٌ من `Manners::OURS`
      */
-    public static function look(string $id, bool $asked = false): string
+    public static function look(string $id, bool $asked = false, bool $deep = false): string
     {
         $p = self::shut() ? 'shut' : self::claim($id, $asked);
         if (is_string($p)) return $p;
 
         $look = PageLook::at($p[0]->url, $p[0]->words, $p[0]->company_id);
         $came = self::keep($p[0], $look, $p[1]);
+        // صفحاتُ الموقع الأخرى في الجولة وحدَها: لا ينتظرها إنسانٌ أمام صفحة
+        if ($deep && $p[0]->facts && in_array($came, ['first', 'same', 'changed'], true)) PageFinds::inside($p[0], $look);
 
         return $came;
     }
@@ -158,6 +160,7 @@ final class PageWatch
         $p->update(['busy_until' => null, 'last' => 'read', 'read_at' => now(), 'misses' => 0, 'in_a_row' => $changed ? $p->in_a_row + 1 : 0, 'title' => $look->title, 'landed' => $look->landed,
             'prints' => PageLines::pack(array_map('strval', array_keys($look->lines))), 'kept' => $p->words === null ? null : $kept, 'next_at' => self::next($p)]);
         AlertEngine::settle(self::unreadKey($p));
+        if ($p->facts) PageFinds::keep($p, $look, $p->url);
         if (! $changed) return $first ? 'first' : 'same';
 
         self::tell($p, WatchedPageChange::query()->create(['page_id' => $p->id, 'company_id' => $p->company_id, 'kind' => $back ? 'back' : 'text', 'seen_at' => now(), 'since' => $since,
@@ -175,6 +178,7 @@ final class PageWatch
         $wait = in_array($look->state, PageLook::SETTLED, true) || ($look->state === 'gone' && $p->last === 'gone') ? 168 : ($look->state === 'gone' ? 24 : min(168, 6 * 2 ** min(5, $misses - 1)));
         $p->update(['busy_until' => null, 'last' => $look->state, 'landed' => $look->landed ?? $p->landed, 'misses' => min(60000, $misses), 'next_at' => now()->addHours($wait)]);
         if ($gone) {
+            PageFinds::gone($p);
             AlertEngine::settle(self::unreadKey($p));
             self::tell($p, WatchedPageChange::query()->create(['page_id' => $p->id, 'company_id' => $p->company_id, 'kind' => 'gone', 'seen_at' => now(), 'since' => $p->read_at, 'gone_count' => count(PageLines::unpack($p->prints))]));
 
