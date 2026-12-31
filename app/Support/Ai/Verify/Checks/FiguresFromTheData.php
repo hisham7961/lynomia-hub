@@ -12,6 +12,7 @@ use App\Support\Ai\Verify\Text;
  * وبعد أن تُجرَّب عليه حساباتُ القارئ: مجموعُ متجاورَين أو ثلاثة، وفرقُهما، ونسبةُ أحدهما إلى الآخر، ومتوسّطُ القائمة.
  * و«متجاورة» تعني حقائقَ كائنٍ واحد، أو عموداً واحداً من قائمة، أو مبالغَ عملةٍ واحدة، أو السطرَ المكتوبَ نفسَه: فلو قُبل كلُّ رقمين
  * لوُجد لكلِّ نسبةٍ أصل. وعمودُ القياس يُقارَن أوّلُه وآخرُه وأعلاه وأدناه وحدَها. ولا تُحسب نسبةٌ من أرقامٍ في كلامٍ مكتوب، ويُحسب ما قاله: «خصمت 5% من 800».
+ * ولا يُجمع مبلغان بعملتين ولا يُنسب أحدُهما إلى الآخر، ولا يُقبل مجموعُ دنانيرَ رقماً بالدولار.
  * والعددُ الصغيرُ بلا وحدةٍ («ثلاثة عوائق») لا يُفحص: يعدّ القارئُ ما لا يُعدّ في البيانات.
  */
 final class FiguresFromTheData
@@ -26,11 +27,14 @@ final class FiguresFromTheData
     /** رقمٌ يُقترح لا رقمٌ يُروى: «ارفعه إلى 80%»، «خلال 120 يوماً» */
     private const PROPOSED = '/(?:الي|حتي|خلال|بحدود|هدف\p{L}*|لا (?:يقل|يزيد|تقل|تزيد) عن)(?: \p{L}+)? ?$/u';
 
+    /** خانةٌ تعدّ ولا تُسعّر، وإن كان في صفّها عملة */
+    private const COUNTED = '/(?:^n$|hours|days|count|qty|quantity|progress|pct|percent|minutes)/i';
+
     private const THOUSAND = '/^ ?(?:الف|الاف|k)(?!\p{L})/u';
 
     private const MILLION = '/^ ?(?:مليون|ملايين|m)(?!\p{L})/u';
 
-    /** @var list<array{list<float>, bool, bool}> الأرقامُ المتجاورة، أتُجمع؟ أتُنسب؟ */
+    /** @var list<array{list<float>, bool, bool, list<string>}> الأرقامُ المتجاورة، أتُجمع؟ أتُنسب؟ وعملتُها إن عُرفت */
     private array $near = [];
 
     /** @var array<string, list<float>> */
@@ -43,7 +47,7 @@ final class FiguresFromTheData
     private function __construct(private readonly Made $made, array $payload)
     {
         $this->gather($payload);
-        foreach ($this->money as $set) if (count($set) > 1) $this->near[] = [$set, true, false];
+        foreach ($this->money as $code => $set) if (count($set) > 1) $this->near[] = [$set, true, false, [(string) $code]];
     }
 
     /**
@@ -74,7 +78,7 @@ final class FiguresFromTheData
             $strange = $this->made->strangeIn($line);
             if ($strange === []) continue;
             $fold = Text::fold($line);
-            $own = array_map(floatval(...), array_filter(array_map(FigureCheck::normalise(...), FigureCheck::numbersIn($line)), fn (?string $n) => $n !== null));
+            $own = self::numbers($line);
             foreach ($strange as $as) {
                 $written = FigureCheck::numbersIn($as)[0] ?? null;
                 $n = $written === null ? null : FigureCheck::normalise($written);
@@ -87,20 +91,26 @@ final class FiguresFromTheData
                     && FigureCheck::currenciesNamed(mb_substr($after, 0, 10)) === [] && ($at === false || FigureCheck::currenciesNamed(mb_substr($fold, max(0, $at - 5), min(5, $at))) === [])) continue;
                 if ($at !== false && in_array($line, $proposed, true) && preg_match(self::PROPOSED, mb_substr($fold, 0, $at)) === 1) continue;
                 $places = strlen((string) strrchr($n, '.')) ?: 1;
-                $rest = array_values(array_diff($own, [(float) $n]));
-                if (! $this->computed(abs((float) $n) * $scale, $places - 1, $percent, count($rest) > 1 ? [[$rest, true, true]] : [])) $out[] = $as . ($percent && ! str_contains($as, '%') ? '%' : '');
+                $rest = [];
+                foreach (self::apart(array_values(array_filter($own, fn (array $x) => $x[0] !== (float) $n))) as [$set, $in]) if (count($set) > 1) $rest[] = [$set, true, true, $in];
+                $in = $percent ? [] : (array_values(array_filter($own, fn (array $x) => $x[0] === (float) $n))[0][1] ?? []);
+                if (! $this->computed(abs((float) $n) * $scale, $places - 1, $percent, $rest, $in)) $out[] = $as . ($percent && ! str_contains($as, '%') ? '%' : '');
             }
         }
 
         return $out;
     }
 
-    /** @param list<array{list<float>, bool, bool}> $also */
-    private function computed(float $n, int $places, bool $percent, array $also): bool
+    /**
+     * @param  list<array{list<float>, bool, bool, list<string>}>  $also
+     * @param  list<string>  $in  عملةُ الرقم إن قيلت
+     */
+    private function computed(float $n, int $places, bool $percent, array $also, array $in): bool
     {
         $is = fn (float $v) => abs(round(abs($v), $places) - $n) < 0.000001;
         if (array_filter($this->said, $is) !== []) return true;
-        foreach ([...$this->near, ...$also] as [$set, $adds, $shares]) {
+        foreach ([...$this->near, ...$also] as [$set, $adds, $shares, $of]) {
+            if ($in !== [] && $of !== [] && array_intersect($in, $of) === []) continue;
             if ($adds && ($is(array_sum($set) / count($set)) || $is(array_sum($set)))) return true;
             if (count($set) > self::NEAR) continue;
             foreach ($set as $i => $a) {
@@ -126,34 +136,40 @@ final class FiguresFromTheData
         foreach ($part as $k => $v) {
             if (is_array($v)) {
                 $this->gather($v, $list, $total);
-                if ($list) foreach ($v as $key => $cell) if (! is_array($cell)) $columns[$key][] = $cell;
+                if ($list) foreach ($v as $key => $cell) if (! is_array($cell)) $columns[$key][] = [$cell, self::currencyOf($v, $key)];
             } elseif (is_numeric($v)) {
-                if ((float) $v >= 0) $facts[] = (float) $v;   // «-20» فرقٌ محسوبٌ سلفاً لا كمّيّةٌ يُنسب إليها
+                if ((float) $v >= 0) $facts[] = [(float) $v, self::currencyOf($part, $k)];   // «-20» فرقٌ محسوبٌ سلفاً لا كمّيّةٌ يُنسب إليها
             } elseif (is_string($v)) {
                 $this->money($v);
-                if ($list) $columns[''][] = $v;
+                if ($list) $columns[''][] = [$v, []];
             }
         }
-        if (! $inList && count($facts) > 1) {
-            $this->near[] = [$facts, false, true];
-            $this->ofWhole($facts, $total);
+        $sets = $inList ? [] : self::apart($facts);
+        foreach ($sets as [$set, $in]) {
+            if (count($set) < 2) continue;
+            $this->near[] = [$set, false, true, $in];
+            $this->ofWhole($set, count($sets) > 1 ? null : $total, $in);
         }
         foreach ($columns as $key => $cells) {
-            if ($cells === range(1, count($cells))) continue;
-            $said = array_filter($cells, fn ($c) => is_string($c) && ! is_numeric($c));
-            $set = array_values(array_merge(...array_map(self::numbers(...), $cells)));
-            if (count($set) < 2) continue;
-            $this->near[] = [$set, true, false];
-            if ($said === []) $this->near[] = [array_values(array_unique([$set[0], $set[count($set) - 1], max($set), min($set)])), false, true];
-            if ($said === []) $this->ofWhole($set, $total);
+            $plain = array_column($cells, 0);
+            if ($plain === range(1, count($plain))) continue;
+            $said = array_filter($plain, fn ($c) => is_string($c) && ! is_numeric($c));
+            $sets = self::apart(array_merge(...array_map(fn (array $c) => self::numbers(...$c), $cells)));
+            foreach ($sets as [$set, $in]) {
+                if (count($set) < 2) continue;
+                $this->near[] = [$set, true, false, $in];
+                if ($said !== []) continue;
+                $this->near[] = [array_values(array_unique([$set[0], $set[count($set) - 1], max($set), min($set)])), false, true, $in];
+                $this->ofWhole($set, count($sets) > 1 ? null : $total, $in);
+            }
         }
     }
 
-    /** نصيبُ كلِّ واحدٍ من مجموع أخوته، ومن الإجماليّ المذكور فوقهم @param list<float> $set */
-    private function ofWhole(array $set, ?float $total): void
+    /** نصيبُ كلِّ واحدٍ من مجموع أخوته، ومن الإجماليّ المذكور فوقهم @param list<float> $set @param list<string> $in */
+    private function ofWhole(array $set, ?float $total, array $in): void
     {
         if (count($set) > self::NEAR) return;
-        foreach ($set as $one) foreach (array_unique([(float) array_sum($set), ...($total === null ? [] : [$total])]) as $whole) $this->near[] = [[$one, $whole], false, true];
+        foreach ($set as $one) foreach (array_unique([(float) array_sum($set), ...($total === null ? [] : [$total])]) as $whole) $this->near[] = [[$one, $whole], false, true, $in];
     }
 
     private function money(string $text): void
@@ -170,12 +186,66 @@ final class FiguresFromTheData
         foreach ($rates as $r) foreach ($rest as $v) array_push($this->said, $v * $r, $v * (1 - $r), $v * (1 + $r));
     }
 
-    /** @return list<float> */
-    private static function numbers(mixed $v): array
+    /**
+     * الأرقامُ مفرّقةً بعملاتها متى كانت عملتين فأكثر. وما لا عملةَ له وحدَه: لا يُعرف إلى أيّها يُجمع.
+     *
+     * @param  list<array{float, list<string>}>  $numbers
+     * @return list<array{list<float>, list<string>}>
+     */
+    private static function apart(array $numbers): array
     {
-        if (is_int($v) || is_float($v)) return [(float) $v];
-        if (! is_string($v) || preg_match('/^\d{4}-\d{2}/', $v) === 1) return [];
+        $sets = $none = [];
+        foreach ($numbers as [$n, $in]) {
+            if ($in === []) { $none[] = $n; continue; }
+            foreach ($sets as $i => [, $of]) {
+                // «دينار» قد يكون الكويتيَّ: يبقى المشتركُ بينهما
+                if (($both = array_values(array_intersect($of, $in))) === []) continue;
+                $sets[$i][0][] = $n;
+                $sets[$i][1] = $both;
+                continue 2;
+            }
+            $sets[] = [[$n], $in];
+        }
+        // عملةٌ واحدةٌ ومعها أعدادٌ بلا عملة: كما كُتبت، بترتيبها
+        if (count($sets) < 2) return $numbers === [] ? [] : [[array_column($numbers, 0), $none === [] ? $sets[0][1] : []]];
 
-        return array_values(array_map(floatval(...), array_filter(array_map(FigureCheck::normalise(...), FigureCheck::numbersIn($v)), fn (?string $n) => $n !== null)));
+        return $none === [] ? $sets : [...$sets, [$none, []]];
+    }
+
+    /** عملةُ خانةٍ: مفتاحُها رمزُ عملة («KWD» ⇒ 140)، أو خانةُ العملة في صفّها @param array<array-key, mixed> $row @return list<string> */
+    private static function currencyOf(array $row, int|string $key): array
+    {
+        if (is_string($key) && preg_match('/^[A-Z]{3}$/', $key) === 1 && ($in = FigureCheck::currenciesNamed($key)) !== []) return $in;
+        if (is_string($key) && preg_match(self::COUNTED, $key) === 1) return [];
+
+        return is_string($row['currency'] ?? null) ? FigureCheck::currenciesNamed($row['currency']) : [];
+    }
+
+    /**
+     * كلُّ رقمٍ وعملتُه: المكتوبةُ بعده قبل الرقم التالي، وإلا فالملاصقةُ قبله («$260»).
+     *
+     * @param  list<string>  $of  عملةُ صفِّه
+     * @return list<array{float, list<string>}>
+     */
+    private static function numbers(mixed $v, array $of = []): array
+    {
+        if (is_int($v) || is_float($v)) return [[(float) $v, $of]];
+        if (! is_string($v) || preg_match('/^\d{4}-\d{2}/', $v) === 1) return [];
+        $out = [];
+        $from = 0;
+        foreach (FigureCheck::numbersIn($v) as $written) {
+            $n = FigureCheck::normalise($written);
+            $at = strpos($v, $written, $from);
+            if ($n === null) continue;
+            if ($at === false) { $out[] = [(float) $n, $of]; continue; }
+            $before = (string) mb_strcut(substr($v, $from, $at - $from), max(0, $at - $from - 8));
+            $from = $at + strlen($written);
+            $after = (preg_split('/\p{N}|[،,؛;.](?=\s|$)|\s(?:و|and\s|ثم\s)|[$€£¥]\s?(?=\p{N})/u', (string) mb_strcut(substr($v, $from), 0, 30)) ?: [''])[0];
+            $in = FigureCheck::currenciesNamed($after);
+            if ($in === []) $in = FigureCheck::currenciesNamed((string) preg_replace('/^.*[\s،,](?=\S+\s?$)/us', '', $before));
+            $out[] = [(float) $n, $in === [] ? $of : $in];
+        }
+
+        return $out;
     }
 }
