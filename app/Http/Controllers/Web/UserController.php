@@ -240,7 +240,8 @@ class UserController extends Controller
         $prev = array_values((array) ($user->companies ?? []));
         if (($mine = hub_company_ids()) !== null) {
             if (! $prev) return [];
-            $next = array_values(array_unique([...array_diff($prev, $mine), ...array_intersect($sent, $mine)]));
+            // والترتيبُ يبقى: أوّلُ شركاته هي التي يُنسب إليها ما يكتبه
+            $next = array_values(array_unique([...array_filter($prev, fn ($id) => ! in_array($id, $mine, true) || in_array($id, $sent, true)), ...array_intersect($sent, $mine)]));
             // القائمةُ الفارغة تُقرأ «كلّ الشركات»، وليس لمحصورٍ أن يمنحها
             if (! $next) {
                 throw \Illuminate\Validation\ValidationException::withMessages(['companies' =>
