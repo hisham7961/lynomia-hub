@@ -3,9 +3,18 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Web\BooksAuditController;
+use App\Http\Controllers\Web\CompanyChangesController;
+use App\Http\Controllers\Web\CompanyCustomersController;
+use App\Models\User;
+use App\Support\Collaboration\NotificationLink;
 use App\Support\Insights\Books\Audit\AuditCatalogue;
 use App\Support\Insights\Books\Audit\BooksFindings;
 use App\Support\Insights\Books\Audit\FindingDecision;
+use App\Support\Insights\Changes\ChangeCatalogue;
+use App\Support\Insights\Changes\ChangeFollowUp;
+use App\Support\Insights\Changes\ChangeScreen;
+use App\Support\Insights\Changes\PaymentLimit;
+use App\Support\Insights\Changes\SupplierPrice;
 use App\Support\Insights\Sales\SalesFollowUp;
 use App\Support\Insights\Sales\SalesScreen;
 use App\Support\Metrics\Books\Books;
@@ -85,6 +94,106 @@ class MobileFinanceController extends MobileWorkflowController
 
             return $this->ok($this->findingShape($r, (array) BooksFindings::one($r->user(), $id)));
         });
+    }
+
+    /** `GET ops/changes` — ما تغيّر في شركةٍ واحدة: الملاحظاتُ وما نُظر فيه وما حُجب، ومهمّةُ كلِّ مجموعة */
+    public function changes(Request $r): Response
+    {
+        [$deny, $all] = $this->changer($r);
+        if ($deny) return $deny;
+        $u = $r->user();
+        $pick = SalesScreen::word($r->query(), 'company') ?: (string) array_key_first($all);
+        if (! isset($all[$pick])) return Api::error(Api::RESOURCE_NOT_FOUND, 404, 'لا شيءَ بهذه الاختيارات');
+        $s = ChangeScreen::read($u, $pick);
+        $groups = [];
+        foreach ($s['groups'] as $key => $g) {
+            $groups[] = ['key' => $key, 'label' => $g['label'], 'items' => array_map(fn (array $i) => ['changes' => array_map($this->change(...), $i['changes'])] + $i, $g['items']),
+                'followup' => MobileOperationsController::followUpShape(ChangeFollowUp::for($key)->state($u, $pick), $pick)];
+        }
+
+        return $this->ok(['company' => $pick, 'companies' => self::keyed($all), 'says' => $s['says'], 'count' => $s['count'], 'groups' => $groups, 'hidden' => $s['hidden'],
+            'plan' => array_map(fn (array $p) => ['open' => self::screen($p['open'])] + array_diff_key($p, ['needs' => 1]), $s['plan']), 'payment_limit' => isset($s['groups']['books']) ? PaymentLimit::told($pick) : null]);
+    }
+
+    /** `GET ops/changes/one` — ملاحظةٌ واحدةٌ كما تُحسب الآن، وبنودُ الشراء وراءها إن كانت عن مورّد */
+    public function changeOne(Request $r): Response
+    {
+        [$deny] = $this->changer($r);
+        if ($deny) return $deny;
+        $w = fn (string $k) => SalesScreen::word($r->query(), $k);
+        $one = ChangeCatalogue::known($w('what')) ? ChangeScreen::one($r->user(), $w('company'), $w('what'), $w('of')) : null;
+        if ($one === null) return Api::error(Api::RESOURCE_NOT_FOUND, 404, 'لا شيءَ بهذه الاختيارات');
+        $behind = $one['change'] === null ? null : SupplierPrice::behind($r->user(), $w('company'), $one['change'], max(1, min(100_000, $r->integer('page', 1))));
+
+        return $this->ok(['item' => ['changes' => []] + $one['item'], 'change' => $one['change'] === null ? null : $this->change($one['change']),
+            'behind' => $behind === null ? null : ['items' => $behind->items(), 'count' => $behind->total(), 'page' => $behind->currentPage(), 'pages' => $behind->lastPage()]]);
+    }
+
+    /** `POST ops/changes/followup` — مهمّةُ مراجعةٍ واحدةٌ لمجموعةٍ (`what`) بقرار إنسان */
+    public function changesFollowUp(Request $r): Response
+    {
+        return $this->reviewed($r, false);
+    }
+
+    /** `POST ops/changes/followup/reject` — رفضُ الاقتراح بسببه */
+    public function changesFollowUpReject(Request $r): Response
+    {
+        return $this->reviewed($r, true);
+    }
+
+    private function reviewed(Request $r, bool $reject): Response
+    {
+        [$deny] = $this->changer($r);
+        if ($deny) return $deny;
+
+        return $this->idempotent($r, function () use ($r, $reject): Response {
+            $u = $r->user();
+            $d = CompanyChangesController::decided($r, $reject ? CompanyCustomersController::REJECT : CompanyCustomersController::RULES);
+            $f = ChangeFollowUp::for($d['what']);
+            $res = $reject ? $f->reject($u, $d['company'], $d['reason']) : $f->open($u, $d['company'], $d);
+            if (! $res['ok']) {
+                return $f->mayDecide($u, $d['company']) ? Api::error(Api::VALIDATION_FAILED, 422, ($reject ? 'لم يُرفض: ' : 'لم تُنشأ المهمّة: ') . $res['why']) : Api::error(Api::FORBIDDEN, 403, (string) $res['why']);
+            }
+
+            return $reject ? $this->ok(['rejected' => true])
+                : $this->ok(['created' => $res['created']] + MobileOperationsController::followUpShape($f->state($u, $d['company']), $d['company']), $res['created'] ? 201 : 200);
+        });
+    }
+
+    /** @return array{0: ?Response, 1: array<string, string>} */
+    private function changer(Request $r): array
+    {
+        $this->tagMobile($r);
+        if ($deny = $this->denyClient()) return [$deny, []];
+        if (($all = ChangeScreen::companies($r->user())) === []) return [Api::error(Api::FORBIDDEN, 403, 'هذا القسم خارج صلاحيتك'), []];
+
+        return [null, $all];
+    }
+
+    /** ملاحظةٌ بلا روابط ويب: `open` اسمُ الشاشة وما تُفتح به @param array<string, mixed> $c @return array<string, mixed> */
+    private function change(array $c): array
+    {
+        unset($c['link']);
+
+        return ['open' => $c['open'] === null ? null : self::screen($c['open'])] + $c;
+    }
+
+    /** @return array{name: string, params: array<string, string>}|null */
+    private static function screen(string $path): ?array
+    {
+        if (parse_url($path, PHP_URL_PATH) === parse_url(route('companysales.evidence'), PHP_URL_PATH)) {
+            parse_str((string) parse_url($path, PHP_URL_QUERY), $q);
+
+            return ['name' => 'sales_evidence', 'params' => array_filter($q, 'is_string')];
+        }
+
+        return NotificationLink::screenOf($path);
+    }
+
+    /** أيُعلَن القسمُ في `ops/overview`؟ @return array{sources: bool, books_audit: bool, changes: bool} */
+    public static function access(?User $u): array
+    {
+        return ['sources' => MirrorScope::denied($u) === null && SourceQuality::companies($u) !== [], 'books_audit' => $u !== null && BooksFindings::companies($u) !== [], 'changes' => ChangeScreen::companies($u) !== []];
     }
 
     /** @return array{0: ?Response, 1: array<string, string>} */

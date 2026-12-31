@@ -344,10 +344,10 @@ final class AiReleaseCheck
             ['hub_modules', 'hub_search', 'hub_list', 'hub_record', 'hub_count', 'hub_findings', 'hub_semantic',
              'hub_report_compliance', 'hub_sales_change', 'hub_books_profit', 'hub_books_debts', 'hub_stock_cover', 'hub_customers_stopped',
              'hub_find_report', 'hub_run_report', 'hub_plan_standing', 'hub_plan_late', 'hub_duties_late', 'hub_top_risks', 'hub_recovery_plans',
-             'hub_sales_forecast', 'hub_cash_ahead', 'hub_what_if', 'hub_source_check', 'hub_books_findings']));
+             'hub_sales_forecast', 'hub_cash_ahead', 'hub_what_if', 'hub_source_check', 'hub_books_findings', 'hub_company_changes']));
 
         return $extra === []
-            ? self::pass('أدواتُ الكتابةِ مغلقة', 'خمسٌ وعشرون أداةً قارئةً مُراجَعة (آخرُها `hub_books_findings`) ولا أداةَ تكتب')
+            ? self::pass('أدواتُ الكتابةِ مغلقة', 'ستٌّ وعشرون أداةً قارئةً مُراجَعة (آخرُها `hub_company_changes`) ولا أداةَ تكتب')
             : self::warn('أدواتُ الكتابةِ مغلقة',
                 'أداةٌ خارجَ المُراجَعة: ' . implode(' · ', $extra) . ' — تُراجَع',
                 null);

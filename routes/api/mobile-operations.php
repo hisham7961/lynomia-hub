@@ -48,6 +48,11 @@ use Illuminate\Support\Facades\Route;
     Route::get('ops/books/audit', [Finance::class, 'audit'])->name('mobile.ops.books.audit');
     Route::get('ops/books/audit/{id}', [Finance::class, 'auditFinding'])->whereUuid('id')->name('mobile.ops.books.audit.finding');
     Route::post('ops/books/audit/{id}/decision', [Finance::class, 'decideFinding'])->whereUuid('id')->name('mobile.ops.books.audit.decide');
+    // ما تغيّر ولم ينتبه له أحد، ومهمّةُ مراجعته بقرار إنسان
+    Route::get('ops/changes', [Finance::class, 'changes'])->name('mobile.ops.changes');
+    Route::get('ops/changes/one', [Finance::class, 'changeOne'])->name('mobile.ops.changes.one');
+    Route::post('ops/changes/followup', [Finance::class, 'changesFollowUp'])->name('mobile.ops.changes.followup');
+    Route::post('ops/changes/followup/reject', [Finance::class, 'changesFollowUpReject'])->name('mobile.ops.changes.followup_reject');
     // جودةُ المصادر والمطابقةُ مع أودو
     Route::get('ops/sources', [Finance::class, 'sources'])->name('mobile.ops.sources');
     Route::get('ops/sources/months', [Finance::class, 'sourceMonths'])->name('mobile.ops.sources.months');

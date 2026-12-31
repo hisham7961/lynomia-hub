@@ -39,14 +39,14 @@ final class SourceMonths
         'purchases' => ['أوامر الشراء المؤكّدة قبل الضريبة', 'purchases', null, []],
     ];
 
-    /** ما يُعرض لهذا القارئ في هذه الشركة @return array<string, string> */
-    public static function figures(User $u, string $companyId): array
+    /** ما يُعرض لهذا القارئ في هذه الشركة، وبلا شركةٍ ما يُعرض له في واحدةٍ منها على الأقلّ @return array<string, string> */
+    public static function figures(User $u, ?string $companyId): array
     {
-        $out = [];
-        $on = [];
+        $out = $on = [];
+        $only = $companyId === null ? null : [$companyId];
         foreach (self::FIGURES as $key => [$label, $measure]) {
             $area = self::area($measure);
-            $on[$area] ??= ($area === '' ? MirrorScope::hubCompanies($u, [$companyId]) : MirrorScope::areaCompanies($area, $u, [$companyId])) !== [];
+            $on[$area] ??= ($area === '' ? MirrorScope::hubCompanies($u, $only) : MirrorScope::areaCompanies($area, $u, $only)) !== [];
             if ($on[$area] && ($measure !== 'payments' || Books::seesCash($u))) $out[$key] = $label;
         }
 

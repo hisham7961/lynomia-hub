@@ -173,3 +173,6 @@ Schedule::command('hub:compliance-watch')->dailyAt('08:45')->withoutOverlapping(
 // بعد رصد الدفاتر: يقرأ ما اكتمل حتى أمس ويتوقع منه
 Schedule::command('hub:outlook-watch')->dailyAt('08:50')->withoutOverlapping(60)
     ->onFailure(fn () => hub_schedule_failed('hub:outlook-watch', 'QUEUE', 'ERROR'));
+// آخرَ الرصد: يقرأ الدفاترَ والمبيعاتِ والمشترياتِ التي اكتمل استيرادُها حتى أمس
+Schedule::command('hub:changes-watch')->dailyAt('08:55')->withoutOverlapping(60)
+    ->onFailure(fn () => hub_schedule_failed('hub:changes-watch', 'QUEUE', 'ERROR'));

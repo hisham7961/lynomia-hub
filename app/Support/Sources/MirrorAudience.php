@@ -15,7 +15,7 @@ use App\Support\Metrics\Planning\Commitments;
  */
 final class MirrorAudience
 {
-    public const DOMAINS = ['sales', 'supply', 'customers', 'books', PlanWatch::DOMAIN, 'cash_ahead', 'budget_ahead'];
+    public const DOMAINS = ['sales', 'supply', 'customers', 'books', PlanWatch::DOMAIN, 'cash_ahead', 'budget_ahead', 'change_books', 'change_customers', 'change_sales', 'change_purchases'];
 
     /** شركاتُ Hub التي يقرأ فيها هذا المجالَ الآن @param list<string>|null $only @return list<string> */
     public static function companies(string $domain, ?User $u, ?array $only = null): array
@@ -29,6 +29,11 @@ final class MirrorAudience
             // النقدُ القادم يجمع رصيدَ البنوك والرواتبَ والتزاماتٍ في Hub: من نقصه واحدٌ منها لا يُقال له إنه يضيق
             'cash_ahead' => Books::seesCash($u) && Commitments::missingRights($u) === [] ? MirrorScope::areaCompanies('books', $u, $only) : [],
             'budget_ahead' => BudgetPlan::denied($u) === null ? MirrorScope::areaCompanies('books', $u, $only) : [],
+            // «ما تغيّر»: لكلِّ مجموعةٍ بابُ مصدرها. واسمُ العميل والمورّد في نصّها، فيلزم حقُّه
+            'change_books' => MirrorScope::areaCompanies('books', $u, $only),
+            'change_sales' => MirrorScope::hubCompanies($u, $only),
+            'change_customers' => MirrorScope::seesCustomers($u) ? MirrorScope::hubCompanies($u, $only) : [],
+            'change_purchases' => MirrorScope::seesVendors($u) && hub_field_mode($u, 'purchases', 'amount') !== 'hide' ? MirrorScope::areaCompanies('purchases', $u, $only) : [],
             default => throw new \InvalidArgumentException("مجالٌ غيرُ معروف: {$domain}"),
         };
     }

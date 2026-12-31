@@ -30,6 +30,8 @@ class NotificationLink
         'companycustomers.index' => ['customers', ['company', 'segment']],
         'companyoutlook.index' => ['outlook', ['company', 'basis', 'part', 'sales', 'price', 'delay', 'expense', 'once']],
         'sources.quality' => ['sources', ['company']],
+        'companychanges.index' => ['changes', ['company']],
+        'companychanges.show' => ['change', ['company', 'what', 'of']],
     ];
 
     /** شاشةُ تقريرٍ من الكتالوج (`reportcenter.show`) */
@@ -127,6 +129,13 @@ class NotificationLink
         if ($s['name'] === 'compliance') return $company !== null && ! isset(\App\Support\Insights\Duties\DutyScreen::companies($u)[$company]);
         // وما كُتب عن رصيد نقدٍ لا يقرؤه من حُجب عنه رصيدُ البنوك
         if ($s['name'] === 'books' && ! \App\Support\Metrics\Books\Books::seesCash($u) && \App\Support\Metrics\Books\LedgerEvidence::onCash($s['params'])) return true;
+
+        // «ما تغيّر»: لكلِّ كاشفٍ بابُ مصدره، والشاشةُ كلُّها بأوسع أبوابها
+        if ($s['name'] === 'change' || $s['name'] === 'changes') {
+            $domain = $s['name'] === 'changes' ? 'change_sales' : \App\Support\Insights\Changes\ChangeCatalogue::domain((string) ($s['params']['what'] ?? ''));
+
+            return $domain === null || \App\Support\Sources\MirrorAudience::companies($domain, $u, $company === null ? null : [$company]) === [];
+        }
 
         // «إلى أين نتجه» شاشةٌ لها بابان: ما كُتب عن النقد لا يُقرأ بباب الموازنة
         $domain = $s['name'] !== 'outlook' ? self::AUDIENCE[$s['name']] : (($s['params']['part'] ?? '') === 'budget' ? 'budget_ahead' : 'cash_ahead');

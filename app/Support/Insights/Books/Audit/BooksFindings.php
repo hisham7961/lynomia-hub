@@ -28,7 +28,9 @@ final class BooksFindings
     /** @return array<string, string> */
     public static function companies(User $u): array
     {
-        return array_filter(BooksScreen::companies($u), fn (string $id) => CompanyFeatures::on(BooksAudit::FEATURE, $id), ARRAY_FILTER_USE_KEY);
+        $on = CompanyFeatures::onlyEnabled(BooksAudit::FEATURE);   // المفعَّلُ أوّلاً: لا تُسأل حقوقٌ لشاشةٍ لم تُفعَّل لأحد
+
+        return $on === [] ? [] : array_intersect_key(BooksScreen::companies($u), array_flip($on));
     }
 
     /** ما في السجلِّ عن مصادر هذه الشركة اليوم: مصدرٌ فُكّ ربطُه لا تُفتح سجلاتُه */

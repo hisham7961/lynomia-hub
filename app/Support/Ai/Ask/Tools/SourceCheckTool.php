@@ -26,8 +26,7 @@ final class SourceCheckTool implements AskTool
 
     public function schema(User $u, array $catalog): ?array
     {
-        $figures = [];
-        foreach (MirrorScope::hubCompanies($u) as $id) $figures += SourceMonths::figures($u, $id);
+        $figures = MirrorScope::hubCompanies($u) === [] ? [] : SourceMonths::figures($u, null);
         if ($figures === []) return null;
 
         return ['description' => 'هل يطابق ما استُورد من أودو ما يقوله أودو؟ رقمٌ واحدٌ لشركةٍ شهراً شهراً: ما في أودو وما عندنا والفرق. **استعملها لكلِّ سؤالٍ عن صحّة الاستيراد أو المطابقة مع أودو.** بلا `figure` تقرأ المفوتر.',
