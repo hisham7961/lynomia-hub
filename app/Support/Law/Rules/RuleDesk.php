@@ -11,6 +11,7 @@ use App\Support\Insights\Strategy\Market\PageAddress;
 use App\Support\Law\Countries;
 use App\Support\Law\Facts\FactBook;
 use App\Support\Law\Facts\FactShape;
+use App\Support\Law\Sources\SourceMarks;
 use App\Support\Law\Sources\SourceWatch;
 use App\Support\Platform\Approvals\ApprovalWords;
 use App\Support\Platform\TwoPeople;
@@ -282,7 +283,7 @@ final class RuleDesk
             self::refuse(! hash_equals(self::seen($v), $seen), 'version', 'تغيّرت القاعدةُ أو مصدرُها منذ فتحتَ الصفحة. راجعها من جديد ثم وقّع.');
             StepUp::demand('action:law:rule_sign');
             $q = RuleScope::qualification($by, $p->country) ?? abort(403);
-            $v->update(['state' => 'signed', 'signed_by' => $by->id, 'signed_at' => now(), 'signed_as' => $q->only(['title', 'body', 'licence_no']), 'qualified_id' => $q->id, 'digest' => self::digest($v, self::sources($p))]);
+            $v->update(['state' => 'signed', 'signed_by' => $by->id, 'signed_at' => now(), 'signed_as' => $q->only(['title', 'body', 'licence_no']), 'qualified_id' => $q->id, 'signed_texts' => SourceMarks::keep($v), 'digest' => self::digest($v, self::sources($p))]);
             self::log('توقيعُ ' . self::name($v));
 
             return $v;
@@ -290,7 +291,7 @@ final class RuleDesk
     }
 
     /** لماذا لا يعتمدها؟ null = يعتمد */
-    public static function unapprovable(User $u, LawRuleVersion $v): ?string
+    public static function unapprovable(User $u, LawRuleVersion $v, string $confirmed = ''): ?string
     {
         $signer = $v->signed_by === null ? null : User::with('role')->find($v->signed_by);
         // ومن كتب مصدرَها كتب فيما يُوقَّع عليه
@@ -305,22 +306,24 @@ final class RuleDesk
             ($one = TwoPeople::samePerson($u, $others)) !== null => ApprovalWords::of($one),
             // من سُحب تأهيلُه بعد أن وقّع وقبل الاعتماد لا يقوم توقيعُه
             $signer === null || RuleScope::qualification($signer, (string) $v->rule?->pack?->country)?->id !== $v->qualified_id => 'لم يعد تأهيلُ من وقّعها قائماً. تُعاد، ويوقّعها مؤهَّل.',
-            ($changed = SourceWatch::standsInTheWay($v)) !== null => $changed,
+            ($changed = SourceWatch::standsInTheWay($v, $confirmed)) !== null => $changed,
             default => self::clash($v),
         };
     }
 
-    public static function approve(User $by, LawRuleVersion $v, string $seen): LawRuleVersion
+    /** @param string $confirmed بصمةُ الأسطر المُعلَّمة التي تبدّلت بعد التوقيع، كما قرأها (`SourceMarks::confirms`) */
+    public static function approve(User $by, LawRuleVersion $v, string $seen, string $confirmed = ''): LawRuleVersion
     {
         abort_unless(RuleScope::approves($by), 403, 'اعتمادُ القواعد القانونية لحامل إذنه');
 
-        return self::onVersion($v, function (LawRuleVersion $v, LawPack $p) use ($by, $seen) {
-            self::refuse(($why = self::unapprovable($by, $v)) !== null, 'version', (string) $why);
+        return self::onVersion($v, function (LawRuleVersion $v, LawPack $p) use ($by, $seen, $confirmed) {
+            self::refuse(($why = self::unapprovable($by, $v, $confirmed)) !== null, 'version', (string) $why);
             self::refuse(! hash_equals(self::seen($v), $seen) || ! hash_equals((string) $v->digest, self::digest($v, self::sources($p))), 'version', 'تغيّر ما يُعتمد منذ فتحتَ الصفحة. راجعه من جديد ثم اعتمد.');
             StepUp::demand('action:law:rule_approve');
             foreach (self::follows($v) as [$old, $to]) $to === null ? $old->update(['state' => 'superseded', 'ended_by' => $by->id, 'ended_at' => now(), 'end_reason' => "حلّت محلَّها النسخةُ {$v->no}"]) : $old->update(['capped_to' => $to]);
+            $read = implode('. ', array_map(fn (array $x) => "كان: {$x['was']} وصار: {$x['now']}", SourceMarks::since($v)['marked']));
             $v->update(['state' => 'active', 'approved_by' => $by->id, 'approved_at' => now()]);
-            self::log('اعتمادُ ' . self::name($v));
+            self::log('اعتمادُ ' . self::name($v), $read === '' ? null : 'أكّد أن هذا لا يمسّها. ' . $read);
 
             return $v;
         });
@@ -423,7 +426,7 @@ final class RuleDesk
         $p = $v->rule()->firstOrFail()->pack()->firstOrFail();
         $after = array_map(fn (array $x) => [$x[0]->id, $x[1]], self::follows($v));
 
-        return hash_hmac('sha256', self::digest($v, self::sources($p)) . json_encode([$v->state, $v->signed_by, $v->signed_at?->timestamp, $v->review_why, $after]), (string) config('app.key'));
+        return hash_hmac('sha256', self::digest($v, self::sources($p)) . json_encode([$v->state, $v->signed_by, $v->signed_at?->timestamp, $v->review_why, $after, SourceMarks::prints($v)]), (string) config('app.key'));
     }
 
     /** @return Collection<string, LawSource> */
@@ -449,7 +452,7 @@ final class RuleDesk
     /** @return array<string, mixed> */
     private static function unsigned(): array
     {
-        return ['state' => 'draft', 'signed_by' => null, 'signed_at' => null, 'signed_as' => null, 'qualified_id' => null, 'digest' => null, 'review_why' => null];
+        return ['state' => 'draft', 'signed_by' => null, 'signed_at' => null, 'signed_as' => null, 'signed_texts' => null, 'qualified_id' => null, 'digest' => null, 'review_why' => null];
     }
 
     private static function mustWrite(User $by): void

@@ -32,6 +32,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property ?array{title: string, body: string, licence_no: string} $signed_as
  * @property ?string $qualified_id
  * @property ?string $digest
+ * @property ?array<string, ?string> $signed_texts
  * @property ?string $approved_by
  * @property ?\Illuminate\Support\Carbon $approved_at
  * @property ?string $ended_by
@@ -57,7 +58,7 @@ class LawRuleVersion extends Model
 
     protected $attributes = ['state' => 'draft'];
 
-    protected $casts = ['no' => 'integer', 'expression' => 'array', 'inputs' => 'array', 'outcome' => 'array', 'cases' => 'array', 'cites' => 'array', 'hands' => 'array', 'signed_as' => 'array',
+    protected $casts = ['no' => 'integer', 'expression' => 'array', 'inputs' => 'array', 'outcome' => 'array', 'cases' => 'array', 'cites' => 'array', 'hands' => 'array', 'signed_as' => 'array', 'signed_texts' => 'array',
         'in_force_from' => 'date', 'in_force_to' => 'date', 'capped_to' => 'date', 'signed_at' => 'datetime', 'approved_at' => 'datetime', 'ended_at' => 'datetime', 'review_at' => 'datetime'];
 
     protected static function booted(): void

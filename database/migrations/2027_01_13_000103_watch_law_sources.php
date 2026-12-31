@@ -49,6 +49,26 @@ return new class extends Migration
             $t->index(['pack_id', 'seen_at'], 'law_source_changes_pack');
             $t->timestamps();
         });
+
+        if (! Schema::hasTable('law_source_moves')) Schema::create('law_source_moves', function (Blueprint $t) {
+            $t->uuid('id')->primary();
+            $t->uuid('source_id');
+            $t->longText('was');                                 // سطرٌ مُعلَّمٌ كما كان
+            $t->longText('now');
+            $t->dateTime('seen_at');
+            $t->text('rules')->nullable();                       // نسخُ القواعد التي قد يمسّها
+            $t->index(['source_id', 'seen_at'], 'law_source_moves_of');
+            $t->timestamps();
+        });
+
+        if (! Schema::hasTable('law_source_texts')) Schema::create('law_source_texts', function (Blueprint $t) {
+            $t->uuid('id')->primary();
+            $t->uuid('source_id');
+            $t->string('digest', 64);
+            $t->longText('text');                                // كما كان ساعةَ التوقيع
+            $t->unique(['source_id', 'digest'], 'law_source_texts_one');
+            $t->timestamps();
+        });
     }
 
     public function down(): void

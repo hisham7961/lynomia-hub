@@ -36,7 +36,7 @@ final class RuleActions
                 $n = SourceMarks::citing(LawSource::findOrFail($c1->source_id));
 
                 return ['pack', $c1->pack_id, 'لا يُنبَّه بتغيُّر هذا السطر من الآن. ما كان وما صار عند المصدر، وتعيده متى شئت.' . ($n > 0 ? ' ' . SourceMarks::warning($n) : '')];
-            case 'unskip': return ['pack', ($s1 = $source())->pack_id, SourceMarks::unskip($u, $s1, $s('mark'))->state === 'on' ? 'عاد السطرُ إلى القياس' : 'عاد السطرُ إلى القياس حين تُتابَع صفحتُه'];
+            case 'unskip': return ['pack', ($s1 = $source())->pack_id, SourceMarks::unskip($u, $s1, $s('mark'))->state === 'on' ? 'عاد التنبيهُ بتغيُّر السطر' : 'يعود التنبيهُ بتغيُّر السطر حين تُتابَع صفحتُه'];
             case 'accept': return ['pack', ($s1 = $source())->pack_id, SourceWatch::answer(SourceMarks::accept($u, $s1, $s('seen')), $s1)];
             case 'changed': return ['pack', SourceWatch::done($u, LawSourceChange::findOr($s('change'), fn () => abort(404)), $s('note'))->pack_id, 'كُتب ما وجدتَه. والقواعدُ التي تحتاج نظراً باقيةٌ في قائمتها.'];
             case 'rule': return ['edit', RuleDesk::start($u, $pack(), $s('kind'))->id, 'بدأت مسودةُ القاعدة'];
@@ -53,7 +53,7 @@ final class RuleActions
 
                 return ['pack', $at, 'حُذفت المسودة'];
             case 'sign': return ['version', RuleDesk::sign($u, $v(), $s('seen'))->id, 'وُقّعت. لا يُحكم بها حتى يعتمدها شخصٌ ثانٍ.'];
-            case 'approve': return ['version', RuleDesk::approve($u, $v(), $s('seen'))->id, 'اعتُمدت، ويُحكم بها في أيّام سريانها'];
+            case 'approve': return ['version', RuleDesk::approve($u, $v(), $s('seen'), $s('confirmed'))->id, 'اعتُمدت، ويُحكم بها في أيّام سريانها'];
             case 'return': return ['version', RuleDesk::giveBack($u, $v(), $s('reason'))->id, 'أُعيدت مسودةً، وسقط توقيعُها'];
             case 'withdraw': return ['version', RuleDesk::withdraw($u, $v(), $s('reason'))->id, 'سُحبت، ولم يعد يُحكم بها'];
             case 'keep': return ['version', RuleDesk::keep($u, $v(), $s('reason'), $s('seen'))->id, 'كُتب أنها باقيةٌ كما هي'];

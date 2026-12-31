@@ -67,6 +67,7 @@ return new class extends Migration
             $t->json('signed_as')->nullable();                   // صفتُه ورقمُ ترخيصه يومَ وقّع
             $t->uuid('qualified_id')->nullable();
             $t->string('digest', 64)->nullable();                // ما وُقّع عليه
+            $t->json('signed_texts')->nullable();                // المصدرُ ⇒ بصمةُ نصِّه ساعةَ التوقيع (`law_source_texts`)، أو null: لم تكن صفحتُه مقروءة
             $t->uuid('approved_by')->nullable();
             $t->timestamp('approved_at')->nullable();
             $t->uuid('ended_by')->nullable();

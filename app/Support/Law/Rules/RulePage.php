@@ -8,6 +8,7 @@ use App\Models\LawRule;
 use App\Models\LawRuleVersion;
 use App\Models\LawSource;
 use App\Models\User;
+use App\Support\Law\Sources\SourceMarks;
 use App\Support\Law\Sources\SourceWatch;
 use App\Support\Law\Countries;
 use Illuminate\Support\Collection;
@@ -46,7 +47,7 @@ final class RulePage
         $names = self::names([...$changes->pluck('done_by')->all(), ...$watches->flatMap(fn ($w) => array_column((array) $w->skips, 'by'))->all()]);
         $hit = LawRuleVersion::with('rule.pack')->whereIn('id', $changes->pluck('rules')->flatten()->filter()->unique()->values()->all())->orderBy('id')->get()->keyBy('id');
 
-        return ['citing' => $changes->pluck('source_id')->unique()->mapWithKeys(fn ($id) => [$id => $rules->filter(fn (LawRule $r) => $r->versions->contains(fn (LawRuleVersion $v) => in_array($v->state, ['draft', 'signed', 'active'], true) && in_array($id, array_column((array) $v->cites, 'source'), true)))->count()])->all(), 'watches' => $watches, 'changes' => $changes, 'done' => $names, 'hit' => $hit, 'p' => $p, 'name' => Countries::name($p->country), 'rules' => $rules->reject(fn (LawRule $r) => $r->kind === RuleKinds::COVERAGE), 'coverage' => $rules->first(fn (LawRule $r) => $r->kind === RuleKinds::COVERAGE), 'sources' => $sources, 'cited' => array_map('count', $cited), 'day' => today()->toDateString()];
+        return ['citing' => $changes->pluck('source_id')->unique()->mapWithKeys(fn ($id) => [$id => $rules->filter(fn (LawRule $r) => $r->versions->contains(fn (LawRuleVersion $v) => in_array($v->state, ['draft', 'signed', 'active'], true) && in_array($id, array_column((array) $v->cites, 'source'), true)))->count()])->all(), 'moves' => SourceMarks::moves($sources->pluck('id')->all()), 'watches' => $watches, 'changes' => $changes, 'done' => $names, 'hit' => $hit, 'p' => $p, 'name' => Countries::name($p->country), 'rules' => $rules->reject(fn (LawRule $r) => $r->kind === RuleKinds::COVERAGE), 'coverage' => $rules->first(fn (LawRule $r) => $r->kind === RuleKinds::COVERAGE), 'sources' => $sources, 'cited' => array_map('count', $cited), 'day' => today()->toDateString()];
     }
 
     /** @return array<string, mixed> */
@@ -63,7 +64,8 @@ final class RulePage
             'follows' => $open ? RuleDesk::follows($v) : [], 'seen' => RuleDesk::seen($v), 'others' => LawRuleVersion::where('rule_id', $v->rule_id)->whereKeyNot($v->id)->orderByDesc('no')->get(),
             'may' => ['write' => $writes && $open, 'next' => $writes && ! $open && ! LawRuleVersion::where('rule_id', $v->rule_id)->whereIn('state', ['draft', 'signed'])->exists(), 'return' => $v->state === 'signed' && ($writes || $approves),
                 'withdraw' => $v->state === 'active' && ($approves || RuleScope::qualification($u, $p->country) !== null), 'keep' => $v->state === 'active' && $v->review_at !== null && RuleScope::qualification($u, $p->country) !== null],
-            'unsignable' => $v->state === 'draft' ? RuleDesk::unsignable($u, $v) : null, 'unapprovable' => $v->state === 'signed' ? RuleDesk::unapprovable($u, $v) : null];
+            'marked' => $marked = SourceMarks::since($v)['marked'], 'unread' => $v->state === 'signed' ? $sources->only(array_keys(array_filter((array) $v->signed_texts, fn ($d) => $d === null)))->pluck('title')->all() : [],
+            'unsignable' => $v->state === 'draft' ? RuleDesk::unsignable($u, $v) : null, 'unapprovable' => $v->state === 'signed' ? RuleDesk::unapprovable($u, $v, SourceMarks::confirms($marked)) : null];
     }
 
     /** @return array<string, mixed> */

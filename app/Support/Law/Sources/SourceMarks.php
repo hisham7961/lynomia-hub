@@ -6,6 +6,8 @@ use App\Models\LawPack;
 use App\Models\LawRuleVersion;
 use App\Models\LawSource;
 use App\Models\LawSourceChange;
+use App\Models\LawSourceMove;
+use App\Models\LawSourceText;
 use App\Models\LawSourceWatch;
 use App\Models\User;
 use App\Support\Law\Rules\RuleDesk;
@@ -16,21 +18,27 @@ use Illuminate\Validation\ValidationException;
 
 /**
  * ما يقوله إنسانٌ عن صفحةٍ لا يعرفه قارئُها: أنّ سطراً فيها ساعةٌ أو رقمُ جلسةٍ يتغيّر كلَّ مرّة، وأنّ ما قُرئ من صفحةٍ أخرى أو بنصٍّ
- * غيرِ المعروف هو النصُّ حقّاً. ظاهرٌ عند المصدر باسم من قاله، والسطرُ يعود إلى القياس بضغطة.
+ * غيرِ المعروف هو النصُّ حقّاً. ظاهرٌ عند المصدر باسم من قاله، والسطرُ يعود إلى التنبيه بضغطة.
+ * **والعلامةُ لا تغيّر إلا التنبيه:** ما قاله المصدرُ يبقى مكتوباً، وما وُقّع عليه يُقابَل بالنصّ كلِّه.
  */
 final class SourceMarks
 {
     private const MOST = 10;
 
-    /** كم تبدُّلاً يُحفظ لكلِّ سطر */
-    private const KEPT = 5;
+    /** كم تبدُّلاً يُعرض لكلِّ مصدر. وتبقى كلُّها */
+    private const SHOWN = 5;
 
     private const NEAR = 3;
 
-    /** سطرٌ يبدأ مادّةً أو باباً */
-    private const HEADING = '/^\W*(?:ال)?(?:مادة|مادّة|بند|فصل|باب|فقرة|article|section|clause|chapter)(?![\p{L}])/u';
+    /** سطرٌ يبدأ بكلمة «مادة» كيف كُتبت بعدها */
+    private const ARTICLE = '/^\W*(?:ال)?(?:ماد[ةه]|article)(?!\p{L})/u';
 
-    /** سطرٌ رُصد في تغيُّرٍ يُعلَّم: شكلُه لا يُقاس عليه من الآن. ولا يُعلَّم شكلٌ لأكثرَ من سطر، فقد يكون أحدُها مادّة */
+    /** عنوانُ مادّةٍ لا لبسَ فيه: الكلمةُ ورقمٌ، ثم ينتهي السطرُ أو يأتي فاصل. و«المادة 5.» وحدَها قد تكون آخرَ جملةٍ قبلها */
+    private const HEADING = '/^\W*(?:ال)?(?:ماد[ةه]|article)\s*\(?\s*(\d+)\s*\)?\s*(?:$|:\s*$|[:.\-–—]\s*[^\d\s])/u';
+
+    private const CITED = '/^(?:ال)?(?:ماد[ةه]|article)\s*\(?\s*(\d+)\s*\)?$/u';
+
+    /** سطرٌ رُصد في تغيُّرٍ يُعلَّم: شكلُه لا يُنبَّه به من الآن. ولا يُعلَّم شكلٌ لأكثرَ من سطر، فقد يكون أحدُها مادّة */
     public static function skip(User $by, LawSourceChange $c, int $at): LawSourceWatch
     {
         self::may($by);
@@ -51,7 +59,7 @@ final class SourceMarks
     /** أيُّ القواعد يمسّها تعليمُ أسطرٍ في هذا المصدر؟ يُقال لمن يعلّم قبل أن يضغط وبعده */
     public static function warning(int $rules): string
     {
-        return 'تستند إلى هذا المصدر ' . Counted::of($rules, 'rule') . '. إن كان السطرُ من مادّةٍ فلا تعلّمه: تغيُّرُ رقمه لا يُنبَّه به، وتوسم القاعدةُ وحدَها حين يكون السطرُ في مادّتها أو قربَها.';
+        return 'تستند إلى هذا المصدر ' . Counted::of($rules, 'rule') . '. إن كان السطرُ من مادّةٍ فلا تعلّمه: تغيُّرُ رقمه لا يُنبَّه به، وتوسم القاعدةُ وحدَها ما لم نتيقّن أنه من مادّةٍ أخرى.';
     }
 
     public static function citing(LawSource $s): int
@@ -70,55 +78,124 @@ final class SourceMarks
         $moved = array_filter(LawText::steady($was, $is, array_column($skips, 'shape')), fn (array $x) => LawText::plain($x['was']) !== LawText::plain($x['now']));
         if ($moved === []) return false;
         $rules = RuleDesk::citing($s);
-        foreach ($skips as $i => $one) {
+        foreach ($skips as $one) {
             if (! isset($moved[$one['shape']])) continue;
             $x = $moved[$one['shape']];
-            $hit = $rules->filter(fn (LawRuleVersion $v) => self::near($is, $x['no'], $x['now'], array_filter((array) $v->cites, fn (array $c) => $c['source'] === (string) $s->id)))->values();
-            foreach ($hit as $v) if ($v->review_at === null) RuleDesk::flag($v, "تغيّر رقمٌ في سطرٍ مُعلَّمٍ من «{$s->title}»، في المادة التي تستند إليها أو قربَها. كان: " . Str::limit($x['was'], 150) . ' وصار: ' . Str::limit($x['now'], 150));
-            $skips[$i]['seen'] = array_slice([['was' => hub_fit($x['was'], LawText::LINE), 'now' => hub_fit($x['now'], LawText::LINE), 'at' => now()->toDateTimeString(), 'hit' => $hit->pluck('id')->all()], ...($one['seen'] ?? [])], 0, self::KEPT);
+            $hit = $rules->filter(fn (LawRuleVersion $v) => self::touches($is, $x['no'], array_filter((array) $v->cites, fn (array $c) => $c['source'] === (string) $s->id)))->values();
+            foreach ($hit as $v) if ($v->review_at === null) RuleDesk::flag($v, "تغيّر رقمٌ في سطرٍ مُعلَّمٍ من «{$s->title}» قد يكون من المادة التي تستند إليها. كان: " . Str::limit($x['was'], 150) . ' وصار: ' . Str::limit($x['now'], 150));
+            LawSourceMove::create(['source_id' => $s->id, 'was' => $x['was'], 'now' => $x['now'], 'seen_at' => now(), 'rules' => $hit->pluck('id')->all()]);
         }
-        $w->update(['skips' => $skips]);
 
         return true;
     }
 
-    /** رقمٌ تغيّر في سطرٍ مُعلَّمٍ عند مادّتها بعد أن وُقّعت @param list<string> $sources */
-    public static function movedSince(LawRuleVersion $v, array $sources): ?string
+    // ── ما وُقّع عليه، وما صار ──
+
+    /** يُحفظ نصُّ كلِّ مصدرٍ تستند إليه كما هو ساعةَ التوقيع @return array<string, ?string> المصدرُ ⇒ بصمتُه، أو null: لم تُقرأ صفحتُه */
+    public static function keep(LawRuleVersion $v): array
     {
-        if (! hub_has_col('law_source_watches', 'skips')) return null;
-        foreach (LawSourceWatch::query()->where(fn ($q) => $q->whereIn('source_id', $sources))->whereNotNull('skips')->oldest('id')->get(['id', 'skips']) as $w) {
-            foreach ((array) $w->skips as $one) foreach ($one['seen'] ?? [] as $x) {
-                if (in_array((string) $v->id, $x['hit'], true) && $v->signed_at?->lte($x['at'])) return 'تغيّر رقمٌ في مادّتها أو قربَها بعد توقيعها، من «' . Str::limit($x['was'], 100) . '» إلى «' . Str::limit($x['now'], 100) . '». تُعاد، ويوقّعها المؤهَّلُ على النصّ كما صار.';
-            }
+        $out = array_fill_keys(array_column((array) $v->cites, 'source'), null);
+        if ($out === [] || ! hub_has_col('law_source_texts', 'digest')) return [];
+        foreach (self::texts($v) as $id => $text) {
+            $out[$id] = hash('sha256', $text);
+            if (LawSourceText::where('source_id', $id)->where('digest', $out[$id])->doesntExist()) LawSourceText::create(['source_id' => $id, 'digest' => $out[$id], 'text' => $text]);
         }
 
-        return null;
+        return $out;
     }
 
     /**
-     * أهذا السطرُ من المادّة المُستنَد إليها أو قربَها؟ منها: هو نصُّها المنقول، أو أقربُ عنوانِ مادّةٍ فوقه عنوانُها. وقربَها: بينهما ثلاثةُ
-     * أسطر. ومادّةٌ لا نجدها في الصفحة لا نعرف أين هي، فيُحسب منها
+     * النصُّ كلُّه ساعةَ التوقيع والنصُّ كلُّه الآن. والعلامةُ لا تُسقط فرقاً: تقول وحدَها أيُؤكَّد عند الاعتماد أم يلزمه توقيعٌ جديد
+     *
+     * @return array{other: ?string, marked: list<array{title: string, was: string, now: string}>} `other` عنوانُ مصدرٍ تغيّر فيه غيرُ المُعلَّم، أو لا نعرف ما وُقّع عليه
+     */
+    public static function since(LawRuleVersion $v): array
+    {
+        $out = ['other' => null, 'marked' => []];
+        $kept = array_filter((array) $v->signed_texts);
+        if ($v->state !== 'signed' || $kept === []) return $out;
+        $now = self::texts($v);
+        $then = LawSourceText::query()->where(fn ($q) => $q->whereIn('digest', array_values($kept)))->oldest('id')->get()->keyBy(fn (LawSourceText $t) => $t->source_id . $t->digest);
+        $titles = LawSource::query()->where(fn ($q) => $q->whereIn('id', array_keys($kept)))->oldest('id')->pluck('title', 'id');
+        $skips = LawSourceWatch::query()->where(fn ($q) => $q->whereIn('source_id', array_keys($kept)))->oldest('id')->get(['source_id', 'skips'])->pluck('skips', 'source_id');
+        foreach ($kept as $id => $digest) {
+            $is = $now[$id] ?? null;
+            if ($is !== null && hash('sha256', $is) === $digest) continue;
+            $was = $then->get($id . $digest)?->text;
+            $shapes = array_column((array) $skips->get($id), 'shape');
+            $d = $was === null || $is === null ? null : LawText::diff($was, $is, $shapes);
+            if ($d === null || $d['added_count'] + $d['removed_count'] > 0) return ['other' => (string) $titles->get($id), 'marked' => []];
+            foreach (LawText::steady((string) $was, (string) $is, $shapes) as $x) if (LawText::plain($x['was']) !== LawText::plain($x['now'])) $out['marked'][] = ['title' => (string) $titles->get($id), 'was' => $x['was'], 'now' => $x['now']];
+        }
+
+        return $out;
+    }
+
+    /** بصمةُ الأسطر التي عُرضت على من يعتمد @param list<array{title: string, was: string, now: string}> $marked */
+    public static function confirms(array $marked): string
+    {
+        return $marked === [] ? '' : hash('sha256', (string) json_encode(array_map(array_values(...), $marked), JSON_UNESCAPED_UNICODE));
+    }
+
+    /** بصماتُ نصوص مصادرها الآن @return array<string, string> */
+    public static function prints(LawRuleVersion $v): array
+    {
+        $out = array_map(fn (string $t) => hash('sha256', $t), self::texts($v));
+        ksort($out);
+
+        return $out;
+    }
+
+    /** @return array<string, string> المصدرُ ⇒ آخرُ ما قُرئ من صفحته */
+    private static function texts(LawRuleVersion $v): array
+    {
+        $ids = array_column((array) $v->cites, 'source');
+        if ($ids === [] || ! hub_has_col('law_source_watches', 'skips')) return [];
+
+        return LawSourceWatch::query()->where(fn ($q) => $q->whereIn('source_id', $ids))->whereNotNull('text')->oldest('id')->pluck('text', 'source_id')->all();
+    }
+
+    /** آخرُ ما تبدّل من الأسطر المُعلَّمة، لكلِّ مصدر @param list<string> $ids @return array<string, list<LawSourceMove>> */
+    public static function moves(array $ids): array
+    {
+        if (! hub_has_col('law_source_moves', 'was')) return [];
+        $q = LawSourceMove::query()->where(fn ($q) => $q->whereIn('source_id', $ids))->latest('seen_at')->latest('id');
+        $q->limit(200);
+        $out = [];
+        foreach ($q->get() as $m) if (count($out[$m->source_id] ?? []) < self::SHOWN) $out[$m->source_id][] = $m;
+
+        return $out;
+    }
+
+    /**
+     * أيمسّ هذا السطرُ مادّةً تستند إليها؟ **نعم ما لم نتيقّن أنه من غيرها:** المُستنَدُ إليه «مادة» برقمٍ وحدَه، وعنوانُها في الصفحة مرّةً
+     * واحدة، والسطرُ بعيدٌ عنه، وأقربُ عنوانٍ فوق السطر عنوانٌ لا لبسَ فيه لمادّةٍ برقمٍ آخر، ولم يرد هو أيضاً إلا مرّة
      *
      * @param  array<array-key, array<string, mixed>>  $cites
      */
-    private static function near(string $text, int $no, string $line, array $cites): bool
+    private static function touches(string $text, int $no, array $cites): bool
     {
-        $lines = array_map(LawText::plain(...), explode("\n", $text));
-        $line = LawText::plain($line);
+        $lines = array_map(self::bare(...), explode("\n", $text));
+        $line = $lines[$no - 1] ?? '';
+        $above = null;
+        for ($i = $no - 1; $i >= 0 && $above === null; $i--) if (preg_match(self::ARTICLE, $lines[$i]) === 1) $above = preg_match(self::HEADING, $lines[$i], $m) === 1 ? $m[1] : '';
+        $heads = fn (string $n): array => array_keys(array_filter($lines, fn (string $l) => preg_match(self::HEADING, $l, $m) === 1 && $m[1] === $n));
+        if ($above === null || $above === '' || count($heads($above)) !== 1) return true;
         foreach ($cites as $c) {
-            $quote = trim(LawText::plain((string) ($c['quote'] ?? '')));
-            $article = trim(LawText::plain((string) ($c['article'] ?? '')));
+            $quote = self::bare((string) ($c['quote'] ?? ''));
             if ($quote !== '' && (str_contains($line, $quote) || str_contains($quote, $line))) return true;
-            $is = '/(?<![\p{L}\p{N}])' . preg_quote($article, '/') . '(?![\p{L}\p{N}])/u';
-            $at = $article === '' ? [] : array_keys(array_filter($lines, fn (string $l) => preg_match($is, $l) === 1 || ($quote !== '' && str_contains($l, $quote))));
-            if ($at === []) return true;
-            foreach ($at as $i) {
-                if (abs($i - ($no - 1)) <= self::NEAR) return true;
-                if ($i < $no - 1 && preg_grep(self::HEADING, array_slice($lines, $i + 1, $no - 1 - $i)) === []) return true;
-            }
+            if (preg_match(self::CITED, self::bare((string) ($c['article'] ?? '')), $mine) !== 1 || $mine[1] === $above) return true;
+            $at = $heads($mine[1]);
+            if (count($at) !== 1 || abs($at[0] - ($no - 1)) <= self::NEAR) return true;
         }
 
         return false;
+    }
+
+    /** بلا تشكيلٍ ولا تطويل (والتطويلُ وحدَه شرطة)، وأرقامُه لاتينيةٌ بلا أصفارٍ قبلها */
+    private static function bare(string $line): string
+    {
+        return trim((string) preg_replace(['/(?<!\p{L})ـ+(?!\p{L})/u', '/[\p{Mn}ـ]+/u', '/(?<!\d)0+(?=\d)/', '/\s+/u'], ['-', '', '', ' '], LawText::plain($line)));
     }
 
     public static function unskip(User $by, LawSource $s, string $id): LawSourceWatch
