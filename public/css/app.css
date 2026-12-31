@@ -266,7 +266,7 @@ a.stat:hover{background:color-mix(in srgb,var(--st) 5%,var(--cd))}
 textarea.inp{resize:vertical;line-height:1.7}
 select.inp[multiple]{min-height:110px}
 .chk{display:flex;gap:8px;align-items:center;padding:8px 0;font-size:14px;cursor:pointer}
-.chk input{width:16px;height:16px;accent-color:var(--p)}
+.chk input{flex:none;width:16px;height:16px;accent-color:var(--p)}
 input[type=checkbox],input[type=radio]{accent-color:var(--p)}
 .formfoot{display:flex;gap:8px;margin-top:20px;padding-top:16px;border-top:1px solid var(--ln)}
 .fld.haserr .inp{border-color:var(--bad)}

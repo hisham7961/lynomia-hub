@@ -258,6 +258,8 @@ class HubBackup extends Command
         'fabric_authorities', 'fabric_authority_voices', 'reconciliation_cases', 'reconciliation_steps',
         // وما أُزيل بمدّة الحفظ فلا يُقال عن أيّامه إنها كاملة، وما ناقض فيه المصدرُ نفسَه
         'fabric_cleared', 'fabric_conflicts',
+        // ملفّاتُ المصادر: معنى الأعمدة، وما أُحضر، وأيَّ صفوفٍ جاء بها — بدونها لا يُسترجع ملفٌّ بعد استعادة
+        'connect_mappings', 'connect_imports', 'connect_import_rows',
     ];
 
     /** قراءةُ ملف نسخةٍ (مشفَّرٍ أو صريح) وإعادتُه مصفوفةً — أو null إن تعذّر */

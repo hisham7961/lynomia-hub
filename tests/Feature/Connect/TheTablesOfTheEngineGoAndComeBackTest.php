@@ -41,7 +41,8 @@ class TheTablesOfTheEngineGoAndComeBackTest extends TestCase
         self::assertGreaterThan(1, count($were));
 
         foreach (array_reverse($steps) as $step) $step->down();
-        self::assertSame(['connect_accounts', 'connect_sources'], array_keys($this->drawn()));
+        // وجداولُ الملفّات من هجرةٍ أخرى، فتبقى
+        self::assertSame(['connect_accounts', 'connect_import_rows', 'connect_imports', 'connect_mappings', 'connect_sources'], array_keys($this->drawn()));
         self::assertSame($were, $whose());
         // قاعدةٌ بلا هذه الجداول: البابُ يجيب كأنّ العنوانَ لم يكن، ولا ينكسر
         SchemaCache::flush();

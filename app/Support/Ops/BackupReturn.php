@@ -110,8 +110,8 @@ final class BackupReturn
         if (in_array($table, self::AS_HERE, true)) return BackupRoom::notHere($table, $this->stopped->keep($table, $rows));
         if (empty($this->db['_meta']['columns'])) $rows = self::derived($table, $rows);
         $rows = $this->stopped->keep($table, $rows);
-        if (FactsReturn::holds($table)) $this->facts->begin();
-        else $this->room->make($table, $rows);
+        if (FactsReturn::holds($table)) return $this->facts->writes($table, $rows);
+        $this->room->make($table, $rows);
 
         return $rows;
     }
