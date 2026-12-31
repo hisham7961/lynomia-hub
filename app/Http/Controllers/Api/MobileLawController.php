@@ -266,7 +266,7 @@ class MobileLawController extends MobileWorkflowController
         $u = $this->member($r);
         abort_unless(hub_can($u, $class::MODULE, 'v'), 403, 'لا تملك صلاحية على هذه الوحدة');
         /** @var T $row */
-        $row = hub_scope($class::where('id', $id), $class::MODULE, $u)->firstOrFail();
+        $row = hub_scope($class::query()->where('id', $id), $class::MODULE, $u)->firstOrFail();
 
         return [$u, $row];
     }

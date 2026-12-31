@@ -208,11 +208,11 @@ final class Privilege
     public static function ofPath(string $path): Document|Attachment|null
     {
         if (! SchemaCache::hasColumn('attachments', 'privileged_at')) return null;
-        foreach (Attachment::withTrashed()->where(fn ($w) => $w->where('path', $path)->orWhere('thumb_path', $path))->orderBy('id')->get() as $a) {
+        foreach (Attachment::query()->withTrashed()->where(fn ($w) => $w->where('path', $path)->orWhere('thumb_path', $path))->orderBy('id')->get() as $a) {
             if (DocumentPolicy::privileged($a)) return $a;
         }
 
-        return Document::withTrashed()->where('att_id', $path)->whereNotNull('privileged_at')->orderBy('id')->limit(1)->get()->get(0);
+        return Document::query()->withTrashed()->where('att_id', $path)->whereNotNull('privileged_at')->orderBy('id')->limit(1)->get()->get(0);
     }
 
     /** أهذا المحتوى نفسُه محتوى ورقةٍ سريةٍ مهنياً؟ بصمتُه لا اسمُه: من نزّلها ثم رفعها إلى رابطٍ رفع الورقةَ نفسَها */

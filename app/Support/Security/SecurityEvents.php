@@ -127,7 +127,7 @@ final class SecurityEvents
         $out = [];
         foreach (self::CODES as $code => $def) {
             $t = $def[3] ?? null;
-            if (! is_array($t) || ($t['kind'] ?? null) !== (string) $e->kind) continue;
+            if (! is_array($t) || $t['kind'] !== (string) $e->kind) continue;
             if (($t['severities'] ?? null) !== null
                 && ! in_array((string) $e->severity, $t['severities'], true)) continue;
 

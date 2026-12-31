@@ -72,6 +72,9 @@
         "policies",
         "obligations",
         "compliance",
+        "cases",
+        "letters",
+        "acts",
         "ideas",
         "policyacks",
         "incidents",
@@ -147,7 +150,7 @@
         "payroll": "e66ff9775081b836bed8fccdd927209ad7c87bff9db84d1c82b75ee81a40ceaf",
         "recruit": "f30f7fae9cf48e99dc435046ec7dad396e076370be864b717080bd241e58a862",
         "hrlog": "4eed6c75e433976eb6d8ae690047c8ff78ad03734c21004c834194aef0913ac6",
-        "rules": "a3ae14c3cd1d324aa4df9f0de0cf79558e4dfb23d996a5f33125fa5b55373d23",
+        "rules": "3885cac573a0d6bd2835f3dc2cad0118bd16f7375d5de0677b67ad5f8df6632b",
         "feats": "badcc61f50b74b8fdfa7bcf7276d869fa175242917c643a8187c7a2fca961863",
         "designs": "2abe700a62652e0eba0e8d7e38091ab65efe5164b85d8f69abe74d271af21d17",
         "tickets": "7693669a8dae069c6e3fe7ae932605ed33c1ce699741c824a94a4c34c24fc2ba",
@@ -159,6 +162,9 @@
         "policies": "14702fd6ec15b4c44496d16be754b01c9492fa900baf8cbce32cc159200989e2",
         "obligations": "9a57f0d2deb3965e6c1ff47ee00a5b31934b34130f2698847b4826db700cdbf8",
         "compliance": "4587463a505ad155867ccb35134c6f58c3591af916aedfc98197c5a2c29ee072",
+        "cases": "93c758a81bed4c7454c63f701911e50bab00a8ae38a33c2ad28235da8665714a",
+        "letters": "fc2136819707ad182462fafd4420aaa15afe67565c45fc71c8dbb193ecdc155b",
+        "acts": "6b76b59d97ece0c37ef2d94cd8b67a987e0e0859807749affa828398336f65b1",
         "ideas": "7a833a68168c034609763d57299db607312d560e379e26135a5a087dd4a2e123",
         "policyacks": "1ba3cf2c5c992df71eba184bac9d1e6844557a6b01f7632bb31ac9688e4f47f6",
         "incidents": "62284e59043af97873c76b18cb29ac1f6195671a687eef8032eff46f4a485c99",
@@ -177,7 +183,7 @@
         "fin": "e969a76f3ce76e3e67ea0bd292ca881fb8c97db9f0c6baecebec5f486ea5c78f",
         "leave": "18782f544cb85fb55b702f6981c09421fa3c366adf23d7417bc00a4b93a04520",
         "events": "a6dbdcce57acb5333eed8f5453ecfe8da13fa23361369d3d96cbf453fc620925",
-        "mobile_sync": "72bbdd19fc93efe0ddba6f899f7b4aa733ffcb683f8d61e92f6186277a6f273b",
+        "mobile_sync": "398c94edf16cc173d7f0784d98078d1db8cc42c1fb7afdafdc5649c55de2f811",
         "mobile": "7bef5c5d9ab8f0f1983814dd2819f92ed877155fe4ec1cf82660ec6ac3c8a542"
     }
 }
