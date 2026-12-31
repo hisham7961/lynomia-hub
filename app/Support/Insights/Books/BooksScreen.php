@@ -8,6 +8,8 @@ use App\Support\Insights\Sales\SalesScreen;
 use App\Support\Metrics\Books\Aging;
 use App\Support\Metrics\Books\Books;
 use App\Support\Metrics\Books\Cash;
+use App\Support\Metrics\Books\Kinds\GivenKinds;
+use App\Support\Metrics\Books\Kinds\KindList;
 use App\Support\Metrics\Books\Receipts;
 use App\Support\Metrics\Books\Statements;
 use App\Support\Metrics\DateRange;
@@ -25,6 +27,9 @@ final class BooksScreen
     ];
 
     public const TOP = 5;
+    /** قوائمُ تُفتح لشركةٍ فُعّل لها تصنيفُ الحسابات (`GivenKinds::FEATURE`) */
+    private const BY_KIND = ['expense_kinds' => 'expense', 'income_kinds' => 'income'];
+
 
     /** @return array<string, string> معرّفُ الشركة ⇒ اسمُها، ممّا تُقرأ دفاترُه لهذا القارئ */
     public static function companies(User $u): array

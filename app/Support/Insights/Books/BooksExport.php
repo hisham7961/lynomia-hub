@@ -27,7 +27,7 @@ final class BooksExport
         if ($s['state'] !== 'ok') return null;
         $rows = array_map(fn ($l) => [$l['code'], $l['label'], ...array_map(fn ($c) => $l['amounts'][$c] ?? null, array_keys($s['columns'])), $l['note']], $s['lines']);
 
-        return self::send($b, BooksScreen::STATEMENTS[$kind][0], $kind, $company, $s, ['الرمز', 'البند', ...array_values($s['columns']), 'ملاحظة'], $rows, count($rows));
+        return self::send($b, (string) (BooksScreen::named($b, $kind)[0] ?? $s['label']), $kind, $company, $s, ['الرمز', 'البند', ...array_values($s['columns']), 'ملاحظة'], $rows, count($rows));
     }
 
     public static function aging(Books $b, string $side, string $day, string $company): ?Response

@@ -109,6 +109,7 @@
 
 {{-- ٤: القوائم --}}
 <nav class="dfr-books" aria-label="القوائم">@foreach (\App\Support\Insights\Books\BooksScreen::statements($books) as $k => [$n, $ask])<a href="{{ route('companybooks.statement', ['kind' => $k] + $keep) }}"><b>{{ $n }}</b><small>{{ $ask }}</small></a>@endforeach
+    @if (\App\Support\Metrics\Books\Kinds\GivenKinds::on($f['company']))<a href="{{ route('companybooks.kinds', ['company' => $f['company']]) }}"><b>تصنيف الحسابات</b><small>فيمَ صُرف كلُّ حساب، وممَّ جاء</small></a>@endif
     @if (\App\Support\Platform\CompanyFeatures::on(\App\Support\Insights\Books\Audit\BooksAudit::FEATURE, $f['company']))<a href="{{ route('companybooks.audit', ['company' => $f['company']]) }}"><b>تدقيق الدفاتر</b><small>ما الذي لا يوافق بعضُه بعضاً</small></a>@endif
     @if (\App\Support\Platform\CompanyFeatures::on(\App\Support\Insights\Changes\ChangeCatalogue::FEATURE, $f['company']))<a href="{{ route('companychanges.index', ['company' => $f['company']]) }}"><b>ما تغيّر</b><small>هامشٌ ومصروفٌ ودفعاتٌ خرجت عن المعتاد</small></a>@endif</nav>
 

@@ -11,6 +11,7 @@ use App\Support\Metrics\Commerce\PerRequest;
 use App\Support\Sources\MirrorScope;
 
 /**
+use App\Support\Platform\CompanyFeatures;
  * **كلُّ تقارير Hub في كتالوجٍ واحد** — القائمُ بمساره وحارسه، وما يُقرأ من أودو بمحرّكه.
  *
  * لا صلاحيةَ جديدةَ هنا: التقريرُ يظهر لمن تفتح له شاشتُه، وغيرُه لا يُذكر له اسمُه (`find` تعيد null للمجهول والمحجوب سواءً).
@@ -93,8 +94,8 @@ final class ReportCatalogue
         // شركاتُ كلِّ مجالٍ مرّةً لا لكلِّ تقرير
         $has = $out = [];
         foreach (self::runnable() as $k => $d) {
-            $has[(string) $d->area] ??= self::hasCompany($u, $d);
-            if ($has[(string) $d->area] && self::shows($u, $d)) $out[$k] = $d;
+            $has[$d->area . $d->feature] ??= self::hasCompany($u, $d);
+            if ($has[$d->area . $d->feature] && self::shows($u, $d)) $out[$k] = $d;
         }
 
         return $out;
@@ -111,7 +112,7 @@ final class ReportCatalogue
         return PerRequest::once("reports:{$u->id}:" . md5((string) json_encode([$u->role, $u->companies])), function () use ($u) {
             $of = $out = [];
             foreach (self::runnable() as $k => $d) {
-                if (self::shows($u, $d) && ($of[(string) $d->area] ??= self::companies($u, $d)) !== []) $out[$k] = $of[(string) $d->area];
+                if (self::shows($u, $d) && ($of[$d->area . $d->feature] ??= self::companies($u, $d)) !== []) $out[$k] = $of[$d->area . $d->feature];
             }
 
             return $out;
@@ -164,7 +165,7 @@ final class ReportCatalogue
     /** الشركاتُ التي يُقرأ لها هذا التقرير @return array<string, string> */
     public static function companies(User $u, ReportDefinition $d): array
     {
-        return match ($d->area) {
+        $all = match ($d->area) {
             'books' => BooksScreen::companies($u),
             'stock' => StockScreen::companies($u),
             'sales' => SalesScreen::companies($u),
@@ -177,12 +178,16 @@ final class ReportCatalogue
         return self::shows($u, $d) && self::hasCompany($u, $d);
     }
 
+
+        return $d->feature === null ? $all : array_intersect_key($all, array_flip(CompanyFeatures::onlyEnabled($d->feature, array_map('strval', array_keys($all)))));
     private static function hasCompany(User $u, ReportDefinition $d): bool
     {
-        return ($d->area === 'sales' ? MirrorScope::hubCompanies($u) : MirrorScope::areaCompanies((string) $d->area, $u)) !== [];
+        $all = $d->area === 'sales' ? MirrorScope::hubCompanies($u) : MirrorScope::areaCompanies((string) $d->area, $u);
+
+        return ($d->feature === null ? $all : CompanyFeatures::onlyEnabled($d->feature, $all)) !== [];
     }
 
-    /** ما يكشف رصيدَ البنوك أو أسماءَ العملاء لا يُعرض على من حُجبا عنه */
+    /** ما يكشف رصيدَ البنوك أو التكلفةَ أو أسماءَ العملاء لا يُعرض على من حُجبا عنه */
     private static function shows(User $u, ReportDefinition $d): bool
     {
         return (! $d->cash || Books::seesCash($u)) && (! $d->names || MirrorScope::seesCustomers($u));

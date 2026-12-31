@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Http\Controllers\Web\AccountKindsController;
 use App\Http\Controllers\Web\BooksAuditController;
 use App\Http\Controllers\Web\CompanyChangesController;
 use App\Http\Controllers\Web\CompanyCustomersController;
@@ -22,6 +23,8 @@ use App\Support\Platform\Api;
 use App\Support\Sources\MirrorScope;
 use App\Support\Sources\SourceMonths;
 use App\Support\Sources\SourceQuality;
+use App\Support\Metrics\Books\Kinds\GivenKinds;
+use App\Support\Metrics\Books\Kinds\KindList;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
 

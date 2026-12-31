@@ -84,6 +84,7 @@ final class Exceptions
         'من مرآة أودو وحدَها، لا من حقول الوحدات، وبابُها حقُّ المبالغ والكميّات (`MirrorScope`)' => [
             'companysales.classes', 'companybooks.export', 'companycustomers.index', 'companycustomers.records', 'companystock.index',
             'mobile.ops.sales', 'mobile.ops.customers', 'mobile.ops.customers.list', 'mobile.ops.stock',
+            'companybooks.kinds', 'mobile.ops.books.kinds', 'sources.months', 'mobile.ops.sources.months', 'companybooks.finding', 'mobile.ops.books.audit.finding', 'companychanges.show',
         ],
         'حساباتُ المزوّدين وما قُرئ منها: من جداول المحرّك وبياناته، لا من حقول وحدة' => [
             'connect.index', 'connect.catalogue', 'connect.provider', 'connect.account', 'connect.source',

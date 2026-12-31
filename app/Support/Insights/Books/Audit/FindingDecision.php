@@ -48,7 +48,8 @@ final class FindingDecision
         };
     }
 
-    private static function reads(User $u): bool
+    /** يحرّر القيودَ بلا موافقةٍ مسبقة */
+    public static function reads(User $u): bool
     {
         return hub_can($u, 'entries', 'e') && ! hub_needs_approval($u, 'entries', 'e');
     }
