@@ -2,18 +2,15 @@
 
 namespace App\Support\Ai\Sources;
 
-use Illuminate\Http\Client\Response;
-use Illuminate\Support\Facades\Http;
+use App\Support\Research\Way\Door;
 
 /**
  * **زائرُ موقع المشروع** — «يدخل الرابط ويشوف المشروع» (docs/ai-hub/47 §العمود ج).
  *
  * يقرأ الصفحةَ الرئيسيّة وحتى `ai.sources_site_pages` صفحةً داخليّةً من روابطها **على النطاق نفسِه**،
  * ويستخرج العنوانَ والوصفَ والعناوينَ والنصَّ المرئيّ، ويسجّل الصفحاتِ المعطوبة. وبحرّاسٍ لا تُتجاوز:
- *  - **كلُّ طلبٍ يمرّ بـ`hub_outbound_ok`** (لا عناوينَ خاصّةً ولا داخليّة — SSRF)، ويُثبَّت على العنوان
- *    المُجاز (`hub_resolve_pin`) فلا يتقلّب DNS بين الفحص والاتصال.
- *  - **لا اتّباعَ آليّاً للتحويل:** يُتبَع يدوياً ثلاثَ قفزاتٍ على الأكثر، كلٌّ منها يُعاد فحصُها،
- *    وعلى النطاق نفسِه (أو `www.` منه) وحدَه.
+ *  - **كلُّ طلبٍ من بابٍ واحد (`Door`)**: لا عناوينَ خاصّةً ولا داخليّة (SSRF) في أيِّ قفزة، والسقفُ يُقطع عنده التنزيل، ولكلِّ زيارةٍ سطر.
+ *  - **التحويلُ** ثلاثُ قفزاتٍ على الأكثر، وعلى النطاق نفسِه (أو `www.` منه) وحدَه.
  *  - **`robots.txt` محترَم** (`RobotsRules`)، و`text/html` وحدَه، وحجمٌ محدود، ومهلةٌ قصيرة.
  *  - **وعنوانٌ كتبه إنسانٌ ليس لمشروعٍ لنا** يُقرأ بـ`strict`: لا عنوانَ داخليّاً ولو أُجيز لمراقبة خوادمنا، ولا منفذَ غيرُ
  *    منفذ الويب، وكلُّ قفزةٍ تُسأل عنها قواعدُ الموقع، وما جاوز الحدَّ يُقطع ولا يُقرأ بعضُه.
@@ -92,76 +89,18 @@ final class SiteReader
      */
     public static function fetch(string $url, string $host, bool $strict = false, ?RobotsRules $rules = null): array
     {
-        $t0 = microtime(true);
-        for ($hop = 0; $hop <= self::MAX_REDIRECTS; $hop++) {
-            if (! self::sameSite((string) parse_url($url, PHP_URL_HOST), $host)) return self::miss($url, null, 'OFFSITE_REDIRECT', $t0);
-            if ($rules !== null && ! $rules->allows($url)) return self::miss($url, null, 'ROBOTS', $t0);
-            // وبـ`strict` لا تطول القراءةُ كلُّها بقفزاتها عن ضعف المهلة
-            $res = self::once($url, 'text/html', $strict ? max(1, min(self::TIMEOUT, (int) ceil(2 * self::TIMEOUT - (microtime(true) - $t0)))) : self::TIMEOUT, $strict);
-            if (is_string($res)) return self::miss($url, null, $res, $t0);
+        // وبـ`strict` لا تطول القراءةُ كلُّها بقفزاتها عن ضعف المهلة، والمقطوعُ عند السقف لا يُقارَن بعضُه
+        $r = Door::get($url, $strict ? 'watched_page' : 'project_site', self::UA, self::MAX_BYTES, $strict ? 2 * self::TIMEOUT : self::TIMEOUT, self::MAX_REDIRECTS, fn (string $h) => self::sameSite($h, $host),
+            barred: $rules === null ? null : fn (string $at) => $rules->allows($at) ? null : 'ROBOTS', strange: $strict);
+        $error = match (true) {
+            ! $r['ok'] => $r['error'],
+            ! str_contains($r['type'], 'text/html') => 'NOT_HTML',
+            $strict && $r['cut'] => 'TOO_BIG',
+            default => null,
+        };
 
-            $status = $res->status();
-            if ($status >= 300 && $status < 400 && ($loc = (string) $res->header('Location')) !== '') {
-                $to = self::absolute($loc, $url);
-                if ($to === null) return self::miss($loc, $status, 'BAD_REDIRECT', $t0);
-                $url = $to;
-                continue;
-            }
-            if ($status >= 400) return self::miss($url, $status, 'HTTP_' . $status, $t0);
-            $type = strtolower((string) $res->header('Content-Type'));
-            if (! str_contains($type, 'text/html')) return self::miss($url, $status, 'NOT_HTML', $t0);
-
-            $body = $strict ? self::unpack((string) $res->body(), strtolower((string) $res->header('Content-Encoding'))) : (string) $res->body();
-            if ($body === null) return self::miss($url, $status, 'NOT_HTML', $t0);
-            if (strlen($body) > self::MAX_BYTES) {
-                if ($strict) return self::miss($url, $status, 'TOO_BIG', $t0);
-                $body = substr($body, 0, self::MAX_BYTES);
-            }
-
-            return ['html' => self::utf8($body, $type), 'url' => $url, 'status' => $status, 'error' => null,
-                'row' => ['url' => $url, 'status' => $status, 'ms' => (int) round((microtime(true) - $t0) * 1000)]];
-        }
-
-        return self::miss($url, null, 'TOO_MANY_REDIRECTS', $t0);
-    }
-
-    /** قفزةٌ واحدة: تُفحص وتُثبَّت على عنوانها، ولا تتبع تحويلاً. نصٌّ = لماذا تعذّرت */
-    private static function once(string $url, string $accept, int $timeout, bool $strict): Response|string
-    {
-        if ($strict && ! in_array(parse_url($url, PHP_URL_PORT), [null, 80, 443], true)) return 'OUTBOUND_BLOCKED';
-        $gate = hub_outbound_ok($url, $strict);
-        if (! $gate['ok']) return 'OUTBOUND_BLOCKED';
-        $big = false;
-        $options = ['allow_redirects' => false, 'curl' => hub_resolve_pin($url, $gate['ip'])];
-        // يُقطع ما جاوز الحدَّ أثناء نزوله، ويُطلب بلا ضغطٍ ولا يُفكّ: ملفٌّ صغيرٌ لا يصير كبيراً عندنا
-        if ($strict) {
-            $options['decode_content'] = false;
-            $options['curl'] += [CURLOPT_NOPROGRESS => false, CURLOPT_XFERINFOFUNCTION => function ($c, $size, $got) use (&$big) {
-                return (int) ($big = $big || $size > self::MAX_BYTES || $got > self::MAX_BYTES);
-            }];
-        }
-        try {
-            return Http::withOptions($options)->timeout($timeout)
-                ->withHeaders(['User-Agent' => self::UA, 'Accept' => $accept] + ($strict ? ['Accept-Encoding' => 'identity'] : []))->get($url);
-        } catch (\Throwable) {
-            return $big ? 'TOO_BIG' : 'CONNECT';
-        }
-    }
-
-    /** ما جاء مضغوطاً مع أنّا طلبناه بلا ضغط: يُفكّ حتى يجاوز الحدَّ ويقف. null = ضغطٌ لا نعرفه أو ملفٌّ معطوب */
-    private static function unpack(string $body, string $as): ?string
-    {
-        if ($as === '' || $as === 'identity') return $body;
-        $z = in_array($as, ['gzip', 'x-gzip', 'deflate'], true) ? inflate_init($as === 'deflate' ? ZLIB_ENCODING_DEFLATE : ZLIB_ENCODING_GZIP) : false;
-        $out = '';
-        foreach ($z === false ? [] : str_split($body, 8192) as $part) {
-            $more = @inflate_add($z, $part);
-            if ($more === false) return null;
-            $out .= $more;
-            if (strlen($out) > self::MAX_BYTES) break;
-        }
-
-        return $z === false ? null : $out;
+        return ['html' => $error === null ? self::utf8($r['body'], $r['type']) : null, 'url' => $r['url'], 'status' => $r['status'], 'error' => $error,
+            'row' => ['url' => $r['url'], 'status' => $r['status']] + ($error === null ? [] : ['error' => $error]) + ['ms' => $r['ms']] + ($r['cut'] ? ['cut' => true] : [])];
     }
 
     /** بترميز UTF-8 كما أعلنه الردُّ أو الصفحة. صفحاتٌ عربيةٌ قديمة ما زالت بـwindows-1256 */
@@ -196,7 +135,7 @@ final class SiteReader
         foreach ($a[1] ?? [] as $href) {
             if (preg_match('#^(mailto|tel|javascript|data):#i', $href)) continue;
             if (preg_match('#\.(jpe?g|png|gif|svg|webp|pdf|zip|rar|mp4|mp3|css|js|ico|xml)(\?|$)#i', $href)) continue;
-            $abs = self::absolute($href, $base);
+            $abs = Door::absolute($href, $base);
             if ($abs !== null && self::sameSite((string) parse_url($abs, PHP_URL_HOST), strtolower((string) parse_url($base, PHP_URL_HOST)))) {
                 $links[self::key($abs)] = $abs;
             }
@@ -224,25 +163,13 @@ final class SiteReader
      */
     public static function robots(string $url, bool $strict = false): RobotsRules
     {
-        $at = parse_url($url, PHP_URL_SCHEME) . '://' . parse_url($url, PHP_URL_HOST) . (($port = parse_url($url, PHP_URL_PORT)) ? ':' . $port : '') . '/robots.txt';
         $host = (string) parse_url($url, PHP_URL_HOST);
-        $no = fn (string $why) => $strict ? RobotsRules::unread($why) : RobotsRules::none();
-        for ($hop = 0; $hop <= self::MAX_REDIRECTS; $hop++) {
-            $res = self::once($at, 'text/plain', 5, $strict);
-            if (is_string($res)) return $no($res);
-            $status = $res->status();
-            if ($status >= 300 && $status < 400) {
-                $to = self::absolute((string) $res->header('Location'), $at);
-                if ($to === null || ! self::sameSite((string) parse_url($to, PHP_URL_HOST), $host)) return $no('HTTP_' . $status);
-                $at = $to;
-                continue;
-            }
-            if ($res->successful()) return RobotsRules::of((string) $res->body(), self::UA);
+        $at = parse_url($url, PHP_URL_SCHEME) . '://' . $host . (($port = parse_url($url, PHP_URL_PORT)) ? ':' . $port : '') . '/robots.txt';
+        $r = Door::get($at, $strict ? 'watched_robots' : 'project_robots', self::UA, RobotsRules::MAX_BYTES, 5, self::MAX_REDIRECTS, fn (string $h) => self::sameSite($h, $host), 'text/plain', strange: $strict);
+        if ($r['ok']) return RobotsRules::of($r['body'], self::UA);
+        $none = str_starts_with((string) $r['error'], 'HTTP_4') && ! in_array($r['status'], [401, 403, 429], true);
 
-            return in_array($status, [401, 403, 429], true) || $status >= 500 ? $no('HTTP_' . $status) : RobotsRules::none();
-        }
-
-        return $no('TOO_MANY_REDIRECTS');
+        return $strict && ! $none ? RobotsRules::unread((string) $r['error']) : RobotsRules::none();
     }
 
     /** النطاقُ نفسُه أو `www.` منه/إليه — لا نطاقاتٌ فرعيّةٌ أخرى ولا غريبة */
@@ -251,27 +178,6 @@ final class SiteReader
         $n = fn (string $h) => preg_replace('/^www\./', '', strtolower($h));
 
         return $a !== '' && $n($a) === $n($b);
-    }
-
-    private static function absolute(string $href, string $base): ?string
-    {
-        $href = trim(html_entity_decode($href, ENT_QUOTES | ENT_HTML5, 'UTF-8'));
-        if ($href === '') return null;
-        if (preg_match('#^https?://#i', $href)) return $href;
-        if (str_starts_with($href, '//')) return (parse_url($base, PHP_URL_SCHEME) ?: 'https') . ':' . $href;
-
-        $scheme = parse_url($base, PHP_URL_SCHEME) ?: 'https';
-        $host = parse_url($base, PHP_URL_HOST);
-        if (! $host) return null;
-        $port = parse_url($base, PHP_URL_PORT);
-        $root = $scheme . '://' . $host . ($port ? ':' . $port : '');
-        if (str_starts_with($href, '/')) return $root . $href;
-        if (str_starts_with($href, '?')) return $root . ((string) parse_url($base, PHP_URL_PATH) ?: '/') . $href;
-
-        $dir = rtrim(str_contains((string) parse_url($base, PHP_URL_PATH), '/')
-            ? substr((string) parse_url($base, PHP_URL_PATH), 0, strrpos((string) parse_url($base, PHP_URL_PATH), '/') + 1) : '/', '/') . '/';
-
-        return $root . $dir . ltrim($href, './');
     }
 
     /** مفتاحُ الصفحة: بلا الجزء (#) وبلا الشرطة الأخيرة */
@@ -288,12 +194,6 @@ final class SiteReader
             . ($p['description'] !== '' ? $p['description'] . "\n" : '')
             . ($p['headings'] !== [] ? '• ' . implode(' • ', array_slice($p['headings'], 0, 12)) . "\n" : '')
             . $p['text'];
-    }
-
-    private static function miss(string $url, ?int $status, string $error, float $t0): array
-    {
-        return ['html' => null, 'url' => $url, 'status' => $status, 'error' => $error,
-            'row' => ['url' => $url, 'status' => $status, 'error' => $error, 'ms' => (int) round((microtime(true) - $t0) * 1000)]];
     }
 
     private static function fail(string $error): array

@@ -26,6 +26,7 @@ final class UndeclaredColumns
         ],
         'updates' => ['submitted_at' => ['workDate']],
         'vault' => ['rotated_at' => ['secret']],
+        'websites' => ['site_host' => ['url'], 'host_key' => ['url']],
         'visits' => ['territory_id' => ['hcpId']],
         'assets' => ['specs' => ['type']],
         'endpoints' => ['public_key' => ['pubkeyFp'], 'hw' => ['assets' => ['serial']]],

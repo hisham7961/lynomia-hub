@@ -107,6 +107,8 @@ final class AskContext
     private array $trusted = [];
     private array $sources = [];
     private array $blocks  = [];
+    /** @var array<int, list<array<string, mixed>>> بِمَ رُشّحت كلُّ قراءة: لرابط ما يُعرض، لا للنموذج */
+    private array $filters = [];
     private array $drops   = [];
     private int $chars     = 0;
     private int $rows      = 0;
@@ -270,13 +272,19 @@ final class AskContext
         ] + ($omitted === [] ? [] : [
             // **حقولٌ لها قيمٌ لم تُسلَّم** — تُسمّى، فلا يقول النموذجُ «لا قيمةَ» عمّا لم يَرَه
             'fields_omitted' => array_keys($omitted),
+            // والعددُ ممّا يراه السائلُ وحدَه: المحجوبُ عنه لم تُسلّمه الأداةُ فلا يُعدّ (C-015)
+            'fields_left' => count($omitted),
+            'partial' => true,
         ]) + ($registered ? ['seen' => (array) ($result['seen'] ?? []), 'measured' => $figures] : []);
 
         // الملاحظةُ نصُّ الأداةِ لا قيمةُ حقل: تُطمَس وتُحيَّد كغيرِها، وسقفُها أوسعُ من سقفِ القيمة
         $note = $registered && is_string($result['note'] ?? null)
             ? mb_substr(self::neutralize(Redactor::text($result['note'])), 0, self::MAX_NOTE_CHARS) : null;
+        $this->filters[$n] = array_values(array_filter((array) ($result['filters'] ?? []), 'is_array'));
         $this->blocks[] = ['source' => $n, 'rows' => $kept,
                            'count'  => $result['count'] ?? null]
+            + (is_string($result['by'] ?? null) && $result['by'] !== '' ? ['by' => (string) $this->clean($result['by'])] : [])
+            + (is_string($result['only'] ?? null) ? ['only' => (string) $this->clean($result['only'])] : [])
             + ($registered ? ['measured' => $measured, 'note' => $note] : []);
         $this->chars += mb_strlen((string) $note);
         $this->rows += count($kept);
@@ -350,7 +358,7 @@ final class AskContext
     public function readings(): array
     {
         return array_map(fn (array $b) => ['tool' => $this->sources[$b['source']]['tool'], 'module' => $this->sources[$b['source']]['module'],
-            'complete' => $this->sources[$b['source']]['complete']] + $b, $this->blocks);
+            'complete' => $this->sources[$b['source']]['complete'], 'filters' => $this->filters[$b['source']] ?? []] + $b, $this->blocks);
     }
 
     /** @return list<array> المصادرُ كما سجّلها الخادم — لا كما قال النموذج */

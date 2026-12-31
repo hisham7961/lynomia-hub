@@ -5,6 +5,7 @@ namespace App\Support\Ops;
 use App\Http\Controllers\Web\RoleController;
 use App\Models\RecordVersion;
 use App\Models\Setting;
+use App\Support\Fabric\Keep\FactsReturn;
 use App\Support\Platform\Modules\VersionRestore;
 use App\Support\Workforce\PayrollMonth;
 use Illuminate\Database\Eloquent\Model;
@@ -19,6 +20,7 @@ use Illuminate\Support\Facades\Schema;
  * - سطورُ القيد والمسيّر والعرض جزءٌ منه لا تاريخٌ له: تعود كما كانت، ولا يبقى معها ما كُتب بعدها فيُجمع المبلغُ مرّتين.
  * - سجلٌّ له نسخٌ أحدثُ ممّا عاد إليه يأخذ رقماً فوقها، فلا يُنسب ما يُكتب غداً إلى لقطةٍ كُتبت قبل الاستعادة.
  * - ومفتاحٌ أو جلسةٌ على هذا الخادم تبقى كما هي الآن: ما أُبطل بعد النسخة لا تُعيده استعادةٌ إلى العمل. وما أُوقف كذلك (`BackupStopped`).
+ * - وحقائقُ المصادر يشير بعضُها إلى بعض فتعود معاً، ومن نُسي بعدها يبقى منسيّاً (`FactsReturn`).
  * - ونسخةٌ اعتُمدت بعدها (خطّةٌ أو إجراء) تبقى هي النافذة وحدَها.
  */
 final class BackupReturn
@@ -58,6 +60,8 @@ final class BackupReturn
         'push_tokens', 'account_activations', 'enrollment_tokens', 'endpoint_nonces', 'ip_rules',
         'client_memberships', 'user_company_grants',   // عضويّةٌ أُوقفت، وشركةٌ سُحبت
         'legal_entity_grants',   // ووصولٌ إلى ملفٍّ قانونيٍّ سُحب، أو أُعطي بعدها
+        // مفتاحُ مزوّدٍ سُحب، وعنوانُ رسائلَ أُغلق، ومضيفٌ رُفض، وحدُّ كلفةٍ أُنهي وما صُرف منه. والحسابُ مع مفتاحه: مفتاحُ متجرٍ لا يُرسَل إلى عنوان غيره
+        'connect_accounts', 'connect_secrets', 'connect_hooks', 'connect_hosts', 'connect_storages', 'connect_budgets', 'connect_spendings',
     ];
 
     /** ما يفتح الحسابَ أو يوسّع ما يراه */
@@ -78,6 +82,8 @@ final class BackupReturn
 
     private readonly BackupStopped $stopped;
 
+    private readonly FactsReturn $facts;
+
     /** @var array<string, int>|null معرّفاتُ حسابات النسخة */
     private ?array $people = null;
 
@@ -89,6 +95,7 @@ final class BackupReturn
         $known = $sealed !== [] && DB::table('audits')->where('hash', end($sealed))->exists();
         $this->sameChain = $sealed === [] || $known;
         $this->stopped = new BackupStopped($db, $known);
+        $this->facts = new FactsReturn((array) ($db['_tables'] ?? []), $known);
     }
 
     /**
@@ -100,10 +107,11 @@ final class BackupReturn
     public function ready(string $table, array $rows): array
     {
         if ($table === 'audit_chain' && $this->sameChain) return [];
-        if (in_array($table, self::AS_HERE, true)) return BackupRoom::notHere($table, $rows);
+        if (in_array($table, self::AS_HERE, true)) return BackupRoom::notHere($table, $this->stopped->keep($table, $rows));
         if (empty($this->db['_meta']['columns'])) $rows = self::derived($table, $rows);
         $rows = $this->stopped->keep($table, $rows);
-        $this->room->make($table, $rows);
+        if (FactsReturn::holds($table)) $this->facts->begin();
+        else $this->room->make($table, $rows);
 
         return $rows;
     }
@@ -214,7 +222,8 @@ final class BackupReturn
         $this->numberAboveLater();
         $this->oneInForce();
         $this->oneOfEachSeed();
-        array_push($this->notes, ...$this->stopped->said());
+        $this->facts->settle();
+        array_push($this->notes, ...$this->stopped->said(), ...$this->facts->notes);
         $this->sayWhatMoved();
         if (! $truncate) return;
 

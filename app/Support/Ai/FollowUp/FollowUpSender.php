@@ -42,12 +42,15 @@ final class FollowUpSender
             $u = User::query()->find((string) $uid);
             if (! $u instanceof User || hub_is_client($u) || (string) $u->status !== 'نشط') continue;
             if (! self::workday($u)) continue;
+            // ما سُحب عنه مصدرُه لا يُرسل إليه نصُّه، ولا يُسأل عمّا لا يقرؤه ولا يُصعَّد به
+            $list = $list->filter(fn (AiCommitment $c) => CommitmentsElsewhere::reads($u, $c));
+            if ($list->isEmpty()) continue;
             if (self::sentToday((string) $uid) >= FollowUp::MAX_PER_DAY) continue;
             if ($dry) { $out['users']++; $out['asked'] += $list->count(); continue; }
 
             $first = $list->values()[0];   // الأقربُ موعداً — المجموعةُ مرتّبةٌ بالاستعلام (due_on ثم id)
-            $text = '🤖 متابعة من مساعد Hub: ذكرتَ في تقرير ' . $first->said_on->toDateString()
-                . ' أنّك ستعمل على «' . Str::limit((string) $first->what, 120) . '» — ماذا حدث؟'
+            $text = '🤖 متابعة من مساعد Hub: ' . ($first->source_module === 'meetings' ? 'أُسند إليك ' : 'ذكرتَ ') . CommitmentsElsewhere::where($u, $first)['said'] . ' ' . $first->said_on->toDateString()
+                . ($first->source_module === 'meetings' ? ' العملُ على «' : ' أنّك ستعمل على «') . Str::limit((string) $first->what, 120) . '» — ماذا حدث؟'
                 . ($list->count() > 1 ? ' ولديك ' . ($list->count() - 1) . ' التزاماتٌ أخرى تنتظر ردّك.' : '')
                 . ' ردّ بنقرةٍ من صفحة «متابعاتي».';
             $n = hub_notify((string) $uid, self::KIND, $text);

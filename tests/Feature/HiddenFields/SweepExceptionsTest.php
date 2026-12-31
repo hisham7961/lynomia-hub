@@ -23,7 +23,10 @@ class SweepExceptionsTest extends TestCase
         $opened = [...Exceptions::closed(), ...Exceptions::silent(), ...array_merge(...array_values(Exceptions::SKIPPED))];
         $this->assertSame($opened, array_values(array_unique($opened)), 'بابٌ في موضعين: لا يُفتح ولا يقول شيئاً معاً');
         $this->assertSame([], array_values(array_diff([...$opened, ...array_keys(Exceptions::gates()), ...array_keys(Exceptions::owed())], $doors)), 'أبوابٌ لم تعد موجودة');
-        $this->assertSame([], array_values(array_intersect($opened, [...array_keys(Exceptions::gates()), ...array_keys(Exceptions::owed())])));
+        // وبابٌ لا يتغيّر بالمزروع قد يُغلَق بحجب أصله: صفحةُ التحسين تُغلَق بحال مهمّته، ولا تعرض من المزروع شيئاً
+        $shut = array_values(array_diff($opened, Exceptions::silent()));
+        $this->assertSame([], array_values(array_intersect($shut, array_keys(Exceptions::gates()))));
+        $this->assertSame([], array_values(array_intersect($opened, array_keys(Exceptions::owed()))));
 
         $why = [...array_keys(Exceptions::SKIPPED), ...array_keys(Exceptions::CLOSED), ...array_keys(Exceptions::SILENT), ...array_column(Exceptions::GATES, 0), ...array_keys(Exceptions::OWED)];
         foreach ($why as $reason) $this->assertGreaterThan(8, mb_strlen(trim((string) $reason)), "سببٌ لا يقول شيئاً: «{$reason}»");

@@ -378,7 +378,7 @@ final class AskTools
         $truncated = $rows->count() > self::MAX_ROWS;
         self::read($u, $module, $rows->take(self::MAX_ROWS)->pluck('id'), $fields);
 
-        return ['level' => self::askedBy($u, $module, $filters, $fields)] + self::ok('hub_list', $module,
+        return ['level' => self::askedBy($u, $module, $filters, $fields), 'filters' => $filters] + self::ok('hub_list', $module,
             self::project($rows->take(self::MAX_ROWS), $fields), $truncated);
     }
 
@@ -440,8 +440,24 @@ final class AskTools
         $r = self::ok('hub_count', $module, []);
         $r['count'] = (int) $q->count();
         $r['level'] = self::askedBy($u, $module, $filters, $fields);
+        $r['by'] = self::spell($filters, $def);
+        $r['filters'] = $filters;
 
         return $r;
+    }
+
+    /**
+     * بِمَ رُشِّح العدُّ، بأسماء حقوله: «الحالة = نشط». يُكتب تحت بطاقة الرقم (`AskBlocks`) فلا يُقرأ عددٌ ضُيِّق على أنه الكل
+     *
+     * @param  list<array{field:string, op:string, value:string}>  $filters
+     */
+    public static function spell(array $filters, array $def): string
+    {
+        $labels = array_column((array) ($def['fields'] ?? []), 'label', 'key');
+        $ops = ['eq' => '=', 'ne' => 'غير', 'contains' => 'يحوي', 'gt' => 'أكبر من', 'lt' => 'أقل من'];
+
+        return implode('، ', array_map(fn (array $f) => ($labels[$f['field']] ?? 'المعرّف') . ' ' . $ops[$f['op']] . ' «'
+            . (Str::isUuid($f['value']) ? 'سجلّ محدّد' : self::clip(Redactor::text($f['value']), 60)) . '»', $filters));
     }
 
     /**
@@ -577,7 +593,8 @@ final class AskTools
         $rows = [];
         foreach ($all as $sig) {
             if (isset($hide[$sig['key'] ?? ''])) continue;
-            if ($module !== null && ($sig['module'] ?? null) !== $module) continue;
+            // وملاحظةُ الدفاتر موضوعُها شركة، وتُسأل عنها بوحدات المال التي بُنيت عليها
+            if ($module !== null && ($sig['module'] ?? null) !== $module && ! in_array($module, $sig['areas'] ?? [], true)) continue;
             $rows[] = [
                 'id'       => (string) ($sig['record_id'] ?? ''),
                 'module'   => (string) ($sig['module'] ?? ''),
@@ -812,6 +829,10 @@ final class AskTools
             $k = (string) ($f['key'] ?? '');
             if ($k === '') continue;
             $map[$k] = (string) ($f['col'] ?? $k);
+        }
+        // الصفُّ يُقصّ بعد حقولٍ معدودة: عملتُه تُقدَّم كي لا يصل مبلغُه بلا عملة
+        if (isset($map['currency']) && array_search('currency', array_keys($map), true) >= AskContext::MAX_FIELDS_PER_ROW) {
+            $map = array_slice($map, 0, 3, true) + ['currency' => $map['currency']] + $map;
         }
 
         return $map;

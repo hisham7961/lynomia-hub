@@ -34,6 +34,9 @@ class NotificationLink
         'compliance.board' => ['compliance', ['company', 'tab']],
         'companycustomers.index' => ['customers', ['company', 'segment']],
         'companyoutlook.index' => ['outlook', ['company', 'basis', 'part', 'sales', 'price', 'delay', 'expense', 'once']],
+        'connect.index' => ['connect', ['company']],
+        'storesales.index' => ['store_sales', ['company', 'period', 'from', 'to', 'source']],
+        'sourcereview.index' => ['source_review', ['company', 'tab', 'kind', 'show']],
         'market.index' => ['market', ['company']],
         'market.pages' => ['market_pages', ['company']],
         'markets.index' => ['markets', ['company']],
@@ -46,7 +49,7 @@ class NotificationLink
     private const REPORT = 'report';
 
     /** بابُ كلِّ شاشة (`MirrorAudience`): إشعارٌ يسمّي عميلاً لا يُقرأ بباب المبيعات وحدَه */
-    private const AUDIENCE = ['sales' => 'sales', 'stock' => 'supply', 'stock_item' => 'supply', 'customers' => 'customers', 'books' => 'books', 'market' => 'market', 'market_pages' => 'market', 'rival' => 'market', 'markets' => 'market', 'market_entry' => 'market', 'presence' => 'presence', 'value' => 'value', 'improvement' => 'value', 'processes' => 'value', 'process' => 'value'];
+    private const AUDIENCE = ['sales' => 'sales', 'stock' => 'supply', 'stock_item' => 'supply', 'customers' => 'customers', 'books' => 'books', 'connect' => 'connect', 'store_sales' => 'fabric', 'source_review' => 'fabric', 'market' => 'market', 'market_pages' => 'market', 'rival' => 'market', 'markets' => 'market', 'market_entry' => 'market', 'presence' => 'presence', 'value' => 'value', 'improvement' => 'value', 'processes' => 'value', 'process' => 'value'];
 
     /** شاشاتُ ما له شركةٌ واحدةٌ في صفِّه، ومعرّفُه في رابطه */
     private const OWNED = ['plan' => \App\Models\Strategy\Plan::class, 'workforce' => \App\Models\AiDeployment::class];
@@ -91,6 +94,8 @@ class NotificationLink
         }
         // صفحةُ خطةٍ استراتيجية: معرّفُها في المسار
         if (preg_match('#^' . preg_quote((string) parse_url(route('strategy.index'), PHP_URL_PATH), '#') . '/([0-9a-f-]{36})$#', (string) ($url['path'] ?? ''), $m)) return ['name' => 'plan', 'params' => ['id' => $m[1]]];
+        // وحسابٌ في «الموصلات» أو مصدرٌ منه
+        if (preg_match('#^' . preg_quote((string) parse_url(route('connect.index'), PHP_URL_PATH), '#') . '/(account|source)s/([0-9a-f-]{36})$#', (string) ($url['path'] ?? ''), $m)) return ['name' => "connect_{$m[1]}", 'params' => ['id' => $m[2]]];
         // وصفحةُ موظفٍ رقمي (شروطُه التي تنتظر الموافقة)
         if (preg_match('#^' . preg_quote((string) parse_url(route('ai.workforce'), PHP_URL_PATH), '#') . '/([0-9a-f-]{36})$#', (string) ($url['path'] ?? ''), $m)) return ['name' => 'workforce', 'params' => ['id' => $m[1]]];
         // صفحةُ منافسٍ أو سوقٍ أو تحسين: معرّفُه في المسار، والشركةُ في الرابط
@@ -190,6 +195,7 @@ class NotificationLink
         }
         // ما كُتب عن الخاصّ من ملفِّ الكيان (نهايةُ ولاية) لمن يقرأ الخاصَّ اليوم
         if ($s['name'] === 'law_entity') return ! in_array($s['params']['id'], $once->of('law.private', fn () => EntityScope::privateIds($u)), true);
+        if (str_starts_with($s['name'], 'connect_')) return ! \App\Support\Connect\Life\Keepers::mayRead($u, substr($s['name'], 8), $s['params']['id']);
         if ($s['name'] === 'compliance') return $company !== null && ! isset($once->of('compliance', fn () => \App\Support\Insights\Duties\DutyScreen::companies($u))[$company]);
         // وخبرُ سعر منافسٍ لا يقرؤه من حُجبت عنه أسعارُهم بعد أن أُبلغ
         if ($s['name'] === 'rival' && ! \App\Support\Insights\Strategy\Market\RivalBook::seesPrices($u)) return true;

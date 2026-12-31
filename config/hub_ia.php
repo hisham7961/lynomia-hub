@@ -313,6 +313,19 @@ return [
                         'key' => 'companysales', 'label' => 'مبيعات الشركة', 'icon' => '🧾',
                         'route_prefix' => 'companysales', 'routes' => ['companysales.index', 'companysales.evidence', 'companysales.classes'],
                         'synonyms' => ['sales', 'مبيعات', 'مبيعات الشركة', 'المبيعات المؤكدة', 'المفوتر', 'company sales', 'odoo sales']],
+                    // ما طلبه العملاء في المتاجر المتصلة، ومراجعةُ ما بين المصادر — لمن فُعّلت لشركته
+                    ['type' => 'center', 'route' => 'storesales.index', 'guard' => 'store_sales', 'importance' => 'secondary',
+                        'key' => 'storesales', 'label' => 'المطلوب في المتاجر', 'icon' => '🛒',
+                        'route_prefix' => 'storesales', 'routes' => ['storesales.index'],
+                        'synonyms' => ['متجر', 'متاجر', 'طلبات المتاجر', 'المطلوب', 'store orders', 'online orders', 'shopify sales']],
+                    ['type' => 'center', 'route' => 'sourcereview.index', 'guard' => 'source_review', 'importance' => 'secondary',
+                        'key' => 'sourcereview', 'label' => 'مراجعة المصادر', 'icon' => '🔗',
+                        'route_prefix' => 'sourcereview', 'routes' => ['sourcereview.index', 'sourcereview.case', 'sourcereview.record'],
+                        'synonyms' => ['ربط الطلبات', 'ما لا يتفق', 'مطابقة المتاجر', 'مطابقة الدفعات', 'فروق المصادر', 'reconciliation', 'matching', 'identity']],
+                    ['type' => 'center', 'route' => 'sourcerules.index', 'guard' => 'owner', 'importance' => 'advanced',
+                        'key' => 'sourcerules', 'label' => 'قواعد المصادر', 'icon' => '📐',
+                        'route_prefix' => 'sourcerules', 'routes' => ['sourcerules.index'],
+                        'synonyms' => ['المتكلم المعتمد', 'مدة الحفظ', 'نسيان شخص', 'source authority', 'retention', 'forget']],
                     ['type' => 'center', 'route' => 'companybooks.index', 'guard' => 'company_books', 'importance' => 'secondary',
                         'key' => 'companybooks', 'label' => 'دفاتر الشركة', 'icon' => '📒',
                         'route_prefix' => 'companybooks', 'routes' => ['companybooks.index', 'companybooks.statement', 'companybooks.aging', 'companybooks.lines', 'companybooks.receipts'],
@@ -426,6 +439,13 @@ return [
                 ]],
                 'integrations' => ['label' => 'التكاملات والحوادث', 'order' => 4, 'destinations' => [
                     ['type' => 'module', 'module' => 'apis', 'importance' => 'secondary'],
+                    // المتجر والإعلان والدفع والشحن كما يقرؤها الهَب لشركاته. وأودو في «جودة المصادر»
+                    ['type' => 'center', 'route' => 'connect.index', 'guard' => 'connect', 'importance' => 'secondary',
+                        'key' => 'connect', 'label' => 'الموصلات', 'icon' => '🔌',
+                        // والثلاثةُ الأخيرةُ صفحاتٌ يعيدها فعل: ما جُرّب، وعنوانُ رسائلَ أو سرُّه يُعرض مرّة
+                        'route_prefix' => 'connect', 'routes' => ['connect.index', 'connect.catalogue', 'connect.provider', 'connect.account', 'connect.source', 'connect.back',
+                            'connect.account.test', 'connect.source.door', 'connect.source.door.secret'],
+                        'synonyms' => ['موصل', 'موصلات', 'ربط متجر', 'مصادر الشركة', 'connect', 'connectors', 'shopify', 'متجر', 'بوابة دفع', 'حساب إعلاني']],
                     // incidents بيتُه الأساسيّ هنا؛ يظهر منظوراً ثانويّاً في كتالوج الإدارة (center_relation)
                     ['type' => 'module', 'module' => 'incidents', 'importance' => 'secondary', 'center_relation' => ['administration']],
                 ]],

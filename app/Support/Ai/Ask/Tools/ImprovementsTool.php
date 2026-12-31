@@ -47,7 +47,7 @@ final class ImprovementsTool extends SectionTool
             $unit = $iso !== null ? 'currency' : (in_array(trim((string) $i['unit']), ['%', '٪'], true) ? 'percent' : 'quantity');
             foreach ($i['amounts'] as $kind => $amount) {
                 $days = $kind === 'expected' || $i['from'] === null || $i['to'] === null ? null : ['from' => $i['from'], 'to' => $i['to']];
-                $measured[] = new MeasuredValue(self::KINDS[$kind][0] . ' من «' . $i['name'] . '»', $amount, $unit, $iso, route('value.show', $i['id']), self::KINDS[$kind][1], $days, $days['to'] ?? null);
+                $measured[] = new MeasuredValue(self::KINDS[$kind][0] . ' من «' . $i['name'] . '»', $amount, $unit, $iso, route('value.show', $i['id']), self::KINDS[$kind][1], $days, $days['to'] ?? null, $kind === 'expected');
             }
         }
 

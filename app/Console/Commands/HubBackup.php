@@ -27,6 +27,7 @@ class HubBackup extends Command
         // قواعدُ وصولِ الوثائقِ على مستوى المورد (Permissions 360 · وثائق): حَوكمةٌ صريحةٌ
         // لا تُشتَقُّ من شيء — تُنسخ خاماً وإلا استُعيدت المنشأةُ بلا سماحاتِ/منعِ الوثائقِ الفردية.
         'document_access_rules',
+        'stock_minimums',   // حدٌّ أدنى كتبه إنسان: لا يعود من أودو
         'journal_lines', 'payroll_lines', 'attachments',
         'contract_signers', 'contract_events', 'contract_approval_steps',
         // سيرةُ كلِّ طلب: من قدّمه وحسمه وما رُفض من المحاولات — تاريخٌ لا يُشتَقّ
@@ -47,6 +48,12 @@ class HubBackup extends Command
         'odoo_companies', 'company_features', 'odoo_private_routes',
         // الموازنةُ المعتمدةُ بنسخها وشهورها، وحدُّ النقد، والتجاربُ المحفوظة: كتبها إنسانٌ ولا تُشتَقّ
         'budget_versions', 'budget_months', 'planning_cash_floors', 'planning_trials',
+        // المصادرُ الخارجية: الحسابُ وسرُّه المختوم ولمن كلُّ مصدر، ومن وافق على مضيفٍ ومن أوقف وما أُكِّد من قراءة
+        'connect_accounts', 'connect_sources', 'connect_secrets', 'connect_hosts', 'connect_storages', 'connect_changes', 'connect_evidence', 'connect_stops',
+        // وما يُقرأ منها وإلى أين قُرئ كاملاً (بجانب الحقائق التي قُرئت)، وما رُدّ وينتظر شخصاً، وما اعتُمد لكلفتها وصُرف
+        'connect_streams', 'connect_refused', 'connect_budgets', 'connect_spendings',
+        // وعنوانُ رسائله وسرُّه المختوم: بلا أيِّهما تُردّ رسائلُ المزوّد بعد الاستعادة
+        'connect_hooks',
         // قضيةُ القرار: خياراتُه وجولاتُه المجمَّدةُ عند الاعتماد ودليلُه وأوزانُ درجته — تاريخٌ لا يُشتَقّ
         'decision_rounds', 'decision_options', 'evidence_links', 'score_weights',
         // الموظفون الرقميون: نسخُ شروطهم المعتمدة وما نفّذوه وإيقافُهم — تاريخٌ وقرارٌ لا يُشتَقّان
@@ -232,6 +239,21 @@ class HubBackup extends Command
         // لا تعرف شركةً ولا غرضاً أصلاً (`AiUsage` تحقن بصماتٍ لا معرّفات).
         // وعدّادُ الفترةِ بلا سجلِّه رقمٌ بلا سند.
         'ai_policies', 'ai_budgets', 'ai_budget_periods', 'ai_usage_events',
+        // ما قالته المصادر: حالاتُه السابقةُ لا يعيدها مصدر، ولا ما دخل بملفّ. ومفاتيحُ البصمات: بلاها يصير كلُّ عميلٍ شخصاً آخر
+        'fabric_records', 'fabric_person_keys', 'fabric_keep_rules',
+        'fabric_orders', 'fabric_returns', 'fabric_listings', 'fabric_promotions', 'fabric_charges', 'fabric_refunds', 'fabric_disputes',
+        'fabric_payouts', 'fabric_balances', 'fabric_movements', 'fabric_ledger_balances', 'fabric_ledger_entries', 'fabric_parcels', 'fabric_stock',
+        'fabric_supplies', 'fabric_freights', 'fabric_defects', 'fabric_campaigns', 'fabric_creatives', 'fabric_ad_days', 'fabric_web_days',
+        'fabric_search_days', 'fabric_subscriptions', 'fabric_plans', 'fabric_bills', 'fabric_cost_lines', 'fabric_usage_days',
+        'fabric_service_checks', 'fabric_incidents', 'fabric_resources', 'fabric_work_items', 'fabric_case_events',
+        'fabric_order_lines', 'fabric_return_lines', 'fabric_payout_items', 'fabric_ledger_lines', 'fabric_parcel_events', 'fabric_supply_lines',
+        'fabric_freight_lines', 'fabric_freight_costs', 'fabric_ad_claims',
+        // ما قرّره الناسُ في أيِّ الأشياء واحد: لا تعيده قاعدة
+        'fabric_entities', 'fabric_entity_links', 'fabric_entity_changes',
+        // ومن يُعتمد قولُه، وما لم يتّفق ومن قبله ولماذا
+        'fabric_authorities', 'fabric_authority_voices', 'reconciliation_cases', 'reconciliation_steps',
+        // وما أُزيل بمدّة الحفظ فلا يُقال عن أيّامه إنها كاملة، وما ناقض فيه المصدرُ نفسَه
+        'fabric_cleared', 'fabric_conflicts',
     ];
 
     /** قراءةُ ملف نسخةٍ (مشفَّرٍ أو صريح) وإعادتُه مصفوفةً — أو null إن تعذّر */
@@ -304,6 +326,7 @@ class HubBackup extends Command
         // (المرحلة ٢ · AskMemory) ذاكرةُ «اسأل Hub»: نصوصٌ مشفَّرةٌ لأصحابها بمقصِّ عمر (ask.memory_days)
         // — نسخُها يُبقي أسئلةً حسّاسةً بعد أن يمحوها أصحابُها أو المقصّ، فلا تُنسخ عمداً.
         'ask_threads', 'ask_turns',
+        'outside_visits',   // سجلُّ زياراتٍ خارجيّةٍ بمقصِّ عمر (Door)
         // (المرحلة ٤ · Brain) متّجهاتُ العقل الثاني: مشتقّةٌ من السجلّات تُعاد بـhub:brain — لا تُستعاد من نسخة
         'ai_embeddings',
         // (بندُ الدَّين #15 · AUTH-08) تجزيءاتُ كلماتِ المرور **السابقة**: نسخُها يُطيل عمرَ
@@ -313,6 +336,12 @@ class HubBackup extends Command
         // سجلُّ تشغيل المسارات: تليمتريا بمقصِّ عمر (retention.flow_runs_days) لا سجلُّ أعمال
         'flow_runs',
         'ai_breakers',   // حالُ بوّابة الذكاء في هذه الدقيقة
+        // دورُ الكتابة لكلِّ مصدر: عدّادٌ يبدأ من جديد
+        'fabric_turns',
+        // قراءاتُ المصادر ومفاتيحُ ما جاء فيها: تشغيلٌ يُعاد، وما بلغته محفوظٌ في `connect_streams`
+        'connect_runs', 'connect_run_keys',
+        // رسائلُ المزوّدين وعددُ ما رُدّ عند الباب: بمقصِّ عمر، والقراءةُ في موعدها تجد ما فيها
+        'connect_deliveries', 'connect_hook_refusals',
     ];
 
     /** الجداولُ التي تنسخها النسخة: وحداتُ السجل + الخام + (users/roles/settings بصيغتها) */

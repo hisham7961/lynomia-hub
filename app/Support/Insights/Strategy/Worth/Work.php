@@ -124,7 +124,7 @@ final class Work
     }
 
     /**
-     * كلُّ من عمل في كلِّ سجل: من هو بيده اليوم، ومن كان بيده يوماً، ومن حرّك حالَه. تسليمُه لغيره لا يمحو يدَ من سلّم.
+     * كلُّ من عمل في كلِّ سجل: من هو بيده اليوم، ومن كان بيده يوماً، ومن حرّك حالَه، ومن أنشأه. تسليمُه لغيره لا يمحو يدَ من سلّم.
      *
      * @param  array<string, list<string>>  $ids  بوحدتها
      * @return array<string, list<string>> بـ«الوحدة:المعرّف»
@@ -142,7 +142,9 @@ final class Work
                 $managers = Project::withTrashed()->whereIn('id', $rows->pluck('project_id')->filter()->all())->pluck('manager_id', 'id');
                 foreach ($rows as $r) $by[$r->id][] = $managers[$r->project_id] ?? null;
             }
-            foreach (DB::table('audits')->where('module', $module)->whereIn('record_id', $some)->orderBy('id')->get(['record_id', 'user_id', 'before', 'after']) as $a) {
+            foreach (DB::table('audits')->where('module', $module)->whereIn('record_id', $some)->orderBy('id')->get(['record_id', 'user_id', 'before', 'after', 'action']) as $a) {
+                // من كتب السجلَّ طلب العملَ: لا يصدّق قيمةَ ما طلبه
+                if ($a->action === 'إضافة') $by[$a->record_id][] = $a->user_id;
                 $now = (array) json_decode((string) $a->after, true);
                 array_push($by[$a->record_id], ...self::people((array) json_decode((string) $a->before, true), $kind['people']), ...self::people($now, $kind['people']));
                 if (isset($now['status']) && self::is((string) $now['status'], [...$kind['begun'], ...$kind['done']])) $by[$a->record_id][] = $a->user_id;

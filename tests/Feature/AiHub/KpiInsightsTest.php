@@ -100,6 +100,24 @@ class KpiInsightsTest extends TestCase
         $this->assertSame('tickets', KpiInsights::ideas()[0]['module']);
     }
 
+    public function test_a_figure_not_in_the_kpi_data_is_named_under_the_analysis(): void
+    {
+        KpiInsights::run();
+        $this->assertNull(KpiInsights::byKpi()[$this->kpi->id]->notes, 'والهدفُ المقترحُ ليس رقماً مختلقاً');
+
+        [$this->at, $this->replies[0]['explanation']] = [0, 'خسرنا 870 عميلاً فتوقّف العدد.'];
+        KpiInsights::run(force: true);
+        $this->assertSame(['أرقام لم نجدها في البيانات ولا تُحسب منها: 870.'], json_decode((string) KpiInsights::byKpi()[$this->kpi->id]->notes, true));
+        $this->actingAs($this->owner)->get(route('kpis.index'))->assertOk()->assertSee('تُحسب منها: 870.');
+
+        // قبل الهجرة: يُحفظ التحليلُ كما كان
+        (require database_path('migrations/2027_01_10_000103_add_notes_to_kpi_insights.php'))->down();
+        \App\Support\Platform\SchemaCache::flush();
+        [$this->at] = [0];
+        $this->assertSame(1, KpiInsights::run(force: true)['analysed']);
+        $this->actingAs($this->owner)->get(route('kpis.index'))->assertOk()->assertDontSee('تُحسب منها: 870.');
+    }
+
     /** ما يفسّره الذكاءُ خطٌّ بعملةٍ واحدة: لقطاتٌ بالدولار قبل أن صار الرقمُ ديناراً لا تُرسَل */
     public function test_snapshots_in_another_currency_are_not_sent_as_history(): void
     {

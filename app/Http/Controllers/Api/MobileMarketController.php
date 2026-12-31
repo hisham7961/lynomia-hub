@@ -216,9 +216,10 @@ class MobileMarketController extends MobileSectionController
             $p['moved'] !== [] => 'تغيّر ما نعرفه بعد كتابة الورقة، والقرارُ يُبنى على نسخةٍ جديدة منها',
             default => null,
         };
-        $may = $no !== null || $p === null ? [] : array_values(array_filter(array_keys(EntryBook::VERDICTS), fn (string $v) => EntryDesk::decides($u, $p['written_by'], $v)));
+        $by = $no !== null ? [] : EntryDesk::writers($m->id);
+        $may = $no !== null || $p === null ? [] : array_values(array_filter(array_keys(EntryBook::VERDICTS), fn (string $v) => EntryDesk::decides($u, $by, $v)));
         if ($may === []) return ['may' => [], 'why_not' => $no ?? 'القرارُ لمن يضيف في سجل القرارات', 'go_why_not' => []];
-        $go = in_array('go', $may, true) ? $p['blocks'] : ['«ندخل» لمن يحمل رايةَ الاعتماد ولم يكتب هذه النسخة'];
+        $go = in_array('go', $may, true) ? $p['blocks'] : ['«ندخل» لمن يحمل رايةَ الاعتماد ولم يكتب في هذا السوق'];
 
         return ['may' => $go === [] ? $may : array_values(array_diff($may, ['go'])), 'why_not' => null, 'go_why_not' => $go];
     }

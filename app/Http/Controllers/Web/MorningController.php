@@ -80,11 +80,11 @@ class MorningController extends Controller
 
         // ── متابعاتي ── التزاماتٌ قلتُها في تقاريري وحلّ موعدُها (المتابِع — FollowUp)
         $fu = \App\Support\Ai\FollowUp\FollowUp::mine($u)
-            ->filter(fn (\App\Models\AiCommitment $c) => $c->due_on !== null && $c->due_on->lte(today()));
+            ->filter(fn (\App\Models\AiCommitment $c) => $c->due_on !== null && $c->due_on->lte(today()) && \App\Support\Ai\FollowUp\CommitmentsElsewhere::reads($u, $c));
         if ($fu->isNotEmpty()) {
-            $add('🔁', 'متابعاتي', 'ذكرتَ في تقاريرك أنّك ستعمل عليها وحلّ موعدُها — ردّ بنقرة',
+            $add('🔁', 'متابعاتي', 'وعدتَ بها أو أُسندت إليك وحلّ موعدُها — ردّ بنقرة',
                 $fu->take(8)->map(fn (\App\Models\AiCommitment $c): array => ['t' => (string) $c->what,
-                    's' => 'قلتَه ' . $c->said_on?->toDateString() . ' · الموعد ' . $c->due_on?->toDateString(),
+                    's' => \App\Support\Ai\FollowUp\CommitmentsElsewhere::how($c) . ' ' . $c->said_on?->toDateString() . ' · الموعد ' . $c->due_on?->toDateString(),
                     'u' => route('followups.mine'), 'tone' => $c->status === 'escalated' ? 'bad' : 'wn']),
                 route('followups.mine'), $fu->count());
         }

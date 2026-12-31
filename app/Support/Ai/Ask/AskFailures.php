@@ -163,6 +163,9 @@ final class AskFailures
     /** النموذجُ أحال إلى مصدرٍ لم يقرأه الخادمُ قطّ */
     public const FORGED_SOURCE = 'FORGED_SOURCE';
 
+    /** تغيّر دورُ السائل أو شركاتُه أو حسابُه والسؤالُ يُجاب (C-016): ما قُرئ بالحقِّ القديم لا يُعرض */
+    public const RIGHTS_CHANGED = 'RIGHTS_CHANGED';
+
     /** تجاوزُ عددِ الأدواتِ المسموحِ في الطلب */
     public const TOOL_BUDGET = 'TOOL_BUDGET';
 
@@ -212,7 +215,7 @@ final class AskFailures
         self::TOOL_PROTOCOL_ERROR, self::UNSOURCED_NUMBER, self::UNSUPPORTED_FIGURE, self::NO_SERVER_READ,
         self::POLICY_DENIED, self::ABOVE_CEILING, self::BUDGET_EXCEEDED, self::QUOTA_EXCEEDED,
         self::MALFORMED_TOOL_REQUEST, self::UNSAFE_TOOL_ARGUMENTS, self::NO_ACCESSIBLE_DATA,
-        self::PARTIAL_RESULT, self::FORGED_SOURCE, self::TOOL_BUDGET, self::MALFORMED_QUESTION,
+        self::PARTIAL_RESULT, self::FORGED_SOURCE, self::RIGHTS_CHANGED, self::TOOL_BUDGET, self::MALFORMED_QUESTION,
         self::CONTENT_FILTERED, self::SUBJECT_GONE,
         self::FILE_KIND, self::FILE_TOO_BIG, self::FILE_TOO_LONG, self::FILE_NO_TEXT, self::FILE_LOCKED, self::FILE_UNREADABLE,
     ];
@@ -263,6 +266,7 @@ final class AskFailures
         self::NO_ACCESSIBLE_DATA     => 'لا بياناتٍ ضمنَ نطاقِك تجيب عن هذا السؤال.',
         self::PARTIAL_RESULT         => 'الجوابُ جزئيٌّ — بعضُ البياناتِ خرج عن حدودِ السياقِ أو نطاقِك.',
         self::FORGED_SOURCE          => 'أحال الجوابُ إلى مصدرٍ لم يُقرأ — فحُجب.',
+        self::RIGHTS_CHANGED         => 'تغيّرت صلاحيّاتُك أثناء الجواب، فلم يُعرض ما قُرئ قبلها. أعِد السؤال.',
         self::TOOL_BUDGET            => 'بلغ السؤالُ حدَّ خطواتِ القراءةِ المسموحة.',
         self::MALFORMED_QUESTION     => 'السؤالُ فارغٌ أو أطولُ من المسموح.',
         self::CONTENT_FILTERED       => 'حجب المزوّدُ الردَّ بمرشِّحِ محتوى. أعِد صياغةَ السؤال.',

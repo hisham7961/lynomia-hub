@@ -7,6 +7,7 @@
             @php $insA = (array) json_decode((string) $ins->actions, true); @endphp
             @if ($insA)<ul style="margin:4px 0">@foreach ($insA as $a)<li>{{ $a }}</li>@endforeach</ul>@endif
         @endif
+        @foreach ((array) json_decode((string) ($ins->notes ?? ''), true) as $note)<div class="sub"><span class="bdg wn">تنبيه من Hub</span> {{ $note }}</div>@endforeach
         @if ($insT && ! $insD)
             <div>🎯 هدفٌ مقترح: <b class="mono">{{ $insT['value'] }}</b> — {{ $insT['why'] ?? '' }}
                 <form method="POST" action="{{ route('kpis.aiTarget', $kpiId) }}" class="inline">@csrf

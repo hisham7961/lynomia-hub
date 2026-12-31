@@ -217,6 +217,69 @@ class BrainTest extends TestCase
         $this->assertSame([$paper->id], $in());
     }
 
+    /** @return list<string> معرّفاتُ ما يعيده البحثُ لهذا القارئ */
+    private function found(User $u, string $q): array
+    {
+        $r = Brain::search($u->fresh(), $q);
+        $this->assertTrue($r['ok'], (string) $r['code']);
+
+        return array_column($r['hits'], 'id');
+    }
+
+    /** ما انتهى سريانُه لا يُسترجع ولو بقي متّجهُه، ثم تمحوه الجولة. والمراجعةُ المتأخّرةُ ليست نهاية (C-044) */
+    public function test_وثيقةٌ_انتهى_سريانُها_لا_تُسترجع(): void
+    {
+        $row = fn (array $x) => $x + ['id' => (string) Str::uuid(), 'company_id' => $this->alpha->id, 'created_at' => now(), 'updated_at' => now()];
+        DB::table('policies')->insert($p = $row(['title' => 'سياسةُ الخادم', 'body' => 'خادم خادم', 'status' => 'سارية', 'review_date' => now()->subYear()->toDateString()]));
+        DB::table('kb_articles')->insert($k = $row(['title' => 'دليلُ الخادم', 'body' => 'خادم', 'status' => 'منشور']));
+        Brain::index();
+        $u = $this->user([$this->alpha->id]);
+        $this->assertEqualsCanonicalizing([$p['id'], $k['id']], $this->found($u, 'خادم'));
+
+        DB::table('policies')->where('id', $p['id'])->update(['status' => 'مؤرشفة']);
+        $this->assertSame([$k['id']], $this->found($u, 'خادم'), 'قبل الجولة التالية، والمتّجهُ باقٍ');
+        $this->assertGreaterThan(0, DB::table('ai_embeddings')->where('record_id', $p['id'])->count());
+        Brain::index();
+        $this->assertSame(0, DB::table('ai_embeddings')->where('record_id', $p['id'])->count());
+        DB::table('policies')->where('id', $p['id'])->update(['status' => 'سارية']);
+        Brain::index();
+        $this->assertContains($p['id'], $this->found($u, 'خادم'), 'وتعود إن عادت سارية');
+    }
+
+    /** نصُّ الملفّ بدرجة «سرّيّ»، ولمن يفتح الملفَّ وسجلَّه وحدَه، ومطفأٌ حتى يشغّله المالك (C-044) */
+    public function test_نصُّ_الملفّ_المرفق_سرّيٌّ_ولمن_يفتحه(): void
+    {
+        \Illuminate\Support\Facades\Storage::fake('local');
+        $d = $this->decision('قرارٌ بلا تفصيل');
+        \Illuminate\Support\Facades\Storage::disk('local')->put('hub/x.txt', 'طابعة طابعة في الدور الثاني');
+        $a = \App\Models\Attachment::create(['module' => 'decisions', 'record_id' => $d, 'disk' => 'local', 'path' => 'hub/x.txt', 'original_name' => 'x.txt', 'size' => 40, 'av_status' => 'clean']);
+        $files = fn () => DB::table('ai_embeddings')->where('field', 'file:' . $a->id)->count();
+        Brain::index();
+        $this->assertSame(0, $files(), 'مطفأٌ افتراضاً');
+
+        Settings::put('brain.files', '1', 'test');
+        $this->assertNull(Brain::index()['stopped']);
+        $this->assertSame(1, $files());
+        $this->assertSame(\App\Support\Ai\Privacy\Classification::CONFIDENTIAL, \App\Support\Ai\Privacy\Sensitivity::about('decisions'));
+        $this->assertSame(0, Brain::index()['embedded'], 'وما لم يتغيّر لا يُعاد');
+
+        $u = $this->user([$this->alpha->id]);
+        $this->assertSame($d, $this->found($u, 'طابعة')[0]);
+        $this->assertSame('file', Brain::search($u, 'طابعة')['hits'][0]['field']);
+        $this->assertNotContains($d, $this->found($this->user([$this->beta->id]), 'طابعة'), 'شركةٌ أخرى');
+
+        // حُجب الملفُّ عنه بعد الفهرسة: لا يدلّ عليه البحثُ من نصّه
+        DB::table('document_access_rules')->insert(['resource_type' => 'attachment', 'resource_id' => $a->id, 'principal_type' => 'user', 'principal_id' => $u->id, 'effect' => 'deny', 'action' => '*', 'created_at' => now(), 'updated_at' => now()]);
+        \App\Support\Documents\DocumentPolicy::forget();
+        $this->assertNotContains('file', array_column(Brain::search($u->fresh(), 'طابعة')['hits'], 'field'));
+        DB::table('document_access_rules')->delete();
+        \App\Support\Documents\DocumentPolicy::forget();
+        $a->update(['expires_at' => now()->subDay()]);
+        $this->assertNotContains('file', array_column(Brain::search($u->fresh(), 'طابعة')['hits'], 'field'), 'فات تاريخُه');
+        Brain::index();
+        $this->assertSame(0, $files());
+    }
+
     public function test_المعاينةُ_لا_تنادي_ولا_تكتب(): void
     {
         $this->decision('اعتمادُ مورّدٍ ثانٍ');

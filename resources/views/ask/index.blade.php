@@ -74,8 +74,8 @@
         {{-- ── المصادر: ما قرأه الخادمُ فعلاً ── --}}
         <ol class="aq-steps" aria-label="المصادر">
             @forelse ($result['sources'] as $s)
-                <li class="{{ $s['complete'] ? '' : 'cut' }}"><i aria-hidden="true">{{ $s['n'] }}</i><span>قرأ <b>{{ $s['label'] ?? $s['module'] ?? 'قراءةٌ عامّة' }}</b>
-                    <small>{{ $s['tool'] === \App\Support\Ai\Ask\Tools\ReadAttachment::KEY ? \App\Support\Platform\Counted::of($s['rows'], 'piece') : $s['rows'] . ' صفّاً' }}، {{ $s['complete'] ? 'كامل' : 'مقصوص' }} · <span class="mono ltr">{{ $s['tool'] }}</span></small></span></li>
+                <li class="{{ $s['complete'] && empty($s['partial']) ? '' : 'cut' }}"><i aria-hidden="true">{{ $s['n'] }}</i><span>قرأ <b>{{ $s['label'] ?? $s['module'] ?? 'قراءةٌ عامّة' }}</b>
+                    <small>{{ $s['tool'] === \App\Support\Ai\Ask\Tools\ReadAttachment::KEY ? \App\Support\Platform\Counted::of($s['rows'], 'piece') : $s['rows'] . ' صفّاً' }}، {{ $s['complete'] ? (empty($s['partial']) ? 'كامل' : 'حقولُه ناقصة') : 'مقصوص' }} · <span class="mono ltr">{{ $s['tool'] }}</span></small>@if (($s['fields_left'] ?? 0) > 0)<small>لم يصل المساعدَ {{ \App\Support\Platform\Counted::of($s['fields_left'], 'field') }} مما تراه في السجل نفسه.</small>@endif</span></li>
             @empty
                 <li class="none"><span><b>لا مصدرَ بياناتٍ لهذا الجواب.</b> <small>أُجيب من التعليماتِ وحدَها — ولم تُقرأ سجلّاتٌ.</small></span></li>
             @endforelse
@@ -83,6 +83,7 @@
         {{-- نصٌّ مهروبٌ كاملاً: ردُّ النموذجِ **بياناتٌ غيرُ موثوقة** حتّى
              في العرض — فلا `{!! !!}` هنا ولا Markdown يُصيَّر. --}}
         <div class="askanswer lead-a">{{ $result['answer'] }}</div>
+        @include('ask._blocks', ['blocks' => $result['blocks'] ?? []])
         @include('ask._figures', ['sets' => \App\Support\Ai\Ask\AskFigures::shape(auth()->user(), $result['sources'])])
         @if ($result['partial'])
             <p><span class="bdg wn">جوابٌ جزئيّ</span> {{ $result['message'] }}</p>

@@ -73,6 +73,7 @@ class UndeclaredColumnsTest extends TestCase
             'approvals' => ['title' => 'طلب', 'type' => 'عام', 'status' => 'معلّق'],
             'updates' => ['done' => 'عمل', 'work_date' => '2026-03-04'],
             'vault' => ['title' => 'سر'],
+            'websites' => ['name' => 'موقع', 'url' => 'https://shop.example.test'],
             'visits' => ['name' => 'زيارة'],
             'assets' => ['name' => 'جهاز', 'type' => 'لابتوب'],
             'okrs' => ['title' => 'هدف'],

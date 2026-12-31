@@ -175,6 +175,27 @@ use Illuminate\Support\Facades\Route;
         });
     });
     Route::get('company-sales/classes', [\App\Http\Controllers\Web\CompanySalesController::class, 'classes'])->name('companysales.classes');
+    // حقائقُ المصادر الخارجية: المطلوبُ في المتاجر، ومراجعةُ ما بينها (الربطُ وما لا يتفق)، وقواعدُها للمالك. الحارسُ `FactScope`
+    Route::get('store-sales', [\App\Http\Controllers\Web\StoreSalesController::class, 'index'])->name('storesales.index');
+    Route::controller(\App\Http\Controllers\Web\SourceReviewController::class)->prefix('source-review')->name('sourcereview.')->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::get('record', 'record')->name('record');
+        Route::get('cases/{id}', 'case')->where('id', '[0-9]{1,18}')->name('case');
+        Route::middleware('throttle:60,1')->group(function () {
+            Route::post('answer', 'answer')->name('answer');
+            Route::post('answers', 'answerSeveral')->name('answers');
+            Route::post('split', 'split')->name('split');
+            Route::post('undo', 'undo')->name('undo');
+            Route::post('cases/{id}/accept', 'accept')->where('id', '[0-9]{1,18}')->name('accept');
+            Route::post('cases/{id}/reopen', 'reopen')->where('id', '[0-9]{1,18}')->name('reopen');
+        });
+    });
+    Route::controller(\App\Http\Controllers\Web\SourceRulesController::class)->prefix('source-rules')->name('sourcerules.')->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::post('speak', 'speak')->middleware('throttle:30,1')->name('speak');
+        Route::post('keep', 'keep')->middleware('throttle:30,1')->name('keep');
+        Route::post('forget', 'forget')->middleware('throttle:10,1')->name('forget');
+    });
     // من عملاؤنا ومن نخسره، وماذا سينفد ومتى: من المرآة نفسِها. الحارسُ `MirrorScope`
     Route::get('company-customers', [\App\Http\Controllers\Web\CompanyCustomersController::class, 'index'])->name('companycustomers.index');
     Route::get('company-customers/list', [\App\Http\Controllers\Web\CompanyCustomersController::class, 'records'])->name('companycustomers.records');
@@ -182,6 +203,7 @@ use Illuminate\Support\Facades\Route;
     Route::post('company-customers/followup/reject', [\App\Http\Controllers\Web\CompanyCustomersController::class, 'rejectFollowUp'])->middleware('throttle:30,1')->name('companycustomers.followup.reject');
     Route::get('company-stock', [\App\Http\Controllers\Web\CompanyStockController::class, 'index'])->name('companystock.index');
     Route::get('company-stock/item', [\App\Http\Controllers\Web\CompanyStockController::class, 'item'])->name('companystock.item');
+    Route::post('company-stock/minimum', [\App\Http\Controllers\Web\CompanyStockController::class, 'minimum'])->middleware('throttle:60,1')->name('companystock.minimum');
     Route::post('company-stock/followup', [\App\Http\Controllers\Web\CompanyStockController::class, 'followUp'])->middleware('throttle:30,1')->name('companystock.followup');
     Route::post('company-stock/followup/reject', [\App\Http\Controllers\Web\CompanyStockController::class, 'rejectFollowUp'])->middleware('throttle:30,1')->name('companystock.followup.reject');
     // كتالوجُ التقارير: تعريفاتٌ تقرأ محرّكاتِ الشاشات نفسَها. الحارسُ `ReportCatalogue::find` (404 للمحجوب والمجهول سواءً)

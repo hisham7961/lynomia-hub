@@ -20,10 +20,11 @@ final class ReadModels
 
     /** بترتيب الاستيراد: المبيعاتُ أوّلاً، ثم الصغيرُ، ثم الدفترُ وتسوياتُه آخراً كي لا يحجب طولُه سواه */
     public const SPECS = [
-        'orders' => ['model' => 'sale.order', 'table' => 'odoo_sales_orders', 'label' => 'أوامر البيع', 'version' => 2,
+        'orders' => ['model' => 'sale.order', 'table' => 'odoo_sales_orders', 'label' => 'أوامر البيع', 'version' => 3,
             'required' => ['id', 'name', 'company_id', 'partner_id', 'date_order', 'state', 'currency_id', 'amount_untaxed', 'amount_tax', 'amount_total', 'write_date'],
             // حقولُ الاشتراك تأتي مع تطبيقه (أودو ١٧ فما فوق). بلا التطبيق لا يعلنها أودو فتبقى null
-            'optional' => ['currency_rate', 'team_id', 'website_id', 'is_subscription', 'subscription_state', 'recurring_monthly', 'start_date', 'end_date', 'next_invoice_date']],
+            // و`client_order_ref` رقمُ الطلب عند من طلبه: به يُعرف أمرُ متجرٍ من بين أوامر أودو
+            'optional' => ['currency_rate', 'team_id', 'website_id', 'client_order_ref', 'is_subscription', 'subscription_state', 'recurring_monthly', 'start_date', 'end_date', 'next_invoice_date']],
         'order_lines' => ['model' => 'sale.order.line', 'table' => 'odoo_sales_order_lines', 'label' => 'بنود الأوامر', 'parent' => 'orders', 'version' => 2,
             'required' => ['id', 'order_id', 'product_id', 'product_uom_qty', 'price_subtotal', 'price_tax', 'price_total', 'write_date'],
             // الكميّةُ بوحدة البند لا بوحدة الصنف: `product_uom` حتى ١٨، ثم `product_uom_id`
@@ -35,9 +36,9 @@ final class ReadModels
         'invoice_lines' => ['model' => 'account.move.line', 'table' => 'odoo_invoice_lines', 'label' => 'بنود الفواتير', 'parent' => 'invoices',
             'required' => ['id', 'move_id', 'product_id', 'quantity', 'price_subtotal', 'price_total', 'write_date'],
             'optional' => ['display_type', 'exclude_from_invoice_tab']],
-        'products' => ['model' => 'product.product', 'table' => 'odoo_products', 'label' => 'الأصناف', 'version' => 3,
+        'products' => ['model' => 'product.product', 'table' => 'odoo_products', 'label' => 'الأصناف', 'version' => 4,
             'required' => ['id', 'name', 'write_date'],
-            'optional' => ['default_code', 'categ_id', 'active', 'is_storable', 'detailed_type', 'type', 'uom_id']],
+            'optional' => ['default_code', 'barcode', 'categ_id', 'active', 'is_storable', 'detailed_type', 'type', 'uom_id']],
         // قائمةٌ قصيرةٌ تُقرأ كلُّها كلَّ مرّة: حجمُ الوحدة يتبدّل بتبدّل ما عُرّفت به. ولا تُقرأ إلا لمن فُعّل مخزونُه
         'uoms' => ['model' => 'uom.uom', 'table' => 'odoo_uoms', 'label' => 'وحدات القياس', 'for' => 'stock', 'whole' => true,
             'required' => ['id', 'name', 'write_date'],

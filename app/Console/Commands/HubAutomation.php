@@ -766,6 +766,11 @@ class HubAutomation extends Command
                 $n += $per['inbound_hook_events'] = DB::table('inbound_hook_events')
                     ->where('created_at', '<', now()->subDays(max(7, (int) setting('retention.inbound_hooks_days', 90))))->delete();
             }
+            // ورسائلُ مزوّدي المصادر على الباب نفسِه: كلامُها بعد أسبوعين، وأنّها جاءت بعد مدّتها
+            if (\Illuminate\Support\Facades\Schema::hasTable('connect_deliveries')) {
+                $per += $their = \App\Support\Connect\Hooks\Clearing::work((int) setting('retention.connect_messages_days', \App\Support\Connect\Hooks\Clearing::KEEP_DAYS));
+                $n += array_sum($their);
+            }
 
             // **ونقاطُ المقاييس** (v2.342): فحصُ التوافر يكتب نقطةً لكل موقعٍ
             // وسيرفرٍ **كل خمس دقائق** — أي مئاتُ الآلاف سنويّاً — وكان الجدولُ
@@ -872,6 +877,7 @@ class HubAutomation extends Command
             // **ذاكرةُ «اسأل Hub»** (المرحلة ٢): خيوطٌ بلا نشاطٍ منذ ask.memory_days تُمحى بأدوارها
             $per['ask_threads'] = \App\Support\Ai\Ask\AskMemory::prune();
             $n += $per['ask_threads'];
+            $n += $per['outside_visits'] = \App\Support\Research\Way\Door::prune();
 
             if (\Illuminate\Support\Facades\Schema::hasTable('page_visits')) {
                 // ── Control Plane: Phase 7 (WP-7.4) ── الزياراتُ وحدَها كانت بثابتِ

@@ -11,15 +11,19 @@ use App\Models\ContractApprovalStep;
 use App\Models\Decision;
 use App\Models\Document;
 use App\Models\Employee;
+use App\Models\Fabric\ReconciliationCase;
 use App\Models\GovernanceAct;
 use App\Models\Idea;
 use App\Models\LeaveRequest;
 use App\Models\LegalCase;
 use App\Models\LegalEntity;
 use App\Models\LegalEntityGrant;
+use App\Models\Mirror\OdooCompany;
+use App\Models\OdooConnection;
 use App\Models\Policy;
 use App\Models\SignRequest;
 use App\Models\WorkUpdate;
+use App\Support\Fabric\FactScope;
 use App\Support\Insights\Duties\DutyBook;
 use App\Support\Insights\Duties\PlanBook;
 use App\Support\Insights\Duties\Written;
@@ -28,6 +32,9 @@ use App\Support\Insights\Strategy\PlanAccess;
 use App\Support\Insights\Strategy\PlanDesk;
 use App\Support\Law\EntityScope;
 use App\Support\Platform\CompanyFeatures;
+use App\Support\Sources\MirrorScope;
+use Illuminate\Routing\Middleware\ThrottleRequests;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Str;
 use Tests\TestCase;
@@ -104,7 +111,7 @@ class WritingRoutesAuthzRound7Test extends TestCase
     private function real(): array
     {
         $co = Company::create(['name_ar' => 'شركةُ الواحة', 'country' => 'الكويت', 'status' => 'نشطة'])->id;
-        foreach ([DutyBook::FEATURE, PlanBook::FEATURE, PlanAccess::FEATURE, EntityScope::FEATURE] as $f) CompanyFeatures::set($this->owner, $f, $co, true, 'تجربة');
+        foreach ([DutyBook::FEATURE, PlanBook::FEATURE, PlanAccess::FEATURE, FactScope::FEATURE, MirrorScope::FEATURE, EntityScope::FEATURE] as $f) CompanyFeatures::set($this->owner, $f, $co, true, 'تجربة');
         $at = fn (string $model, array $a) => $model::create($a + ['company_id' => $co]);
         $plan = PlanDesk::start($this->owner, $co, 'خطةُ النمو', '2026-01-01', '2026-12-31');
         $said = Comment::create(['module' => 'clients', 'record_id' => $c = Client::create(['name' => 'عميلُ الواحة'])->id, 'user_id' => $this->owner->id, 'body' => 'قولُ المالك', 'created_at' => now()]);
@@ -115,6 +122,11 @@ class WritingRoutesAuthzRound7Test extends TestCase
         // كيانٌ يقرؤه المشاهدُ بمنحةٍ باسمه: فيُسأل حارسُ الكتابة لا حارسُ الوصول
         $entity = LegalEntity::query()->create(['kind' => 'registered', 'status' => 'active', 'name_ar' => 'كيانُ الواحة', 'country' => 'KW']);
         LegalEntityGrant::query()->create(['legal_entity_id' => $entity->id, 'user_id' => $this->viewer->id, 'purpose' => 'قراءةٌ وحدَها', 'areas' => [], 'starts_on' => today()->toDateString(), 'granted_by' => $this->owner->id]);
+        // طلبٌ ينقص مستندُه في الدفاتر ديناراً، يراه كلُّ من يرى المستنداتِ الماليّة
+        $books = OdooConnection::create(['name' => 'دفاترُ الواحة', 'url' => 'https://odoo.example.test', 'db' => 'x', 'username' => 'r@example.test']);
+        OdooCompany::create(['connection_id' => $books->id, 'odoo_id' => 1, 'name' => 'الواحة', 'currency_code' => 'KWD', 'company_id' => $co]);
+        $case = DB::table('reconciliation_cases')->insertGetId(['company_id' => $co, 'kind' => ReconciliationCase::ORDER_BOOKS, 'about' => 'orders', 'connect_source_id' => (string) Str::uuid(), 'about_key' => 'so-1', 'currency' => 'KWD', 'state' => 'open', 'reason' => 'discrepancy',
+            'expected' => '10', 'observed' => '9', 'difference' => '1', 'parts' => '[]', 'evidence' => '[]', 'on_day' => '2026-05-01', 'mark' => md5('so-1'), 'opened_at' => now(), 'moved_at' => now()]);
 
         return [
             'law.store' => [route('law.store'), ['name_ar' => 'كيانٌ آخر', 'country' => 'KW', 'kind' => 'registered']],
@@ -140,6 +152,8 @@ class WritingRoutesAuthzRound7Test extends TestCase
             'leaves.decide' => [route('leaves.decide', $leave->id), ['decision' => 'approve']],
             'esign.approve' => [route('esign.approve', $paper->id), []],
             'esign.reject' => [route('esign.reject', $paper->id), ['note' => 'لا يحقّ له']],
+            'sourcereview.accept' => [route('sourcereview.accept', $case), ['why' => 'لا يحقّ له', 'seen' => str_repeat('0', 32)]],
+            'sourcereview.reopen' => [route('sourcereview.reopen', $case), ['why' => 'لا يحقّ له', 'seen' => str_repeat('0', 32)]],
             'reports.review.act' => [route('reports.review.act', $at(WorkUpdate::class, ['done' => 'أُنجز', 'hours' => 2])->id), ['action' => 'approve']],
         ];
     }
@@ -175,7 +189,10 @@ class WritingRoutesAuthzRound7Test extends TestCase
 
             $verb = strtolower(reset($methods));
             [$uri, $in] = $real[$name] ?? [$uri, []];
+            // ما سُئل بسجلٍّ قائمٍ يُسأل عن الصلاحية، لا عن حدِّ العدد الذي استنفده ما قبله
+            if (isset($real[$name])) $this->withoutMiddleware(ThrottleRequests::class);
             $res = $this->actingAs($this->viewer)->{$verb}($uri, $in);
+            $this->withMiddleware(ThrottleRequests::class);
             $code = $res->getStatusCode();
             if (isset($real[$name])) $seen[$name] = $code;
 

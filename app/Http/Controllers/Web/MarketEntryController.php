@@ -51,9 +51,10 @@ class MarketEntryController extends StrategySectionController
         $m = EntryBook::market($u, $id);
         $page = EntryBook::page($u, $m);
         $p = $page['paper'];
+        $by = $p === null ? [] : EntryDesk::writers($m->id);
 
         return view('markets.show', $page + ['mayWrite' => SectionAccess::mayWrite(self::SECTION, $u, $m->company_id), 'mayTask' => hub_can($u, 'tasks', 'a'), 'confirmed' => StepUp::fresh(),
-            'verdicts' => $p === null ? [] : array_filter(EntryBook::VERDICTS, fn ($v) => EntryDesk::decides($u, $p['written_by'], $v), ARRAY_FILTER_USE_KEY)]);
+            'verdicts' => $p === null ? [] : array_filter(EntryBook::VERDICTS, fn ($v) => EntryDesk::decides($u, $by, $v), ARRAY_FILTER_USE_KEY)]);
     }
 
     public function act(Request $r)

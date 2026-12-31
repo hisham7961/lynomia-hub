@@ -56,7 +56,7 @@ final class CommitmentResolver
             $list = $list->take(self::PER_USER)->values();
             $since = $list->min(fn ($c) => $c->said_on->toDateString());
             $sources = $list->pluck('source_id')->map(fn ($x) => (string) $x)->all();
-            $reports = DB::table('work_updates')->whereNull('deleted_at')->where('created_by', (string) $uid)
+            $reports = FollowUp::byStaff(DB::table('work_updates'), 'work_updates.created_by')->whereNull('deleted_at')->where('created_by', (string) $uid)
                 ->where('work_date', '>=', $since)->whereNotIn('id', $sources)
                 ->orderByDesc('created_at')->orderByDesc('id')->limit(self::LATER_REPORTS)
                 ->get(['id', 'work_date', 'done', 'doing', 'company_id'])->values();

@@ -92,7 +92,7 @@ class PageReadTest extends TestCase
         $this->app->instance('hub.dns', fn () => ['93.184.216.34']);
         $pins = [];
         Http::fake(function (Request $r, array $options) use (&$pins) {
-            $pins[$r->url()] = [$options['curl'][CURLOPT_RESOLVE] ?? null, $options['allow_redirects'], isset($options['curl'][CURLOPT_XFERINFOFUNCTION]), $options['decode_content'] ?? true, $r->header('Accept-Encoding')[0] ?? ''];
+            $pins[$r->url()] = [$options['curl'][CURLOPT_RESOLVE] ?? null, $options['allow_redirects'], is_callable($options['progress'] ?? null), $options['decode_content'] ?? true, $r->header('Accept-Encoding')[0] ?? ''];
 
             return Http::response(str_ends_with($r->url(), 'robots.txt') ? '' : self::html(['باقة النمو 45 د.ك شهرياً لكل متجر']), 200, ['Content-Type' => 'text/html']);
         });

@@ -265,6 +265,20 @@ class CustodyInsightsTest extends TestCase
         $this->assertSame(2, DB::table('ai_usage_events')->where('feature', CustodyInsights::FEATURE)->count(), 'محكومٌ ومحسوب');
     }
 
+    public function test_رقمٌ_ليس_في_حقائق_الصنف_يُكتب_تحته(): void
+    {
+        $this->fleet();
+        $this->on();
+        $this->reply = ['summary' => 'في الصنف 6 خوادم، وقيمتها 91000 د.ك.', 'risks' => [], 'recommendations' => [], 'data_gaps' => [], 'notes' => ['كلُّه سليم']];
+        CustodyInsights::run('SV');
+        $this->assertSame(['أرقام لم نجدها في البيانات ولا تُحسب منها: 91000.'], json_decode(CustodyInsights::row('SV')->analysis, true)['notes']);
+        $this->actingAs($this->owner)->get(route('custody.category', 'SV'))->assertOk()->assertSee('تُحسب منها: 91000.');
+
+        $this->reply = $this->good;
+        CustodyInsights::refresh('SV', force: true);
+        $this->assertArrayNotHasKey('notes', json_decode(CustodyInsights::row('SV')->analysis, true));
+    }
+
     public function test_لا_نداءَ_والإعدادُ_مطفأ(): void
     {
         $this->fleet();

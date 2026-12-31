@@ -131,7 +131,7 @@ final class WithoutAModel
 
         return ['ok' => true, 'answer' => implode("\n", array_filter([$lead, ...array_map(self::line(...), $told), $more > 0 ? 'وبقي ' . Counted::of($more, 'matter') . ' في «صندوقي».' : null])),
             'sources' => $ctx->sources(), 'failure' => $code, 'message' => $code === null ? null : AskFailures::message($code), 'partial' => $partial, 'budget' => $budget,
-            'meta' => ['correlation' => $correlation, 'ms' => $ms, 'generator' => self::LABEL, 'live' => false, 'profile' => null, 'usage' => [], 'calls' => 0, 'without_model' => true],
+            'meta' => ['correlation' => $correlation, 'ms' => $ms, 'generator' => self::LABEL, 'live' => false, 'profile' => null, 'usage' => [], 'calls' => 0, 'without_model' => true], 'blocks' => [],
             'waiting' => ['lead' => $lead, 'items' => array_map(fn (array $i) => $i + ['when' => self::when($i)], $told), 'more' => $more]];
     }
 

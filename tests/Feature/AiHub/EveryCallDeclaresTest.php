@@ -30,6 +30,7 @@ use App\Support\Ai\Brief\RequestEstimator;
 use App\Support\Ai\Dev\ErrorTriage;
 use App\Support\Ai\FollowUp\CommitmentExtractor;
 use App\Support\Ai\FollowUp\CommitmentResolver;
+use App\Support\Ai\FollowUp\CommitmentsElsewhere;
 use App\Support\Ai\FollowUp\FollowUp;
 use App\Support\Ai\GovernedCompletion;
 use App\Support\Ai\Kpi\KpiInsights;
@@ -79,6 +80,7 @@ class EveryCallDeclaresTest extends AiGuardCase
         RequestEstimator::class => ['estimate', C::CONFIDENTIAL, true],
         ErrorTriage::class => ['triage', C::CONFIDENTIAL, false],
         CommitmentExtractor::class => ['promises', C::CONFIDENTIAL, true],
+        CommitmentsElsewhere::class => ['minuted', C::CONFIDENTIAL, true],
         CommitmentResolver::class => ['kept', C::CONFIDENTIAL, true],
         KpiInsights::class => ['kpis', C::INTERNAL, true],
         EmployeePerformance::class => ['performance', C::RESTRICTED, false],
@@ -286,6 +288,15 @@ class EveryCallDeclaresTest extends AiGuardCase
         $this->report(['next' => $text]);
         $gc = null;
         CommitmentExtractor::run($gc);
+    }
+
+    private function minuted(string $text): void
+    {
+        $this->hubSetting('followup.enabled', '1');
+        $this->hubSetting('followup.minutes', '1');
+        $this->row('meetings', ['title' => 'اجتماع', 'dt' => now()->subDay(), 'notes' => $text, 'created_by' => $this->employee->id, 'updated_at' => now()->subHour()]);
+        $gc = null;
+        CommitmentsElsewhere::run($gc);
     }
 
     private function kept(string $text): void

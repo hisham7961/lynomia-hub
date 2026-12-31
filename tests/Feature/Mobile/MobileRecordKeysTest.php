@@ -107,6 +107,7 @@ class MobileRecordKeysTest extends TestCase
 
     public function test_list_names_its_references_in_one_query_per_table(): void
     {
+        $this->travelTo(now()->startOfMinute());   // دقيقةٌ جديدةٌ بين العدّين تزيد استعلاماً لا صلةَ له بالصفوف
         $this->seedCore();
         $this->withHeaders($this->headers($this->owner));
         $c = Company::create(['name_ar' => 'شركةُ الاسم', 'status' => 'نشطة']);

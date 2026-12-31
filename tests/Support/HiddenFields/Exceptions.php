@@ -27,6 +27,7 @@ final class Exceptions
             'security.index', 'security.tokens', 'security.secrets', 'security.blocks', 'integrations.index', 'integrations.guide', 'integrations.odoo', 'integrations.n8n',
             'integrations.messaging', 'hooks.index', 'webhooks.index', 'webhooks.log', 'endpoints.mdm', 'endpoints.releases', 'endpoints.releases.download',
             'api/v1/reports/health', 'mobile.push.admin.status', 'mobile.ops.flows.index', 'mobile.ops.flows.show', 'mobile.ops.integrations', 'mobile.ops.security',
+            'sourcerules.index',
         ],
         'بوّابةُ العميل: لحسابات العملاء وحدَها، بأعمدةٍ ثابتةٍ في `ClientPortalData`' => [
             'portal.home', 'portal.engagements', 'portal.projects', 'portal.project', 'portal.documents', 'portal.document', 'portal.document.download', 'portal.invoices',
@@ -40,6 +41,7 @@ final class Exceptions
         ],
         'لجهازٍ مسجَّلٍ يوقّع طلبَه، لا لحساب' => ['endpoint.agent.manifest', 'endpoint.agent.download'],
         'يحوّل إلى صفحة السجلّ ولا يعرض شيئاً' => ['custody.code', 'products.code', 'stations.code', 'notifications.go'],
+        'عودةٌ من صفحة موافقة مزوّد، وجوابُها تحويلٌ دائماً' => ['connect.back'],
         'ملفٌّ مرفقٌ يُنزَّل: إذنُه إذنُ سجلِّه، ولا مرفقاتِ في العالَم المزروع' => [
             'att.dl', 'att.view', 'att.zip', 'portal.doc.dl', 'portal.doc.view', 'mobile.files.download', 'mobile.files.stream', 'mobile.me.documents.file',
             'mobile.comments.attachment', 'mobile.dm.attachment',
@@ -83,7 +85,13 @@ final class Exceptions
             'companysales.classes', 'companybooks.export', 'companycustomers.index', 'companycustomers.records', 'companystock.index',
             'mobile.ops.sales', 'mobile.ops.customers', 'mobile.ops.customers.list', 'mobile.ops.stock',
         ],
+        'حساباتُ المزوّدين وما قُرئ منها: من جداول المحرّك وبياناته، لا من حقول وحدة' => [
+            'connect.index', 'connect.catalogue', 'connect.provider', 'connect.account', 'connect.source',
+            'mobile.ops.connect', 'mobile.ops.connect.catalogue', 'mobile.ops.connect.account', 'mobile.ops.connect.source',
+        ],
+        'أسئلةُ الربط من جداول الحقائق، وبابُها حقُّ المبالغ (`FactScope`)' => ['mobile.ops.source_review.questions'],
         'ما كُتب في موازنة الدفاتر والخطّة نفسِهما، وعناوينُ الأهداف' => ['companyoutlook.budget', 'strategy.index', 'strategy.edit', 'mobile.ops.plans.index'],
+        'ما كُتب في متابعة السوق وتحسين القيمة نفسِهما، وعناوينُ السجلّات' => ['market.pages', 'markets.index', 'mobile.ops.strategy.markets', 'value.show', 'mobile.ops.strategy.value', 'mobile.ops.strategy.improvement'],
         'الموظفُ الرقميّ: شروطُه ومهامُّه وما كتبه' => ['ai.workforce', 'ai.workforce.show', 'mobile.ops.workforce', 'mobile.ops.workforce.show', 'mobile.ops.workforce.task'],
         'من فتح السجلَّ ومتى' => ['mobile.reads.index'],
         'أسماءُ التقارير لا أرقامُها' => ['reportcenter.index', 'mobile.ops.reports', 'mobile.ops.reports.saved'],
@@ -104,6 +112,14 @@ final class Exceptions
         'law.create' => ['ملفُّ كيانٍ جديدٍ يُملأ من شركته، ولا يكتبه من حُجبت عنه الدولةُ والاسم', ['companies.country', 'companies.nameAr']],
         'mobile.ops.law.new' => ['ملفُّ كيانٍ جديدٍ يُملأ من شركته، ولا يكتبه من حُجبت عنه الدولةُ والاسم', ['companies.country', 'companies.nameAr']],
         'identity.product.label' => ['ملصقٌ يُطبع عليه الكود', ['products.code']],
+        'storesales.index' => ['مبالغُ المصادر حقُّ من يرى مبالغَ المستندات الماليّة', ['fin.total', 'fin.amount']],
+        'sourcereview.index' => ['مبالغُ المصادر حقُّ من يرى مبالغَ المستندات الماليّة', ['fin.total', 'fin.amount']],
+        'sourcereview.record' => ['مبالغُ المصادر حقُّ من يرى مبالغَ المستندات الماليّة', ['fin.total', 'fin.amount']],
+        'sourcereview.case' => ['وحالةُ الطلب ودفعته لمن يرى الأرصدةَ كذلك', ['fin.total', 'fin.amount', 'banks.balance']],
+        'mobile.ops.store_sales' => ['مبالغُ المصادر حقُّ من يرى مبالغَ المستندات الماليّة', ['fin.total', 'fin.amount']],
+        'mobile.ops.source_review.cases' => ['مبالغُ المصادر حقُّ من يرى مبالغَ المستندات الماليّة', ['fin.total', 'fin.amount']],
+        'mobile.ops.source_review.record' => ['مبالغُ المصادر حقُّ من يرى مبالغَ المستندات الماليّة', ['fin.total', 'fin.amount']],
+        'mobile.ops.source_review.case' => ['وحالةُ الطلب ودفعته لمن يرى الأرصدةَ كذلك', ['fin.total', 'fin.amount', 'banks.balance']],
     ];
 
     /** يتغيّر بحقلٍ محجوبٍ بقصد: السببُ ⇒ [البابُ ⇒ الحقولُ التي تغيّره، بصفوفها] */
@@ -168,7 +184,10 @@ final class Exceptions
             + array_fill_keys(['reportcenter.show', 'mobile.ops.reports.run'], [...$money, 'stock.qty', 'banks.balance', 'fin.partner'])
             // ووجودُ الخطر في قسمه يقول نوعَه، والخطّةِ نوعَها وحالتَها
             + array_fill_keys(['mobile.ops.compliance.record', 'mobile.ops.compliance.risks'], ['issues.kind'])
-            + array_fill_keys(['mobile.ops.continuity', 'mobile.ops.continuity.show'], ['policies.cat', 'policies.status']);
+            + array_fill_keys(['mobile.ops.continuity', 'mobile.ops.continuity.show'], ['policies.cat', 'policies.status'])
+            // مراحلُ العمل من حالات سجلّاته، والتحسينُ من حال مهمّته ومن مالٍ قيس به
+            + array_fill_keys(['processes.show', 'mobile.ops.strategy.process'], ['tickets.status', 'requests.status', 'purchases.status', 'approvals.status', 'tasks.status'])
+            + array_fill_keys(['value.show', 'mobile.ops.strategy.improvement'], ['tasks.status']);
         $of = fn (string $m, array $cols) => array_map(fn ($f) => "$m.{$f['key']}", array_filter(hub_mod($m)['fields'], fn ($f) => in_array($f['col'], $cols, true)));
 
         return array_map(fn ($g) => $g[1], self::GATES) + $premier + [

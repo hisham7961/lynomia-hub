@@ -538,6 +538,9 @@ return [
         'hub_books_debts' => 'confidential',
         'hub_customers_stopped' => 'confidential',
         'hub_data_quality' => 'internal',             // إلى متى اكتمل كلُّ مصدر
+        'hub_sources_health' => 'confidential',       // أسماءُ حساباتٍ كما سمّاها المزوّدُ أو شخص، وقد تحمل اسمَ أحد
+        'hub_stores_ordered' => 'confidential',       // مبالغُ كلِّ متجرٍ باسمه كما سمّاه المزوّدُ أو شخص
+        'hub_source_cases' => 'confidential',         // أرقامُ طلباتٍ وتحويلاتٍ وما نقص من مالها
         'hub_file' => 'confidential',                 // كلامٌ كتبه الناس
         'hub_find_report' => 'internal',              // أسماءُ تقاريرَ بلا أرقام
         'hub_run_report' => 'confidential',           // قد تكون سطورُه عملاءَ بأسمائهم
@@ -549,5 +552,12 @@ return [
         'hub_duties_late' => 'confidential',
         'hub_top_risks' => 'confidential',
         'hub_recovery_plans' => 'confidential',
+        'hub_competitors' => 'confidential',          // ما نتفوّق به وما يتفوّقون به، كما كتبه الفريق
+        'hub_rivals' => 'internal',                   // أسعارٌ معلنةٌ نقلها الفريق
+        'hub_watched_pages' => 'internal',
+        'hub_presence' => 'internal',
+        'hub_market_entry' => 'confidential',         // خطةُ دخولٍ وأسبابُ قرارها
+        'hub_improvements' => 'confidential',         // قد يكون مقياسُه رقماً ماليّاً
+        'hub_processes' => 'internal',
     ],
 ];

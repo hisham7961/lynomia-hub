@@ -690,6 +690,9 @@ class Settings
         // ما يُضعف الاعتماد يؤكّد صاحبُه هويّتَه، من أيِّ بابٍ جاء. والشاشةُ تسأل قبل الدفعة كلِّها
         LooserApproval::confirm([$key => $delete ? null : $value]);
 
+        // يُعدّ قبل الكتابة: بعدها صارت المدّةُ الجديدةُ هي الحاليّة
+        if (($impact = SettingImpact::of($key, $delete ? null : $value)) !== null) self::$open['impact'][$key] = $impact['text'];
+
         if ($delete) Setting::where('key', $key)->delete();
         else Setting::updateOrCreate(['key' => $key], ['value' => $store]);
 
@@ -723,7 +726,7 @@ class Settings
             (string) ($meta['name'] ?? implode(' · ', $b['keys'])),
             array_filter([
                 'before' => $b['before'],
-                'after'  => $b['after'] + ['_keys' => $b['keys']],
+                'after'  => $b['after'] + ['_keys' => $b['keys']] + (($b['impact'] ?? []) === [] ? [] : ['_impact' => $b['impact']]),
                 'reason' => $b['reason'],
             ], fn ($v) => $v !== null));
 
@@ -1217,7 +1220,7 @@ class Settings
      * ولا تخرج قيمةُ سرٍّ من هنا إلى شاشةٍ ولا إلى جلسة.
      *
      * @param  array<string, mixed> $map  مفتاح ⇐ القيمةُ المقصودة
-     * @return list<array{key:string, label:string, group:string, before:string, after:string, risky:bool, secret:bool}>
+     * @return list<array{key:string, label:string, group:string, before:string, after:string, risky:bool, secret:bool, impact:array{count:int, text:string}|null}>
      */
     public static function diff(array $map): array
     {
@@ -1251,6 +1254,7 @@ class Settings
                 'after'  => $after,
                 'risky'  => self::isHighRisk($key),
                 'secret' => $secret,
+                'impact' => SettingImpact::of($key, $value),
             ];
         }
 

@@ -25,6 +25,12 @@ final readonly class OurOffer
     {
     }
 
+    /** أيقرأ مدّةَ سعره ووحدتَه؟ المقارنةُ تقولهما، فلا تُعرض على من حُجبا عنه */
+    public function termsReadableBy(User $u): bool
+    {
+        return $this->module !== 'services' || (hub_field_mode($u, 'services', 'cycle') !== 'hide' && hub_field_mode($u, 'services', 'unit') !== 'hide');
+    }
+
     /** ما يعرّف الصنفَ لمن يربطه: إن تغيّر بعد الربط يُؤكَّد الربطُ من جديد */
     public function print(): array
     {

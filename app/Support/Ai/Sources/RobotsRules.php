@@ -11,7 +11,7 @@ namespace App\Support\Ai\Sources;
 final readonly class RobotsRules
 {
     /** ما بعد هذا الحجم لا يُقرأ منه، كما يفعل غيرُنا من القرّاء */
-    private const MAX_BYTES = 500 * 1024;
+    public const MAX_BYTES = 500 * 1024;
 
     /** @param list<array{0: bool, 1: string}> $rules أمسموحٌ، والنمط */
     private function __construct(public array $rules, public ?string $unread = null)

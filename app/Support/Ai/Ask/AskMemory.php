@@ -8,6 +8,7 @@ use App\Models\AskThread;
 use App\Models\AskTurn;
 use App\Models\User;
 use App\Support\Platform\SchemaCache;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
@@ -54,7 +55,26 @@ final class AskMemory
 
     public static function days(): int
     {
-        return max(1, min(365, (int) setting('ask.memory_days', 30)));
+        return self::clamp((int) setting('ask.memory_days', 30));
+    }
+
+    public static function clamp(int $days): int
+    {
+        return max(1, min(365, $days));
+    }
+
+    /** محادثاتٌ لم تُمسّ منذ هذه المدّة @return Builder<AskThread> */
+    private static function older(int $days): Builder
+    {
+        $cut = now()->subDays($days);
+
+        return AskThread::query()->where(fn ($w) => $w->where('last_at', '<', $cut)->orWhereNull('last_at'));
+    }
+
+    /** كم محادثةً تُمحى لو كانت المدّةُ هذه؟ */
+    public static function expired(int $days): int
+    {
+        return SchemaCache::hasTable('ask_threads') ? self::older($days)->count() : 0;
     }
 
     /** خيطُ هذا المستخدمِ بمعرّفه — أو `null` (غيرُ موجودٍ وليس لك سواء) */
@@ -276,9 +296,15 @@ final class AskMemory
     /** هل يُعرَض هذا الجوابُ المحفوظُ لصاحبه **الآن**؟ — كلُّ مصدرٍ يجتاز الحارسَ من جديد */
     public static function answerVisible(User $u, AskTurn $x): bool
     {
+        return self::stillReads($u, (array) $x->sources);
+    }
+
+    /** أيقرأ هذا كلَّ ما في هذه المصادر الآن؟ لجوابٍ محفوظ، ولسؤالٍ يجري (`AskWatch`) @param array<array-key, mixed> $sources `sourcesOf` */
+    public static function stillReads(User $u, array $sources): bool
+    {
         if (! AskPolicy::canAsk($u)) return false;
         $liveFindings = null;
-        foreach ((array) $x->sources as $s) {
+        foreach ($sources as $s) {
             $fields = (array) ($s['fields'] ?? []);
             // ملاحظاتُ المدقّق: كلُّ ملاحظةٍ بُني عليها الجوابُ يجب أن تبقى ظاهرةً له الآن بحارس المدقّق
             // (الشاهدُ كلُّه · الحقول · ليست عملَه · بوّابةُ المراجعة · لم تُرفَض ولم تُؤجَّل)
@@ -334,11 +360,9 @@ final class AskMemory
     public static function prune(): int
     {
         if (! Schema::hasTable('ask_threads')) return 0;
-        $cut = now()->subDays(self::days());
         $n = 0;
         do {
-            $ids = AskThread::query()->where(fn ($w) => $w->where('last_at', '<', $cut)->orWhereNull('last_at'))
-                ->orderBy('id')->limit(500)->pluck('id')->all();
+            $ids = self::older(self::days())->orderBy('id')->limit(500)->pluck('id')->all();
             if ($ids === []) break;
             AskTurn::query()->whereIn('thread_id', $ids)->delete();
             $n += AskThread::query()->whereIn('id', $ids)->delete();

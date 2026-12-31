@@ -71,10 +71,10 @@ class WorkforceSoundTest extends DigitalCase
 
     public function test_سقفُ_الشهر_بتوقيت_الكويت_وما_بعد_الحدّ_لا_يُنادى(): void
     {
-        $d = $this->hired(['run_cap' => '0.0060', 'month_cap' => '0.0060']);
+        $d = $this->hired(['run_cap' => '0.0070', 'month_cap' => '0.0070']);
         $this->travelTo(CarbonImmutable::parse('2026-12-31 23:59', 'Asia/Kuwait'));
         $this->reviewed($d);
-        AiUsageEvent::query()->sole()->forceFill(['cost_micro' => 5900])->save();
+        AiUsageEvent::query()->sole()->forceFill(['cost_micro' => 6900])->save();
         $t = $this->given($d);
         Runner::tick();
         $this->assertSame(['blocked', 1], [$this->run1($t)->state, count($this->sent)]);
@@ -82,14 +82,14 @@ class WorkforceSoundTest extends DigitalCase
         $this->given($d, 'في الشهر الجديد');
         Runner::tick();
         $this->assertGreaterThan(1, count($this->sent));
-        $this->assertLessThanOrEqual(6000, (int) round(((float) Money::of($d)['month']) * 1e6));
+        $this->assertLessThanOrEqual(7000, (int) round(((float) Money::of($d)['month']) * 1e6));
     }
 
     public function test_كلفةٌ_مجهولةٌ_تُحسب_على_السقف_بتقديرها(): void
     {
-        $d = $this->hired(['run_cap' => '0.0060', 'month_cap' => '0.0060']);
+        $d = $this->hired(['run_cap' => '0.0070', 'month_cap' => '0.0070']);
         $this->reviewed($d);
-        AiUsageEvent::query()->sole()->forceFill(['cost_micro' => null, 'estimate_micro' => 5900])->save();
+        AiUsageEvent::query()->sole()->forceFill(['cost_micro' => null, 'estimate_micro' => 6900])->save();
         $t = $this->given($d);
         Runner::tick();
         $this->assertSame(['blocked', 1, 1], [$this->run1($t)->state, count($this->sent), Money::of($d)['unknown']]);

@@ -25,7 +25,7 @@ final class MobileOperationsSpec
         $arr = fn (array $x) => ['type' => 'array', 'items' => $x];
         $to = ['target' => ['$ref' => '#/components/schemas/DeepLinkTarget'], 'screen' => ['$ref' => '#/components/schemas/AppScreen']];
 
-        return MobileBooksSpec::schemas() + MobileReportsSpec::schemas() + MobileWorkforceSpec::schemas() + MobileStrategySpec::schemas() + MobileDutiesSpec::schemas() + MobileOutlookSpec::schemas() + MobileStrategySectionsSpec::schemas() + MobileLawSpec::schemas() + [
+        return MobileBooksSpec::schemas() + MobileReportsSpec::schemas() + MobileWorkforceSpec::schemas() + MobileStrategySpec::schemas() + MobileDutiesSpec::schemas() + MobileOutlookSpec::schemas() + MobileConnectSpec::schemas() + MobileSourcesSpec::schemas() + MobileStrategySectionsSpec::schemas() + MobileLawSpec::schemas() + [
             'OpsDaily' => $obj(['labels' => $arr($s), 'ok' => $arr($i), 'bad' => $arr($i), 'total' => $i, 'failed' => $i]),
             'OpsFlow' => $obj(['id' => $s, 'name' => $s, 'enabled' => $b, 'module' => $s, 'module_label' => $s, 'trigger' => $s,
                 'condition' => $sN, 'actions' => $arr($obj(['type' => $sN, 'label' => $s, 'text' => $sN])), 'runs' => $i,
@@ -57,7 +57,9 @@ final class MobileOperationsSpec
             'OpsCoverage' => $obj(['state' => $s, 'reason' => $sN, 'as_of' => $sN, 'complete_through' => $sN, 'notes' => $arr($s)]),
             'OpsStockRow' => $obj(['key' => $s, 'name' => $s, 'class' => $sN, 'state' => ['type' => 'string', 'enum' => array_keys(\App\Support\Metrics\Commerce\StockBook::STATES)], 'why' => $sN,
                 'on_hand' => $sN, 'reserved' => $sN, 'free' => $sN, 'rate' => $sN, 'rate_days' => $i + ['nullable' => true], 'sold' => $sN, 'cover' => $i + ['nullable' => true], 'runs_out' => $sN,
-                'incoming' => $sN, 'dead' => $sN, 'arrives' => $sN, 'late' => $b, 'lead' => $i + ['nullable' => true], 'lead_from' => $sN, 'lead_orders' => $i, 'suggest' => $sN, 'suggest_why' => $sN, 'unit' => $sN]),
+                'incoming' => $sN, 'dead' => $sN, 'arrives' => $sN, 'late' => $b, 'lead' => $i + ['nullable' => true], 'lead_from' => $sN, 'lead_orders' => $i, 'suggest' => $sN, 'suggest_why' => $sN, 'suggest_from' => $sN, 'minimum' => $sN, 'unit' => $sN,
+                'no_sales' => $b + ['description' => 'يُعرف أنه لم يُبع في المدّة: المبيعُ صفر. و`false` مع `sold` فارغاً = غيرُ معلوم'],
+                'rate_why' => $sN + ['description' => 'لماذا لا معدّلَ بيعٍ له (`rate` فارغ). لا يغيّره الحدُّ الأدنى، و`why` سببُ الحال وحدَها']]),
             'OpsCaseFollowUp' => $obj(['task' => $obj(['id' => $s, 'title' => $s, 'status' => $s, 'open' => $b]) + ['nullable' => true], 'taken' => $b, 'proposed' => $b, 'can_decide' => $b,
                 'draft' => $obj(['title' => $s, 'due' => $s, 'body' => $s]) + ['nullable' => true], 'assignees' => $arr($obj(['id' => $s, 'name' => $s]))]),
             'OpsLapsedCustomer' => $obj(['key' => $s, 'name' => $s, 'orders' => $i, 'visits' => $i, 'first' => $s, 'last' => $s, 'silent' => $i, 'every' => $s, 'longest' => $i, 'missed' => $s, 'amount' => $s, 'important' => $b]),
@@ -81,7 +83,7 @@ final class MobileOperationsSpec
         $before = $qp('before', 'integer', 'مؤشّرُ الصفحة التالية (`next_before`)');
         $op = fn (string $sum, array $ok, array $err = ['403', '404'], array $more = []) => ['tag' => 'operations', 'summary' => $sum, 'ok' => $env($ok), 'errors' => $err] + $more;
 
-        return MobileBooksSpec::opMeta() + MobileReportsSpec::opMeta() + MobileWorkforceSpec::opMeta() + MobileStrategySpec::opMeta() + MobileDutiesSpec::opMeta() + MobileOutlookSpec::opMeta() + MobileStrategySectionsSpec::opMeta() + MobileLawSpec::opMeta() + [
+        return MobileBooksSpec::opMeta() + MobileReportsSpec::opMeta() + MobileWorkforceSpec::opMeta() + MobileStrategySpec::opMeta() + MobileDutiesSpec::opMeta() + MobileOutlookSpec::opMeta() + MobileConnectSpec::opMeta() + MobileSourcesSpec::opMeta() + MobileStrategySectionsSpec::opMeta() + MobileLawSpec::opMeta() + [
             'mobile.ops.overview' => $op('نظرةُ التشغيل: عدّاداتٌ بنطاقي · المهامُّ بالحالة · صندوقُ ما ينتظرني · نبضُ الأتمتة (للمالك) · `access` بما يُتاح من المراكز',
                 $obj(['counts' => $arr($any), 'tasks_by_status' => $arr($obj(['label' => $s, 'value' => $i])),
                     'inbox' => $obj(['total' => $i, 'late' => $i, 'items' => $arr($any)]),

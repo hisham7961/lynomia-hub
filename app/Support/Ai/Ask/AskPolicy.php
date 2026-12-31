@@ -118,6 +118,11 @@ final class AskPolicy
      */
     public const MAX_GENERATION_CALLS = 12;
 
+    /** مهلةُ السؤال كلِّه: الافتراضُ، وما لا يخفضه إعدادٌ ولا يرفعه */
+    public const DEADLINE = 120;
+    public const MIN_DEADLINE = 20;
+    public const HARD_DEADLINE = 600;
+
     /** حدُّ المعدّل — كما `ai.test` وأخواتِها، بعدّادٍ باسمه: ما لا اسمَ له يتقاسم عدّاداً واحداً مع نبض المحادثات وسائرِ الأفعال */
     public const THROTTLE = '20,1,ask';
 
@@ -278,6 +283,12 @@ final class AskPolicy
     {
         return self::clamp(setting('ask.max_tool_calls', 6),
             self::MAX_TOOL_CALLS, self::MIN_TOOL_CALLS, self::HARD_TOOL_CALLS);
+    }
+
+    /** المهلةُ الكلّيّةُ للسؤال بالثواني، بدوراته كلِّها. ومهلةُ النداء الواحد (`ai.timeout_read`) تُقصّ إليها */
+    public static function deadline(): int
+    {
+        return self::clamp(setting('ask.deadline_seconds', 120), self::DEADLINE, self::MIN_DEADLINE, self::HARD_DEADLINE);
     }
 
     /** سقفُ الكلفةِ المقدَّرةِ للطلب — `0.0` يعني ألّا سقفَ تقديريّ */

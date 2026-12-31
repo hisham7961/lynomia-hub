@@ -200,6 +200,7 @@ final class Brain
         $chain = AiProfiles::chain(self::profile(), AiPurposes::BRAIN);
         $carried = [];   // درجةٌ ⇒ أيحملها نموذجٌ في السلسلة؟
         $first = [];     // درجةٌ ⇒ أيحملها الأساسيُّ نفسُه؟
+        $reader = new BrainFiles();
 
         foreach (self::sources() as $module => $keys) {
             $def = hub_mod($module);
@@ -219,21 +220,38 @@ final class Brain
             $raised = Sensitivity::raises($module) === [] ? [] : array_flip(Sensitivity::raising(DB::table((string) $def['table']), $module)->pluck('id')->all());
             $ccol = hub_company_col($module);
             $model = self::modelName();
+            $files = BrainFiles::of($module);
+            $ended = [];
 
             // والورقةُ السريةُ مهنياً كأنها ليست فيها: لا تُفهرَس، وما فُهرس منها يُمحى أدناه مع المحذوف
             $all = fn () => $module === Document::MODULE ? DocumentPolicy::outward($class::query(), 'documents') : $class::query();
-            foreach ($all()->orderBy('id')->lazyById(200) as $rec) {
+            foreach ($all()->orderBy('id')->lazyById(200)->chunk(200)->flatMap(function ($page) use ($module, &$ended) {
+                $ended = array_flip(InForce::ended($module, $page->pluck('id')->map(fn ($x) => (string) $x)->all()));
+
+                return $page->all();
+            }) as $rec) {
                 $stats['records']++;
                 $have = $store->hashes($module, (string) $rec->id);
                 $cid = $ccol ? ($rec->{$ccol} ?: null) : null;
                 $cid = $cid !== null ? (string) $cid : null;
                 $live = [];
-                foreach ($cols as $key => $col) {
-                    $text = trim((string) ($rec->{$col} ?? ''));
+                // ما انتهى سريانُه لا مقاطعَ له: تُمحى القائمةُ منها ولا يُضمَّن جديد (C-044)
+                $texts = [];
+                if (! isset($ended[(string) $rec->id])) {
+                    foreach ($cols as $key => $col) $texts[$key] = [trim((string) ($rec->{$col} ?? '')), Sensitivity::field($module, $key)];
+                    foreach ($files[(string) $rec->id] ?? [] as $a) {
+                        $key = BrainFiles::PREFIX . $a->id;
+                        $said = $reader->text($a, $dry);
+                        // لم يُقرأ بعد: ما فُهرس منه من قبلُ يبقى حتى يُقرأ
+                        if ($said === null) array_push($live, ...array_filter(array_keys($have), fn (string $k) => str_starts_with($k, $key . '#')));
+                        else $texts[$key] = [trim($said), Sensitivity::about($module)];
+                    }
+                }
+                foreach ($texts as $key => [$text, $level]) {
                     if ($text === '') continue;
-                    $level = isset($raised[$rec->id]) ? Classification::RESTRICTED : Sensitivity::field($module, $key);
+                    if (isset($raised[$rec->id])) $level = Classification::RESTRICTED;
                     if (! ($carried[$level] ??= OutboundPolicy::carried($chain, $level))) {
-                        $stats['withheld'][] = $module . '.' . $key;
+                        $stats['withheld'][] = $module . '.' . (str_starts_with($key, BrainFiles::PREFIX) ? 'file' : $key);
                         continue;
                     }
                     foreach (self::chunks(Redactor::text($text)) as $n => $chunk) {
@@ -351,14 +369,20 @@ final class Brain
         // ── الحكمُ وقتَ الاستعلام **أثناء المسح**: حقلُ المقطع مرئيّ + النطاقُ المُنطَّق — دفعةً دفعةً بترتيب القرب،
         //    فلا يزاحم ما لا يراه القارئُ ما يراه (ولا يصير غيابُ سجلِّه دليلاً على ما حوله) ──
         $accept = function (array $batch) use ($u, $catalog): array {
-            $byModule = [];
+            $byModule = $files = [];
             foreach ($batch as $h) {
+                if (str_starts_with($h['field'], BrainFiles::PREFIX)) {
+                    $files[$h['module']][] = $h;
+                    continue;
+                }
                 if (! in_array($h['field'], $catalog[$h['module']]['fields'] ?? [], true)) continue;
                 $byModule[$h['module']][] = $h;
             }
+            foreach ($files as $m => $hits) $byModule[$m] = [...$byModule[$m] ?? [], ...BrainFiles::seen($u, $m, $hits)];
             $ok = [];
             foreach ($byModule as $m => $hits) {
-                $seen = array_flip(AskTools::visibleIds($u, $m, array_column($hits, 'record_id')));
+                $ids = array_values(array_unique(array_column($hits, 'record_id')));
+                $seen = array_diff_key(array_flip(AskTools::visibleIds($u, $m, $ids)), array_flip(InForce::ended($m, $ids)));
                 foreach ($hits as $h) if (isset($seen[$h['record_id']])) $ok[] = $h;
             }
 
@@ -382,7 +406,7 @@ final class Brain
         }
         foreach ($best as $h) {
             $out['hits'][] = ['module' => $h['module'], 'label' => (string) ($catalog[$h['module']]['label'] ?? $h['module']),
-                'id' => $h['record_id'], 'title' => $titles[$h['module']][$h['record_id']] ?? '', 'field' => $h['field'],
+                'id' => $h['record_id'], 'title' => $titles[$h['module']][$h['record_id']] ?? '', 'field' => str_starts_with($h['field'], BrainFiles::PREFIX) ? 'file' : $h['field'],
                 'score' => round($h['score'], 4)];
         }
 

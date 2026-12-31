@@ -145,6 +145,7 @@ final class ProposalService
 
         $ev = self::verifyEvidence($evidence);
         if ($ev === null) return ['ok' => false, 'why' => 'دليلٌ لا يوجد حرفياً في مصدره — رُفض الاقتراح'];
+        if (($why = EvidenceLink::refusal($module, $row, $ev, self::row(...))) !== null) return ['ok' => false, 'why' => $why];
 
         return DB::transaction(function () use ($kind, $module, $recordId, $def, $current, $proposed, $rationale, $ev, $confidence, $source) {
             $open = self::models(AiProposal::query()->where('status', 'open')->where('module', $module)
@@ -444,7 +445,8 @@ final class ProposalService
     /** سببُ الاقتراح كما يراه القارئ — النموذجُ قرأ حقولَ المصدر معاً، فما حُجب منها قد يكون في نصّه */
     public static function rationaleFor(User $u, AiProposal $p): string
     {
-        $hidden = false;
+        // دليلٌ من سجلٍّ لا يراه: السببُ كُتب منه وقد يسمّيه، فلا يُعرض (C-041)
+        $hidden = in_array(null, array_column(self::evidenceFor($u, $p), 'url'), true);
         foreach (array_unique(array_column((array) $p->evidence, 'module')) as $m) {
             $hidden = $hidden || match ($m) {
                 'updates' => DigestAccess::masked($u),

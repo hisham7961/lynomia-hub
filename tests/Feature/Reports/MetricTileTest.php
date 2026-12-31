@@ -21,7 +21,7 @@ class MetricTileTest extends ReportsCase
         $this->actingAs($u)->post(route('reportcenter.pin', 'profit'), $f + ['board' => $b->id])->assertSessionHas('err');
         $this->actingAs($u)->post(route('reportcenter.pin', 'receivable'), $f + ['board' => $b->id])->assertSessionMissing('err');
         $this->assertSame(2, DashboardWidget::where('dashboard_id', $b->id)->count());
-        $this->assertStringNotContainsString('450', (string) json_encode(DashboardWidget::where('dashboard_id', $b->id)->pluck('config')), 'حُفظ جوابٌ في اللوحة');
+        $this->assertStringNotContainsString('450', self::withoutOpaqueIds((string) json_encode(DashboardWidget::where('dashboard_id', $b->id)->pluck('config'))), 'حُفظ جوابٌ في اللوحة');
 
         $h = ReportRun::open($u, 'profit', $f)->answer()['headline'];
         $this->actingAs($u)->get(route('dashboard', ['d' => $b->id]))->assertOk()->assertSee(Money::group($h['value']))->assertSee(Money::group($h['previous']))->assertSee('قائمة الدخل');

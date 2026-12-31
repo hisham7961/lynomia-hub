@@ -408,4 +408,32 @@ class AskMemoryTest extends TestCase
         $this->assertSame(0, AskThread::query()->count());
         $this->assertSame(0, AskTurn::query()->count());
     }
+
+    /** (C-024) تقصيرُ المدّة يقول كم يمحو قبل أن يُحفظ، ويُكتب العددُ في السجلّ */
+    public function test_shortening_the_kept_days_shows_how_many_go_before_it_is_saved_and_is_logged(): void
+    {
+        foreach ([40, 20, 12, 1] as $ago) \App\Models\AskThread::create(['user_id' => $this->owner->id, 'title' => 'س', 'last_at' => now()->subDays($ago)]);
+        $says = 'تُمحى به محادثتان في الدورة اليومية القادمة';
+        $this->actingAs($this->owner);
+
+        // الحفظُ المباشر لا يحفظ: يعرض العددَ أوّلاً. وما حلّ أجلُه اليومَ (40) ليس من هذا التغيير
+        $this->post(route('settings.update'), ['ask_memory_days' => '10'])->assertRedirect()->assertSessionHas('warn');
+        $this->assertSame(30, AskMemory::days());
+        $this->get(route('settings.edit'))->assertOk()->assertSee($says);
+
+        $this->post(route('settings.update'), ['_preview' => '1'])->assertRedirect();
+        $this->assertSame(10, AskMemory::days());
+        $audit = DB::table('audits')->where('action', \App\Support\Platform\Settings::AUDIT_ACTION)->orderByDesc('id')->value('after');
+        $this->assertStringContainsString($says, json_decode((string) $audit, true)['_impact']['ask.memory_days']);
+        $this->assertSame(3, AskMemory::prune());
+
+        // والتمديدُ لا يمحو فيُحفظ مباشرةً
+        $this->post(route('settings.update'), ['ask_memory_days' => '60'])->assertRedirect()->assertSessionMissing('warn');
+        $this->assertSame(60, AskMemory::days());
+
+        // واستعادةُ الافتراضيّ بابٌ آخر للمحو نفسِه
+        \App\Models\AskThread::create(['user_id' => $this->owner->id, 'title' => 'س', 'last_at' => now()->subDays(45)]);
+        $this->post(route('settings.restore'), ['key' => 'ask.memory_days'])->assertSessionHas('warn');
+        $this->assertSame(60, AskMemory::days());
+    }
 }
