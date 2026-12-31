@@ -3,6 +3,8 @@
 namespace App\Http\Controllers\Web;
 
 use App\Http\Controllers\Controller;
+use App\Support\Platform\Modules\FieldMask;
+use App\Support\Platform\Modules\ProjectLens;
 use Illuminate\Support\Facades\DB;
 
 /** المركز القانوني — نظرة واحدة على العقود والرخص والالتزامات وتجديداتها */
@@ -20,11 +22,23 @@ class LegalController extends Controller
 
         // الالتزامات وطلبات التوقيع: عمود المشروع فيها شبه فارغ (يُملأ وقت
         // الترحيل فقط) — فالطريق الأمتن: العمود **أو** عقدُها في المشروع.
-        $viaContract = fn ($q) => $pid ? $q->where(fn ($w) => $w->where('project_id', $pid)
+        // ومن حُجب عنه ربطُ العقد بمشروعه لا يُضيَّق له به: ما بقي يقول أيُّ العقود للمشروع
+        $noLink = ProjectLens::blind('contracts');
+        $viaContract = fn ($q, bool $blind) => $pid && ! $blind ? $q->where(fn ($w) => $w->where('project_id', $pid)
             ->orWhereIn('contract_id', DB::table('contracts')->select('id')->where('project_id', $pid))) : $q;
         $today = now()->toDateString();
         $soon = now()->addDays(60)->toDateString();
         $activeish = fn ($q) => hub_open_scope($q);
+        // ما حُجب حقلُه لا يُسرد به ولا يُعدّ، وتقول الشاشةُ إنّه محجوب
+        $see = [
+            'end' => ! FieldMask::hidden('contracts', ['end', 'status']),
+            'active' => ! FieldMask::hidden('contracts', 'status'),
+            'value' => ! FieldMask::hidden('contracts', ['value', 'currency', 'status']),
+            'types' => ! FieldMask::hidden('contracts', 'type'),
+            'owners' => ! FieldMask::hidden('contracts', ['ownerId', 'status']),
+            'renewals' => ! FieldMask::hidden('contracts', ['status', 'end']),
+            'due' => ! FieldMask::hidden('obligations', ['due', 'status']),
+        ];
 
         $kpi = [
             'active'  => $activeish($base())->count(),
@@ -35,7 +49,7 @@ class LegalController extends Controller
         ];
 
         // التوزيع بالأنواع — للدونات
-        $types = $base()->select('type', DB::raw('COUNT(*) c'))->groupBy('type')->orderByDesc('c')->limit(6)->get()
+        $types = ! $see['types'] ? [] : $base()->select('type', DB::raw('COUNT(*) c'))->groupBy('type')->orderByDesc('c')->limit(6)->get()
             ->map(fn ($r) => ['label' => $r->type ?: 'غير مصنف', 'value' => (int) $r->c])->all();
 
         /*
@@ -46,7 +60,7 @@ class LegalController extends Controller
          * دائماً: كلّما ازداد الواقعُ ثبت الرقمُ على سقفِه.
          * فالعدُّ استعلامٌ مستقلٌّ الآن، والمسرودُ يبقى مقصوصاً كما هو.
          */
-        $expiringQ = $activeish($base())->whereNotNull('date_end')->where('date_end', '<=', $soon);
+        $expiringQ = $activeish($base())->whereNotNull('date_end')->where('date_end', '<=', $soon)->when(! $see['end'], fn ($q) => $q->whereRaw('1 = 0'));
         $expiringN = (clone $expiringQ)->count();
 
         // تنتهي قريباً (أو تجاوزت) — بأيام متبقية
@@ -55,26 +69,27 @@ class LegalController extends Controller
             ->get(['id', 'title', 'type', 'party', 'date_end as end', 'renewal', 'value', 'currency'])
             ->map(function ($c) {
                 $c->days = (int) now()->startOfDay()->diffInDays(\Illuminate\Support\Carbon::parse($c->end)->startOfDay(), false);
-                return $c;
+                return FieldMask::rows('contracts', $c);
             });
 
         // v2.124: التزامات متتبعة تستحق (وحدة م7) بدل قصاصات النص القديمة
         // والعدُّ قبل القصّ هنا كذلك (W-5)
         $obligationsQ = \Illuminate\Support\Facades\Schema::hasTable('contract_obligations')
-            ? $viaContract(hub_scope(\App\Models\ContractObligation::query(), 'obligations'))
+            ? $viaContract(hub_scope(\App\Models\ContractObligation::query(), 'obligations'), ProjectLens::blind('obligations'))
                 ->whereNotIn('status', ['مكتمل', 'ملغي'])->whereNotNull('due')
-                ->whereDate('due', '<=', now()->addDays(31))
+                ->whereDate('due', '<=', now()->addDays(31))->when(! $see['due'], fn ($q) => $q->whereRaw('1 = 0'))
             : null;
         // ما ثبت بدليله في شركةٍ مفعَّلٍ لها الحسابُ ليس مستحقّاً ولو بقي موعدُه القديمُ مكتوباً
         if ($obligationsQ && ($met = array_column(array_filter(\App\Support\Insights\Duties\DutyBook::everywhere('obligations', auth()->user()), fn ($d) => in_array($d['state'], ['ok', 'closed'], true)), 'id')) !== []) foreach (array_chunk($met, 500) as $some) $obligationsQ->whereNotIn('id', $some);
         $obligationsN = $obligationsQ ? (clone $obligationsQ)->count() : 0;
         $obligations = $obligationsQ ? $obligationsQ->orderBy('due')->limit(10)->get() : collect();
+        FieldMask::rows('obligations', $obligations);
 
         // v2.124: قيمة الساري بكل عملة على حدة — لا جمع عملات مختلفة في رقمٍ واحد
         // **المجموعةُ كاملةً للحساب، والمقصوصةُ للعرض** — الخمسُ الأُوَل تُعرض
         // في الجدول، والبطاقةُ تُحسَب من **كلِّ** العملات وإلّا كانت لصيقةُ
         // التحويل تصف مجموعةً والرقمُ من أخرى (v2.542)
-        $valuesAll = $activeish($base())->whereNotNull('value')->where('value', '>', 0)
+        $valuesAll = ! $see['value'] ? collect() : $activeish($base())->whereNotNull('value')->where('value', '>', 0)
             ->select('currency', DB::raw('SUM(value) s'), DB::raw('COUNT(*) c'))
             ->groupBy('currency')->get()
             ->groupBy(fn ($r) => \App\Support\Finance\Currency::label($r->currency, setting('app.currency', 'د.ك')))
@@ -90,7 +105,7 @@ class LegalController extends Controller
          * أقدمَ إرسالاً، وهو سقفٌ يُقال ولا يُدَّعى غيرُه.
          */
         $stuckAll = app(EsignController::class)->filterVisible(
-            $viaContract(\App\Models\SignRequest::where('status', 'بانتظار التوقيع'))->whereNull('cancelled_at')
+            $viaContract(\App\Models\SignRequest::where('status', 'بانتظار التوقيع'), $noLink)->whereNull('cancelled_at')
                 ->whereNotNull('sent_at')->where('sent_at', '<=', now()->subDays(7))
                 ->orderBy('sent_at')->limit(50)->get()
         );
@@ -101,7 +116,7 @@ class LegalController extends Controller
         $pendingSteps = \Illuminate\Support\Facades\Schema::hasTable('contract_approval_steps')
             ? \App\Models\ContractApprovalStep::where('status', 'بانتظار')
                 // لا عمود مشروع على المرحلة — الطريق عبر طلب التوقيع أو عقده
-                ->when($pid, fn ($q) => $q->whereIn('request_id',
+                ->when($pid && ! $noLink, fn ($q) => $q->whereIn('request_id',
                     DB::table('sign_requests')->select('id')->where('project_id', $pid)
                         ->orWhereIn('contract_id', DB::table('contracts')->select('id')->where('project_id', $pid))))
                 // **القصُّ للعرضِ أُخِّر إلى ما بعد الترشيح** (W-5): كان `take(8)`
@@ -127,15 +142,15 @@ class LegalController extends Controller
         $pendingSteps = $pendingSteps->take(8);
 
         // وخطُّ التجديدِ مثلُها: العدُّ استعلامٌ مستقلٌّ والمسرودُ ثمانية (W-5)
-        $renewalsQ = $base()
+        $renewalsQ = $base()->when(! $see['renewals'], fn ($q) => $q->whereRaw('1 = 0'))
             ->where(fn ($q) => $q->where('status', 'قيد التجديد')
                 ->orWhere(fn ($w) => $w->where('kind', 'تجديد')->where('status', 'مسودة')));
         $renewalsN = (clone $renewalsQ)->count();
-        $renewals = $renewalsQ
-            ->orderByDesc('created_at')->limit(8)->get(['id', 'title', 'doc_no', 'status', 'kind', 'date_end']);
+        $renewals = FieldMask::rows('contracts', $renewalsQ
+            ->orderByDesc('created_at')->limit(8)->get(['id', 'title', 'doc_no', 'status', 'kind', 'date_end']));
 
         // v2.124: التوزيع بالمسؤول (الساري فقط) — أسماء حقيقية لا معرفات
-        $byOwnerRaw = $activeish($base())->whereNotNull('owner_id')
+        $byOwnerRaw = ! $see['owners'] ? collect() : $activeish($base())->whereNotNull('owner_id')
             ->select('owner_id', DB::raw('COUNT(*) c'))->groupBy('owner_id')->orderByDesc('c')->limit(6)->get();
         $ownerNames = \App\Models\User::whereIn('id', $byOwnerRaw->pluck('owner_id'))->pluck('name', 'id');
         $byOwner = $byOwnerRaw->map(fn ($r) => ['label' => $ownerNames[$r->owner_id] ?? 'غير معروف', 'value' => (int) $r->c])->all();
@@ -167,7 +182,7 @@ class LegalController extends Controller
         // اللصيقة، فبطاقةٌ تقول «محوَّل» فوق مجموعٍ لم يُحوَّل تناقضٌ في شاشة
         $kpi['value'] = $curLabel['total'];
 
-        return view('legal.index', compact('kpi', 'types', 'expiring', 'obligations', 'currency', 'mixed',
+        return view('legal.index', compact('see', 'kpi', 'types', 'expiring', 'obligations', 'currency', 'mixed',
             'converted', 'curMissing',
             'values', 'stuck', 'pendingSteps', 'renewals', 'byOwner', 'dormantRules', 'obUsers', 'lens',
             'expiringN', 'obligationsN', 'stuckN', 'pendingStepsN', 'renewalsN'));

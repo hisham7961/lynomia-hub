@@ -7,6 +7,7 @@ use Illuminate\Support\Facades\Schema;
 use App\Support\Ops\ErrorStats;
 use App\Support\Ops\Health;
 use App\Support\Platform\Audit;
+use App\Support\Platform\Modules\FieldMask;
 use App\Support\Platform\Severity;
 use App\Support\Security\SecurityFindings;
 
@@ -473,6 +474,15 @@ final class AttentionQueue
 
     /* ────────── ⑦ الأهدافُ الحرجة المتأخّرة ────────── */
 
+    /** والغائبُ عنه بحجب حقوله يُسمّى له، فلا يُقرأ غيابُه «لا هدفَ متأخّر» @return list<string> */
+    public static function masked($user = null): array
+    {
+        $user = $user ?: auth()->user();
+
+        return (hub_is_owner($user) || hub_monitor($user)) && hub_can($user, 'okrs', 'v')
+            && FieldMask::hidden('okrs', ['due', 'status', 'level'], $user) ? ['أهداف فات موعدها'] : [];
+    }
+
     /**
      * القاعدةُ في `OKR_RULE` أعلاه — مكتوبةٌ لا مخترَعة، ومن وصفَي السجل نفسِه
      * (حالةُ «متعثر» ومستوى «الشركة»). ولا يُستدعى `hub_okr_progress` هنا:
@@ -483,6 +493,8 @@ final class AttentionQueue
     {
         if (! Schema::hasTable('objectives')) return [];
         if (! hub_can($user, 'okrs', 'v')) return [];
+        // القاعدةُ كلُّها من هذه الثلاثة: من حُجب عنه واحدٌ منها لا يقرؤه من ظهور البند
+        if (self::masked($user)) return [];
 
         $rows = hub_open_scope(
             hub_scope(DB::table('objectives')->whereNull('deleted_at'), 'okrs', $user)
@@ -499,14 +511,14 @@ final class AttentionQueue
             $late = (int) now()->startOfDay()->diffInDays(\Illuminate\Support\Carbon::parse($o->due)->startOfDay(), false);
             $out[] = self::item('execution', 'critical',
                 'okr.' . $o->id, '🎯',
-                'هدفٌ فات موعدُه: ' . $o->title,
+                'هدفٌ فات موعدُه: ' . FieldMask::text('okrs', 'title', $o->title, $user),
                 'استحقاقُه ' . substr((string) $o->due, 0, 10) . ' (متأخّرٌ ' . abs($late) . ' يوماً)'
                     . ' · الحالة: ' . ($o->status ?: '—') . ' · المستوى: ' . ($o->level ?: '—')
                     . ' — ' . self::OKR_RULE,
                 'افتح الهدفَ: أعِد جدولةَ موعده بقرارٍ معلن، أو أغلقه بنتيجته، أو ارفع المعوّقَ الذي أوقفه — بقاؤه متأخّراً بلا قرارٍ يُفقد اللوحةَ معناها.',
                 route('m.show', ['okrs', $o->id]), 'افتح الهدف',
                 'okrs', (string) $o->id, $o->due,
-                $o->owner_id ? ($names[$o->owner_id] ?? null) : null);
+                FieldMask::text('okrs', 'ownerId', $o->owner_id ? ($names[$o->owner_id] ?? null) : null, $user));
         }
 
         return $out;

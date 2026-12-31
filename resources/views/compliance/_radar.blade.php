@@ -1,7 +1,7 @@
 {{-- الرادارُ القائم من الحالات المكتوبة: لكلِّ شركةٍ لم يُفعَّل لها «الالتزامُ بدليله» --}}
 <div class="wq-duty">
 <section>
-    <header class="wq-h"><h3>ما بدأ وقتُ العمل عليه <small>{{ count($radar) }}</small></h3><small>من مهلة إجراء النوع، لا من يوم الاستحقاق</small></header>
+    <header class="wq-h"><h3>ما بدأ وقتُ العمل عليه <small>{{ $pulse && $pulse['late'] === null ? 'محجوب' : count($radar) }}</small></h3><small>من مهلة إجراء النوع، لا من يوم الاستحقاق</small></header>
     <ol class="wq-notes">
     @forelse ($radar as $r)
         <li class="{{ $r['days'] < 0 ? 'late' : 'soon' }}">
@@ -13,7 +13,7 @@
             <p class="wq-if"><small>إن تُرك</small>{{ $r['impact'] }}</p>
         </li>
     @empty
-        <li class="z">لا بندَ دخل مهلة إجرائه — والرادار يبدأ قبل الموعد بمهلة كل نوع.</li>
+        <li class="z">{{ $pulse && $pulse['late'] === null ? 'الرادار من تاريخ الاستحقاق والحالة، وأحدهما محجوب عن دورك.' : 'لا بندَ دخل مهلة إجرائه — والرادار يبدأ قبل الموعد بمهلة كل نوع.' }}</li>
     @endforelse
     </ol>
 </section>

@@ -10,6 +10,7 @@ use App\Support\Insights\DataQuality;
 use App\Support\Insights\KpiCentre;
 use App\Support\Insights\OkrCentre;
 use App\Support\Ops\Remediation;
+use App\Support\Platform\Modules\FieldMask;
 use Illuminate\Http\Request;
 
 /**
@@ -99,15 +100,15 @@ class RemediationController extends Controller
                           'stalled' => 'راكد منذ ' . OkrCentre::STALL_DAYS . ' أيامٍ فأكثر'])
             ->filter(fn ($lbl, $k) => $row[$k])->values()->implode(' · ');
 
+        // بلا قيمِ الهدف كما في المؤشّر أعلاه: المهمّةُ يقرؤها من يرى المهام، وقد يُحجب عنه إنجازُ الهدف أو موعدُه
+        $title = FieldMask::title('okrs', $o);
         $body = "هدفٌ يحتاج معالجةً من مركز الأهداف.\n\n"
-            . "الهدف: {$o->title}\n"
-            . 'المستوى: ' . ($o->level ?: '—') . ($o->period ? ' · الدورة: ' . $o->period : '') . "\n"
-            . 'الإنجاز المحسوب: ' . ($row['pct'] === null ? 'غير مقيس' : $row['pct'] . '٪') . "\n"
-            . ($o->due ? 'الاستحقاق: ' . substr((string) $o->due, 0, 10) . "\n" : '')
-            . "الأعلام: {$flags}";
+            . "الهدف: {$title}\n"
+            . "الأعلام: {$flags}\n"
+            . 'المستوى والدورة والإنجاز والاستحقاق في بطاقته: ' . route('m.show', ['okrs', $o->id]);
 
         return ['kind' => 'okr', 'module' => 'okrs', 'record' => $o->id,
-                'key' => 'okr:' . $o->id, 'title' => $o->title, 'name' => $o->title,
+                'key' => 'okr:' . $o->id, 'title' => $title, 'name' => $title,
                 'body' => $body, 'company_id' => $o->company_id, 'project_id' => $o->project_id];
     }
 
@@ -118,22 +119,22 @@ class RemediationController extends Controller
         $t = hub_scope(Ticket::query(), 'tickets')->whereNull('deleted_at')
             ->where('id', $id)->firstOrFail();
 
+        abort_if(FieldMask::hidden('tickets', ['priority', 'status']), 403, 'مهلة التذكرة من أولويتها وحالتها، وأحدهما محجوب عن دورك');
         $sla = hub_sla($t);
         abort_unless($sla['respLate'] || $sla['resLate'], 422, 'هذه التذكرة لم تخرق SLA');
 
         $breach = collect(['respLate' => 'تأخّرُ الاستجابة', 'resLate' => 'تأخّرُ الحل'])
             ->filter(fn ($lbl, $k) => $sla[$k])->values()->implode(' · ');
 
+        $title = FieldMask::title('tickets', $t) ?: (string) $t->id;
         $body = "خرقُ SLA من مركز الدعم.\n\n"
-            . 'التذكرة: ' . ($t->subject ?? $t->id) . "\n"
-            . "السياسة: {$sla['policy']}\n"
+            . "التذكرة: {$title}\n"
             . "الخرق: {$breach}\n"
-            . 'موعدُ الاستجابة: ' . $sla['respDue']->toDateTimeString() . "\n"
-            . 'موعدُ الحل: ' . $sla['resDue']->toDateTimeString();
+            . 'السياسة وموعدا الاستجابة والحل في بطاقتها: ' . route('m.show', ['tickets', $t->id]);
 
         return ['kind' => 'sla', 'module' => 'tickets', 'record' => $t->id,
-                'key' => 'sla:' . $t->id, 'title' => (string) ($t->subject ?? $t->id),
-                'name' => (string) ($t->subject ?? $t->id), 'body' => $body,
+                'key' => 'sla:' . $t->id, 'title' => $title,
+                'name' => $title, 'body' => $body,
                 'company_id' => $t->company_id ?? null, 'project_id' => $t->project_id ?? null];
     }
 

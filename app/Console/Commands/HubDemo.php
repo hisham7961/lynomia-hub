@@ -309,8 +309,10 @@ class HubDemo extends Command
     protected function seedSettings(): void
     {
         $filled = [];
+        $keyed = \App\Support\Ops\Odoo::for(null)->needsKey(self::SETTINGS['odoo.url']) !== null;
         foreach (self::SETTINGS as $key => $value) {
             if ((string) setting($key, '') !== '') continue;    // قيمة قائمة لا تُمسّ
+            if ($keyed && str_starts_with($key, 'odoo.')) continue;   // مفتاحٌ محفوظٌ لخادمٍ آخر لا يُرسل إلى خادم التجربة
             \App\Models\Setting::updateOrCreate(['key' => $key], ['value' => $value]);
             $filled[] = $key;
         }

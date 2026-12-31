@@ -1,7 +1,11 @@
 {{-- بطاقة SLA على صفحة التذكرة — يتوقع: $row (Ticket) --}}
-@php $s = hub_sla($row); @endphp
+@use('App\Support\Platform\Modules\FieldMask')
+@php $s = hub_sla($row); $sNoP = FieldMask::hidden('tickets', 'priority'); $sNoSt = FieldMask::hidden('tickets', 'status'); @endphp
 <div class="card">
-    <h3>⏱ اتفاقية مستوى الخدمة (SLA) <span class="bdg g">{{ $s['policy'] }}</span></h3>
+    <h3>⏱ اتفاقية مستوى الخدمة (SLA) <span class="bdg g">{{ $sNoP ? FieldMask::TEXT : $s['policy'] }}</span></h3>
+    @if ($sNoP)
+        <div class="sub">المهلةُ من أولوية التذكرة، والأولويةُ محجوبةٌ عن دورك.</div>
+    @else
     <div class="cards" style="margin-bottom:0">
         <div class="stat">
             <span class="ico">⚡</span>
@@ -16,7 +20,9 @@
         </div>
         <div class="stat">
             <span class="ico">🏁</span>
-            @if (! $s['resPending'])
+            @if ($sNoSt)
+                <b>{{ $s['resDue']->format('Y-m-d H:i') }}</b><span>موعد الحل، وحالة التذكرة محجوبة عن دورك</span>
+            @elseif (! $s['resPending'])
                 <b class="{{ $s['resLate'] ? 'txt-bad' : '' }}">{{ $s['resLate'] ? 'حُلّت متأخرة' : 'حُلّت في الوقت ✓' }}</b>
                 <span>زمن الحل: {{ $s['resAt']->diffForHumans($row->created_at, true) }}</span>
             @elseif ($s['resLate'])
@@ -26,4 +32,5 @@
             @endif
         </div>
     </div>
+    @endif
 </div>

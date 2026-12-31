@@ -1,4 +1,5 @@
 @extends('layouts.app')
+@use('App\Support\Platform\Modules\FieldMask')
 @section('title', 'مركز الكود المصدري')
 @section('content')
 @php
@@ -29,11 +30,12 @@
 </div>
 
 @if ($cadence['n'])
-<section class="tc-beatline {{ $cadence['tone'] === 'bad' ? 't-bad' : ($cadence['tone'] === 'wn' ? 't-wn' : 't-ok') }}">
-    <p><b>{{ $cadence['age'] === null ? '—' : number_format($cadence['age']) }}</b> يوماً منذ آخر إصدار</p>
+<section class="tc-beatline {{ isset($cHide['date']) ? '' : ($cadence['tone'] === 'bad' ? 't-bad' : ($cadence['tone'] === 'wn' ? 't-wn' : 't-ok')) }}">
+    @if (isset($cHide['date']))<p>تاريخ الإصدارات {{ FieldMask::TEXT }}</p>@else
+    <p><b>{{ $cadence['age'] === null ? '—' : number_format($cadence['age']) }}</b> يوماً منذ آخر إصدار</p>@endif
     <dl>
         <div><dt>إصدار مسجَّل</dt><dd>{{ number_format($cadence['n']) }}</dd></div>
-        <div><dt>متوسط الأيام بين إصدارين</dt><dd>{{ $cadence['avg'] === null ? '—' : number_format($cadence['avg']) }}</dd></div>
+        @unless (isset($cHide['date']))<div><dt>متوسط الأيام بين إصدارين</dt><dd>{{ $cadence['avg'] === null ? '—' : number_format($cadence['avg']) }}</dd></div>@endunless
         @unless (isset($cHide['branch']))<div><dt>فرعاً مستعملاً</dt><dd>{{ $branchesN ?: '—' }}</dd></div>@endunless
         @if ($cadence['last'])<div><dt>آخر إصدار</dt><dd class="mono">{{ $cadence['last'] }}</dd></div>@endif
     </dl>
@@ -44,6 +46,7 @@
 {{-- مرشّحات: تطبيقٌ أو مشروع — كما تُبدَّل المستودعات في GitHub --}}
 <div class="tc-scope">
     <form method="GET" class="fg">
+        @unless (isset($cHide['appId']))
         <div class="fld">
             <label for="c-app">التطبيق</label>
             <select class="inp" id="c-app" name="app">
@@ -53,6 +56,8 @@
                 @endforeach
             </select>
         </div>
+        @endunless
+        @unless (isset($cHide['projectId']))
         <div class="fld">
             <label for="c-proj">المشروع</label>
             <select class="inp" id="c-proj" name="project">
@@ -62,6 +67,7 @@
                 @endforeach
             </select>
         </div>
+        @endunless
         <div class="fld">
             <label>&nbsp;</label>
             <div style="display:flex;gap:8px">

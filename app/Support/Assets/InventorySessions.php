@@ -6,6 +6,7 @@ use App\Models\Asset;
 use App\Models\InventoryItem;
 use App\Models\InventoryScan;
 use App\Models\InventorySession;
+use App\Support\Platform\Modules\FieldMask;
 use App\Support\Platform\FlowRunner;
 use App\Support\Security\Identity;
 use Illuminate\Support\Facades\DB;
@@ -124,6 +125,18 @@ final class InventorySessions
             'company_id' => $a->company_id,
             'frozen_at'  => now()->toIso8601String(),
         ];
+    }
+
+    /** اللقطةُ كما يراها قارئُها: قيمُ الأصل المجمَّدةُ يحجبها ما يحجب الأصلَ نفسَه @return array<string, mixed> */
+    public static function shown(mixed $snapshot): array
+    {
+        $out = (array) $snapshot;
+        foreach (['code' => 'code', 'type' => 'type', 'status' => 'status', 'station_id' => 'stationId', 'holder_id' => 'holderId', 'company_id' => 'companyId'] as $k => $field) {
+            if (FieldMask::hidden('assets', $field)) $out[$k] = null;
+        }
+        if (isset($out['name'])) $out['name'] = FieldMask::named('assets', (string) $out['name']);
+
+        return $out;
     }
 
     /* ══════════ المسح ══════════ */

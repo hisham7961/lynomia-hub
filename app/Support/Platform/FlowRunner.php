@@ -7,6 +7,7 @@ use App\Models\HubNotification;
 use App\Models\OutboxMessage;
 use App\Models\Task;
 use App\Models\User;
+use App\Support\Platform\Modules\FieldMask;
 use Illuminate\Database\Eloquent\Model;
 
 /**
@@ -118,8 +119,8 @@ class FlowRunner
     {
         $actor = (string) (auth()->id() ?? '');
         $title = trim((string) ($q->title ?? ''));
-        $text = '🏆 فاز العرض ' . (string) ($q->doc_no ?? '') . ($title !== '' ? ' — ' . $title : '')
-            . ' (' . \App\Support\Finance\Currency::text($q->total ?? 0, (string) ($q->currency ?? '')) . '): '
+        $text = fn (bool $noSum) => '🏆 فاز العرض ' . (string) ($q->doc_no ?? '') . ($title !== '' ? ' — ' . $title : '')
+            . ($noSum ? ': ' : ' (' . \App\Support\Finance\Currency::text($q->total ?? 0, (string) ($q->currency ?? '')) . '): ')
             . 'ابدأ التسليم — حوّله لمشروعٍ وارتباط من صفحة العرض، وراجِع جدولَ الدفعات لإصدار الدفعة المقدّمة.';
 
         foreach ([$q->pm_id ?? null, $q->owner_id ?? null] as $uid) {
@@ -129,7 +130,7 @@ class FlowRunner
             if (HubNotification::where('user_id', $uid)->where('kind', self::QUOTE_WON)
                 ->where('module', 'quotes')->where('record_id', $q->getKey())->exists()) continue;
 
-            hub_notify($uid, self::QUOTE_WON, $text, 'quotes', (string) $q->getKey());
+            hub_notify($uid, self::QUOTE_WON, $text(FieldMask::hiddenFrom($uid, 'quotes', ['total', 'currency'])), 'quotes', (string) $q->getKey());
         }
     }
 
@@ -294,6 +295,8 @@ class FlowRunner
                     : self::eligibleExplicitRecipient((string) $a['to'], $module, $m);
                 foreach (array_unique($targets) as $uid) {
                     if (! $uid) continue;
+                    // قيمُ الحقول في النصّ بحقول **مستلمه** هو: المحجوبُ عنه يُكتب «••••» كالحسّاس
+                    $text = self::tpl((string) ($a['text'] ?? ''), $def, $module, $m, User::with('role')->find($uid));
                     HubNotification::create([
                         'user_id' => $uid, 'kind' => 'flow',
                         // نصُّ إجراء المسار يصل بلا حدٍّ من شاشة المسارات، والعمود
@@ -356,7 +359,7 @@ class FlowRunner
     }
 
     /* ── القوالب ── */
-    protected static function tpl(string $t, array $def, string $module, Model $m): string
+    protected static function tpl(string $t, array $def, string $module, Model $m, ?User $to = null): string
     {
         if ($t === '') return '';
 
@@ -364,7 +367,7 @@ class FlowRunner
         // أولاً ثم يمرّ الناتج كله على حلّال رموز الحقول — فسجلٌّ سُمّي «{secret}»
         // أو مستخدمٌ اسمه «{salary}» يُحلّ رمزُه المحقون إلى قيمة الحقل الفعلية
         // ويخرج في إشعارٍ أو تلجرام أو بريد: تسريبٌ لا يحتاج صلاحية مالك.
-        return preg_replace_callback('/\{([A-Za-z_][A-Za-z0-9_]*)\}/u', function ($mm) use ($def, $module, $m) {
+        return preg_replace_callback('/\{([A-Za-z_][A-Za-z0-9_]*)\}/u', function ($mm) use ($def, $module, $m, $to) {
             switch ($mm[1]) {
                 case '_display': return self::display($def, $module, $m);
                 case '_module':  return $def['label'];
@@ -394,6 +397,7 @@ class FlowRunner
              * على **تصنيفِ الحقل** لا على قارئٍ بعينه.
              */
             if (hub_field_sensitive($module, (string) ($f['key'] ?? ''))) return '••••';
+            if ($to && FieldMask::hidden($module, (string) $f['key'], $to)) return '••••';
 
             $v = $m->{$f['col']};
 

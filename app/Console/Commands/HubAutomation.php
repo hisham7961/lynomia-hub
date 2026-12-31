@@ -8,6 +8,7 @@ use App\Models\HubNotification;
 use App\Models\OutboxMessage;
 use App\Models\RecurringDoc;
 use App\Models\User;
+use App\Support\Platform\Modules\FieldMask;
 use Illuminate\Console\Command;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -437,7 +438,7 @@ class HubAutomation extends Command
                         \App\Support\Platform\FlowRunner::fire('status', 'contracts', $c, 'منتهي');
                         $this->notifyMonitors('contract-exp',
                             'انتهى العقد «' . \Illuminate\Support\Str::limit($c->title, 60) . '» تلقائياً بتجاوز نهايته',
-                            'contracts', $c->id);
+                            'contracts', $c->id, ['contracts' => ['end', 'status']]);
                     }
                     $expired++;
                 }
@@ -463,7 +464,8 @@ class HubAutomation extends Command
                     $this->notifyMonitors('contract-renew',
                         'أُنشئت مسودة تجديد «' . \Illuminate\Support\Str::limit($c->title, 60)
                             . '» (' . $new->doc_no . ') قبل نهايته بمدة الإشعار — راجعها وأرسلها',
-                        'contracts', $new->id);
+                        'contracts', $new->id, ['contracts' => ['end', 'notice', 'doc_no']],
+                        'أُنشئت مسودة تجديد «' . \Illuminate\Support\Str::limit($c->title, 60) . '» — راجعها وأرسلها');
                 }
             }
         } catch (\Throwable $e) {
@@ -507,6 +509,9 @@ class HubAutomation extends Command
                     foreach ($this->recipientUsers(null) as $ru) {
                         if (! hub_scope(DB::table('budgets')->whereNull('deleted_at')
                             ->where('id', $b->id), 'budgets', $ru)->exists()) continue;
+                        // والتنبيهُ كلُّه من مبلغها ومصروفها: من حُجب عنه أحدُهما لا يصله
+                        if (FieldMask::hidden('budgets', ['amount', 'alertPct', 'currency'], $ru)
+                            || FieldMask::hidden('fin', ['total', 'currency'], $ru)) continue;
 
                         HubNotification::create([
                             'user_id' => $ru->id, 'kind' => $kind,
@@ -608,12 +613,13 @@ class HubAutomation extends Command
                     $docs++;
                     $this->notifyMonitors('recur',
                         "توليد تلقائي: {$rec->name} — " . \App\Support\Finance\Currency::text($rec->amount, $rec->currency),
-                        'fin', $doc?->id);
+                        'fin', $doc?->id, ['fin' => ['total', 'amount', 'currency'], 'recur' => ['amount', 'currency']],
+                        "توليد تلقائي: {$rec->name}");
                 } else {
                     $manual++;
                     $this->notifyMonitors('recur-manual',
                         "مستحق ({$onDate}): {$rec->name} — أنشئ المستند يدوياً",
-                        'recur', $rec->id);
+                        'recur', $rec->id, ['recur' => 'next'], "مستحق: {$rec->name} — أنشئ المستند يدوياً");
 
                     // تذكيرٌ بلا مستند: **كتابةٌ واحدةٌ** فلا معاملةَ لها
                     $rec->next = $after;
@@ -669,8 +675,13 @@ class HubAutomation extends Command
      * في نصّ الإشعار** — تسريبٌ يعبر حدَّ العزل من مسارٍ آليّ لا يراه أحد.
      * والتنطيقُ لا يُخرس شيئاً: غيرُ المحدود (المالك) يمرّ كما كان، ومَن لا
      * يُعرَف للسجلِّ وحدةٌ أو معرّف يُشعَر كما كان (لا سجلَّ يُقاس عليه).
+     *
+     * `$says`: الحقولُ التي يقولها النصّ (وحدةٌ ⇒ مفاتيحُها). من حُجب عنه واحدٌ منها يصله `$short`
+     * بدلاً منه، أو لا يصله شيءٌ إن كان التنبيهُ كلُّه قولاً عنها.
+     *
+     * @param array<string, string|list<string>> $says
      */
-    protected function notifyMonitors(string $kind, string $text, ?string $module, ?string $recordId): void
+    protected function notifyMonitors(string $kind, string $text, ?string $module, ?string $recordId, array $says = [], ?string $short = null): void
     {
         if ($this->dry) return;
 
@@ -684,10 +695,12 @@ class HubAutomation extends Command
                 DB::table($md['table'])->whereNull('deleted_at')->where('id', $recordId), $module, $u)->exists()) {
                 continue;   // السجلُّ خارج نطاق هذا المستلم — لا يُشعَر باسمه
             }
+            $veiled = collect($says)->contains(fn ($keys, $m) => FieldMask::hidden((string) $m, $keys, $u));
+            if ($veiled && $short === null) continue;
             HubNotification::create([
                 'user_id'    => $u->id,
                 'kind'       => $kind,
-                'text'       => Str::limit($text, 590),
+                'text'       => Str::limit($veiled ? (string) $short : $text, 590),
                 'module'     => $module,
                 'record_id'  => $recordId,
                 'read'       => false,

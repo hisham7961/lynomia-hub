@@ -9,7 +9,8 @@
     $apActive = $apSvc->activeForAsset((string) $row->id, 100, $apU);
     $apHistory = $apSvc->historyForAsset((string) $row->id, 100, $apU);
     $apCanAssign = ! hub_is_client($apU) && hub_can($apU, 'assets', 'e') && hub_can($apU, 'projects', 'v')
-        && ! in_array(\App\Support\Assets\Custody::canonicalStatus($row->status), AssetProjectService::INELIGIBLE_STATUSES, true);
+        && (\App\Support\Platform\Modules\FieldMask::hidden('assets', 'status')   // محجوبةٌ لا تُقرأ من غياب الزرّ: الخادمُ يردّ عند الحفظ
+            || ! in_array(\App\Support\Assets\Custody::canonicalStatus($row->status), AssetProjectService::INELIGIBLE_STATUSES, true));
 
     $apCandidates = [];
     if ($apCanAssign) {
@@ -19,10 +20,11 @@
                 $w->where('company_id', $row->company_id)->orWhereNull('company_id')))
             ->whereNotIn('id', $apActiveIds ?: ['-'])
             ->orderByDesc('updated_at')->limit(200)->get(['id', 'name', 'status', 'client_id', 'audience']);
+        $apNoSt = \App\Support\Platform\Modules\FieldMask::hidden('projects', 'status'); $apNoCl = \App\Support\Platform\Modules\FieldMask::hidden('projects', 'clientId');
         foreach ($apRows as $pr) {
             $ext = ($pr->client_id !== null || $pr->audience === 'client');
             $apCandidates[(string) $pr->id] = ['name' => $pr->name,
-                'sub' => trim(($pr->status ?: '') . ($ext ? ' · 👥 مشروع عميل' : ' · 🔒 داخليّ'))];
+                'sub' => $apNoCl ? '' : trim(($apNoSt ? '' : ($pr->status ?: '')) . ($ext ? ' · 👥 مشروع عميل' : ' · 🔒 داخليّ'))];
         }
     }
 @endphp

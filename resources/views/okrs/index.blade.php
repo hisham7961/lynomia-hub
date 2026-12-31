@@ -1,9 +1,13 @@
 @extends('layouts.app')
+@use('App\Support\Platform\Modules\FieldMask')
 @section('title', 'الأهداف والنتائج')
 @section('content')
 @php
     $srcLabels = hub_kr_sources();
     $num = fn ($v) => $v === null ? '—' : rtrim(rtrim(number_format((float) $v, 2), '0'), '.');
+    $hid = $b['hid'];
+    $val = fn ($key, $v) => FieldMask::hidden('krs', $key) ? 'محجوب' : $num($v);
+    $cnt = fn ($v) => $v ?? 'محجوب';
 @endphp
 <div class="hero">
     <div>
@@ -25,13 +29,13 @@
 
 {{-- عدّاداتُ الأعلام (WP-8.5 · §47) — كلٌّ منها **محسوبٌ من عمودٍ حقيقي** لا مكتوب --}}
 <div class="pe-canopy">
-    <div class="avg" style="--v:{{ min(100, max(0, (int) ($b['avg'] ?? 0))) }}%"><b>{{ $b['avg'] !== null ? $b['avg'] . '٪' : '—' }}</b><span>متوسط الإنجاز المحسوب</span><i aria-hidden="true"></i><small>{{ $b['n'] }} هدفاً، {{ $b['measured'] }} مقيساً، {{ $b['auto'] }} يقرأ قيمه آلياً</small></div>
+    <div class="avg" style="--v:{{ min(100, max(0, (int) ($b['avg'] ?? 0))) }}%"><b>{{ $hid['pct'] ? 'محجوب' : ($b['avg'] !== null ? $b['avg'] . '٪' : '—') }}</b><span>متوسط الإنجاز المحسوب</span><i aria-hidden="true"></i><small>{{ $b['n'] }} هدفاً{{ $b['measured'] === null ? '' : '، ' . $b['measured'] . ' مقيساً' }}{{ $hid['link'] || FieldMask::hidden('krs', 'source') ? '' : '، ' . $b['auto'] . ' يقرأ قيمه آلياً' }}</small></div>
     <ul>
-        <li class="{{ $b['behind'] ? 'bad' : '' }}"><b>{{ $b['behind'] }}</b>متأخر عن إيقاعه</li>
-        <li class="ok"><b>{{ $b['ahead'] }}</b>متقدّم على إيقاعه</li>
-        <li class="{{ $b['overdue'] ? 'bad' : '' }}"><b>{{ $b['overdue'] }}</b>فات موعدَه ولم يكتمل</li>
-        <li class="{{ $b['blocked'] ? 'bad' : '' }}"><b>{{ $b['blocked'] }}</b>متعثّر (حالةٌ معلَنة)</li>
-        <li class="{{ $b['stalled'] ? 'wn' : '' }}"><b>{{ $b['stalled'] }}</b>راكد — بلا قياسٍ منذ {{ $b['stallDays'] }} أيام</li>
+        <li class="{{ $b['behind'] ? 'bad' : '' }}"><b>{{ $cnt($b['behind']) }}</b>متأخر عن إيقاعه</li>
+        <li class="ok"><b>{{ $cnt($b['ahead']) }}</b>متقدّم على إيقاعه</li>
+        <li class="{{ $b['overdue'] ? 'bad' : '' }}"><b>{{ $cnt($b['overdue']) }}</b>فات موعدَه ولم يكتمل</li>
+        <li class="{{ $b['blocked'] ? 'bad' : '' }}"><b>{{ $cnt($b['blocked']) }}</b>متعثّر (حالةٌ معلَنة)</li>
+        <li class="{{ $b['stalled'] ? 'wn' : '' }}"><b>{{ $cnt($b['stalled']) }}</b>راكد — بلا قياسٍ منذ {{ $b['stallDays'] }} أيام</li>
         @if ($b['unmeasured'])<li class="bad"><b>{{ $b['unmeasured'] }}</b>بلا نتائج رئيسية — لا يُقاس</li>@endif
     </ul>
 </div>
@@ -42,8 +46,8 @@
     <section class="pe-flags"><h3>أهدافٌ تحتاج معالجة</h3>
         @foreach ($b['attention'] as $r)
             @php $o = $r['o']; @endphp
-            <article><b>{{ $r['pct'] === null ? '—' : $r['pct'] . '٪' }}</b>
-                <div><a href="{{ route('m.show', ['okrs', $o->id]) }}">{{ $o->title }}</a>
+            <article><b>{{ $hid['pct'] ? 'محجوب' : ($r['pct'] === null ? '—' : $r['pct'] . '٪') }}</b>
+                <div><a href="{{ route('m.show', ['okrs', $o->id]) }}">{{ FieldMask::title('okrs', $o) }}</a>
                     <small>{{ implode('، ', array_filter([$r['level'], $o->period, $r['owner'], $r['project']])) }}</small></div>
                 <span>@if ($r['overdue'])<span class="bdg bad">فات موعدَه</span>@endif
                         @if ($r['blocked'])<span class="bdg bad">متعثّر</span>@endif
@@ -66,14 +70,19 @@
     {{-- الجذعُ هدفٌ، والأغصانُ نتائجُه: طولُ كلِّ غصنٍ ما تحقّق منها --}}
     <article class="pe-tree {{ ($p['tone'] ?? '') === 'bad' ? 'bad' : '' }}">
         <div class="trunk">
-            <small>{{ $o->level ?: '—' }}{{ $o->period ? '، ' . $o->period : '' }}</small>
-            <h3><a href="{{ route('m.show', ['okrs', $o->id]) }}">{{ $o->title }}</a></h3>
-            <p class="pc"><b>{{ $p && $p['pct'] !== null ? $p['pct'] . '٪' : '—' }}</b>@if ($p && ($p['pace'] ?? ''))<span class="bdg {{ $p['tone'] }}">{{ $p['pace'] }}</span>@endif</p>
-            @if ($p)
+            <small>{{ $hid['level'] ? 'المستوى محجوب' : ($o->level ?: '—') }}{{ $o->period ? '، ' . $o->period : '' }}</small>
+            <h3><a href="{{ route('m.show', ['okrs', $o->id]) }}">{{ FieldMask::title('okrs', $o) }}</a></h3>
+            <p class="pc"><b>{{ $hid['pct'] ? 'محجوب' : ($p && $p['pct'] !== null ? $p['pct'] . '٪' : '—') }}</b>@if ($p && ($p['pace'] ?? ''))<span class="bdg {{ $p['tone'] }}">{{ $p['pace'] }}</span>@endif</p>
+ {{-- الشريطُ طولُه النسبةُ وعلامتُه المتوقَّع: من حُجب عنه أحدُهما لا يُرسم له --}}
+            @if ($p && ! $hid['pct'] && ! $hid['pace'])
             <div class="pace" style="--v:{{ max(0, min(100, $p['pct'] ?? 0)) }}%;--t:{{ min(100, max(0, $p['expected'] ?? 0)) }}%" role="img" aria-label="المنجز {{ $p['pct'] ?? 0 }}٪@if (($p['expected'] ?? null) !== null)، والمتوقَّع {{ $p['expected'] }}٪@endif"><i></i>@if (($p['expected'] ?? null) !== null)<u title="المتوقَّع في هذا الوقت من الفترة: {{ $p['expected'] }}٪"></u>@endif</div>
             <p>@if (($p['expected'] ?? null) !== null)المتوقَّع الآن <b>{{ $p['expected'] }}٪</b>@if (($p['gap'] ?? null) !== null)، الفجوة <b class="{{ $p['gap'] < 0 ? 'txt-bad' : '' }}">{{ $p['gap'] > 0 ? '+' : '' }}{{ $p['gap'] }}</b>@endif
                 @else لا فترة محدَّدة (البداية والاستحقاق) — فلا يُحسب الإيقاع @endif</p>
-            <p>{{ $p['measured'] }}/{{ $p['count'] }} نتيجة مقيسة{{ $p['autoCount'] ? '، ' . $p['autoCount'] . ' آلية' : '' }}</p>
+            @elseif ($p)
+            <p>الإيقاع محجوب عن دورك</p>
+            @endif
+            @if ($p)
+            <p>{{ $p['measured'] === null ? $p['count'] . ' نتيجة رئيسية' : $p['measured'] . '/' . $p['count'] . ' نتيجة مقيسة' }}{{ $p['autoCount'] ? '، ' . $p['autoCount'] . ' آلية' : '' }}</p>
             @endif
             <p class="foot">{{ ! empty($r['owner']) ? '👤 ' . $r['owner'] : '' }}{{ ! empty($r['project']) ? ' 🚀 ' . $r['project'] : '' }}
                 @if ($o->due) ينتهي {{ substr((string) $o->due, 0, 10) }}
@@ -81,7 +90,9 @@
                 @endif</p>
         </div>
 
-        @if (! $p)
+        @if ($hid['link'])
+            <div class="bare">نتائجُ هذا الهدف محجوبة عن دورك.</div>
+        @elseif (! $p)
             <div class="bare">
                 ⚠️ <b>بلا نتائج رئيسية</b> — الهدف بلا KR لا يُقاس، وأي نسبةٍ عليه ادّعاء.
                 @if (hub_can(auth()->user(), 'krs', 'a'))
@@ -95,11 +106,12 @@
                 @foreach ($p['krs'] as $kr)
                     <li class="{{ $kr['pct'] === null ? 'nil' : '' }}" style="--v:{{ min(100, max(0, (float) ($kr['pct'] ?? 0))) }}%">
                         <div class="top"><a href="{{ route('m.show', ['krs', $kr['id']]) }}">{{ $kr['title'] }}</a>
-                            @if (($kr['weight'] ?? 1) != 1)<span class="bdg g">وزن {{ $num($kr['weight']) }}</span>@endif
-                            <b>{{ $kr['pct'] === null ? 'بلا هدفٍ أو قيمة' : $kr['pct'] . '٪' }}</b></div>
+                            @if ($kr['weight'] !== null && $kr['weight'] != 1)<span class="bdg g">وزن {{ $num($kr['weight']) }}</span>@endif
+                            <b>{{ $hid['kr'] ? 'النسبة محجوبة' : ($kr['pct'] === null ? 'بلا هدفٍ أو قيمة' : $kr['pct'] . '٪') }}</b></div>
                         <i aria-hidden="true"></i>
-                        <div class="ends"><span>من {{ $num($kr['start']) }}</span><span>الآن <b>{{ $num($kr['current']) }}</b></span><span>إلى {{ $num($kr['target']) }} {{ $kr['unit'] }}</span>
-                            @if ($kr['auto'])<span class="src">🤖 {{ $srcLabels[$kr['source']] ?? $kr['source'] }}، {{ $kr['readAt'] ? 'قُرئت ' . \Illuminate\Support\Carbon::parse($kr['readAt'])->diffForHumans() : 'لم تُقرأ بعد' }}</span>
+                        <div class="ends"><span>من {{ $val('startValue', $kr['start']) }}</span><span>الآن <b>{{ $val('currentValue', $kr['current']) }}</b></span><span>إلى {{ $val('targetValue', $kr['target']) }} {{ $kr['unit'] }}</span>
+                            @if ($kr['auto'] === null)
+                            @elseif ($kr['auto'])<span class="src">🤖 {{ $srcLabels[$kr['source']] ?? $kr['source'] }}، {{ $kr['readAt'] ? 'قُرئت ' . \Illuminate\Support\Carbon::parse($kr['readAt'])->diffForHumans() : 'لم تُقرأ بعد' }}</span>
                             @else<span class="src">✍️ يدوي</span>@endif</div>
                     </li>
                 @endforeach

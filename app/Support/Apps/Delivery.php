@@ -2,6 +2,7 @@
 
 namespace App\Support\Apps;
 
+use App\Support\Platform\Modules\FieldMask;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -24,6 +25,33 @@ class Delivery
 {
     public const TTL = 300;
 
+    /** ممَّ يُبنى كلُّ فحصٍ في «أين ينكسر الخيط»: حقلٌ واحدٌ محجوبٌ منها يُسقط الفحصَ كلَّه */
+    private const NEEDS = [
+        'طلبٌ اعتُمد ونُسي' => ['requests' => ['decision', 'projectId', 'taskId'], 'feats' => ['requestId']],
+        'منشورةٌ بلا نشرٍ موثَّق' => ['feats' => ['status', 'projectId'], 'deploys' => ['env', 'projectId']],
+        'منشورةٌ واختبارها فاشل' => ['feats' => ['status', 'test']],
+        'ميزة تجاوزت موعدها' => ['feats' => ['status', 'due']],
+        'إصدارٌ بلا سجل تغييرات' => ['deploys' => ['env', 'changesLog']],
+        'هجرة قاعدة فشلت' => ['deploys' => ['migrations']],
+        'اعتمادية حرجة بلا بديل' => ['deps' => ['criticality', 'status', 'fallback']],
+        'مشروعٌ جارٍ صامت' => ['projects' => ['status'], 'updates' => ['projectId']],
+    ];
+
+    /** أيُجرى هذا الفحصُ لهذا القارئ؟ */
+    private static function may(string $kind): bool
+    {
+        foreach (self::NEEDS[$kind] as $module => $keys) if (FieldMask::hidden($module, $keys)) return false;
+
+        return true;
+    }
+
+    /** الفحوصُ التي حُجب عن القارئ ما تُبنى منه، في وحدةٍ يراها — تُسمّى له كي لا يُقرأ غيابُها سلامةً @return list<string> */
+    public static function unseen(): array
+    {
+        return array_keys(array_filter(self::NEEDS,
+            fn ($need, $kind) => ! self::may($kind) && hub_can(auth()->user(), (string) array_key_first($need), 'v'), ARRAY_FILTER_USE_BOTH));
+    }
+
     /* ────────── زمن التسليم ────────── */
 
     /**
@@ -38,7 +66,8 @@ class Delivery
 
     protected static function leadTimeCalc(): array
     {
-        if (! hub_read('feats')) return [];
+        // الرقمُ كلُّه من تاريخ الطلب وحالة الميزة وربطهما: من حُجب عنه واحدٌ منها لا يُعطى زمناً
+        if (! hub_read('feats') || FieldMask::hidden('feats', ['status', 'requestId']) || FieldMask::hidden('requests', 'reqDate')) return [];
 
         // **عيّنةٌ محدّدةُ المعنى لا عيّنةٌ يقرّرها المحرّك**: `limit(300)` بلا ترتيب
         // تعني «أيّ ثلاثمئة» — فالمتوسط والوسيط يتغيّران بتغيّر خطة التنفيذ.
@@ -64,7 +93,7 @@ class Delivery
                 Carbon::parse($f->updated_at)->startOfDay(), false);
             if ($d < 0) continue;                       // بياناتٌ متناقضة تُتجاهَل ولا تُشوّه المتوسط
             $days[] = $d;
-            $slow[] = ['title' => $f->title, 'id' => $f->id, 'days' => $d];
+            $slow[] = ['title' => FieldMask::title('feats', $f), 'id' => $f->id, 'days' => $d];
         }
         if (! $days) return [];
 
@@ -93,17 +122,18 @@ class Delivery
         $out = [];
 
         // طلبٌ اعتُمد ثم لم يُترجَم إلى شيء — أسوأ من الرفض: وعدٌ بلا أثر
-        if ($q = hub_read('requests')) {
+        if (self::may('طلبٌ اعتُمد ونُسي') && ($q = hub_read('requests'))) {
+            $noDate = FieldMask::hidden('requests', 'reqDate');
             $rows = $q->where('decision', 'مقبول')
                 ->whereNull('project_id')->whereNull('task_id')
                 // الاستثناء يقرأ المزايا **بلا نطاق** عمداً: طلبٌ صار ميزةً في
                 // مشروعٍ لا أراه ليس «منسيّاً» — والقائمة معرّفاتٌ لا تُعرض
                 ->when(Schema::hasTable('plan_items'), fn ($q) => $q->whereNotIn('id',
                     DB::table('plan_items')->whereNull('deleted_at')->whereNotNull('request_id')->pluck('request_id')))
-                ->orderBy('req_date')->limit(10)->get(['id', 'title', 'req_date']);
-            foreach ($rows as $r) {
+                ->orderBy($noDate ? 'id' : 'req_date')->limit(10)->get(['id', 'title', 'req_date']);
+            foreach (FieldMask::rows('requests', $rows) as $r) {
                 $out[] = ['icon' => '📨', 'tone' => 'bad', 'kind' => 'طلبٌ اعتُمد ونُسي',
-                    'title' => $r->title, 'module' => 'requests', 'id' => $r->id,
+                    'title' => FieldMask::title('requests', $r), 'module' => 'requests', 'id' => $r->id,
                     'why' => 'قُبل الطلب ولم تُنشأ له ميزةٌ ولا مهمةٌ ولا مشروع'
                         . ($r->req_date ? ' — رُفع ' . Carbon::parse($r->req_date)->diffForHumans() : '')
                         . '. الوعد الذي لا يُترجَم أسوأ من الرفض الصريح.'];
@@ -116,61 +146,62 @@ class Delivery
                             : collect();
 
             // ميزةٌ «منشورة» ولا نشرَ إنتاجيّ في مشروعها يوثّقها
-            foreach (hub_read('feats')->where('status', 'منشورة')
+            foreach (! self::may('منشورةٌ بلا نشرٍ موثَّق') ? [] : hub_read('feats')->where('status', 'منشورة')
                         ->whereNotNull('project_id')->whereNotIn('project_id', $deployed->all() ?: ['-'])
                         ->limit(10)->get(['id', 'title']) as $f) {
                 $out[] = ['icon' => '🚀', 'tone' => 'wn', 'kind' => 'منشورةٌ بلا نشرٍ موثَّق',
-                    'title' => $f->title, 'module' => 'feats', 'id' => $f->id,
+                    'title' => FieldMask::title('feats', $f), 'module' => 'feats', 'id' => $f->id,
                     'why' => 'الحالة «منشورة» ولا سجلَّ نشرٍ إنتاجيّ لمشروعها — نُشرت أم قيل إنها نُشرت؟'];
             }
 
             // تناقضٌ خطر: اختبارُها فشل وهي في الإنتاج
-            foreach (hub_read('feats')->where('status', 'منشورة')->where('test', 'فشل')
-                        ->limit(10)->get(['id', 'title', 'test_note']) as $f) {
+            foreach (! self::may('منشورةٌ واختبارها فاشل') ? [] : FieldMask::rows('feats', hub_read('feats')->where('status', 'منشورة')->where('test', 'فشل')
+                        ->limit(10)->get(['id', 'title', 'test_note'])) as $f) {
                 $out[] = ['icon' => '🧪', 'tone' => 'bad', 'kind' => 'منشورةٌ واختبارها فاشل',
-                    'title' => $f->title, 'module' => 'feats', 'id' => $f->id,
+                    'title' => FieldMask::title('feats', $f), 'module' => 'feats', 'id' => $f->id,
                     'why' => 'خرجت للمستخدمين وسجلُّ اختبارها «فشل»'
                         . ($f->test_note ? ' — ' . \Illuminate\Support\Str::limit($f->test_note, 60) : '') . '.'];
             }
 
             // متأخرةٌ عن موعدها وما زالت قيد التطوير
-            foreach (hub_read('feats')->whereIn('status', ['قيد التطوير', 'قيد الاختبار'])
+            foreach (! self::may('ميزة تجاوزت موعدها') ? [] : hub_read('feats')->whereIn('status', ['قيد التطوير', 'قيد الاختبار'])
                         ->whereNotNull('due')->where('due', '<', now()->toDateString())
                         ->orderBy('due')->limit(10)->get(['id', 'title', 'due']) as $f) {
                 $late = (int) Carbon::parse($f->due)->diffInDays(now());
                 $out[] = ['icon' => '⏰', 'tone' => 'wn', 'kind' => 'ميزة تجاوزت موعدها',
-                    'title' => $f->title, 'module' => 'feats', 'id' => $f->id,
+                    'title' => FieldMask::title('feats', $f), 'module' => 'feats', 'id' => $f->id,
                     'why' => "متأخرة {$late} يوماً — موعدٌ فات بلا إعادة جدولةٍ معلنة يفقد معناه."];
             }
         }
 
         if (hub_read('deploys')) {
+            $by = FieldMask::hidden('deploys', 'deployedAt') ? 'id' : 'deployed_at';
             // إصدارٌ إنتاجيّ بلا سجل تغييرات — لا يُعرف ما فيه إن وجب التراجع
-            foreach (hub_read('deploys')->where('env', 'إنتاج')
+            foreach (! self::may('إصدارٌ بلا سجل تغييرات') ? [] : hub_read('deploys')->where('env', 'إنتاج')
                         ->where(fn ($w) => $w->whereNull('changes_log')->orWhere('changes_log', ''))
-                        ->orderByDesc('deployed_at')->limit(8)->get(['id', 'ver', 'deployed_at']) as $d) {
+                        ->orderByDesc($by)->limit(8)->get(['id', 'ver', 'deployed_at']) as $d) {
                 $out[] = ['icon' => '📋', 'tone' => 'wn', 'kind' => 'إصدارٌ بلا سجل تغييرات',
-                    'title' => 'الإصدار ' . ($d->ver ?: '—'), 'module' => 'deploys', 'id' => $d->id,
+                    'title' => 'الإصدار ' . (FieldMask::title('deploys', $d) ?: '—'), 'module' => 'deploys', 'id' => $d->id,
                     'why' => 'نشرٌ إنتاجيّ لا يُعرف ما فيه — فإذا ظهر عطبٌ لم يُعرف من أين جاء ولا إلى أين يُتراجَع.'];
             }
 
             // هجرةٌ فشلت: قاعدةٌ في حالةٍ وسط
-            foreach (hub_read('deploys')->where('migrations', 'فشلت')
-                        ->orderByDesc('deployed_at')->limit(5)->get(['id', 'ver', 'env']) as $d) {
+            foreach (! self::may('هجرة قاعدة فشلت') ? [] : hub_read('deploys')->where('migrations', 'فشلت')
+                        ->orderByDesc($by)->limit(5)->get(['id', 'ver', 'env']) as $d) {
                 $out[] = ['icon' => '🗄️', 'tone' => 'bad', 'kind' => 'هجرة قاعدة فشلت',
-                    'title' => 'الإصدار ' . ($d->ver ?: '—') . ' · ' . ($d->env ?: ''),
+                    'title' => 'الإصدار ' . (FieldMask::title('deploys', $d) ?: '—') . ' · ' . (FieldMask::hidden('deploys', 'env') ? 'البيئة محجوبة' : ($d->env ?: '')),
                     'module' => 'deploys', 'id' => $d->id,
                     'why' => 'القاعدة بين حالتين — لا القديمة ولا الجديدة، وكل قراءةٍ بعدها مشكوكٌ فيها.'];
             }
         }
 
         // اعتماديةٌ حرجة بلا بديل: نقطة انهيارٍ واحدة تُسقط الخدمة
-        if ($dep = hub_read('deps')) {
-            foreach ($dep->where('criticality', 'حرجة')->where('status', 'نشطة')
+        if (self::may('اعتمادية حرجة بلا بديل') && ($dep = hub_read('deps'))) {
+            foreach (FieldMask::rows('deps', $dep->where('criticality', 'حرجة')->where('status', 'نشطة')
                         ->where(fn ($w) => $w->whereNull('fallback')->orWhere('fallback', ''))
-                        ->limit(8)->get(['id', 'title', 'dep_name', 'dep_type']) as $d) {
+                        ->limit(8)->get(['id', 'title', 'dep_name', 'dep_type'])) as $d) {
                 $out[] = ['icon' => '🔗', 'tone' => 'bad', 'kind' => 'اعتمادية حرجة بلا بديل',
-                    'title' => $d->title ?: $d->dep_name, 'module' => 'deps', 'id' => $d->id,
+                    'title' => FieldMask::title('deps', $d) ?: $d->dep_name, 'module' => 'deps', 'id' => $d->id,
                     'why' => 'حرجةٌ ونشطة ولا خطةَ بديلٍ مكتوبة — نقطة انهيارٍ واحدة'
                         . ($d->dep_type ? ' (' . $d->dep_type . ')' : '') . '.'];
             }
@@ -178,7 +209,7 @@ class Delivery
 
         // مشروعٌ جارٍ صامت: لا تحديث عمل منذ أسبوعين
         // المشاريع الصامتة: تتطلب رؤية التحديثات **والمشاريع** معاً — الاسم بيانٌ أيضاً
-        if (($wu = hub_read('updates')) && ($pj = hub_read('projects'))) {
+        if (self::may('مشروعٌ جارٍ صامت') && ($wu = hub_read('updates')) && ($pj = hub_read('projects'))) {
             $last = $wu->select('project_id', DB::raw('MAX(created_at) as last'))
                 ->groupBy('project_id')->pluck('last', 'project_id');
             /*
@@ -194,7 +225,7 @@ class Delivery
             foreach ($silent as $p) {
                 $l = $last[$p->id] ?? null;
                 $out[] = ['icon' => '🤫', 'tone' => 'wn', 'kind' => 'مشروعٌ جارٍ صامت',
-                    'title' => $p->name, 'module' => 'projects', 'id' => $p->id,
+                    'title' => FieldMask::title('projects', $p), 'module' => 'projects', 'id' => $p->id,
                     'why' => $l ? 'آخر تحديث عملٍ ' . Carbon::parse($l)->diffForHumans()
                                 : 'لا تحديث عملٍ مسجَّل إطلاقاً — مشروعٌ يعمل ولا أحد يعرف أين وصل.'];
             }
@@ -215,7 +246,9 @@ class Delivery
 
     protected static function cadenceCalc(): array
     {
-        if (! ($q = hub_read('deploys'))) return [];
+        // «نشراتُ الإنتاج في ٩٠ يوماً» من البيئة والتاريخ: من حُجب عنه أحدُهما لا إيقاعَ له
+        if (! ($q = hub_read('deploys')) || FieldMask::hidden('deploys', ['env', 'deployedAt'])) return [];
+        $noSt = FieldMask::hidden('deploys', 'status');
 
         $rows = $q->where('deployed_at', '>=', now()->subDays(90))
             ->get(['env', 'status', 'deployed_at', 'duration_min']);
@@ -224,21 +257,21 @@ class Delivery
         $prod = $rows->where('env', 'إنتاج');
         $bad = $prod->whereIn('status', ['فشل', 'متراجع عنه']);
         $m30 = $prod->filter(fn ($r) => Carbon::parse($r->deployed_at)->gt(now()->subDays(30)));
-        $dur = $prod->whereNotNull('duration_min')->pluck('duration_min');
+        $dur = FieldMask::hidden('deploys', 'durationMin') ? collect() : $prod->whereNotNull('duration_min')->pluck('duration_min');
 
         return [
             'n90' => $prod->count(), 'n30' => $m30->count(),
-            'failPct' => $prod->count() ? (int) round($bad->count() / $prod->count() * 100) : 0,
-            'failN' => $bad->count(),
+            'failPct' => $noSt ? null : ($prod->count() ? (int) round($bad->count() / $prod->count() * 100) : 0),
+            'failN' => $noSt ? null : $bad->count(),
             'avgMin' => $dur->count() ? (int) round($dur->avg()) : null,
             // الفشل فوق عُشر النشرات ليس حظاً — هو خللٌ في المسار
-            'tone' => $prod->count() && $bad->count() / $prod->count() > 0.1 ? 'bad'
-                    : ($m30->isEmpty() ? 'wn' : 'ok'),
+            'tone' => ! $noSt && $prod->count() && $bad->count() / $prod->count() > 0.1 ? 'bad'
+                    : ($m30->isEmpty() ? 'wn' : ($noSt ? '' : 'ok')),
             'verdict' => $m30->isEmpty()
                 ? 'لا نشرة إنتاجية منذ شهر — إما لا يُصدَر شيء، أو يُصدَر ولا يُسجَّل.'
-                : ($bad->count() / max(1, $prod->count()) > 0.1
+                : ($noSt ? 'نتائج النشرات محجوبة عن دورك.' : ($bad->count() / max(1, $prod->count()) > 0.1
                     ? 'أكثر من عُشر النشرات فشل أو تُرووجع عنه — الخلل في المسار لا في الحظ.'
-                    : 'إيقاعٌ منتظم ونسبة فشلٍ ضمن المعقول.'),
+                    : 'إيقاعٌ منتظم ونسبة فشلٍ ضمن المعقول.')),
         ];
     }
 
@@ -248,11 +281,13 @@ class Delivery
      */
     public static function releases(int $limit = 12): array
     {
-        if (! ($q = hub_read('deploys'))) return [];
+        // القائمةُ هي نشراتُ الإنتاج: من حُجبت عنه البيئةُ لا قائمةَ له
+        if (! ($q = hub_read('deploys')) || FieldMask::hidden('deploys', 'env')) return [];
 
-        $rows = $q->where('env', 'إنتاج')
-            ->orderByDesc('deployed_at')->limit($limit + 1)
-            ->get(['id', 'ver', 'app_id', 'project_id', 'deployed_at', 'changes_log', 'status', 'by_id']);
+        $noAt = FieldMask::hidden('deploys', 'deployedAt');
+        $rows = FieldMask::rows('deploys', $q->where('env', 'إنتاج')
+            ->orderByDesc($noAt ? 'id' : 'deployed_at')->limit($limit + 1)
+            ->get(['id', 'ver', 'app_id', 'project_id', 'deployed_at', 'changes_log', 'status', 'by_id']));
         if ($rows->isEmpty()) return [];
 
         $aq = hub_read('apps');
@@ -268,7 +303,7 @@ class Delivery
                 : null;
 
             $out[] = [
-                'id' => $r->id, 'ver' => $r->ver ?: '—', 'prev' => $prev?->ver,
+                'id' => $r->id, 'ver' => FieldMask::title('deploys', $r) ?: '—', 'prev' => $noAt ? null : $prev?->ver,
                 'at' => $r->deployed_at, 'gap' => $gap, 'status' => $r->status,
                 'app' => $apps[$r->app_id] ?? null, 'by' => $users[$r->by_id] ?? null,
                 // أسطر سجل التغييرات كما كُتبت — هذا هو «ما الجديد» فعلاً
@@ -288,17 +323,19 @@ class Delivery
 
     protected static function designsCalc(): array
     {
-        if (! hub_read('designs')) return [];
+        // الأعدادُ كلُّها بالحالة: من حُجبت عنه لا أعدادَ له
+        if (! hub_read('designs') || FieldMask::hidden('designs', 'status')) return [];
 
         $q = fn () => hub_read('designs');
         $open = hub_open_scope($q(), 'status', ['جاهز', 'ملغي']);
 
         return [
             'open' => (clone $open)->count(),
-            'late' => (clone $open)->whereNotNull('due')->where('due', '<', now()->toDateString())->count(),
+            'late' => FieldMask::hidden('designs', 'due') ? null
+                : (clone $open)->whereNotNull('due')->where('due', '<', now()->toDateString())->count(),
             'revising' => $q()->where('status', 'تعديلات')->count(),
             'waiting' => $q()->where('status', 'بانتظار مراجعة')->count(),
-            'unassigned' => (clone $open)->whereNull('assignee_id')->count(),
+            'unassigned' => FieldMask::hidden('designs', 'assigneeId') ? null : (clone $open)->whereNull('assignee_id')->count(),
         ];
     }
 }

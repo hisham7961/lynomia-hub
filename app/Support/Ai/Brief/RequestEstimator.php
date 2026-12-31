@@ -22,6 +22,9 @@ final class RequestEstimator
 {
     public const FEATURE = 'request_estimate';
 
+    /** ما يقرؤه النموذجُ من الطلب وأمثاله — سببُ الاقتراح قد يذكر أيَّها */
+    public const READS = ['title', 'description', 'justification', 'reqType', 'prioReq', 'estDays', 'estCost', 'prioFinal'];
+
     public const PER_RUN = 10;
 
     public const HISTORY = 15;

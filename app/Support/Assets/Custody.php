@@ -4,6 +4,7 @@ namespace App\Support\Assets;
 
 use App\Models\Asset;
 use App\Models\AssetCustody;
+use App\Support\Platform\Modules\FieldMask;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
@@ -317,6 +318,12 @@ class Custody
         return ! hub_masked('assets', 'price');
     }
 
+    /** أيرى القارئُ أصنافَ العهد؟ الكتالوجُ وصفحةُ الصنف قائمان على هذا الحقل وحدَه */
+    public static function byType(): bool
+    {
+        return ! FieldMask::hidden('assets', 'type');
+    }
+
     /**
      * الكتالوج: صنفٌ في كل سطر — كودُه وعددُه وما في عهدة الناس منه وقيمتُه.
      * استعلامٌ مُجمَّعٌ واحد لا صفٌّ لكل صنف.
@@ -329,6 +336,10 @@ class Custody
     protected static function catalogCalc(): array
     {
         if (! hub_can(auth()->user(), 'assets', 'v') || ! Schema::hasTable('assets')) return [];
+        // الكتالوجُ مقسومٌ بالصنف: من حُجب عنه الصنفُ لا يُقسَم له (`byType`)، وعددُ ما بيد الناس من حقل الحائز
+        if (! self::byType()) return [];
+        $noHeld = FieldMask::hidden('assets', 'holderId');
+        $noValue = ! self::seesPrice() || FieldMask::hidden('assets', 'owner');
 
         // بلا whereNull('deleted_at') يدويّاً: SoftDeletes على النموذج تُسقط المحذوف.
         // وقيمةُ الشراء لممتلكاتنا وحدها: أصلُ عميلٍ يُدار لدينا يُعدّ ويُدار
@@ -348,9 +359,9 @@ class Custody
                 'code'  => $cat['code'],
                 'icon'  => $cat['icon'],
                 'n'     => (int) $r->n,
-                'held'  => (int) $r->held,
-                'free'  => (int) $r->n - (int) $r->held,
-                'value' => self::seesPrice() ? (float) ($r->value ?? 0) : null,
+                'held'  => $noHeld ? null : (int) $r->held,
+                'free'  => $noHeld ? null : (int) $r->n - (int) $r->held,
+                'value' => $noValue ? null : (float) ($r->value ?? 0),
             ];
         }
 
@@ -506,7 +517,7 @@ class Custody
         return $rows->map(fn ($p) => [
             'id'      => $p->id,
             'assetId' => $p->asset_id,
-            'asset'   => (string) ($names[$p->asset_id] ?? '—'),
+            'asset'   => FieldMask::named('assets', (string) ($names[$p->asset_id] ?? '—')),
             'permit'  => (string) $p->permit_no,
             'action'  => (string) $p->action,
             'to'      => (string) ($p->to_loc ?? '—'),
@@ -527,6 +538,8 @@ class Custody
         $rows = AssetCustody::where('asset_id', $assetId)
             ->orderByDesc('at')->orderByDesc('created_at')->orderByDesc('id')
             ->limit($limit)->get();
+        // «من يحمله» محجوبٌ ⇒ ومن حمله قبلُ كذلك: السجلُّ يقول الحركةَ وتاريخَها دون صاحبها
+        $noWho = FieldMask::hidden('assets', 'holderId');
 
         $names = DB::table('users')
             ->whereIn('id', $rows->pluck('user_id')->merge($rows->pluck('by_id'))->filter()->unique())
@@ -540,8 +553,8 @@ class Custody
             'project'  => $r->project_id ? ($projects[$r->project_id] ?? '—') : null,
             'action'   => (string) $r->action,
             'at'       => substr((string) $r->at, 0, 10),
-            'who'      => $r->user_id ? ($names[$r->user_id] ?? 'حسابٌ محذوف') : 'المخزن',
-            'whoId'    => $r->user_id,
+            'who'      => $noWho ? FieldMask::TEXT : ($r->user_id ? ($names[$r->user_id] ?? 'حسابٌ محذوف') : 'المخزن'),
+            'whoId'    => $noWho ? null : $r->user_id,
             'by'       => $r->by_id ? ($names[$r->by_id] ?? '—') : '—',
             'note'     => $r->note,
             'permit'   => $r->permit_no,

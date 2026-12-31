@@ -27,10 +27,11 @@ class OkrController extends Controller
         abort_unless(hub_can(auth()->user(), 'okrs', 'e'), 403);
 
         $n = 0;
+        $blind = \App\Support\Insights\OkrCentre::hides()['link'];   // يُحدِّث الكلَّ ولا يُقال له أيُّها بنتائج
         foreach (hub_scope(\App\Models\Objective::query(), 'okrs')->whereNull('deleted_at')->get() as $o) {
             // التثبيتُ من فعلٍ صريح لا من فتح شاشة — والحارسُ داخل الدالة يمنعه
             // عن قارئٍ مقيَّد النطاق كي لا يُثبّت رقمَه الجزئيّ على عمودٍ مشترك
-            if (hub_okr_progress($o->id, true, false, true)) $n++;
+            if (hub_okr_progress($o->id, true, false, true) || $blind) $n++;
         }
         hub_audit('تحديث الأهداف', 'okrs', null, $n . ' هدفاً');
 

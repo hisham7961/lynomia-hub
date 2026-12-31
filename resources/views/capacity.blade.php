@@ -1,7 +1,13 @@
 @extends('layouts.app')
+@use('App\Support\Platform\Modules\FieldMask')
 @section('title', 'القدرات والاستغلال')
 @section('content')
-@php $t = $c['totals']; @endphp
+@php
+    $t = $c['totals'];
+    // رقمٌ حُجب أصلُه عن القارئ يُكتب محجوباً لا صفراً
+    $see = $c['sees'];
+    $num = fn (string $k, int $d = 0) => $see[$k] ? number_format($t[$k] ?? 0, $d) : FieldMask::TEXT;
+@endphp
 <div class="hero">
     <div>
         <h2>📊 القدرات والموارد</h2>
@@ -30,14 +36,14 @@
 @php $cMax = max(100, ...array_map(fn ($r) => (float) ($r['load'] ?? 0), $c['rows'] ?: [['load' => 100]])); $cOne = 100 / $cMax * 100; $tLoad = ($t['available'] ?? 0) > 0 ? ($t['booked'] ?? 0) / $t['available'] * 100 : null; @endphp
 {{-- طاقةُ الفريق خزّاناً واحداً: المتاحُ وعاؤه، والمحجوزُ ما مُلئ، والمسجَّلُ علامةٌ عليه --}}
 <section class="pe-tank">
-    <div class="tank" style="--v:{{ min(100, round($tLoad ?? 0)) }}%;--l:{{ min(100, ($t['available'] ?? 0) > 0 ? round(($t['logged'] ?? 0) / $t['available'] * 100) : 0) }}%" role="img" aria-label="المحجوز {{ $tLoad === null ? '—' : round($tLoad) . '٪' }} من المتاح"><i></i><u></u></div>
+    <div class="tank" style="--v:{{ min(100, round($tLoad ?? 0)) }}%;--l:{{ min(100, ($t['available'] ?? 0) > 0 ? round(($t['logged'] ?? 0) / $t['available'] * 100) : 0) }}%" role="img" aria-label="المحجوز {{ ! $see['load'] ? FieldMask::TEXT : ($tLoad === null ? '—' : round($tLoad) . '٪') }} من المتاح"><i></i><u></u></div>
     <dl>
-        <div><dd>{{ number_format($t['available'] ?? 0) }}</dd><dt>ساعة متاحة للفريق</dt></div>
-        <div class="bk"><dd>{{ number_format($t['booked'] ?? 0, 1) }}</dd><dt>ساعة محجوزة بمهام مفتوحة</dt></div>
-        <div class="lg"><dd>{{ number_format($t['logged'] ?? 0, 1) }}</dd><dt>ساعة مسجَّلة فعلياً</dt></div>
+        <div><dd>{{ $num('available') }}</dd><dt>ساعة متاحة للفريق</dt></div>
+        <div class="bk"><dd>{{ $num('booked', 1) }}</dd><dt>ساعة محجوزة بمهام مفتوحة</dt></div>
+        <div class="lg"><dd>{{ $num('logged', 1) }}</dd><dt>ساعة مسجَّلة فعلياً</dt></div>
         <div><dd>{{ $c['workDays'] }}</dd><dt>يوم عمل × {{ $c['hoursDay'] }} ساعات</dt></div>
-        <div class="{{ ($t['over'] ?? 0) ? 'bad' : '' }}"><dd>{{ $t['over'] ?? 0 }}</dd><dt>فوق طاقتهم (اختناق)</dt></div>
-        <div><dd>{{ $t['idle'] ?? 0 }}</dd><dt>طاقة متاحة دون النصف</dt></div>
+        <div class="{{ ($t['over'] ?? 0) ? 'bad' : '' }}"><dd>{{ $see['load'] ? ($t['over'] ?? 0) : FieldMask::TEXT }}</dd><dt>فوق طاقتهم (اختناق)</dt></div>
+        <div><dd>{{ $see['load'] ? ($t['idle'] ?? 0) : FieldMask::TEXT }}</dd><dt>طاقة متاحة دون النصف</dt></div>
     </dl>
 </section>
 
@@ -48,15 +54,15 @@
             <div class="who">
                 {{-- الرابطُ لمن يفتحه وحدَه (L5-03): المحجوبُ اسمُه لا `id` له فلا رابط --}}
                 @if (! empty($r['id']))<a href="{{ route('m.show', ['hr', $r['id']]) }}">{{ $r['name'] }}</a>@else<b>{{ $r['name'] }}</b>@endif
-                <small>{{ $r['dept'] ?: 'بلا قسم' }}@if ($r['leaveDays'])، {{ $r['leaveDays'] }} يوم إجازة@endif</small></div>
-            <div class="beam" role="img" aria-label="الحمل {{ $r['load'] === null ? 'غير محسوب' : $r['load'] . '٪' }}، محجوز {{ $r['booked'] }} من {{ $r['available'] }} ساعة">
+                <small>{{ $see['dept'] ? ($r['dept'] ?: 'بلا قسم') : 'القسم ' . FieldMask::TEXT }}@if ($r['leaveDays'])، {{ $r['leaveDays'] }} يوم إجازة@elseif (! $see['available'])، إجازاته {{ FieldMask::TEXT }}@endif</small></div>
+            <div class="beam" role="img" aria-label="الحمل {{ ! $see['load'] ? FieldMask::TEXT : ($r['load'] === null ? 'غير محسوب' : $r['load'] . '٪') . '، محجوز ' . $r['booked'] . ' من ' . $r['available'] . ' ساعة' }}">
                 @if ($r['linked'])<i style="width:{{ round(min(100, $r['load'] ?? 0) * $cOne / 100, 2) }}%"></i>@if (($r['load'] ?? 0) > 100)<em style="width:{{ round(($r['load'] - 100) * $cOne / 100, 2) }}%"></em>@endif
-                <b>{{ $r['load'] === null ? '—' : $r['load'] . '٪' }}</b>
+                <b>{{ ! $see['load'] ? FieldMask::TEXT : ($r['load'] === null ? '—' : $r['load'] . '٪') }}</b>
                 @else<span>بلا حساب مستخدم مربوط — لا تُحتسب مهامه</span>@endif</div>
-            <dl><div><dt>محجوز / متاح</dt><dd>{{ $r['booked'] }} / {{ $r['available'] }}</dd></div>
-                <div><dt>مسجَّل</dt><dd>{{ $r['logged'] }}</dd></div>
-                <div><dt>الاستغلال</dt><dd class="{{ $r['util'] === null ? '' : ($r['util'] >= 70 ? 'ok' : ($r['util'] >= 40 ? 'wn' : '')) }}">{{ $r['util'] !== null ? $r['util'] . '٪' : '—' }}</dd></div>
-                <div><dt>مهام</dt><dd>{{ $r['tasks'] }}</dd></div><div><dt>مشاريع</dt><dd>{{ $r['projects'] }}</dd></div></dl>
+            <dl><div><dt>محجوز / متاح</dt><dd>{{ $r['booked'] ?? 'محجوب' }} / {{ $r['available'] ?? 'محجوب' }}</dd></div>
+                <div><dt>مسجَّل</dt><dd>{{ $r['logged'] ?? 'محجوب' }}</dd></div>
+                <div><dt>الاستغلال</dt><dd class="{{ $r['util'] === null ? '' : ($r['util'] >= 70 ? 'ok' : ($r['util'] >= 40 ? 'wn' : '')) }}">{{ ! $see['util'] ? 'محجوب' : ($r['util'] !== null ? $r['util'] . '٪' : '—') }}</dd></div>
+                <div><dt>مهام</dt><dd>{{ $r['tasks'] ?? 'محجوب' }}</dd></div><div><dt>مشاريع</dt><dd>{{ $r['projects'] ?? 'محجوب' }}</dd></div></dl>
         </article>
     @empty
         <div class="empty"><span class="big">👥</span>لا موظفين على رأس العمل</div>

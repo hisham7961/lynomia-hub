@@ -7,6 +7,7 @@ use App\Models\Attachment;
 use App\Models\Employee;
 use App\Support\Collaboration\AttachmentService;
 use App\Support\Documents\DocumentPolicy;
+use App\Support\Platform\Modules\FieldMask;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
@@ -152,14 +153,17 @@ class PortalController extends Controller
         // وتاريخُ محطةٍ/عهدةٍ ونشاطٌ منطَّق — تكميلٌ للملفّ القائم لا محرّكٌ ثانٍ.
         $e360 = new \App\Support\Workforce\Employee360;
 
-        $data = ['emp' => $emp, 'self' => false, 'tab360' => $tab, 'tabs360' => $tabs,
-                 'ov360' => $e360->overview($emp, $u)]
-            + $this->bundle($emp, $emp->user_id)
-            + $this->workProfile($emp);
+        // حسابُ الموظف حقلٌ في ملفّه: من حُجب عنه لا يُجمع له به شيء. وملفُّ القارئ نفسِه يعرف حسابَه
+        $own = $emp->user_id && (string) $emp->user_id === (string) $u->id;
+        $uid = $own || ! FieldMask::hidden('hr', 'userId') ? $emp->user_id : null;
+        $data = ['emp' => FieldMask::rows('hr', clone $emp), 'self' => false, 'tab360' => $tab, 'tabs360' => $tabs,
+                 'ov360' => $e360->overview($emp, $u), 'full' => $emp]
+            + $this->bundle($emp, $uid, $emp->user_id && ! $uid)
+            + $this->workProfile($emp, $uid);
 
         // تبويبُ المحطة (F.1) يُحمَّل عند فتحه وحدَه — مقاعدُ الموظف بـcurrent_employee_id
         if ($tab === 'station') {
-            $data['stations'] = $this->stationsFor($u, $emp->user_id);
+            $data['stations'] = $this->stationsFor($u, $uid);
             $data['stationHist'] = $e360->stationHistory($emp, $u);   // §9 تاريخُ المحطات
         }
         // العهدةُ والأجهزة (§11): تاريخُ عهدةِ الأصولِ بحساب الموظف
@@ -173,7 +177,7 @@ class PortalController extends Controller
         // (الطور M · WP-M.3) تبويبُ الأنظمة — سيرفراتُ الموظف بحافّة H.1 (servers.hr_id)
         if ($tab === 'systems') $data['servers'] = $this->serversFor($u, $emp->id);
         // (الطور J · WP-J.3) تبويبُ أمنِ النقاط — أجهزةُ الموظف بحسابه (employee_id مرجعُ users)
-        if ($tab === 'endpoint') $data['endpointDevices'] = $this->endpointDevicesFor($u, $emp->user_id);
+        if ($tab === 'endpoint') $data['endpointDevices'] = $this->endpointDevicesFor($u, $uid);
         // تقريرُ الأداء (ذكاء اصطناعي): الفترةُ المختارة (?period=) أو الأحدث، وتاريخُ الفترات
         if ($tab === 'performance') {
             $data['perf'] = \App\Support\Ai\Reports\PerformanceAccess::panel($u, $emp, (string) request()->query('period', ''));
@@ -232,12 +236,12 @@ class PortalController extends Controller
      */
     protected function stationsFor($u, ?string $userId)
     {
-        if (! $userId || ! hub_can($u, 'stations', 'v')) return collect();
+        if (! $userId || ! hub_can($u, 'stations', 'v') || FieldMask::hidden('stations', 'currentEmployeeId')) return collect();
 
-        return hub_scope(DB::table('stations')->whereNull('deleted_at'), 'stations')
+        return FieldMask::rows('stations', hub_scope(DB::table('stations')->whereNull('deleted_at'), 'stations')
             ->where('current_employee_id', $userId)
             ->orderBy('code')->orderBy('id')
-            ->limit(20)->get(['id', 'code', 'facility', 'zone', 'room', 'desk', 'type', 'dept', 'status']);
+            ->limit(20)->get(['id', 'code', 'facility', 'zone', 'room', 'desk', 'type', 'dept', 'status']));
     }
 
     /**
@@ -248,14 +252,14 @@ class PortalController extends Controller
      */
     protected function phonesFor($u, ?string $empId)
     {
-        if (! $empId || ! hub_can($u, 'phones', 'v')) return collect();
+        if (! $empId || ! hub_can($u, 'phones', 'v') || FieldMask::hidden('phones', 'employeeId')) return collect();
 
         // iccid هويّةُ الشريحة التقنيّة: تُنتقى لتُعرض خلف hub_field_mode في العرض
         // (WP-M.3 — نظيرُ سيريال العهدة)، أمّا pin/puk فلا يُنتقيان أصلاً.
-        return hub_scope(DB::table('phone_numbers')->whereNull('deleted_at'), 'phones')
+        return FieldMask::rows('phones', hub_scope(DB::table('phone_numbers')->whereNull('deleted_at'), 'phones')
             ->where('employee_id', $empId)
             ->orderByDesc('created_at')->orderByDesc('id')
-            ->limit(20)->get(['id', 'number', 'line_type', 'carrier', 'iccid', 'msisdn', 'status', 'expiry']);
+            ->limit(20)->get(['id', 'number', 'line_type', 'carrier', 'iccid', 'msisdn', 'status', 'expiry']));
     }
 
     /**
@@ -268,12 +272,12 @@ class PortalController extends Controller
      */
     protected function serversFor($u, ?string $empId)
     {
-        if (! $empId || ! hub_can($u, 'servers', 'v')) return collect();
+        if (! $empId || ! hub_can($u, 'servers', 'v') || FieldMask::hidden('servers', 'hrId')) return collect();
 
-        return hub_scope(DB::table('servers')->whereNull('deleted_at'), 'servers')
+        return FieldMask::rows('servers', hub_scope(DB::table('servers')->whereNull('deleted_at'), 'servers')
             ->where('hr_id', $empId)
             ->orderBy('name')->orderBy('id')
-            ->limit(20)->get(['id', 'name', 'provider', 'type', 'ip', 'os', 'status', 'expiry']);
+            ->limit(20)->get(['id', 'name', 'provider', 'type', 'ip', 'os', 'status', 'expiry']));
     }
 
     /**
@@ -285,13 +289,13 @@ class PortalController extends Controller
      */
     protected function endpointDevicesFor($u, ?string $userId)
     {
-        if (! $userId || ! hub_can($u, 'endpoints', 'v')) return collect();
+        if (! $userId || ! hub_can($u, 'endpoints', 'v') || FieldMask::hidden('endpoints', 'employeeId')) return collect();
 
-        return hub_scope(DB::table('endpoint_devices')->whereNull('deleted_at'), 'endpoints')
+        return FieldMask::rows('endpoints', hub_scope(DB::table('endpoint_devices')->whereNull('deleted_at'), 'endpoints')
             ->where('employee_id', $userId)
             ->orderBy('hostname')->orderBy('id')
             ->limit(20)->get(['id', 'hostname', 'os', 'device_uuid', 'hw', 'agent_version',
-                              'status', 'posture', 'last_heartbeat_at']);
+                              'status', 'posture', 'last_heartbeat_at']));
     }
 
     /**
@@ -308,14 +312,14 @@ class PortalController extends Controller
      *  • **الأمن** (`Risk::activity`): بطاقةٌ **منفصلةٌ تماماً** للمالك وحدَه —
      *    الدرجةُ الأمنية لا تُخلط بأرقام الأداء بحال (WP-7.1 · spec §5.1).
      */
-    protected function workProfile(?Employee $emp): array
+    protected function workProfile(?Employee $emp, ?string $uid = null): array
     {
         $u = auth()->user();
         $range = hub_range(request(), '30d');
-        $uid = $emp && $emp->user_id ? (string) $emp->user_id : null;
+        $uid = $uid ?: null;
 
         $out = ['wRange' => $range, 'work' => null, 'act' => null, 'wTl' => [],
-                'sec' => null, 'rating' => null];
+                'sec' => null, 'rating' => null, 'noLink' => $emp && $emp->user_id && $uid === null];
 
         // «تقييم المدير» حقلُ ملفٍّ وظيفيّ تحكمه صلاحيةُ الحقل — العيبُ نفسُه
         // كان في لوح الأداء (peopleKpis) فأُصلح هناك وهنا بالقاعدة الواحدة
@@ -341,8 +345,13 @@ class PortalController extends Controller
 
     /* ────────── تجميع البيانات ────────── */
 
-    /** كل ما يخص الموظف: مهامه (عبر حسابه)، إجازاته، حضوره، سجله، عهدته */
-    protected function bundle(?Employee $emp, ?string $userId): array
+    /**
+     * كل ما يخص الموظف: مهامه (عبر حسابه)، إجازاته، حضوره، سجله، عهدته.
+     *
+     * **والحجبُ على ما يُعرض عن غيري**: إجازتي وحضوري وسجلّي وعهدتي لي أن أقرأها، وعن غيري يحكمها دوري.
+     * قسمٌ حُجب ربطُه بصاحبه أو حالتُه التي يُنتقى بها يُسمّى في `hid` ولا يُسرد. و`$noLink`: حسابُ الموظف نفسُه محجوب.
+     */
+    protected function bundle(?Employee $emp, ?string $userId, bool $noLink = false): array
     {
         $out = [
             'tasks' => collect(), 'openTasks' => 0,
@@ -362,15 +371,25 @@ class PortalController extends Controller
             'hrlog' => hub_can($u, 'hrlog', 'v'), 'assets' => hub_can($u, 'assets', 'v'),
             'tasks' => hub_can($u, 'tasks', 'v'), 'kb' => hub_can($u, 'kb', 'v'),
         ];
+        $own = $emp ? (string) $emp->user_id === (string) $u->id : $userId === (string) $u->id;
+        $h = fn (string $m, $keys) => FieldMask::hidden($m, $keys, $u);
+        $out['hid'] = [
+            'tasks' => $noLink || $h('tasks', ['assigneeId', 'status']), 'approvals' => $noLink || $h('approvals', ['approverId', 'chain', 'status']),
+            'tickets' => $noLink || $h('tickets', ['assigneeId', 'status']), 'meetings' => $noLink || $h('meetings', ['parts', 'dt']),
+            'decisions' => $noLink || $h('decisions', ['execId', 'status']), 'assets' => ! $own && ($noLink || $h('assets', 'holderId')),
+            'leaves' => ! $own && $h('leaves', 'empId'), 'attend' => ! $own && $h('attend', ['empId', 'date']), 'hrlog' => ! $own && $h('hrlog', 'empId'),
+        ];
+        // الأقربُ موعداً أوّلاً، إلا أن يُحجب الموعدُ فالترتيبُ به يفضحه
+        $byDue = fn (string $m) => fn ($q) => $h($m, 'due') ? $q->orderBy('title')->orderBy('id') : $q->orderByRaw('due IS NULL, due');
 
         if ($userId) {
             // «مفتوحة» من التعريف الموحَّد — مصدرها hub_closed_states لا مفردات محلية
             $open = fn ($q) => hub_open_scope($q);
 
-            if ($out['may']['tasks']) {
+            if ($out['may']['tasks'] && ! $out['hid']['tasks']) {
                 $mine = fn () => $open(hub_scope(DB::table('tasks')->whereNull('deleted_at'), 'tasks')
                     ->where('assignee_id', $userId));
-                $out['tasks'] = $mine()->orderByRaw('due IS NULL, due')
+                $out['tasks'] = $mine()->tap($byDue('tasks'))
                     ->limit(10)->get(['id', 'title', 'status', 'due', 'progress', 'priority', 'project_id']);
                 $out['openTasks'] = $mine()->count();
             }
@@ -383,7 +402,7 @@ class PortalController extends Controller
              * البوّابةُ والنطاقُ كما كانا.
              */
             $selfCustody = $userId === (string) auth()->id();
-            if ($selfCustody || $out['may']['assets']) {
+            if ($selfCustody || ($out['may']['assets'] && ! $out['hid']['assets'])) {
                 $cq = DB::table('assets')->whereNull('deleted_at')->where('holder_id', $userId);
                 if (! $selfCustody) $cq = hub_scope($cq, 'assets');
                 $out['assets'] = $cq->orderBy('name')->orderBy('id')
@@ -393,16 +412,16 @@ class PortalController extends Controller
             /* ── الصندوق الموحد: كل ما ينتظر تصرفي ── */
 
             // موافقات بانتظاري: أنا المعتمد أو ضمن سلسلة الاعتماد، ولم تُحسم
-            $out['approvals'] = ! hub_can($u, 'approvals', 'v') ? collect()
+            $out['approvals'] = ! hub_can($u, 'approvals', 'v') || $out['hid']['approvals'] ? collect()
                 : hub_scope(DB::table('approvals')->whereNull('deleted_at'), 'approvals')
                 ->tap(fn ($q) => \App\Support\Platform\Approvals\ApprovalChain::waitingOn($q, (string) $userId, $selfCustody && hub_is_owner($u)))
                 ->tap(fn ($q) => \App\Support\Platform\Approvals\ApprovalLife::alive($q))
                 ->tap(fn ($q) => hub_open_scope($q, 'status', ['موافق', 'موافقة', 'معتمد', 'معتمدة']))
-                ->orderByRaw('due IS NULL, due')->limit(8)
+                ->tap($byDue('approvals'))->limit(8)
                 ->get(['id', 'title', 'type', 'amount', 'currency', 'due', 'status']);
 
             // تذاكري المفتوحة
-            $out['tickets'] = ! hub_can($u, 'tickets', 'v') ? collect()
+            $out['tickets'] = ! hub_can($u, 'tickets', 'v') || $out['hid']['tickets'] ? collect()
                 : hub_scope(DB::table('tickets')->whereNull('deleted_at'), 'tickets')
                 ->where('assignee_id', $userId)
                 ->tap(fn ($q) => hub_open_scope($q))
@@ -410,7 +429,7 @@ class PortalController extends Controller
                 ->get(['id', 'subject', 'customer', 'priority', 'status']);
 
             // اجتماعاتي القادمة: أنا من المشاركين
-            $out['meetings'] = ! hub_can($u, 'meetings', 'v') ? collect()
+            $out['meetings'] = ! hub_can($u, 'meetings', 'v') || $out['hid']['meetings'] ? collect()
                 : hub_scope(DB::table('meetings')->whereNull('deleted_at'), 'meetings')
                 ->where('parts', 'LIKE', '%"' . $userId . '"%')
                 ->where('dt', '>=', now()->startOfDay())
@@ -418,22 +437,22 @@ class PortalController extends Controller
                 ->get(['id', 'title', 'dt', 'link']);
 
             // قرارات أنفّذها ولم تُنجز
-            $out['decisions'] = ! hub_can($u, 'decisions', 'v') ? collect()
+            $out['decisions'] = ! hub_can($u, 'decisions', 'v') || $out['hid']['decisions'] ? collect()
                 : hub_scope(DB::table('decisions')->whereNull('deleted_at'), 'decisions')
                 ->where('exec_id', $userId)
                 ->whereIn('status', ['لم يبدأ', 'قيد التنفيذ', 'متعثر'])
-                ->orderByRaw('due IS NULL, due')->limit(8)
+                ->tap($byDue('decisions'))->limit(8)
                 ->get(['id', 'title', 'due', 'status']);
         }
 
-        if ($emp && $out['may']['leaves']) {
+        if ($emp && $out['may']['leaves'] && ! $out['hid']['leaves']) {
             $out['leaves'] = DB::table('leave_requests')->whereNull('deleted_at')
-                ->where('emp_id', $emp->id)->orderByDesc('date_from')
+                ->where('emp_id', $emp->id)->orderByDesc(! $own && $h('leaves', 'from') ? 'created_at' : 'date_from')
                 ->limit(6)->get(['id', 'type', 'date_from', 'date_to', 'days', 'status']);
 
         }
 
-        if ($emp && $out['may']['attend']) {
+        if ($emp && $out['may']['attend'] && ! $out['hid']['attend']) {
             $out['attend'] = DB::table('attendance')->whereNull('deleted_at')
                 ->where('emp_id', $emp->id)->orderByDesc('date')
                 ->limit(7)->get(['id', 'date', 'time_in', 'time_out', 'hours', 'status']);
@@ -446,18 +465,24 @@ class PortalController extends Controller
 
         }
 
-        if ($emp && $out['may']['hrlog']) {
+        if ($emp && $out['may']['hrlog'] && ! $out['hid']['hrlog']) {
             $out['log'] = DB::table('employee_records')->whereNull('deleted_at')
-                ->where('emp_id', $emp->id)->orderByDesc('date')
+                ->where('emp_id', $emp->id)->orderByDesc(! $own && $h('hrlog', 'date') ? 'created_at' : 'date')
                 ->limit(8)->get(['id', 'kind', 'title', 'date', 'expiry', 'status']);
         }
+
+        foreach (['tasks' => 'tasks', 'approvals' => 'approvals', 'tickets' => 'tickets', 'meetings' => 'meetings', 'decisions' => 'decisions']
+            + ($own ? [] : ['assets' => 'assets', 'leaves' => 'leaves', 'attend' => 'attend', 'log' => 'hrlog']) as $k => $m) FieldMask::rows($m, $out[$k]);
+        if (! $own && $h('attend', 'hours')) $out['attMonth']['hours'] = null;
+        // أمحجوبٌ هذا الحقلُ في قسمٍ من الصفحة؟ عن نفسي لا
+        $out['no'] = fn (string $m, $keys) => ! ($own && in_array($m, ['assets', 'leaves', 'attend', 'hrlog'], true)) && $h($m, $keys);
 
         // مقالاتٌ «يجب قراءتها» — خلف وحدة المعرفة ونطاقها
         try {
             if ($out['may']['kb']) {
-                $out['mustRead'] = hub_scope(DB::table('kb_articles')->whereNull('deleted_at'), 'kb')
+                $out['mustRead'] = FieldMask::rows('kb', hub_scope(DB::table('kb_articles')->whereNull('deleted_at'), 'kb')
                     ->where('must_read', 1)->orderByDesc('created_at')
-                    ->limit(5)->get(['id', 'title', 'cat']);
+                    ->limit(5)->get(['id', 'title', 'cat']));
             }
         } catch (\Throwable $e) {
         }

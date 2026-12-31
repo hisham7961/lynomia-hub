@@ -76,7 +76,7 @@ Exception → bootstrap/app.php → Api::render (api/*) | صفحةُ خطأ عر
 |---|---|---|
 | الصلاحية | مصفوفةُ الدور `matrix[module][v/a/e/d]` + أعلام (`exp`…) | `hub_can` في كل مسار؛ حزمةُ `*Authz*`/`*Round*` |
 | النطاق | `role.scope` (all/proj/own…) + `users.companies` + `users.clients` → `hub_scope` + `hub_company_scope` | `EnterpriseHardeningRound1Test` (دمج/تسجيل/عملاء/قوائم) |
-| قناعُ الحقول | `role.field_rules[module][field] = hide|ro` → `hub_field_mode` | `FieldRules*` |
+| قناعُ الحقول | `role.field_rules[module][field] = hide|ro` → `hub_field_mode`، وما يُعرض خارج محرّك الوحدات يمرّ بـ`FieldMask` | `FieldRules*`، و`SweepGuardTest` على كلِّ أبواب القراءة |
 | المصادقة | كلمة مرور + قفلٌ بعد ٥ محاولات، TOTP، مفاتيحُ مرور (WebAuthn)، أجهزةٌ موثوقة، «تذكّرني» مدوَّر | `Auth*`, `Webauthn*` |
 | التصعيد | `StepUp` (نافذةٌ في الجلسة) قبل: القفل، الأسرار، التصدير الكبير، **وسكّ الاعتماد** (`security.stepup_credentials`) | `EnterpriseHardeningRound1Test::test_minting_credentials_requires_step_up` |
 | سياسةُ ٢FA | `auth.2fa_required_priv` → `Require2faForPrivileged` (ويبٌ وJSON سواء: 428) | `test_2fa_policy_is_not_bypassed_by_json_accept` |
@@ -126,7 +126,7 @@ Exception → bootstrap/app.php → Api::render (api/*) | صفحةُ خطأ عر
 | وحدةً جديدة | ملفٌّ في `resources/registry/modules/<key>.php` + سطرٌ في موضعه من قائمة `config/hub.php` + هجرةٌ إضافية — لا Controller ولا View |
 | نداءً لنموذج ذكاء | `GovernedCompletion::authorize()` ثم `open()` ثم `call()` — لا `AiChat::complete` مباشرةً (يحرسه `GovernedCompletionTest`) |
 | مساراتٍ لنطاقٍ قائم | ملفُّ نطاقه تحت `routes/web/` — وملفٌّ جديد يُضمَّن في موضعه من `routes/web.php` |
-| مسارَ قراءةٍ مخصّصاً | `hub_scope` + `hub_can` + `hub_field_mode` قبل الاستعلام، و`hub_ref_options_scoped` للقوائم |
+| مسارَ قراءةٍ مخصّصاً | `hub_scope` + `hub_can` + `hub_field_mode` قبل الاستعلام، و`hub_ref_options_scoped` للقوائم؛ ثم `FieldMask::rows` لصفوف العرض و`FieldMask::hidden` لكلِّ رقمٍ أو ترتيبٍ أو نصٍّ يُبنى على حقل (يحرسه `SweepGuardTest`، ويسمّي البابَ والحقل) |
 | مسارَ كتابةٍ مخصّصاً (خارج المحرّك) | `hub_guard_scope_input($data, [...])` + `Auditable` أو `hub_audit` |
 | فعلاً أمنيّاً | `hub_audit` بفعلٍ يعرفه `SecurityEvents::CODES` (أو أضِف رمزاً هناك) |
 | اعتماداً طويلَ الأمد | `hub_require_credential_stepup()` قبل السكّ |

@@ -4,6 +4,7 @@ namespace App\Support\Insights;
 
 use App\Support\Insights\Duties\DutyBook;
 use App\Support\Insights\Duties\DutyJudge;
+use App\Support\Platform\Modules\FieldMask;
 use Illuminate\Support\Facades\Cache;
 
 /**
@@ -78,8 +79,8 @@ final class ExpiryRadar
                 // يُرشّح بالوحدة وحدها، فمن حُجب عنه «انتهاء الإقامة» في ملفّات
                 // الموظفين يقرؤه هنا باسم صاحبه وتاريخِه — في «ينتهي قريباً»
                 // وفي مركز التنبيهات. والقناعُ إن سرى في بابٍ وسقط في آخر
-                // فليس قناعاً بل ظنُّ ساتر.
-                if ($user && hub_field_mode($user, $mk, (string) ($f['key'] ?? '')) === 'hide') continue;
+                // فليس قناعاً بل ظنُّ ساتر. (والحالةُ كذلك: `blind`)
+                if ($user && self::blind($mk, $f, $user)) continue;
                 $md = hub_mod($mk);
                 $disp = hub_display_col($mk);
                 $acol = $alertCols[$mk] ?? null;
@@ -109,7 +110,8 @@ final class ExpiryRadar
 
                     // مستند مالي سُدّد بالكامل لا يستحق تنبيه استحقاق ولو لم تُحدَّث حالته:
                     // السداد المسجَّل هو الحقيقة، لا التسمية.
-                    if ($mk === 'fin' && \App\Support\Platform\SchemaCache::hasColumn($md['table'], 'paid')) {
+                    // ومن حُجب عنه المبلغُ لا يُنقَص رادارُه بالسداد: غيابُ الفاتورة يقول إنّها سُدِّدت.
+                    if ($mk === 'fin' && ! ($user && FieldMask::hidden('fin', ['total', 'paid'], $user)) && \App\Support\Platform\SchemaCache::hasColumn($md['table'], 'paid')) {
                         $q->whereRaw('COALESCE(paid,0) < COALESCE(total,0)');
                     }
 
@@ -183,6 +185,28 @@ final class ExpiryRadar
         usort($out, fn ($a, $b) => [$a['days'], $a['id']] <=> [$b['days'], $b['id']]);
 
         return array_slice($out, 0, 40);
+    }
+
+    /**
+     * أيغيب هذا الموعدُ عن رادار القارئ؟ يغيب بحجب التاريخ، وبحجب الحالة: الرادارُ يُسقط ما أُغلق،
+     * فلو سُرد له الباقي لعرف حالةَ ما غاب.
+     */
+    private static function blind(string $module, array $field, $user): bool
+    {
+        return FieldMask::hidden($module, (string) ($field['key'] ?? ''), $user)
+            || (empty(hub_mod($module)['expiryIgnoresStatus']) && FieldMask::column($module, hub_status_col($module), $user));
+    }
+
+    /** مواعيدُ وحداتٍ يراها القارئ ولا تدخل رادارَه، بأسمائها: تقولها الشاشةُ ولا تترك الغيابَ يُفهم «لا شيء» @param ?list<string> $modules هذه وحدَها @return list<string> */
+    public static function withheld($user = null, ?array $modules = null): array
+    {
+        $user ??= auth()->user();
+        $out = [];
+        foreach ($user ? hub_expiry_fields() : [] as [$mk, $f]) {
+            if (in_array($mk, $modules ?? [$mk], true) && hub_can($user, $mk, 'v') && self::blind($mk, $f, $user)) $out[hub_mod($mk)['label']][] = $f['label'];
+        }
+
+        return array_map(fn ($m, $names) => $m . ' (' . implode('، ', $names) . ')', array_keys($out), $out);
     }
 
     /** المسحُ الفعليُّ لصفوفِ صاحبِ الشأن — يُستدعى من خلفِ المخبأ */

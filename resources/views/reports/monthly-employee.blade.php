@@ -1,5 +1,6 @@
 @extends('layouts.app')
-@section('title', 'سجل الحضور — ' . $employee->name)
+@use('App\Support\Platform\Modules\FieldMask')
+@section('title', 'سجل الحضور — ' . FieldMask::title('hr', $employee))
 @section('content')
 @php
     $m = \Illuminate\Support\Carbon::parse($month . '-01');
@@ -9,7 +10,7 @@
 @endphp
 <div class="hero">
     <div>
-        <h2>🗓️ {{ $employee->name }} <span class="sub mono">{{ $month }}</span></h2>
+        <h2>🗓️ {{ FieldMask::title('hr', $employee) }} <span class="sub mono">{{ $month }}</span></h2>
         <div class="sub">بطاقةُ الدوام يوماً بيوم.</div>
     </div>
     <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
@@ -24,11 +25,11 @@
 
 @php $hm = fn ($t) => preg_match('/^(\d{1,2}):(\d{2})/', (string) $t, $mm) ? $mm[1] * 60 + $mm[2] : null; @endphp
 <article class="pe-sheet punch">
-    <header><div class="day"><b>{{ \App\Support\Platform\Modules\Face::month($m) }}</b><span>{{ $m->year }}<br>{{ $employee->name }}</span></div><dl>
-    <div><dd>{{ $totals['present'] }}</dd><dt>يوم حضور</dt></div>
-    <div><dd>{{ $totals['leave'] }}</dd><dt>إجازة</dt></div>
+    <header><div class="day"><b>{{ \App\Support\Platform\Modules\Face::month($m) }}</b><span>{{ $m->year }}<br>{{ FieldMask::title('hr', $employee) }}</span></div><dl>
+    <div><dd>{{ $totals['present'] ?? 'محجوب' }}</dd><dt>يوم حضور</dt></div>
+    <div><dd>{{ $totals['leave'] ?? 'محجوب' }}</dd><dt>إجازة</dt></div>
     {{-- الغياب = المختوم + المشتقُّ بالفرق (يومُ عملٍ ماضٍ بلا ختمٍ وبلا إجازة · F10) --}}
-    <div><dd>{{ $totals['absent'] + ($totals['unexcused'] ?? 0) }}</dd><dt>غياب</dt></div>
+    <div><dd>{{ $totals['absent'] === null ? 'محجوب' : $totals['absent'] + ($totals['unexcused'] ?? 0) }}</dd><dt>غياب</dt></div>
     @if ($totals['absence_report']>0)<div><dd>{{ $totals['absence_report'] }}</dd><dt>غياب لعدم التقرير</dt></div>@endif
     @if (($totals['missing_out'] ?? 0) > 0)
         <div><dd>{{ $totals['missing_out'] }}</dd><dt>انصراف مفقود (شذوذ)</dt></div>
@@ -36,8 +37,8 @@
     @if (($totals['invalid_span'] ?? 0) > 0)
         <div><dd>{{ $totals['invalid_span'] }}</dd><dt>مدة غير صالحة (شذوذ)</dt></div>
     @endif
-    <div><dd>{{ number_format($totals['attendance_hours'],1) }}</dd><dt>ساعة</dt></div>
-    <div><dd>{{ $totals['reported'] }}</dd><dt>يوم مقدَّم</dt></div>
+    <div><dd>{{ $totals['attendance_hours'] === null ? 'محجوب' : number_format($totals['attendance_hours'],1) }}</dd><dt>ساعة</dt></div>
+    <div><dd>{{ $totals['reported'] ?? 'محجوب' }}</dd><dt>يوم مقدَّم</dt></div>
 </dl></header>
 
     <div class="tblwrap"><table class="tbl">
@@ -48,8 +49,9 @@
             <tr @class(['idle' => in_array($d['kind'], ['off', 'future', 'holiday'], true)])>
                 <td class="mono">{{ $d['date'] }}</td>
                 <td class="sub">{{ $dow }}</td>
-                <td class="mono">{{ $d['time_in'] ?: '—' }}</td>
-                <td class="mono">{{ $d['time_out'] ?: '—' }}
+                @php $hid = $d['hid']; @endphp
+                <td class="mono">{{ isset($hid['in']) ? 'محجوب' : ($d['time_in'] ?: '—') }}</td>
+                <td class="mono">{{ isset($hid['out']) ? 'محجوب' : ($d['time_out'] ?: '—') }}
                     {{-- F11: دخولٌ بلا انصرافٍ في يومٍ ماضٍ — شارةٌ صريحة، ورابطُ تصحيحِ HR القائم --}}
                     @if ($d['missing_out'] ?? false)
                         @if (($d['att_id'] ?? null) && hub_can(auth()->user(), 'attend', 'e'))
@@ -67,11 +69,11 @@
                         @endif
                     @endif</td>
                 @php $pi = $hm($d['time_in']); $po = $hm($d['time_out']); @endphp
-                <td class="tl"><span class="spanbar">@if ($pi !== null)<i class="{{ $po === null || $po <= $pi ? 'open' : '' }}" style="left:{{ round($pi / 14.4, 2) }}%;width:{{ $po !== null && $po > $pi ? round(($po - $pi) / 14.4, 2) : 1.5 }}%"></i>@endif</span></td>
-                <td class="mono">{{ $d['hours'] ? number_format($d['hours'],1) : '—' }}</td>
+                <td class="tl"><span class="spanbar">@if ($pi !== null && ! isset($hid['out']))<i class="{{ $po === null || $po <= $pi ? 'open' : '' }}" style="left:{{ round($pi / 14.4, 2) }}%;width:{{ $po !== null && $po > $pi ? round(($po - $pi) / 14.4, 2) : 1.5 }}%"></i>@endif</span></td>
+                <td class="mono">{{ isset($hid['hours']) ? 'محجوب' : ($d['hours'] ? number_format($d['hours'],1) : '—') }}</td>
                 <td>@if(in_array($d['kind'], ['off', 'future'], true))—@else<span class="bdg {{ $d['tone'] }}">{{ $d['label'] }}</span>@if($d['late'] ?? false)<span class="bdg wn">متأخر</span>@endif @endif</td>
                 <td>{{ $d['report'] ?: '—' }}</td>
-                <td>@if($d['effective_key'] ?? null)<span class="bdg {{ $d['effective_key']==='present'?'ok':($d['effective_key']==='absent_due_to_missing_report'?'bad':'') }}">{{ $d['effective'] }}</span>@else —@endif</td>
+                <td>@if (isset($hid['verdict'])){{ $d['effective'] }}@elseif($d['effective_key'] ?? null)<span class="bdg {{ $d['effective_key']==='present'?'ok':($d['effective_key']==='absent_due_to_missing_report'?'bad':'') }}">{{ $d['effective'] }}</span>@else —@endif</td>
             </tr>
         @endforeach
         </tbody>

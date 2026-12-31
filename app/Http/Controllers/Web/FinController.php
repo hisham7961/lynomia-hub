@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Web;
 use App\Http\Controllers\Controller;
 use App\Models\FinDocument;
 use App\Support\Finance\FinPayment;
+use App\Support\Platform\Modules\FieldMask;
 use Illuminate\Http\Request;
 
 /**
@@ -42,6 +43,9 @@ class FinController extends Controller
         FinPayment::pay(auth()->user(), $doc, $d);
         $total = (float) ($doc->total ?? 0);
 
+        // المتبقّي والسدادُ قولٌ عن الإجماليّ والمدفوع
+        if (FieldMask::hidden('fin', ['total', 'paid'])) return back()->with('ok', '💰 سُجّلت الدفعة — والمتبقي محجوب عن دورك');
+
         return back()->with('ok', $doc->state === 'مدفوعة'
             ? '💰 سُدّد المستند بالكامل'
             : '💰 سُجّلت الدفعة — المتبقي ' . \App\Support\Finance\Currency::format($total - (float) $doc->paid, $doc->currency));
@@ -58,6 +62,6 @@ class FinController extends Controller
         $amount = FinPayment::reverse(auth()->user(), $doc, $d);
 
         return back()->with('ok', '↩︎ عُكست الدفعة (' . \App\Support\Finance\Currency::format($amount, $doc->currency) . ') وأُعيد اشتقاق الحالة — المدفوع الآن '
-            . \App\Support\Finance\Currency::format($doc->paid, $doc->currency));
+            . FieldMask::text('fin', 'paid', \App\Support\Finance\Currency::format($doc->paid, $doc->currency)));
     }
 }

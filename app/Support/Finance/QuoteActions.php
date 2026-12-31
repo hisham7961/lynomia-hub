@@ -5,6 +5,7 @@ namespace App\Support\Finance;
 use App\Models\Quote;
 use App\Models\User;
 use App\Support\Platform\Approvals\ApprovingWrite;
+use App\Support\Platform\Modules\FieldMask;
 
 /**
  * **إرسالُ عرضِ السعر وقبولُه — القاعدةُ الواحدة للسطحَين** (CPQ · TECH_DEBT #29 ·
@@ -52,8 +53,9 @@ final class QuoteActions
             // **نطاقٌ لكلّ مستلم**: لا يُسرَّب عنوانُ العرض ومبلغُه لمعتمِدٍ معزولٍ عن شركته/عميله
             foreach (array_unique(hub_approvers_for('quotes', $q->id)) as $oid) {
                 if ($oid && $oid !== $actor->getKey()) {
+                    $noSum = FieldMask::hiddenFrom($oid, 'quotes', ['total', 'currency']);
                     hub_notify($oid, 'approval', 'عرضٌ ينتظر اعتمادَ الإرسال: ' . ($q->title ?: $q->doc_no)
-                        . ' — ' . Currency::text($q->total, $q->currency), 'quotes', $q->id);
+                        . ' — ' . ($noSum ? 'قيمتُه محجوبة عن دورك' : Currency::text($q->total, $q->currency)), 'quotes', $q->id);
                 }
             }
             $q->status = 'مراجعة داخلية';

@@ -1,4 +1,5 @@
 @extends('layouts.app')
+@use('App\Support\Platform\Modules\FieldMask')
 @section('title', 'مسار التسليم')
 @section('content')
 <div class="hero">
@@ -35,7 +36,7 @@
             <tr><td>نشرات إنتاجية (٩٠ يوماً)</td><td class="acts mono">{{ $cadence['n90'] }}</td></tr>
             <tr><td>فشل أو تراجع</td>
                 <td class="acts mono {{ $cadence['failPct'] > 10 ? 'txt-bad' : '' }}">
-                    {{ $cadence['failN'] }} · {{ $cadence['failPct'] }}٪</td></tr>
+                    {{ $cadence['failPct'] === null ? FieldMask::TEXT : $cadence['failN'] . ' · ' . $cadence['failPct'] . '٪' }}</td></tr>
             @if ($cadence['avgMin'] !== null)
                 <tr><td>متوسط مدة النشر</td><td class="acts mono">{{ $cadence['avgMin'] }} دقيقة</td></tr>
             @endif
@@ -47,10 +48,10 @@
     <div class="card kid">
         <h3>🎨 التصاميم <span class="bdg {{ $designs['late'] ? 'bad' : '' }}">{{ $designs['open'] }} مفتوح</span></h3>
         <table class="mini">
-            <tr><td>متأخرة عن موعدها</td><td class="acts mono {{ $designs['late'] ? 'txt-bad' : '' }}">{{ $designs['late'] }}</td></tr>
+            <tr><td>متأخرة عن موعدها</td><td class="acts mono {{ $designs['late'] ? 'txt-bad' : '' }}">{{ $designs['late'] ?? FieldMask::TEXT }}</td></tr>
             <tr><td>بانتظار مراجعة</td><td class="acts mono">{{ $designs['waiting'] }}</td></tr>
             <tr><td>في دورة تعديلات</td><td class="acts mono">{{ $designs['revising'] }}</td></tr>
-            <tr><td>بلا مُسنَد إليه</td><td class="acts mono {{ $designs['unassigned'] ? 'txt-bad' : '' }}">{{ $designs['unassigned'] }}</td></tr>
+            <tr><td>بلا مُسنَد إليه</td><td class="acts mono {{ $designs['unassigned'] ? 'txt-bad' : '' }}">{{ $designs['unassigned'] ?? FieldMask::TEXT }}</td></tr>
         </table>
         <div class="sub" style="margin-top:6px;font-size:12px">
             تصميمٌ بلا مُسنَدٍ إليه ليس «في الطابور» — هو خارج الطابور.
@@ -73,9 +74,10 @@
             </div>
         </div>
     @empty
-        <div class="empty" style="padding:24px 12px"><span class="big">🧵</span>
-            الخيط متّصل: كل طلبٍ مقبولٍ له أثر، وكل ميزةٍ منشورةٍ لها نشرٌ يوثّقها.</div>
+        @unless ($unseen)<div class="empty" style="padding:24px 12px"><span class="big">🧵</span>
+            الخيط متّصل: كل طلبٍ مقبولٍ له أثر، وكل ميزةٍ منشورةٍ لها نشرٌ يوثّقها.</div>@endunless
     @endforelse
+    @if ($unseen)<p class="sub">فحوصٌ محجوبة عن دورك، فلا يُقال هنا إنها سليمة: {{ implode('، ', $unseen) }}.</p>@endif
 </section>
 
 {{-- خطّ الإصدارات: ماذا في كل إصدار، وكم بينه وبين سابقه --}}
@@ -91,7 +93,7 @@
                 @if ($r['status'])<span class="bdg {{ hub_tone($r['status']) }}">{{ $r['status'] }}</span>@endif
                 <span class="spacer" style="flex:1"></span>
                 <span class="sub mono">
-                    {{ $r['at'] ? \Illuminate\Support\Carbon::parse($r['at'])->format('Y-m-d') : '—' }}
+                    {{ $r['at'] ? \Illuminate\Support\Carbon::parse($r['at'])->format('Y-m-d') : FieldMask::text('deploys', 'deployedAt', '—') }}
                     @if ($r['gap'] !== null) · بعد {{ $r['gap'] }} يوماً @endif
                     @if ($r['by']) · {{ $r['by'] }} @endif
                 </span>
@@ -101,7 +103,7 @@
                     @foreach ($r['lines'] as $l)<li>{{ \Illuminate\Support\Str::limit($l, 130) }}</li>@endforeach
                 </ul>
             @else
-                <div class="sub">— بلا سجل تغييرات: لا يُعرف ما فيه إن وجب التراجع.</div>
+                <div class="sub">{{ FieldMask::hidden('deploys', 'changesLog') ? 'سجل التغييرات محجوب عن دورك.' : '— بلا سجل تغييرات: لا يُعرف ما فيه إن وجب التراجع.' }}</div>
             @endif
         </div>
     @endforeach

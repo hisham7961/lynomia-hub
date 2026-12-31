@@ -3,6 +3,8 @@
 namespace App\Http\Controllers\Web;
 
 use App\Http\Controllers\Controller;
+use App\Support\Insights\ActivityFeed;
+use App\Support\Platform\Modules\FieldMask;
 use App\Support\Security\SecurityPosture;
 use App\Support\Security\SecurityRadar;
 use Illuminate\Support\Facades\DB;
@@ -772,7 +774,8 @@ class SecurityController extends Controller
         // أحدثُ الأثر: قيودُ تدقيقٍ بهذا العنوان + منعٌ مسجَّل — بترتيبٍ حتميّ
         $trail = DB::table('audits')->where('ip', $ip)
             ->orderByDesc('created_at')->orderByDesc('id')->limit(15)
-            ->get(['action', 'name', 'created_at']);
+            ->get(['action', 'module', 'name', 'created_at']);
+        ActivityFeed::named($trail);
         if ($masked) {
             // بريدُ محاولة الدخول يسكن عمودَ name — يُطمس لغير المالك (critic #9)
             $trail->transform(function ($a) {
@@ -823,6 +826,9 @@ class SecurityController extends Controller
         $vis = $this->visibleUserIds();
         if ($vis !== null && ! in_array((string) ($e['user_id'] ?? ''), $vis, true)) abort(404);
 
+        // اسمُ القيد عنوانُ سجلٍّ وقد يحمل قيمةً كتبها الفعل: يُقال بحقول القارئ
+        if (! empty($e['name']) && $e['source'] === 'audit') $e['name'] = FieldMask::entry($e['module'], $e['action'] ?? null, $e['name']);
+
         $masked = $this->ipMasked();
         if ($masked) {
             // الطمسُ الإلزاميّ لغير المالك: البريدُ يسكن name/path/detail أحياناً
@@ -850,6 +856,8 @@ class SecurityController extends Controller
                     ->first(['id', 'title', 'severity', 'status']);
             }
         }
+
+        FieldMask::rows('incidents', $incident);
 
         // «افتح حادثة»: تعبئةٌ مسبقة عبر آليّة m.create القائمة (سلسلة الاستعلام —
         // ModuleController::create) فلا مسارَ كتابةٍ جديداً والحفظُ يمرّ ببوّابات

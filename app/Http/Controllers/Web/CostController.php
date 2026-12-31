@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Web;
 use App\Http\Controllers\Controller;
 use App\Support\Access\RecordReads;
 use App\Models\Project;
+use App\Support\Insights\ProjectEconomics;
 use Illuminate\Http\Request;
 
 /** التكاليف الفعلية وربحية المشاريع — أين ذهب المال وماذا عاد */
@@ -59,13 +60,15 @@ class CostController extends Controller
             $p = hub_scope(Project::query(), 'projects')->findOrFail($one);
             RecordReads::saw('projects', (string) $p->id, 'costs', ['name', 'budget', 'cost']);
 
-            return view('costs.project', ['p' => $p, 'pl' => hub_project_pl($p->id, (bool) $r->query('fresh'))]);
+            return view('costs.project', ['p' => $p, 'sees' => $sees = ProjectEconomics::sees(),
+                'pl' => ProjectEconomics::plFor($p->id, $sees, (bool) $r->query('fresh'))]);
         }
 
         $projects = hub_scope(Project::query(), 'projects')
             ->whereNull('deleted_at')->orderByDesc('created_at')->limit(60)->get(['id', 'name', 'status']);
 
-        $rows = $projects->map(fn ($p) => ['p' => $p, 'pl' => hub_project_pl($p->id)])
+        $sees = ProjectEconomics::sees();
+        $rows = $projects->map(fn ($p) => ['p' => $p, 'pl' => ProjectEconomics::plFor($p->id, $sees)])
             ->filter(fn ($x) => ! empty($x['pl']))->values();
 
         $tot = ['revenue' => 0.0, 'cost' => 0.0, 'profit' => 0.0, 'hours' => 0.0, 'delay' => 0.0];
@@ -97,7 +100,9 @@ class CostController extends Controller
             && ($label['mixed'] || $rows->contains(fn ($x) => $x['pl']['mixed'] ?? false));
 
         return view('costs.index', [
-            'rows' => $rows->sortByDesc(fn ($x) => $x['pl']['revenue']['invoiced'])->values(),
+            // بلا إيرادٍ ظاهرٍ يبقى ترتيبُ الأحدث: الترتيبُ بالمحجوب يقول أيُّها أكبر
+            'rows' => $sees['revenue'] ? $rows->sortByDesc(fn ($x) => $x['pl']['revenue']['invoiced'])->values() : $rows,
+            'sees' => $sees,
             'tot' => $tot,
             'currency' => $converted ? \App\Support\Finance\Currency::base() : $label['cur'],
             'mixed' => $mixed,

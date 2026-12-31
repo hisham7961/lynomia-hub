@@ -46,26 +46,30 @@ final class ModuleQuery
 
         if ($term = hub_str($r->input('q'))) $q->search($term);
 
+        $hidden = FieldMask::columns((string) ($def['key'] ?? ''));
+
         // فحص جودة (`?qc=`): يفتح **نفس** السجلات التي عدّها مركز الجودة —
         // فالنقص يُفتح لا يُقرأ. والمفتاح يُطابَق على قائمة الفحوص المشتقّة من
         // السجل، فمفتاحٌ مُلفَّق لا يبني قيداً ولا يوسّع القائمة.
         if ($qc = hub_str($r->input('qc'))) {
             $rule = \App\Support\Insights\DataQuality::rules($def['key'] ?? '')[$qc] ?? null;
-            if ($rule) {
+            if ($rule && ! array_intersect([$rule['col'] ?? '', $rule['whenCol'] ?? ''], $hidden)) {
                 $q = \App\Support\Insights\DataQuality::apply($q, (string) ($def['key'] ?? ''), (string) $qc);
                 $filters[] = ['key' => 'qc', 'label' => 'فحص جودة', 'val' => $qc, 'name' => $rule['label']];
             }
         }
 
         // العمود الفيزيائي لا المفتاح — في الوثائق المفتاح docStatus والعمود doc_status
+        // والحالةُ المحجوبةُ لا يُرشَّح بها كبقيّة الحقول أدناه: «أيُّها مدفوعة؟» جوابُه قيمتُها
         $statusCol = hub_status_col($def['key'] ?? '');
+        if (in_array($statusCol, $hidden, true)) $statusCol = null;
         if ($statusCol && ($st = hub_str($r->input('status'))) !== '') $q->where($statusCol, $st);
 
         // (الجولة 1 · F18) «المتأخرةُ فعلاً» بالاستحقاق لا بالحالة المكتوبة: حالةُ
         // «متأخرة» لا يكتبها أحدٌ آلياً، ففلترُ الحالة كان يخفي المستنداتِ المتجاوزةَ
         // استحقاقَها فعلاً. `?overdue=1` يلتقطها من الحقيقة: due فات، ولم تُسدَّد،
         // وليست ميتة (ملغاة/مسودة) — عرضٌ جاهزٌ تشير إليه لافتةُ الوحدة.
-        if (($def['key'] ?? '') === 'fin' && $r->boolean('overdue')) {
+        if (($def['key'] ?? '') === 'fin' && $r->boolean('overdue') && ! FieldMask::hidden('fin', ['due', 'state', 'total', 'paid'])) {
             $notOverdue = array_merge((array) config('hub.fin.dead', []), ['مدفوعة']);
             $q->whereNotNull('due')->whereDate('due', '<', now()->toDateString())
                 ->where(fn ($w) => $w->whereNull('state')->orWhereNotIn('state', $notOverdue))
@@ -95,7 +99,7 @@ final class ModuleQuery
             // أعمدة الربط الضمنية — قائمة بيضاء بعمودين لا غير. بلا هذا الحصر يصير
             // «عرض الكل» ترشيحاً على أي عمود يُسمّيه الرابط، وهو كاشفٌ للقيم بالاستدلال.
             $implicit = ['company_id' => 'companies', 'project_id' => 'projects'];
-            if (isset($implicit[$fk]) && ($tbl = $def['table'] ?? null)
+            if (isset($implicit[$fk]) && ! in_array($fk, $hidden, true) && ($tbl = $def['table'] ?? null)
                 && \App\Support\Platform\SchemaCache::hasColumn($tbl, $fk)) {
                 $q->where($fk, $fv);
                 $filters[] = ['key' => $fk, 'label' => hub_mod($implicit[$fk])['label'] ?? $fk,

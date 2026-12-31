@@ -101,7 +101,7 @@ class MobileOperationsController extends MobileWorkflowController
         $q = ActivityFeed::query($r->user());
         if (($b = (int) $r->query('before', '0')) > 0) $q->where('audits.id', '<', $b);
         if (($m = hub_str($r->query('module'))) !== '') $q->where('audits.module', $m);
-        $rows = $q->orderByDesc('audits.id')->limit($per + 1)->get();
+        $rows = ActivityFeed::named($q->orderByDesc('audits.id')->limit($per + 1)->get(), $r->user());
         $page = $rows->take($per);
 
         return $this->ok([

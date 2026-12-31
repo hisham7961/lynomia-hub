@@ -224,7 +224,7 @@
                     <b>{{ \Illuminate\Support\Str::limit($a->name, 44) ?: '—' }}</b>
                 @endif
                 @if ($a->module) <a class="au-m" href="{{ route('m.index', $a->module) }}">{{ hub_mod($a->module)['label'] ?? $a->module }}</a>@endif
-                @if ($a->reason)<p>السبب: {{ \Illuminate\Support\Str::limit($a->reason, 70) }}</p>@endif
+                @if ($a->reason)<p>السبب: {{ \Illuminate\Support\Str::limit(\App\Support\Platform\Audit::reason($a->module, $a->reason), 70) }}</p>@endif
                 @if (count($diff))
                     <ul class="au-df">@foreach (array_slice($diff, 0, 6) as $d)<li><span>{{ $d['label'] }}</span><del>{{ $d['from'] }}</del><i aria-label="صار">←</i><ins>{{ $d['to'] }}</ins></li>@endforeach</ul>
                     @if (count($diff) > 6)

@@ -7,7 +7,7 @@
 @endphp
 @if ($gone)
     <p class="sub">{{ \App\Support\Platform\Approvals\ApprovalWords::of('expired') }}</p>
-@elseif ($row->closed_as)
+@elseif ($row->closed_as && ! $apHid('status'))
     <p class="sub">أُغلق بلا قرار{{ $row->closed_at ? ' في ' . $row->closed_at->format('Y-m-d H:i') : '' }}.@if (filled($row->closed_note)) <b>السبب:</b> {{ $row->closed_note }}@endif
         @if ($row->superseded_by)<a class="lnk" href="{{ route('m.show', ['approvals', $row->superseded_by]) }}">افتح الطلب الأحدث</a>@endif</p>
 @elseif ($row->decided_digest && $row->decided_digest !== \App\Support\Platform\Approvals\ApprovalContent::digest($row))
@@ -28,7 +28,7 @@
 @elseif ((string) $row->decided_by === (string) $alMe->id && in_array($alWhy, ['was_executed', 'decided_before', 'signed', 'papers_after'], true))
     <p class="sub" style="margin-top:14px">{{ \App\Support\Platform\Approvals\ApprovalWords::of($alWhy) }}</p>
 @endif
-@if (count($alTrail) > 1)
+@if (count($alTrail) > 1 && ! $apHid('status'))
     <details style="margin-top:14px"><summary>سيرة الطلب</summary>
         @foreach ($alTrail as $ev)
             <div class="vrow"><time class="mono sub" datetime="{{ $ev['at'] }}">{{ \Illuminate\Support\Carbon::parse($ev['at'])->format('Y-m-d H:i') }}</time>

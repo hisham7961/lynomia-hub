@@ -3,6 +3,7 @@
 namespace App\Support\Workforce;
 
 use App\Support\Access\RecordReads;
+use App\Support\Platform\Modules\FieldMask;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -95,12 +96,21 @@ class TeamDirectory
         // الراتب حقلٌ قد يكون محجوباً بدور القارئ — يُقرَّر مرةً لا لكل بطاقة.
         // ومثلُه انتهاءُ الإقامة والجواز: قفلُ الحقل يحجبهما في نموذج الملف،
         // وكان الدليلُ يطبعهما جهراً — فالقفلُ يُلتَفّ عليه بفتح شاشةٍ أخرى.
-        $showSalary = hub_field_mode($user, 'hr', 'salary') === '';
-        $showId = hub_field_mode($user, 'hr', 'iqamaExp') === '';
-        $showPass = hub_field_mode($user, 'hr', 'passExp') === '';
+        // و«القراءةُ فقط» ليست حجباً: صاحبُها يرى القيمةَ ولا يكتبها.
+        $showSalary = ! hub_masked('hr', 'salary', $user);
+        $showId = ! hub_masked('hr', 'iqamaExp', $user);
+        $showPass = ! hub_masked('hr', 'passExp', $user);
+        $hid = self::hidden($user);
+        // المهاراتُ سجلٌّ آخر بحقوله: من حُجب عنه صاحبُ المهارة أو اسمُها لا تُعدّ له
+        $noSkill = FieldMask::hidden('skills', ['empId', 'name'], $user);
+        [$noLevel, $noCert, $noCertExp] = array_map(fn ($k) => FieldMask::hidden('skills', $k, $user), ['level', 'cert', 'certExp']);
 
-        return $emps->map(function ($e) use ($photos, $skills, $managers, $companies, $showSalary, $showId, $showPass) {
-            $mine = collect($skills[$e->id] ?? []);
+        return $emps->map(function ($e) use ($photos, $skills, $managers, $companies, $showSalary, $showId, $showPass, $hid, $noSkill, $noLevel, $noCert, $noCertExp) {
+            $mine = collect($noSkill ? [] : ($skills[$e->id] ?? []))->each(function ($s) use ($noLevel, $noCert, $noCertExp) {
+                if ($noLevel) $s->level = null;
+                if ($noCert) $s->cert = null;
+                if ($noCertExp) $s->cert_exp = null;
+            });
             $certs = $mine->filter(fn ($s) => trim((string) $s->cert) !== '');
             $expiringCert = $certs->first(fn ($s) => $s->cert_exp
                 && \Illuminate\Support\Carbon::parse($s->cert_exp)->lt(now()->addDays(60)));
@@ -112,7 +122,7 @@ class TeamDirectory
             $idExp = $showId ? self::daysTo($e->iqama_exp) : null;
             $passExp = $showPass ? self::daysTo($e->pass_exp) : null;
 
-            return [
+            return self::masked([
                 'id' => $e->id, 'name' => $e->name, 'title' => $e->title,
                 'dept' => $e->dept ?: 'بلا قسم', 'status' => $e->status,
                 'photo' => $photos[$e->id] ?? null,
@@ -129,8 +139,26 @@ class TeamDirectory
                 'idDays' => $idExp, 'passDays' => $passExp,
                 'alert' => ($idExp !== null && $idExp <= 60) || ($passExp !== null && $passExp <= 60)
                         || ($dossier['requiredMissing'] ?? 0) > 0 || $expiringCert !== null,
-            ];
+            ], $hid);
         })->groupBy('dept')->map(fn ($g) => $g->values()->all())->all();
+    }
+
+    /** ما حُجب من البطاقة عن القارئ: مفتاحُها ⇒ محجوب @return array<string, true> */
+    private static function hidden($user): array
+    {
+        $from = ['name' => 'name', 'title' => 'title', 'dept' => 'dept', 'status' => 'status', 'manager' => 'managerId', 'company' => 'companyId', 'hired' => 'hired', 'userId' => 'userId'];
+
+        return array_map(fn () => true, array_filter($from, fn ($key) => FieldMask::hidden('hr', $key, $user)));
+    }
+
+    /** البطاقةُ بلا المحجوب، ومعها أسماؤه في `hid`: كي يُكتب «محجوب» لا «بلا مسمّى» ولا «بلا حساب» */
+    private static function masked(array $card, array $hid): array
+    {
+        foreach ($hid as $k => $_) $card[$k] = null;
+        if (isset($hid['name'])) $card['name'] = FieldMask::TEXT;
+        if (isset($hid['dept'])) $card['dept'] = 'القسم محجوب عن دورك';
+
+        return $card + ['hid' => $hid];
     }
 
     /**
@@ -153,7 +181,9 @@ class TeamDirectory
         $managers = self::managerNames($emps);
         $companies = self::companyNames($emps);
 
-        return $emps->map(fn ($e) => [
+        $hid = self::hidden($user);
+
+        return $emps->map(fn ($e) => self::masked([
             'id' => $e->id, 'name' => $e->name, 'title' => $e->title,
             'dept' => $e->dept ?: 'بلا قسم', 'status' => null,
             'photo' => $photos[$e->id] ?? null,
@@ -163,7 +193,7 @@ class TeamDirectory
             'skills' => [], 'skillsN' => 0, 'certsN' => 0, 'certExpiring' => null,
             'docPct' => 100, 'docMissing' => 0, 'idDays' => null, 'passDays' => null,
             'alert' => false,
-        ])->groupBy('dept')->map(fn ($g) => $g->values()->all())->all();
+        ], $hid))->groupBy('dept')->map(fn ($g) => $g->values()->all())->all();
     }
 
     /** الصور: أحدثُ مرفقٍ نوعُه photo لكل موظف */
@@ -245,7 +275,7 @@ class TeamDirectory
                     'what' => $c['name'] . ' — ' . $c['certExpiring'], 'id' => $c['id'],
                     'why' => 'الشهادة المنتهية تُسقط الأهلية في العطاءات والاعتمادات.'];
             }
-            if (! $c['userId'] && $c['status'] === 'نشط') {
+            if (! $c['userId'] && $c['status'] === 'نشط' && ! isset($c['hid']['userId'])) {
                 $out[] = ['tone' => 'wn', 'icon' => '👤', 'title' => 'موظفٌ بلا حساب',
                     'what' => $c['name'], 'id' => $c['id'],
                     'why' => 'نشطٌ في السجل ولا وصول له — إمّا يعمل بحساب غيره أو لا يستعمل النظام.'];
@@ -280,11 +310,9 @@ class TeamDirectory
 
     public static function all(bool $fresh = false): array
     {
-        $u = auth()->user();
-        // المفتاح يحمل الدور والمستخدم **وختم جداوله**: موظفٌ جديد أو مهارةٌ
-        // مُضافة يظهران فوراً لا بعد انقضاء المهلة (الختم يسبق المهلة).
-        $key = 'team:dir:' . ($u?->role_id ?? '0') . ':' . ($u?->id ?? '0')
-            . hub_data_stamp(['employees', 'skills', 'users']);
+        // المفتاح يحمل نطاقَ القارئ وختمَ دوره (فحجبُ حقلٍ عنه يسري في لحظته) **وختم جداوله**:
+        // موظفٌ جديد أو مهارةٌ مُضافة يظهران فوراً لا بعد انقضاء المهلة (الختم يسبق المهلة).
+        $key = hub_scope_key('team:dir') . hub_data_stamp(['employees', 'skills', 'users']);
         if ($fresh) Cache::forget($key);
 
         return Cache::remember($key, self::TTL, function () {

@@ -21,6 +21,8 @@ class StepUpController extends Controller
         // أكّد بمفتاح مروره، أو تراجع: يعود إلى صفحته وفيها ما كتب
         if (StepUp::fresh() || $r->boolean('cancel')) return self::back($next, $typed);
 
+        self::keepForm($r);
+
         // مفاتيحُ المرور بديلٌ للتصعيد: إن كان للمستخدم مفتاحٌ مسجَّلٌ والميزةُ مفعَّلة
         $hasPasskeys = (string) setting('auth.passkeys_on', '1') === '1'
             && \Illuminate\Support\Facades\Schema::hasTable('webauthn_credentials')
@@ -37,6 +39,7 @@ class StepUpController extends Controller
 
     public function verify(Request $r)
     {
+        self::keepForm($r);
         $u = auth()->user();
         // ٥ محاولات بالدقيقة — تصعيدٌ لا بابٌ للتخمين
         $key = 'stepup:' . $u->id;
@@ -66,6 +69,12 @@ class StepUpController extends Controller
         $input = StepUp::typed($typed);
 
         return $input === [] ? redirect($next) : redirect($next)->withInput($input);
+    }
+
+    /** نموذجٌ ينتظر التأكيدَ يبقى مكتوباً في هذه الشاشة ومحاولاتها حتى يُعاد إليه (`hub_require_stepup`) */
+    private static function keepForm(Request $r): void
+    {
+        $r->session()->keep(['_old_input']);
     }
 
     /** الوجهة الآمنة: مسارٌ داخليٌّ فقط — لا إعادةَ توجيهٍ خارجية */

@@ -6,6 +6,7 @@ use App\Http\Middleware\MobileContext;
 use App\Support\Platform\Api;
 use App\Support\Platform\Modules\VersionRestore;
 use App\Support\Platform\ApprovalService;
+use App\Support\Platform\Modules\FieldMask;
 use App\Support\Mobile\MobileSessionService;
 use App\Support\Security\StepUp;
 use Illuminate\Database\Eloquent\Model;
@@ -388,7 +389,7 @@ class MobileResourceController extends V1Controller
         return [
             'module'  => $module,
             'id'      => (string) $m->id,
-            'status'  => $statusCol ? (string) ($m->{$statusCol} ?? '') : null,
+            'status'  => $statusCol && ! in_array($statusCol, FieldMask::columns($module), true) ? (string) ($m->{$statusCol} ?? '') : null,
             'trashed' => $trashed,
             'version' => isset($m->version) ? (int) $m->version : null,
             'actions' => $actions,

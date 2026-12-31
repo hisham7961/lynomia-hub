@@ -19,10 +19,10 @@
 {{-- الطبقاتُ الخمس — كلٌّ بطاقةٌ فيها صفوفُها مرتَّبةً حتميّاً (status ثم id) --}}
 <div class="pe-lanes">
     @foreach ($lanes as $lane)
-        <section class="{{ $lane['count'] > 0 ? '' : 'void' }}">
+        <section class="{{ $lane['count'] > 0 || $lane['hidden'] ? '' : 'void' }}">
             <header>
                 <b>{{ $lane['icon'] }} {{ $lane['label'] }}</b>
-                <span class="badge {{ $lane['count'] > 0 ? ($lane['tone'] ?: '') : '' }}">{{ $lane['count'] }}</span>
+                <span class="badge {{ $lane['count'] > 0 ? ($lane['tone'] ?: '') : '' }}">{{ $lane['hidden'] ? 'محجوب' : $lane['count'] }}</span>
             </header>
             <div class="run">
             @forelse ($lane['rows'] as $r)
@@ -30,13 +30,13 @@
                     <div class="t">
                         <span>{{ $r['name'] }}</span>
                         {{-- الصحةُ من hub_project_health — لونُها بعتبةِ ActionCenter نفسِها --}}
-                        <span class="badge {{ $r['health'] < 55 ? 'bad' : ($r['health'] < 80 ? 'wn' : 'ok') }}"
-                              title="صحةُ المشروع">{{ $r['health'] }}</span>
+                        <span class="badge {{ $r['health'] === null ? '' : ($r['health'] < 55 ? 'bad' : ($r['health'] < 80 ? 'wn' : 'ok')) }}"
+                              title="صحةُ المشروع">{{ $r['health'] ?? 'محجوب' }}</span>
                     </div>
                     <div class="sub">
                         <span>{{ $r['status'] ?: '—' }}</span>
                         @if ($lane['key'] === 'milestones' && ! empty($r['due']))
-                            · <span class="txt-bad">💳 {{ $r['due']['count'] }} معلم · {{ number_format($r['due']['total'], 3) }}</span>
+                            · <span class="txt-bad">💳 {{ $r['due']['count'] }} معلم{{ $r['due']['by'] ? ' · ' . implode('، ', array_map(fn ($c, $v) => number_format($v, 3) . ' ' . $c, array_keys($r['due']['by']), $r['due']['by'])) : '' }}</span>
                         @endif
                         @if ($lane['key'] === 'blocked' && ! empty($r['hold']))
                             · <span class="txt-bad">⛔ {{ $r['hold'] }}</span>
@@ -46,7 +46,7 @@
                     </div>
                 </a>
             @empty
-                <p class="sub">لا شيء في هذه الطبقة</p>
+                <p class="sub">{{ $lane['hidden'] ? 'ما تُبنى منه هذه الطبقة محجوب عن دورك' : 'لا شيء في هذه الطبقة' }}</p>
             @endforelse
             </div>
         </section>

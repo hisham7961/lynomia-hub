@@ -13,7 +13,7 @@
     <dl>
         <div><dt>سجلاً في المساحة</dt><dd>{{ number_format($total) }}</dd></div>
         <div><dt>أُضيف آخر ٧ أيام</dt><dd>{{ number_format($week) }}</dd></div>
-        <div class="owe"><dd><b>{{ $expiryN }}</b><span>يستحق أو ينتهي خلال {{ hub_radar_window() }} يوماً</span></dd></div>
+        <div class="owe"><dd><b>{{ $expiryN ?: ($withheld ? 'محجوب' : 0) }}</b><span>يستحق أو ينتهي خلال {{ hub_radar_window() }} يوماً</span></dd></div>
         <div><dt>وحدة نشطة</dt><dd>{{ count($ws['modules']) }}</dd></div>
     </dl>
 </div>
@@ -82,15 +82,16 @@
         {{-- يستحق قريباً — من رادار الانتهاء الحقيقي.
              الشارةُ تقول **كم وقع** لا كم يسع الجدولُ (W-4)، والرابطُ يفتح الرادارَ
              كلَّه حين يُقصّ المسرود — فلا يُقرأ سقفُ العرضِ على أنّه الواقع. --}}
-        <h3>يستحق أو ينتهي قريباً <span class="bdg">{{ $expiryN }}</span>
+        <h3>يستحق أو ينتهي قريباً <span class="bdg">{{ $expiryN ?: ($withheld ? 'محجوب' : 0) }}</span>
             @if ($expiryN > $expiry->count())<a href="{{ route('alerts') }}">الكل ←</a>@endif</h3>
         <ul class="ws-due">
             @forelse ($expiry as $i)
                 <li class="{{ $i['days'] <= 7 ? 'hot' : '' }}"><b>{{ abs($i['days']) }}</b><span><a href="{{ hub_expiry_url($i) }}">{{ \Illuminate\Support\Str::limit($i['name'], 34) }}</a>
                     <small>{{ $i['days'] < 0 ? 'متأخر ' . abs($i['days']) . ' يوم' : 'بعد ' . $i['days'] . ' يوم' }}، {{ $i['mlabel'] }} · {{ $i['flabel'] }}</small></span></li>
             @empty
-                <li class="tk-hint">لا شيء يستحق أو ينتهي خلال {{ hub_radar_window() }} يوماً في هذه المساحة</li>
+                @if (! $withheld)<li class="tk-hint">لا شيء يستحق أو ينتهي خلال {{ hub_radar_window() }} يوماً في هذه المساحة</li>@endif
             @endforelse
+            @if ($withheld)<li class="tk-hint">محجوب عن دورك: {{ implode(' · ', $withheld) }}</li>@endif
         </ul>
 
         <h3>آخر النشاط</h3>

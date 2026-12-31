@@ -336,6 +336,7 @@ class QualityController extends Controller
         return [
             'actKpi' => KpiCentre::offTarget($rows),
             'actOkr' => $board['attention'] ?? [],
+            'actOkrHid' => $board['hid'],
             'actSla' => $this->slaBreaches(),
             'actQuality' => hub_is_owner()
                 ? array_slice(DataQuality::scan()['checks'] ?? [], 0, 20)
@@ -349,9 +350,11 @@ class QualityController extends Controller
      * (`SLA_QUEUE_CAP`) وأوّلُ ردٍّ يُقرأ لكلّ العيّنة باستعلامٍ واحد لا واحدٍ
      * لكل تذكرة.
      */
-    protected function slaBreaches(): array
+    protected function slaBreaches(): ?array
     {
         if (! hub_can(auth()->user(), 'tickets', 'v')) return [];
+        // الخرقُ من الأولوية والحالة: من حُجب عنه أحدُهما لا يُقال له «لا خرق»
+        if (\App\Support\Platform\Modules\FieldMask::hidden('tickets', ['priority', 'status'])) return null;
 
         $open = hub_open_scope(hub_scope(Ticket::query()->whereNull('deleted_at'), 'tickets'))
             ->orderBy('created_at')->orderBy('id')->limit(self::SLA_QUEUE_CAP)->get();

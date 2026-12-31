@@ -1,13 +1,16 @@
 @extends('layouts.app')
+@use('App\Support\Platform\Modules\FieldMask')
 @section('title', $def['label'] . ' — عرض')
 @section('content')
-<span data-recent data-title="{{ $def['label'] }}: {{ \Illuminate\Support\Str::limit($row->{hub_display_col($module)} ?? $row->id, 28) }}" hidden></span>
+<span data-recent data-title="{{ $def['label'] }}: {{ \Illuminate\Support\Str::limit(FieldMask::title($module, $row) ?: $row->id, 28) }}" hidden></span>
 
 {{-- ═ ترويسة السجل الموحدة: مسارٌ ← هوية ← حالة ← إجراءات — تشريحُ صفحةِ سجلٍّ مؤسسي ═ --}}
 @php
     $look = hub_mod_look($module);
-    $rDisp = (string) ($row->{hub_display_col($module)} ?? $row->id);
-    $rStatus = ($def['status'] ?? null) ? ($row->{$def['status']} ?? null) : null;
+    // ما يُطبع هنا وفي البطاقات المخصّصة: نسخةٌ بلا قيم المحجوب. و`$full` للحساب وحدَه لا للطباعة
+    $seen = FieldMask::rows($module, clone $row);
+    $rDisp = FieldMask::title($module, $row) ?: (string) $row->id;
+    $rStatus = ($def['status'] ?? null) ? ($seen->{$def['status']} ?? null) : null;
 @endphp
 <header class="rechead" style="--mh:{{ $look['color'] }}">
     <nav class="crumbs" aria-label="مسار التنقل">
@@ -123,7 +126,7 @@
              (Work OS · الطور D · WP-D.2 · §11) المشاريعُ تملك قشرةَ تبويبات: مركزُ
              قيادةٍ يُجمّع البطاقاتِ ويُلبِس البياناتِ والملفَّ والخطَّ الزمنيَّ والغرفَ
              في تبويبات — فيُدار جسدُها كلُّه هناك، لا مكرَّراً أسفلَ القشرة. --}}
-        @includeIf('modules.custom.' . $module)
+        @includeIf('modules.custom.' . $module, ['row' => $seen, 'full' => $row])
 
         {{-- (الكيان 360) قشرةُ تبويباتٍ تملك جسدَها كلَّه: المشروعُ والمحطةُ والأصلُ 360
              تُدير البياناتِ والملفَّ والنقاطَ والأبناءَ والخطَّ والنقاشَ في تبويباتها،

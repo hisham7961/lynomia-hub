@@ -1,3 +1,4 @@
+@use('App\Support\Platform\Modules\FieldMask')
 {{-- بطاقة تنفيذ العملية المحمية على صفحة الموافقة — يتوقع: $row (Approval) --}}
 @php
     $tdef   = $row->mod ? hub_mod($row->mod) : null;
@@ -6,24 +7,27 @@
     $diff     = \App\Support\Platform\Approvals\ApprovalChanges::for($row, auth()->user(), $target);
     $gone     = \App\Support\Platform\Approvals\ApprovalLife::expired($row);
     $dueAt    = \App\Support\Platform\Approvals\ApprovalLife::deadline($row);
-    $pending  = $row->isPending();
+    $apHid = fn (string|array $k) => FieldMask::hidden('approvals', $k);
+    $pending  = $apHid('status') ? $row->decided_at === null : $row->isPending();
     $canJudge = hub_approver() && ! $gone;
     $reqName  = ($by = $row->requester()) ? (\App\Models\User::find($by)?->name ?? '—') : null;
     $digest   = $pending ? \App\Support\Platform\Approvals\ApprovalContent::shown($row, $target) : null;
 @endphp
 @php
-    $apOk   = hub_ar_norm((string) $row->status) !== hub_ar_norm('مرفوض');
+    $apOk   = $apHid('status') || hub_ar_norm((string) $row->status) !== hub_ar_norm('مرفوض');
     $apWho  = fn ($id) => $id ? (\App\Models\User::whereKey($id)->value('name') ?? '—') : null;
     // المتتابعُ (`ApprovalChain`) خطواتُه مكانَ «بانتظار الحسم»؛ وغيرُه يحسمه أيُّ عضوٍ في مساره وحدَه
-    $apChain = \App\Support\Platform\Approvals\ApprovalChain::sheet($row);
+    $apTurn = \App\Support\Platform\Approvals\ApprovalChain::sheet($row);
+    $apChain = $apHid(['chain', 'approverId']) ? null : $apTurn;
     $apNames = collect((array) $row->chain)->map($apWho)->filter();
-    $apWait = $apChain ? $apChain['turn_name'] : ($apNames->implode('، ') . ($apNames->count() > 1 ? '، يحسمه أيُّهم' : '') ?: $apWho($row->approver_id));
+    $apWait = $apHid(['chain', 'approverId']) ? null
+        : ($apChain ? $apChain['turn_name'] : ($apNames->implode('، ') . ($apNames->count() > 1 ? '، يحسمه أيُّهم' : '') ?: $apWho($row->approver_id)));
     $apPath = [
         ['label' => 'قُدّم الطلب', 'state' => 'done', 'sub' => trim(($reqName ?? $apWho($row->created_by) ?? '') . ' · ' . $row->created_at?->format('Y-m-d H:i'), ' ·')],
-        ['label' => $pending ? 'بانتظار الحسم' : ($row->closed_as ? 'لم يُحسم' : 'رُوجع'), 'state' => $pending ? 'now' : 'done',
+        ['label' => $pending ? 'بانتظار الحسم' : ($row->closed_as && ! $apHid('status') ? 'لم يُحسم' : 'رُوجع'), 'state' => $pending ? 'now' : 'done',
          'sub' => $pending ? (($apWait ? 'لدى ' . $apWait . ' · ' : '') . 'منذ ' . $row->created_at?->diffForHumans(null, true)) : null],
-        ['label' => $pending ? ($row->mod ? 'التنفيذ' : 'القرار') : (\App\Support\Platform\Approvals\ApprovalLife::CLOSED[$row->closed_as] ?? (string) $row->status),
-         'state' => $pending || $row->closed_as ? 'todo' : ($apOk ? 'done' : 'bad'),
+        ['label' => $pending ? ($row->mod ? 'التنفيذ' : 'القرار') : ($apHid('status') ? 'القرار ' . FieldMask::TEXT : (\App\Support\Platform\Approvals\ApprovalLife::CLOSED[$row->closed_as] ?? (string) $row->status)),
+         'state' => $pending || ($row->closed_as && ! $apHid('status')) ? 'todo' : ($apOk ? 'done' : 'bad'),
          'sub' => $row->decided_at ? trim(($apWho($row->decided_by) ?? '') . ' · ' . $row->decided_at->format('Y-m-d H:i'), ' ·') : null],
     ];
     if ($apChain) {
@@ -40,7 +44,7 @@
 @endphp
 @php
     // السابق والتالي بين ما ينتظر الحسم — بنطاق القارئ نفسِه
-    $apQ = $pending ? hub_read('approvals', auth()->user())->whereNull('decided_at') : null;
+    $apQ = $pending && ! $apHid('status') ? hub_read('approvals', auth()->user())->whereNull('decided_at') : null;
     $apIds = $apQ ? $apQ->where('status', 'معلّق')->orderBy('created_at')->orderBy('id')->limit(200)->pluck('id')->all() : [];
     $apAt = array_search($row->id, $apIds, true);
 @endphp
@@ -82,7 +86,7 @@
     @elseif ($row->op === 'e' && $target && ! $diff['hidden'])
         <div class="sub">لا فروقات عن القيم الحالية</div>
     @elseif ($row->op === 'd' && $target)
-        <div class="sub">سيُنقل السجل «{{ \Illuminate\Support\Str::limit((string) ($target->{hub_display_col($row->mod)} ?? $row->record_id), 50) }}» إلى السلة عند الاعتماد</div>
+        <div class="sub">سيُنقل السجل «{{ \Illuminate\Support\Str::limit(FieldMask::title($row->mod, $target) ?: $row->record_id, 50) }}» إلى السلة عند الاعتماد</div>
     @elseif (! $target)
         <div class="sub txt-bad">السجل الهدف لم يعد موجوداً</div>
     @endif
@@ -96,7 +100,7 @@
     </div>
     @if (filled($row->decision_note))<p class="sub"><b>سبب القرار:</b> {{ $row->decision_note }}</p>@endif
     @if ($pending && $canJudge && $target)
-        @include('partials._approval_decide', ['row' => $row, 'verb' => '✓ اعتماد وتنفيذ', 'digest' => $digest, 'chain' => $apChain,
+        @include('partials._approval_decide', ['row' => $row, 'verb' => '✓ اعتماد وتنفيذ', 'digest' => $digest, 'chain' => $apTurn,
                                                'confirm' => 'اعتماد العملية وتنفيذها الآن؟'])
     @endif
     @include('partials._approval_life')
@@ -116,20 +120,22 @@
 <div class="card appaper">
     @include('partials.approval_stamp')
     <h3>{{ $pending ? '✋ طلبُ عملٍ بانتظار الحسم' : '✋ طلبُ عمل' }}</h3>
-    @if ($row->amount !== null)<div class="apsum">{{ \App\Support\Finance\Currency::format($row->amount, $row->currency) }} <small>{{ $row->currency ?: setting('app.currency', 'د.ك') }}</small></div>@endif
+    @if ($apHid(['amount', 'currency']))<p class="sub">المبلغ {{ FieldMask::TEXT }}: اسأل من يراه قبل أن تحسم.</p>
+    @elseif ($row->amount !== null)<div class="apsum">{{ \App\Support\Finance\Currency::format($row->amount, $row->currency) }} <small>{{ $row->currency ?: setting('app.currency', 'د.ك') }}</small></div>@endif
     @include('lds.path', ['steps' => $apPath])
     <div class="crow" style="margin-bottom:10px">
-        @if ($row->type)<span class="chip">{{ $row->type }}</span>@endif
-        @if ($row->amount !== null)
+        @if ($row->type && ! $apHid('type'))<span class="chip">{{ $row->type }}</span>@endif
+        @if ($row->amount !== null && ! $apHid(['amount', 'currency']))
             <span class="chip">{{ \App\Support\Finance\Currency::format($row->amount, $row->currency) }}
                 {{ $row->currency ?: setting('app.currency', 'د.ك') }}</span>
         @endif
         @if ($reqName)<span class="chip">طلبها: {{ $reqName }}</span>@endif
-        @if ($row->due)<span class="chip">الاستحقاق: {{ $row->due->format('Y-m-d') }}</span>@endif
+        @if ($row->due && ! $apHid('due'))<span class="chip">الاستحقاق: {{ $row->due->format('Y-m-d') }}</span>@endif
         @if ($row->decided_at)<span class="chip">حُسمت {{ $row->decided_at->diffForHumans() }}</span>@endif
         @if ($pending && $dueAt)<span class="chip">{{ $gone ? 'انتهت مهلتُه' : 'تنتهي مهلتُه' }} {{ $dueAt->format('Y-m-d') }}</span>@endif
     </div>
-    @if ($row->reason)<div class="sub" style="margin-bottom:10px">{{ $row->reason }}</div>@endif
+    @if ($apHid('reason'))<div class="sub" style="margin-bottom:10px">سبب الطلب {{ FieldMask::TEXT }}</div>
+    @elseif ($row->reason)<div class="sub" style="margin-bottom:10px">{{ $row->reason }}</div>@endif
 
     <div class="apsign">
         <div><b>{{ $reqName ?? $apWho($row->created_by) ?? 'غير مسجَّل' }}</b><span>قدّم الطلب</span></div>
@@ -137,7 +143,7 @@
     </div>
     @if (filled($row->decision_note))<p class="sub"><b>سبب القرار:</b> {{ $row->decision_note }}</p>@endif
     @if ($pending && $canJudge)
-        @include('partials._approval_decide', ['row' => $row, 'verb' => '✓ اعتماد', 'digest' => $digest, 'chain' => $apChain,
+        @include('partials._approval_decide', ['row' => $row, 'verb' => '✓ اعتماد', 'digest' => $digest, 'chain' => $apTurn,
                                                'confirm' => 'اعتماد هذا الطلب؟'])
     @elseif ($pending && ! $gone)
         <div class="sub">ينتظر قرارَ معتمِدٍ — ولستَ منهم.</div>

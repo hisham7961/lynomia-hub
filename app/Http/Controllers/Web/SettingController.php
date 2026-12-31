@@ -199,7 +199,7 @@ class SettingController extends Controller
                     $errors[str_replace('.', '_', $key)] = $e->getMessage();
                 }
             }
-        });
+        }, ['writes' => array_keys($map)]);
 
         if ($errors) {
             return back()->withErrors($errors)->withInput($this->inputWithoutSecrets($r))

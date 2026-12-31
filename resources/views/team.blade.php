@@ -42,7 +42,7 @@
                     <div class="who">
                         {{-- في الأدنى لا رابطَ لملف HR — بابٌ سيصدّه 403 (درسُ F28) --}}
                         <h4>@if ($tFull)<a href="{{ route('m.show', ['hr', $c['id']]) }}">{{ $c['name'] }}</a>@else{{ $c['name'] }}@endif</h4>
-                        <p>{{ $c['title'] ?: 'بلا مسمّى' }}</p>
+                        <p>{{ isset($c['hid']['title']) ? 'المسمّى محجوب' : ($c['title'] ?: 'بلا مسمّى') }}</p>
                     </div>
                     @if ($c['docPct'] < 100)<span class="ring {{ $c['docMissing'] ? 'short' : '' }}" style="--v:{{ $c['docPct'] }}%" title="اكتمال الملف"><b>{{ $c['docPct'] }}٪</b><small>الملف</small></span>@endif
                     @if (count($c['skills']))<ul class="skills">@foreach (array_slice($c['skills'], 0, 3) as $sk)<li>{{ $sk }}</li>@endforeach</ul>@endif
@@ -53,10 +53,10 @@
                         @if ($c['skillsN'] || $c['certsN'])<div><dt>رصيده</dt><dd>@if ($c['skillsN']){{ $c['skillsN'] }} {{ $c['skillsN'] > 2 ? 'مهارات' : 'مهارة' }}@endif @if ($c['certsN']) {{ $c['certsN'] }} {{ $c['certsN'] > 2 ? 'شهادات' : 'شهادة' }}@endif</dd></div>@endif
                     </dl>
                     <footer>
-                        @if ($tFull)<span class="bdg {{ $c['status'] === 'نشط' ? 'ok' : '' }}">{{ $c['status'] ?: '—' }}</span>@endif
+                        @if ($tFull)<span class="bdg {{ $c['status'] === 'نشط' ? 'ok' : '' }}">{{ isset($c['hid']['status']) ? 'الحالة محجوبة' : ($c['status'] ?: '—') }}</span>@endif
                         @if ($c['idDays'] !== null && $c['idDays'] <= 60)<span class="bdg {{ $c['idDays'] < 0 ? 'bad' : 'wn' }}">الهوية {{ $c['idDays'] < 0 ? 'منتهية' : 'بعد ' . $c['idDays'] . ' يوماً' }}</span>@endif
                         @if (! $c['userId'])
-                            @if ($tFull)<span class="bdg wn" title="لا حساب في النظام">بلا حساب</span>@endif
+                            @if ($tFull && ! isset($c['hid']['userId']))<span class="bdg wn" title="لا حساب في النظام">بلا حساب</span>@endif
                         @elseif ($c['userId'] !== auth()->id())
                             {{-- بابٌ ثانٍ للمراسلة: الدليلُ يعرف من هو، فلا يُبحث عنه في قائمةٍ ثانية --}}
                             <a class="btn ghost xs" href="{{ route('dm.thread', $c['userId']) }}" title="راسِل {{ $c['name'] }}">💬 راسِله</a>

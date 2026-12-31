@@ -9,7 +9,7 @@
 @endphp
 <div class="fc-matrix {{ $num ? 'good' : '' }}">
     <figure style="--nx:{{ $nx }}">
-        <figcaption><b>{{ $fy['label'] ?? '' }}</b> × <b>{{ $fx['label'] ?? '' }}</b>@if ($free)<small>بلا تقدير: {{ implode('، ', $free) }}</small>@endif</figcaption>
+        <figcaption><b>{{ $fy['label'] ?? '' }}</b> × <b>{{ $fx['label'] ?? '' }}</b>@if ($xs[0]->blind('x') || $xs[0]->blind('y'))<small>التقدير {{ \App\Support\Platform\Modules\FieldMask::TEXT }}</small>@elseif ($free)<small>بلا تقدير: {{ implode('، ', $free) }}</small>@endif</figcaption>
         <div class="mx-grid">
             @foreach ($Y as $yi => $yl)<span class="yl">{{ $yl }}</span>@foreach ($X as $xi => $xl)<div class="mx-c" style="--v:{{ round((($ny - 1 - $yi) + $xi) / max(1, $ny + $nx - 2) * 100) }}%">@foreach ($cell[$yi][$xi] ?? [] as $i)<a href="#mx{{ $i }}" hx-boost="false" title="{{ $xs[$i]->name() }}">{{ $i + 1 }}</a>@endforeach</div>@endforeach @endforeach
             <span></span>@foreach ($X as $xl)<span class="xl">{{ $xl }}</span>@endforeach
@@ -21,7 +21,7 @@
             <b class="mx-n">{{ $i + 1 }}</b>
             <div><h3><a hx-boost="false" href="{{ $x->url() }}">{{ $x->name() }}</a></h3>
             <p>{{ implode(' · ', array_filter([$x->text('kind'), $x->text('ref'), $x->text('who')])) }}</p>
-            <div class="dl-tags"><span>{{ $x->label('y') }}: {{ $x->text('y') ?? 'غير مقدَّر' }}</span><span>{{ $x->label('x') }}: {{ $x->text('x') ?? 'غير مقدَّر' }}</span>@if ($x->text('n'))<span>{{ $x->label('n') }}: {{ $x->text('n') }}</span>@endif @include('modules.faces._status')</div></div>
+            <div class="dl-tags">@unless ($x->blind('y'))<span>{{ $x->label('y') }}: {{ $x->text('y') ?? 'غير مقدَّر' }}</span>@endunless @unless ($x->blind('x'))<span>{{ $x->label('x') }}: {{ $x->text('x') ?? 'غير مقدَّر' }}</span>@endunless @if ($x->text('n'))<span>{{ $x->label('n') }}: {{ $x->text('n') }}</span>@endif @include('modules.faces._status')</div></div>
             @include('modules.faces._rest')@include('modules.faces._acts')
         </article>
     @endforeach

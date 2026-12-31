@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Web;
 
 use App\Http\Controllers\Controller;
 use App\Support\Apps\AppsProjects;
+use App\Support\Platform\Modules\FieldMask;
 
 /**
  * التطبيقات والمشاريع: علاقةٌ واحدة محسومة.
@@ -28,6 +29,7 @@ class AppsProjectsController extends Controller
     public function fix()
     {
         $this->gate();
+        abort_if(FieldMask::hidden('apps', 'projectId'), 403, 'ربط التطبيق بمشروعه محجوب عن دورك');
         ['fixed' => $n, 'denied' => $d, 'modules' => $mods] = AppsProjects::fixMissing();
 
         // ثلاثُ حصائلَ لا حصيلةٌ واحدة: أُصلح · رُفض · لا شيءَ ناقص —

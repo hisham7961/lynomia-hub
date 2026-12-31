@@ -50,6 +50,17 @@ class FaceRow
         };
     }
 
+    /** أحُجب عن القارئ حقلُ هذا الدور؟ (`status` لحالة السجلّ) */
+    public function blind(string $role): bool
+    {
+        $k = $role === 'status' ? (hub_status_field($this->module)['key'] ?? null) : (Face::MAP[$this->module][1][$role] ?? null);
+
+        return $k !== null && ! isset($this->fields[$k]);
+    }
+
+    /** ما يُقال حيث لا قيمة: «بلا موعد» لما لم يُملأ، و«محجوب عن دورك» لما حُجب */
+    public function nil(string $role, string $say): string { return $this->blind($role) ? FieldMask::TEXT : $say; }
+
     public function label(string $role): string { return (string) ($this->field($role)['label'] ?? ''); }
 
     public function num(string $role): ?float { $v = $this->raw($role); return is_numeric($v) ? (float) $v : null; }
@@ -63,6 +74,8 @@ class FaceRow
 
     public function cur(): string
     {
+        // والعملةُ المحجوبةُ لا يُكتب موضعَها عملةُ النظام: قد يكون المبلغُ بغيرها
+        if (! isset($this->fields['currency']) && FieldMask::hidden($this->module, 'currency')) return 'العملة محجوبة';
         $c = isset($this->fields['currency']) ? ($this->row->{$this->fields['currency']['col']} ?? null) : null;
         if ($c) $this->used['currency'] = 1;
 

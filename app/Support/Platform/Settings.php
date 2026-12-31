@@ -475,7 +475,8 @@ class Settings
      * يثبّت ذلك: قيدٌ واحدٌ يحمل «قبل/بعد» وأسماءَ المفاتيح في `after._keys`).
      *
      * @param  array  $audit  ‏`['action' => …, 'module' => …, 'name' => …, 'reason' => …]`
-     *                        لمن له فعلٌ خاصّ (تجميدٌ/قفلٌ/صيانة) — وإلا فالافتراضيّ
+     *                        لمن له فعلٌ خاصّ (تجميدٌ/قفلٌ/صيانة) — وإلا فالافتراضيّ.
+     *                        و`writes`: مفاتيحُ تُكتب في الدفعة، فيُقبل خادمُ أودو جديداً حين يكون مفتاحُه منها
      * @return mixed          ما أعادته الدالّة
      */
     public static function batch(string $source, \Closure $fn, array $audit = [])
@@ -503,6 +504,7 @@ class Settings
     public static function validate(string $key, $value): ?string
     {
         if ($value === null || is_array($value) || is_bool($value)) return null;
+        if ($key === 'odoo.url' && trim((string) $value) !== '' && ($why = self::odooNeedsKey(trim((string) $value), self::$open['audit']['writes'] ?? [])) !== null) return $why;
 
         $meta = self::entry($key);
         $re = $meta['validation']['re'] ?? null;
@@ -513,6 +515,12 @@ class Settings
 
         return (string) ($meta['label'] ?? $key) . ' — '
             . (string) ($meta['validation']['msg'] ?? 'قيمةٌ لا تطابق الصيغة المطلوبة');
+    }
+
+    /** خادمُ أودو لا يُبدَّل بلا مفتاحِه، من أيِّ بابٍ كُتب @param list<string> $writes ما يُكتب معه */
+    private static function odooNeedsKey(string $url, array $writes): ?string
+    {
+        return in_array('odoo.key', $writes, true) ? null : \App\Support\Ops\Odoo::for(null)->needsKey($url);
     }
 
     /**
@@ -1037,6 +1045,8 @@ class Settings
                 if (! ($gate['ok'] ?? false)) {
                     $out['odoo'] = 'تكامل أودو: الوجهةُ مرفوضةٌ من حارس الطلبات الصادرة — '
                         . (string) ($gate['why'] ?? '') . '. مركزُ التكامل يفرض الحارسَ نفسَه على الروابط.';
+                } elseif (($why = self::odooNeedsKey($val('odoo.url'), $keys)) !== null) {
+                    $out['odoo'] = 'تكامل أودو: ' . $why . '.';
                 }
             }
         }

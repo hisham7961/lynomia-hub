@@ -7,6 +7,7 @@ use App\Models\Role;
 use App\Models\User;
 use App\Support\Access\CompanyGrantDesk;
 use App\Support\Access\CompanyGrants;
+use App\Support\Platform\Modules\FieldMask;
 use App\Support\Security\Escalation;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -40,26 +41,50 @@ class UserController extends Controller
         if ($roleId && Role::whereKey($roleId)->value('is_owner')) {
             abort(403, 'منح دور المالك لا يكون إلا من مالك');
         }
+        // مديرٌ محصورٌ بشركاتٍ لا يمسّ حساباً لا تجمعه به شركة: لا تعديلاً ولا حذفاً ولا استعادة
+        if ($target && ! Escalation::shares(auth()->user(), $target)) {
+            abort(403, 'هذا الحساب في شركاتٍ ليست من شركاتك — يديره مالكُ النظام أو من يرى شركاتِه');
+        }
     }
 
     /**
-     * ما يلي التحقّق: الدورُ **إن تغيّر** لا يفوق مانحَه، وكلمةُ المرور والبريدُ لا يُبدَّلان لحسابٍ
-     * أقوى (فتبديلُهما استيلاءٌ عليه)، ثم تأكيدُ الهويّة إن حمل الدورُ الجديد رايةً حسّاسة.
+     * **ما يُجمَّد من حسابٍ فيه ما لا يملكه المحرّر:** كلمتُه وبريدُه (تبديلُهما استيلاءٌ عليه)، ودورُه وشركاتُه
+     * ومهلتُه وعناوينُه (وإلا أُضعف أوّلاً ثم أُخذ). ويبقى له الاسمُ والهاتفُ والمسمّى والإيقاف. وما لم يُرسَل لم
+     * يتغيّر. وحدودُ دخول المرء نفسِه وضعها غيرُه، فلا يرفعها هو — كشركاته.
+     */
+    protected function guardHeld(array $data, User $target): void
+    {
+        $me = auth()->user();
+        if (hub_is_owner($me)) return;
+        $plain = fn (string $k, mixed $v): string => $k === 'expires_at' ? substr((string) $v, 0, 10) : trim((string) $v);
+        $moved = fn (string ...$keys): bool => collect($keys)
+            ->contains(fn ($k) => array_key_exists($k, $data) && $plain($k, $data[$k]) !== $plain($k, $target->{$k}));
+
+        if ($target->is($me)) {
+            abort_if($moved('expires_at', 'allowed_ips'), 403, 'مهلةُ حسابك وعناوينُه لا تغيّرها أنت — يغيّرها مالكُ النظام');
+
+            return;
+        }
+        if (($lack = Escalation::beyondAccount($me, $target)) === null) return;
+
+        $same = fn (array $x, array $y): bool => ! array_diff($x, $y) && ! array_diff($y, $x);
+        abort_if(! empty($data['password']) || $moved('email', 'role_id', 'expires_at', 'allowed_ips')
+            || (isset($data['companies']) && Escalation::beyondRights($me, $target) !== null
+                && ! $same($data['companies'], (array) $target->companies)), 403, Escalation::refusal($lack, $target));
+    }
+
+    /**
+     * الدورُ **إن تغيّر** لا يفوق مانحَه، ثم تأكيدُ الهويّة إن حمل الدورُ الجديد رايةً حسّاسة.
      * يعيد استجابةَ التأكيد، أو null إن جاز الحفظ.
      */
     protected function guardRole(array $data, ?User $target, string $next)
     {
-        $me = auth()->user();
-        if ($target && (! empty($data['password']) || $data['email'] !== $target->email)
-            && ($lack = Escalation::beyondAccount($me, $target))) {
-            abort(403, 'في هذا الحساب ما لا تملكه: ' . $lack . ' — بريدُه وكلمةُ مروره يبدّلهما مالكُ النظام');
-        }
-        if ($target && (string) $target->role_id === (string) $data['role_id']) return null;
+        if ($target && (string) $target->role_id === (string) ($data['role_id'] ?? $target->role_id)) return null;
 
         $role = Role::findOrFail($data['role_id']);
-        Escalation::guardAssign($me, $role, $target);
+        Escalation::guardAssign(auth()->user(), $role, $target);
 
-        return Escalation::sensitive($role) ? hub_require_stepup($next) : null;
+        return Escalation::sensitive($role) ? hub_require_stepup($next, true) : null;
     }
 
     public function index(Request $r)
@@ -69,12 +94,14 @@ class UserController extends Controller
         // تبويبُ السلّة: حساباتٌ محذوفةٌ ناعماً تُستعاد — رسائلُ النظام تُحيل إليها
         // (StaffController)، فوجودُها ليس ترفاً بل إتمامُ وعدٍ قائم.
         $trash = $r->input('trash') === '1';
+        $hid = self::hiddenColumns();   // والتصفيةُ بالمحجوب تكشفه صفّاً صفّاً، فلا تُقرأ
 
         $users = User::with('role')
             ->when($trash, fn ($q) => $q->onlyTrashed())
-            ->when($r->input('q'), fn ($q, $t) => $q->where(fn ($w) => $w->where('name', 'LIKE', "%$t%")->orWhere('email', 'LIKE', "%$t%")))
-            ->when($r->input('role'), fn ($q, $v) => $q->where('role_id', $v))
-            ->when($r->input('status'), fn ($q, $v) => $q->where('status', $v))
+            ->when($r->input('q'), fn ($q, $t) => $q->where(fn ($w) => $w->where('name', 'LIKE', "%$t%")
+                ->when(! isset($hid['email']), fn ($x) => $x->orWhere('email', 'LIKE', "%$t%"))))
+            ->when(isset($hid['role_id']) ? null : $r->input('role'), fn ($q, $v) => $q->where('role_id', $v))
+            ->when(isset($hid['status']) ? null : $r->input('status'), fn ($q, $v) => $q->where('status', $v))
             ->when($r->input('twofa') === 'off', fn ($q) => $q->where('totp_enabled', 0))
             ->when($r->input('twofa') === 'on', fn ($q) => $q->where('totp_enabled', 1))
             ->when($r->input('idle'), fn ($q) => $q->where(fn ($w) => $w->whereNull('last_login_at')
@@ -87,21 +114,38 @@ class UserController extends Controller
             ->whereIn('user_id', $users->pluck('id'))
             ->groupBy('user_id')->pluck(DB::raw('COUNT(*)'), 'user_id');
 
-        return view('users.index', ['users' => $users, 'live' => $live, 'trash' => $trash,
+        return view('users.index', ['users' => $users, 'live' => $live, 'trash' => $trash, 'hid' => $hid,
+            'strangers' => Escalation::strangers(auth()->user(), $users->getCollection()),
             'trashCount' => User::onlyTrashed()->count(),
             'roles' => Role::orderBy('name')->pluck('name', 'id')]);
     }
 
-    /** شركات النظام لخانات العزل في النموذج */
+    /**
+     * أعمدةُ الحساب المحجوبةُ عن القارئ في هذه الشاشة. وعمودُ المسمّى والانتهاء والعناوين هنا
+     * غيرُ عمودها في سجل الوحدات، فالحجبُ بمفتاح الحقل والقيمةُ من عمودها.
+     *
+     * @return array<string, true>
+     */
+    private static function hiddenColumns(): array
+    {
+        $of = ['email' => 'email', 'phone' => 'phone', 'job_title' => 'title', 'role_id' => 'roleId', 'status' => 'status', 'expires_at' => 'expiry', 'allowed_ips' => 'allowedIp'];
+
+        return array_map(fn () => true, array_filter($of, fn ($key) => FieldMask::hidden('users', $key)));
+    }
+
+    /** خاناتُ العزل في النموذج: شركاتُ المحرّر وحدَها إن كان محصوراً، فما عداها لا يُضاف من عنده ولا يُنزع */
     protected function companies()
     {
-        return \App\Models\Company::whereNull('deleted_at')->orderBy('name_ar')->pluck('name_ar', 'id');
+        $mine = hub_company_ids();
+
+        return \App\Models\Company::whereNull('deleted_at')->when($mine !== null, fn ($q) => $q->whereIn('id', $mine))
+            ->orderBy('name_ar')->orderBy('id')->pluck('name_ar', 'id');
     }
 
     /** الأدوار القابلة للمنح — ومعها دورُ الحساب الحاليّ، وإلا بدّله الحفظُ صامتاً */
     protected function assignableRoles(?User $target = null)
     {
-        $roles = Escalation::assignable(auth()->user());
+        $roles = Escalation::assignable(auth()->user(), $target);
         $now = $target?->role;
 
         return $now && ! $roles->contains('id', $now->id) ? $roles->prepend($now) : $roles;
@@ -111,7 +155,7 @@ class UserController extends Controller
     {
         $this->gate();
 
-        return view('users.form', ['u' => null, 'roles' => $this->assignableRoles(),
+        return view('users.form', ['u' => null, 'hid' => [], 'roles' => $this->assignableRoles(),
             'companies' => $this->companies(), 'reach' => null, 'grants' => null]);
     }
 
@@ -146,13 +190,18 @@ class UserController extends Controller
         // وما يراه بمنحةٍ مؤرَّخة لا يمنحه على الدوام: تنتهي عنه ويبقى لغيره
         if (($mine = CompanyGrants::lasting(auth()->user())) !== null) {
             abort_if($mine === [], 403, 'لا شركةَ لك على الدوام، فلا تفتح حساباً: يُفتح بلا قيدٍ فيرى كلَّ الشركات. اطلبه من مالك النظام.');
-            // وتقاطعٌ فارغٌ يسقط على نطاقه: القائمةُ الفارغة تُقرأ «بلا قيد» فيولد الحسابُ يرى الكلّ
+            // وتقاطعٌ فارغ (أُرسلت شركةٌ ليست من شركاته) يسقط على نطاقه: القائمةُ الفارغة تعني «كلّ الشركات»
             $data['companies'] = array_values(array_intersect($data['companies'], $mine)) ?: array_values($mine);
         }
         // بصمة تجديد كلمة المرور: بغيرها يكذب فحص «لم تُجدَّد منذ سنة» على كل حسابٍ جديد
         $data['password_changed_at'] = now();
         $data['must_change_password'] = $r->boolean('_ask_change');
-        $u = User::create($data);
+        $u = DB::transaction(function () use ($data) {
+            $u = User::create($data);
+            Escalation::inheritClients(auth()->user(), $u);
+
+            return $u;
+        });
 
         /*
          * **الحساب والملفُّ شخصٌ واحد**: الربط بملفٍّ ينتظر بريدَه يقع تلقائياً
@@ -160,11 +209,13 @@ class UserController extends Controller
          * النموذج — فحسابٌ بلا ملفّ يعني موظفاً بلا راتبٍ ولا عهدةٍ ولا إجازات.
          */
         $msg = 'أُضيف المستخدم';
-        if ($r->boolean('_make_employee') && hub_can(auth()->user(), 'hr', 'a')
-            && \App\Support\Workforce\Staff::makeFile($u)) {
+        $wants = $r->boolean('_make_employee') && hub_can(auth()->user(), 'hr', 'a');
+        if ($wants && \App\Support\Workforce\Staff::makeFile($u)) {
             $msg = 'أُضيف المستخدم وأُنشئ ملفُّه الوظيفي';
         } elseif ($u->employee()->exists()) {
             $msg = 'أُضيف المستخدم ورُبط بملفّه الوظيفي';
+        } elseif ($wants) {
+            $msg = 'أُضيف المستخدم بلا ملفٍّ وظيفيّ: بريدُه مكتوبٌ في ملفٍّ قائم — يربطهما من يرى ذلك الملفّ';
         }
 
         return redirect()->route('users.index')->with('ok', $msg);
@@ -174,24 +225,70 @@ class UserController extends Controller
     {
         $this->gate();
         $this->guardEscalation(null, $user);
+        $me = auth()->user();
 
-        return view('users.form', ['u' => $user, 'roles' => $this->assignableRoles($user),
+        return view('users.form', ['u' => $user, 'hid' => self::hiddenColumns(), 'roles' => $this->assignableRoles($user),
             'companies' => $this->companies(),
+            // ما لا يُقبل عند الحفظ لا يُعرض مُدخَلاً: نفسُ أسئلة `guardHeld`
+            'lack' => Escalation::beyondAccount($me, $user), 'rights' => Escalation::beyondRights($me, $user),
             'reach' => $user->role ? RoleController::reach($user->role) : null,
-            'grants' => CompanyGrantDesk::sheet(auth()->user(), $user)]);
+            'grants' => CompanyGrantDesk::sheet($me, $user)]);
+    }
+
+    /**
+     * شركاتُ الحساب بعد الحفظ.
+     *
+     * **المحصورُ يبدّل ما في نطاقه وحدَه**: ما لا يراه من شركات الحساب يبقى كما هو — لا يُنزع بغيابه عن نموذجه ولا
+     * يُضاف بإرساله — وحسابٌ بلا حصرٍ يبقى بلا حصر. كان الحفظُ من عنده ينقل الحسابَ كلَّه إلى شركاته هو.
+     */
+    protected function companiesAfter(array $sent, User $user): array
+    {
+        $prev = array_values((array) ($user->companies ?? []));
+        // وما يراه بمنحةٍ مؤرَّخة ليس له على الدوام: لا يمنحه ولا يُسقطه عمّن هو له
+        if (($mine = CompanyGrants::lasting(auth()->user())) !== null) {
+            if (! $prev || ! $mine) return $prev;
+            $next = array_values(array_unique([...array_diff($prev, $mine), ...array_intersect($sent, $mine)]));
+            // القائمةُ الفارغة تُقرأ «كلّ الشركات»، وليس لمحصورٍ أن يمنحها
+            if (! $next) {
+                throw \Illuminate\Validation\ValidationException::withMessages(['companies' =>
+                    'أبقِ شركةً واحدةً على الأقل: الحسابُ بلا شركةٍ محدّدة يرى كلَّ الشركات، وهذا يقرّره مالكُ النظام']);
+            }
+
+            return $next;
+        }
+        /*
+         * **شركةٌ حُذفت ناعماً لا تُعرض في النموذج فلا تُرسَل** — وغيابُها
+         * كان يُقرأ «بلا قيد»، فينقلب الحسابُ المعزول مطلقَ الوصول بحفظِ
+         * تعديلٍ في هاتفه. القاعدة: العزل لا يُرفع إلا بقرارٍ صريح — أي
+         * بقائمةٍ فيها شركةٌ قائمة، لا بقائمةٍ فرغت لأن هدفها اختفى.
+         */
+        if (! $sent && $prev) {
+            // قائمةٌ فرغت: إن كان الفراغ لأن كل شركاته محذوفة فهو حادثٌ لا
+            // قرار — تُستبقى كما هي. أما إن بقيت له شركةٌ قائمة فالإفراغ
+            // اختيارٌ صريح من المالك ويُحترم.
+            $ghosts = \App\Models\Company::onlyTrashed()->whereIn('id', $prev)->count();
+            if ($ghosts === count($prev)) return $prev;
+        }
+
+        return $sent;
     }
 
     public function update(Request $r, User $user)
     {
         $this->gate();
+        // ما حُجب عن المحرّر لم يُعرض له فلا يُقرأ منه: تبقى قيمتُه المحفوظة كما هي
+        $r->merge(array_intersect_key($user->only(['email', 'phone', 'job_title', 'role_id', 'status', 'expires_at', 'allowed_ips']), self::hiddenColumns()));
         $this->guardEscalation(hub_str($r->input('role_id')), $user);
+        // النموذجُ لا يرسل ما جُمّد، فغيابُه يعني «كما هو» لا «ناقص»
+        $me = auth()->user();
+        $held = ! hub_is_owner($me) && ($user->is($me) || Escalation::beyondAccount($me, $user) !== null) ? ['sometimes'] : [];
 
         $data = $r->validate([
             'name' => 'required|string|max:120',
-            'email' => ['required', 'email', Rule::unique('users', 'email')->ignore($user->id)],
+            'email' => [...$held, 'required', 'email', Rule::unique('users', 'email')->ignore($user->id)],
             'phone' => 'nullable|string|max:40',
             'job_title' => 'nullable|string|max:120',
-            'role_id' => 'required|exists:roles,id',
+            'role_id' => [...$held, 'required', 'exists:roles,id'],
             'status' => ['required', Rule::in(User::STATUSES)],
             'password' => ['nullable', 'string', password_rules()],
             'companies' => 'nullable|array',
@@ -199,6 +296,7 @@ class UserController extends Controller
             'expires_at' => 'nullable|date',
             'allowed_ips' => 'nullable|string|max:400',
         ]);
+        $this->guardHeld($data, $user);
         if ($resp = $this->guardRole($data, $user, route('users.edit', $user, false))) return $resp;
 
         /*
@@ -207,41 +305,10 @@ class UserController extends Controller
          * نطاقِ المرء نفسه قرارُ مالكٍ لا قرارُ إداريّ.
          */
         $isSelf = $user->id === auth()->id();
-        if ($isSelf && ! hub_is_owner()) {
-            unset($data['companies']);
+        if (($isSelf && ! hub_is_owner()) || Escalation::beyondRights($me, $user) !== null) {
+            unset($data['companies']);                                     // تبديلُها لحسابٍ أقوى رُدّ في guardHeld
         } else {
-            $sent = array_values($data['companies'] ?? []);
-            /*
-             * **شركةٌ حُذفت ناعماً لا تُعرض في النموذج فلا تُرسَل** — وغيابُها
-             * كان يُقرأ «بلا قيد»، فينقلب الحسابُ المعزول مطلقَ الوصول بحفظِ
-             * تعديلٍ في هاتفه. القاعدة: العزل لا يُرفع إلا بقرارٍ صريح — أي
-             * بقائمةٍ فيها شركةٌ قائمة، لا بقائمةٍ فرغت لأن هدفها اختفى.
-             */
-            $prev = (array) ($user->companies ?? []);
-            if (! $sent && $prev) {
-                // قائمةٌ فرغت: إن كان الفراغ لأن كل شركاته محذوفة فهو حادثٌ لا
-                // قرار — تُستبقى كما هي. أما إن بقيت له شركةٌ قائمة فالإفراغ
-                // اختيارٌ صريح من المالك ويُحترم.
-                $ghosts = \App\Models\Company::onlyTrashed()->whereIn('id', $prev)->pluck('id')->all();
-                if (count($ghosts) === count($prev)) $sent = $prev;
-            }
-            /*
-             * **يرث حصرَ محرّره كما يرث حصرَ منشئه** (نظير store:112، v2.319):
-             * `store` يطبّق تقاطعَ `hub_company_ids()` و`update` كان يُغفله — فإداريٌّ
-             * محصورٌ بشركةٍ يفكّ عزلَ غيره بضمّه لشركةٍ خارج نطاقه بحفظِ نموذج. المعزول
-             * لا يمنح إلا ما يملكه؛ وتقاطعٌ فارغٌ (أرسل شركةً خارج نطاقه، أو أفرغ
-             * القائمة) يسقط على **نطاقه** لا على قائمةٍ فارغة — فالفارغةُ تُقرأ
-             * «بلا قيد» (hub_company_ids تُعيد null) فتُطلق الحسابَ لا تحصره.
-             */
-            if (($mine = CompanyGrants::lasting(auth()->user())) !== null) {
-                // وما يراه بمنحةٍ مؤرَّخة: لا يمنحه على الدوام ولا يُسقطه عمّن هو له
-                $seen = array_intersect(array_map('strval', $prev), hub_company_ids() ?? []);
-                // وقائمةٌ دائمةٌ فارغةٌ لمن تحدّه منحُه ليست «بلا قيد»: تبقى فارغةً، ولا تُملأ على الدوام بشركات محرِّره
-                $none = ! $prev && CompanyGrants::listed($user) !== null ? [] : array_values($mine);
-                $sent = $mine === [] ? $prev
-                    : (array_values(array_intersect($sent ?: [], [...$mine, ...$seen])) ?: $none);
-            }
-            $data['companies'] = $sent;
+            $data['companies'] = $this->companiesAfter(array_values($data['companies'] ?? []), $user);
         }
         if (empty($data['password'])) unset($data['password']);
         else $data = ['password_changed_at' => now(), 'must_change_password' => ! $isSelf && $r->boolean('_ask_change')] + $data;
@@ -279,6 +346,12 @@ class UserController extends Controller
         return redirect()->route('users.index')->with('ok', 'حُفظ المستخدم');
     }
 
+    /** إطفاءُ الخطوتين وفكُّ القفل: الحكمُ نفسُه الذي على كلمة المرور والبريد، بنصِّه نفسِه */
+    protected function guardTouch(User $user): void
+    {
+        if ($lack = Escalation::beyondAccount(auth()->user(), $user)) abort(403, Escalation::refusal($lack, $user));
+    }
+
     /**
      * **فكُّ قفل التحقّق بخطوتين عن حسابٍ ضاع جهازُه.**
      *
@@ -289,7 +362,7 @@ class UserController extends Controller
      * استرداد ليست أماناً بل فخّاً — ونهايتُها أن يُطفئها الناسُ كلُّهم.
      *
      * والبابُ محروسٌ بثلاثة: عَلَمُ إدارة المستخدمين، وامتيازٌ يعلو الحساب
-     * الهدف (‏`Staff::mayTouch`) — فإطفاءُ تحقّقِ حسابٍ ذي امتياز ثم تصيُّدُ
+     * الهدف (‏`Escalation::beyondAccount`) — فإطفاءُ تحقّقِ حسابٍ ذي امتياز ثم تصيُّدُ
      * كلمته طريقُ اقتحامٍ كامل — وأثرُ تدقيقٍ باسم الفاعل والهدف.
      */
     public function twofaOff(User $user)
@@ -297,8 +370,7 @@ class UserController extends Controller
         $this->gate();
         abort_if($user->id === auth()->id(), 422,
             'أطفئه من ملفك الشخصي برمزٍ صحيح — هذا البابُ لمن فقد جهازه');
-        abort_unless(\App\Support\Workforce\Staff::mayTouch($user), 403,
-            'هذا الحساب ذو امتياز — فكُّ تحقّقه يتطلب صلاحيةً تعلوه');
+        $this->guardTouch($user);
         // إطفاءُ تحقّق غيرِك بابٌ لاختطاف حساب — يتطلب تأكيدَ هويتك أولاً
         if ($resp = hub_require_stepup(route('users.index', absolute: false))) return $resp;
 
@@ -332,8 +404,7 @@ class UserController extends Controller
     public function unlock(User $user)
     {
         $this->gate();
-        abort_unless(\App\Support\Workforce\Staff::mayTouch($user), 403,
-            'هذا الحساب ذو امتياز — فكُّ قفله يتطلب صلاحيةً تعلوه');
+        $this->guardTouch($user);
         if ($resp = hub_require_stepup(route('users.index', absolute: false))) return $resp;
 
         if (! $user->locked_until || now()->gte($user->locked_until)) {

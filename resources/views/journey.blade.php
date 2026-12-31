@@ -1,5 +1,7 @@
 @extends('layouts.app')
-@section('title', 'رحلة العميل — ' . $client->name)
+@use('App\Support\Finance\Currency')
+@use('App\Support\Platform\Modules\FieldMask')
+@section('title', 'رحلة العميل — ' . $name)
 @section('content')
 <div class="hero">
     <div>
@@ -7,7 +9,7 @@
             <a href="{{ route('m.show', ['clients', $client->id]) }}">ملف العميل</a>
             <span aria-hidden="true">‹</span><b>الرحلة</b>
         </nav>
-        <h2>🧭 رحلة {{ $client->name }} {{ $client->vip ? '👑' : '' }}</h2>
+        <h2>🧭 رحلة {{ $name }} {{ $client->vip ? '👑' : '' }}</h2>
         <div class="sub">
             @if ($client->vip)<span class="bdg wn">عميل VIP</span>@endif
             @if ($client->stage)<span class="bdg">{{ $client->stage }}</span>@endif
@@ -17,15 +19,29 @@
     </div>
 </div>
 
-{{-- المالُ أولاً: ما حُصّل من مجموع فواتيره، ثم الطريقُ بشهوره ومحطاته --}}
-@php $jT = (float) $fin['total']; $jP = (float) $fin['paid']; $jL = $jT - $jP; $jPc = $jT > 0 ? max(0, min(100, $jP / $jT * 100)) : 0; $jHue = ['عرض سعر' => 'azure', 'عقد' => 'amber', 'اجتماع' => 'aqua', 'قرار' => 'violet', 'تعليق' => 'graphite']; $jM = null; @endphp
+{{-- المالُ أولاً: ما حُصّل من مجموع فواتيره (كلُّ عملةٍ وحدَها)، ثم الطريقُ بشهوره ومحطاته --}}
+@php
+    // المجموعُ بلا عملته لا يُقال، والنسبةُ والمتبقّي يكشفان الحقلَ الآخر
+    [$jSeeT, $jSeeP] = [! FieldMask::hidden('fin', ['total', 'currency']), ! FieldMask::hidden('fin', ['paid', 'currency'])];
+    $jMoney = ! $fin['see'] || (! $jSeeT && ! $jSeeP) ? ['' => null] : ($fin['money'] ?: [Currency::canon(null) => ['total' => 0, 'paid' => 0]]);
+    $jHue = ['عرض سعر' => 'azure', 'عقد' => 'amber', 'اجتماع' => 'aqua', 'قرار' => 'violet', 'تعليق' => 'graphite']; $jM = null;
+@endphp
+@foreach ($jMoney as $jC => $jV)
+@php $jT = (float) ($jV['total'] ?? 0); $jP = (float) ($jV['paid'] ?? 0); $jL = $jT - $jP; $jPc = $jT > 0 ? max(0, min(100, $jP / $jT * 100)) : 0; @endphp
 <section class="rz-pay">
-    <div><b>{{ number_format($jT, 1) }}</b><span>إجمالي فواتيره</span></div>
-    <figure><span role="img" aria-label="حُصّل {{ round($jPc) }}٪"><i style="width:{{ $jPc }}%"></i></span>
-        <figcaption><span><b>{{ number_format($jP, 1) }}</b> حصّلناه منه</span><span class="{{ $jL > 0 ? 'late' : '' }}"><b>{{ number_format($jL, 1) }}</b> غير محصّل</span></figcaption></figure>
-    <div><b>{{ collect($events)->where('label', 'عرض سعر')->count() }}</b><span>عروض سعر</span></div>
-    <div><b>{{ collect($events)->where('label', 'عقد')->count() }}</b><span>عقود</span></div>
+    @if ($jV)
+    <div><b>{{ $jSeeT ? number_format($jT, 1) : FieldMask::TEXT }}</b><span>إجمالي فواتيره، {{ $jC }}</span></div>
+    <figure>@if ($jSeeT && $jSeeP)<span role="img" aria-label="حُصّل {{ round($jPc) }}٪"><i style="width:{{ $jPc }}%"></i></span>@endif
+        <figcaption><span>@if ($jSeeP)<b>{{ number_format($jP, 1) }}</b> حصّلناه منه@else<b>{{ FieldMask::TEXT }}</b>، ما حصّلناه منه@endif</span>@if ($jSeeT && $jSeeP)<span class="{{ $jL > 0 ? 'late' : '' }}"><b>{{ number_format($jL, 1) }}</b> غير محصّل</span>@endif</figcaption></figure>
+    @elseif ($fin['see'] !== false)
+    <div><b>{{ FieldMask::TEXT }}</b><span>فواتيره وما حُصّل منها</span></div>
+    @endif
+    @if ($loop->last)
+    @isset ($counts['quotes'])<div><b>{{ $counts['quotes'] }}</b><span>عروض سعر</span></div>@endisset
+    @isset ($counts['contracts'])<div><b>{{ $counts['contracts'] }}</b><span>عقود</span></div>@endisset
+    @endif
 </section>
+@endforeach
 <ol class="rz-road">
     @forelse ($events as $e)
         @php $jd = substr($e['at'], 0, 10); $jk = substr($jd, 0, 7); @endphp
@@ -38,7 +54,8 @@
         <li class="nil">@include('partials.empty', ['icon' => '🧭', 'text' => 'لا أحداث بعد — العروض والعقود والاجتماعات والفواتير تظهر هنا تلقائياً'])</li>
     @endforelse
 </ol>
-<details class="rz-how"><summary>من أين تُبنى الرحلة؟</summary><div> العروض والعقود والاجتماعات والقرارات المرتبطة بالعميل مرجعياً، وتعليقات فريقك على ملفه.<br>
+<details class="rz-how"><summary>من أين تُبنى الرحلة؟</summary><div> العروض والعقود والاجتماعات والقرارات المرتبطة بالعميل مرجعياً، وتعليقات فريقك على ملفه.@if ($cut) يعرض الخيطُ أحدثَ {{ $cut }} من كلِّ صنف، والأعدادُ والمجاميعُ للكل.@endif<br>
+        @if ($fin['see'])
         💵 <b>المستندات المالية:</b>
         {{ $fin['linked'] }} مرتبط بالعميل مرجعياً
         @if ($fin['byName'])
@@ -46,6 +63,8 @@
             ويخلط عميلين متشابهي الاسم، فاختر العميل في حقل «العميل (مرتبط)» على تلك المستندات.
         @else
             — كلها مرتبطة مرجعياً.
+        @endif
+        <br>المجموعُ من فواتير مبيعاته القائمة: لا دفعاتٌ ولا مصروفاتٌ ولا مسودةٌ ولا ملغاة.
         @endif
 </div></details>
 @endsection

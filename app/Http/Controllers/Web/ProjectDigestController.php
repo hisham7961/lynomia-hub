@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Web;
 
+use App\Support\Platform\Modules\FieldMask;
 use App\Http\Controllers\Controller;
 use App\Models\ReportDigest;
 use App\Support\Ai\Reports\DigestAccess;
@@ -60,7 +61,7 @@ class ProjectDigestController extends Controller
             ->mapWithKeys(fn ($x) => [(string) $x->project_id => (string) $x->last_at]);
 
         // مشاريعُ نشطةٌ في نطاقه لها تقاريرُ في النافذة ولم تُلخَّص بعد
-        $waiting = hub_scope(DB::table('work_updates')->whereNull('deleted_at'), 'updates', $u)
+        $waiting = FieldMask::hidden('updates', ['projectId', 'workDate'], $u) ? 0 : hub_scope(DB::table('work_updates')->whereNull('deleted_at'), 'updates', $u)
             ->whereIn('project_id', (clone $visible)->select('id'))
             ->whereNotIn('project_id', ReportDigest::query()->select('project_id'))
             ->where('work_date', '>=', now()->subDays(ProjectReportDigest::days())->toDateString())
@@ -81,12 +82,14 @@ class ProjectDigestController extends Controller
 
         $digest = ReportDigest::query()->where('project_id', $project->id)->orderBy('id')->first();
 
-        // أحدثُ التقارير — بنطاق القارئ، وكلُّ حقلٍ بـhub_field_mode
-        $reports = hub_scope(DB::table('work_updates')->whereNull('deleted_at'), 'updates', $u)
+        // أحدثُ التقارير — بنطاق القارئ، وكلُّ حقلٍ بـhub_field_mode. وسردُها تحت المشروع هو ربطُها به: إن حُجب فلا تُسرد
+        $noLink = FieldMask::hidden('updates', 'projectId', $u);
+        $noDay = FieldMask::hidden('updates', 'workDate', $u);
+        $reports = $noLink ? collect() : hub_scope(DB::table('work_updates')->whereNull('deleted_at'), 'updates', $u)
             ->where('project_id', $project->id)
-            ->orderByDesc('work_date')->orderByDesc('created_at')->orderByDesc('id')->limit(self::RECENT)
+            ->when(! $noDay, fn ($q) => $q->orderByDesc('work_date'))->orderByDesc('created_at')->orderByDesc('id')->limit(self::RECENT)
             ->get(['id', 'created_by', 'work_date', 'done', 'doing', 'problems', 'needs', 'next', 'hours', 'progress', 'review_status']);
-        $see = [];
+        $see = ['day' => ! $noDay, 'link' => ! $noLink];
         foreach (array_merge(ProjectReportDigest::TEXT_FIELDS, ['hours', 'progress']) as $f) {
             $see[$f] = hub_field_mode($u, 'updates', $f) !== 'hide';
         }
@@ -99,9 +102,11 @@ class ProjectDigestController extends Controller
             'why' => ProjectReportDigest::whyNot(),
             // ملفُّ فهم المشروع واقتراحاتُه (المرحلة ٥) — لمن يراه وحدَه
             'understanding' => \App\Support\Ai\Understanding\ProjectUnderstanding::forViewer($u, (string) $project->id),
+            'understandingMasked' => \App\Support\Ai\Understanding\ProjectUnderstanding::masked($u),
             'canUnderstand' => DigestAccess::canRefresh($u) && \App\Support\Ai\Understanding\ProjectUnderstanding::ready(),
             // مصادرُ الفهم (المرحلة ٤): أسماءُ الملفّات وحالتُها ولقطةُ الموقع — بلا نصٍّ في الصفحة
-            'sources' => \App\Support\Ai\Sources\ProjectSources::ready() ? \App\Support\Ai\Sources\ProjectSources::summary((string) $project->id) : null,
+            'sources' => \App\Support\Ai\Sources\ProjectSources::ready()
+                ? array_merge(\App\Support\Ai\Sources\ProjectSources::summary((string) $project->id), FieldMask::hidden('projects', 'url', $u) ? ['site' => null] : []) : null,
         ]);
     }
 

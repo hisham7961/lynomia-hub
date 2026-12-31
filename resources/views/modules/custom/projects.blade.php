@@ -1,3 +1,4 @@
+@use('App\Support\Platform\Modules\FieldMask')
 {{-- مركزُ قيادةِ المشروع (Work OS · الطور D · WP-D.2 · §11) — البطاقاتُ المسطّحةُ
      صارت تبويباتٍ فوق القرّاء القائمين: النظرة · التسليم · الأساس التجاري · الغرف ·
      المالية · النشاط. **تجميعٌ لا إعادةُ حساب**: `hub_project_health`/`hub_project_pl`
@@ -19,31 +20,35 @@
     // بمجرّدِ «داخليّ» — «الأصول» بـassets:v و«النشاط» بـupdates:v — فلا يظهرُ التبويبُ ولا
     // يُحسَبُ بيانُه (لا في الـHTML) لقارئٍ لا يملكُ الوحدةَ. الرؤيةُ مشتقّةٌ من الوصولِ الفعّال.
     $pcSeeAssets = ! $isCli && hub_can($u, 'assets', 'v');
-    $pcSeeActivity = ! $isCli && hub_can($u, 'updates', 'v');
+    $pcSeeActivity = ! $isCli && hub_can($u, 'updates', 'v') && ! FieldMask::hidden('updates', 'projectId', $u);
+    $pcHide = fn (string $m, string|array $k) => ! $isCli && FieldMask::hidden($m, $k, $u);
 
     // رؤيةُ حقلٍ لهذا القارئ: العميلُ محجوبٌ صلباً، والداخليُّ يمرّ بـfield-mode.
     $pcSee = fn (string $key) => ! $isCli && hub_field_mode($u, 'projects', $key) !== 'hide';
     // الاقتصادُ الماليّ مرئيٌّ فقط حين يُرى عمودا حَملِه معاً (التكلفةُ والميزانية) —
     // منهما يُشتقُّ الهامشُ وcost_delta، فحجبُ أحدِهما يُسقط اللوحةَ كلَّها.
     $pcFin = $pcSee('cost') && $pcSee('budget');
+    // وكلُّ رقمٍ فيها من حقوله: إيرادٌ من المستندات، وتكلفةٌ من خمسة مصادر، وقيمةٌ من العرض المقبول
+    $pcSees = $pcFin ? \App\Support\Insights\ProjectEconomics::sees($u) : [];
+    $pcVal = $pcFin && ! $pcHide('quotes', ['total', 'currency']) && ! $pcHide('changeorders', ['valueDelta', 'currency']);
 
     // ── القرّاءُ القائمون، كلٌّ مرّةً واحدة (مخبّأون فلا يتكرّر عبر التبويبات) ──
     // 07.5 — الصحّةُ بعينِ القارئ: من حُجبت عنه الميزانيّةُ لا يستلم عاملَها ولا نسبةَ استهلاكِها
     $pcHealth = $isCli ? [] : hub_project_health_for($u, $row->id);
-    $pcPl = $pcFin ? hub_project_pl($row->id) : null;
+    $pcPl = $pcFin ? \App\Support\Insights\ProjectEconomics::plFor($row->id, $pcSees) : null;
     $pcNext = $isCli ? [] : \App\Support\Insights\NextAction::for('projects', $row);
     $pcBaseline = ((array) $row->meta)['baseline'] ?? null;
-    $pcExternal = $row->isExternal();
+    $pcExternal = $full->isExternal();
 
     $pcClient = $row->client_id ? \App\Models\Client::whereNull('deleted_at')->find($row->client_id) : null;
     $pcEng = $row->engagement_id ? \App\Models\Engagement::whereNull('deleted_at')->find($row->engagement_id) : null;
 
     // نشاطُ آخرِ ٧ أيام — يتطلّبُ updates:v (بنودُ العمل)، لا للعميلِ ولا لمن لا يملكُ الوحدةَ
-    $pcLogs = ! $pcSeeActivity ? collect() : \Illuminate\Support\Facades\DB::table('work_updates')->whereNull('deleted_at')
+    $pcLogs = ! $pcSeeActivity || $pcHide('updates', 'workDate') ? collect() : FieldMask::rows('updates', \Illuminate\Support\Facades\DB::table('work_updates')->whereNull('deleted_at')
         ->where('project_id', $row->id)
         ->where('work_date', '>=', now()->subDays(7)->toDateString())
         ->orderByDesc('work_date')->orderByDesc('id')
-        ->get(['id', 'created_by', 'task_id', 'done', 'hours', 'progress', 'problems', 'next', 'work_date', 'review_status', 'submitted_at']);
+        ->get(['id', 'created_by', 'task_id', 'done', 'hours', 'progress', 'problems', 'next', 'work_date', 'review_status', 'submitted_at']), $u);
     $pcPeople = $pcLogs->isEmpty() ? [] : hub_ref_labels('users', $pcLogs->pluck('created_by')->filter()->unique()->values()->all());
     $pcBlockers = $pcLogs->pluck('problems')->filter(fn ($p) => trim((string) $p) !== '');
     // (§20) الخطُّ الزمنيّ للتقارير: يوم → موظّف → بنود — من نفسِ البنود، لا محرّكَ ثانٍ
@@ -114,9 +119,9 @@
         @include('partials.cc.kpis', ['items' => array_values(array_filter([
             ! $isCli ? ['label' => 'صحةُ التسليم', 'value' => $pcHealth['score'] ?? '—',
                         'tone' => $pcHealth['tone'] ?? 'g', 'sub' => $pcHealth['label'] ?? ''] : null,
-            ['label' => 'الإنجاز', 'value' => $row->progress !== null ? number_format((float) $row->progress, 0) . '٪' : '—'],
-            ['label' => 'الحالة', 'value' => $row->status ?: '—'],
-            ($pcFin && $pcBaseline) ? ['label' => 'القيمة الحالية TCV',
+            ['label' => 'الإنجاز', 'value' => $pcHide('projects', 'progress') ? FieldMask::TEXT : ($row->progress !== null ? number_format((float) $row->progress, 0) . '٪' : '—')],
+            ['label' => 'الحالة', 'value' => $pcHide('projects', 'status') ? FieldMask::TEXT : ($row->status ?: '—')],
+            ($pcVal && $pcBaseline) ? ['label' => 'القيمة الحالية TCV',
                 'value' => $pcMoney($pcCur, $pcBaseline['currency'] ?? ''), 'tone' => 'g'] : null,
         ]))])
 
@@ -196,7 +201,7 @@
                         @if (! empty($pcBaseline['quote_id']))
                             <a class="chip" href="{{ route('m.show', ['quotes', $pcBaseline['quote_id']]) }}">🧾 {{ $pcBaseline['quote_no'] ?? 'العرض' }}</a>
                         @endif
-                        @if ($pcFin)
+                        @if ($pcVal)
                             <span class="chip">القيمة المعتمدة: <b class="mono">{{ $pcMoney($pcBaseline['amount'] ?? 0, $pcBaseline['currency'] ?? '') }}</b></span>
                         @endif
                         @if (! empty($pcBaseline['accepted_at']))<span class="sub">قُبل {{ \Illuminate\Support\Str::limit(str_replace('T', ' ', $pcBaseline['accepted_at']), 16, '') }}</span>@endif
@@ -206,22 +211,22 @@
                 @if (! empty($pcCOs))
                     <div class="card">
                         <h3 class="cardtitle">📈 التطوّرُ التجاريّ للمشروع <span class="bdg g">{{ count($pcCOs) }} أمر تغيير</span></h3>
-                        @if ($pcFin)
+                        @if ($pcVal)
                             <div style="display:flex;gap:18px;flex-wrap:wrap">
                                 <div><div class="sub">القيمة الأصلية</div><b class="mono">{{ $pcMoney($pcOrig, $pcBaseline['currency'] ?? '') }}</b></div>
                                 <div><div class="sub">أوامرُ التغيير المطبَّقة</div><b class="mono {{ $pcCOsum >= 0 ? '' : 'txt-bad' }}">{{ $pcCOsum >= 0 ? '+' : '' }}{{ number_format($pcCOsum, 3) }}</b></div>
                                 <div><div class="sub">القيمة الحالية TCV</div><b class="mono">{{ $pcMoney($pcCur, $pcBaseline['currency'] ?? '') }}</b></div>
-                                @if ($pcDaysSum)<div><div class="sub">أثرُ الجدول</div><b class="mono">{{ $pcDaysSum > 0 ? '+' : '' }}{{ $pcDaysSum }} يوماً</b></div>@endif
+                                @if ($pcDaysSum && ! $pcHide('changeorders', 'timelineDays'))<div><div class="sub">أثرُ الجدول</div><b class="mono">{{ $pcDaysSum > 0 ? '+' : '' }}{{ $pcDaysSum }} يوماً</b></div>@endif
                             </div>
                         @endif
                         <div class="tblwrap" style="margin-top:8px"><table>
-                            <thead><tr><th>أمر التغيير</th>@if ($pcFin)<th>القيمة</th>@endif<th>الجدول</th><th>طُبّق</th></tr></thead>
+                            <thead><tr><th>أمر التغيير</th>@if ($pcVal)<th>القيمة</th>@endif<th>الجدول</th><th>طُبّق</th></tr></thead>
                             <tbody>
                             @foreach ($pcCOs as $c)
                                 <tr>
                                     <td>@if (! empty($c['co_id']))<a class="chip" href="{{ route('m.show', ['changeorders', $c['co_id']]) }}">📋 {{ $c['co_no'] ?? 'أمر' }}</a>@else {{ $c['co_no'] ?? '—' }} @endif</td>
-                                    @if ($pcFin)<td class="mono">{{ (float) ($c['value_delta'] ?? 0) >= 0 ? '+' : '' }}{{ number_format((float) ($c['value_delta'] ?? 0), 3) }}</td>@endif
-                                    <td class="mono">{{ (int) ($c['timeline_days'] ?? 0) ? ((int) $c['timeline_days'] . ' يوماً') : '—' }}</td>
+                                    @if ($pcVal)<td class="mono">{{ (float) ($c['value_delta'] ?? 0) >= 0 ? '+' : '' }}{{ number_format((float) ($c['value_delta'] ?? 0), 3) }}</td>@endif
+                                    <td class="mono">{{ FieldMask::text('changeorders', 'timelineDays', (int) ($c['timeline_days'] ?? 0) ? ((int) $c['timeline_days'] . ' يوماً') : '—') }}</td>
                                     <td class="sub">{{ ! empty($c['applied_at']) ? \Illuminate\Support\Str::limit(str_replace('T', ' ', $c['applied_at']), 16, '') : '—' }}</td>
                                 </tr>
                             @endforeach
@@ -281,30 +286,30 @@
         {{-- ═══════════ ⑤ المالية (يقرأ hub_project_pl — للداخليِّ المخوَّل فقط) ═══════════ --}}
         @if ($pcFin && $pcPl)
             <section id="ccp-finance" data-ccpanel="finance" class="ccpanel {{ $pcFirst === 'finance' ? 'on' : '' }}">
-                @php $pcCurLbl = $pcPl['currency'] ?? ''; @endphp
+                @php $pcCurLbl = $pcPl['currency'] ?? ''; $pcIf = fn (string $k, $v, $cur = '') => $pcSees[$k] ? $pcMoney($v, $cur) : FieldMask::TEXT; @endphp
                 <div class="card">
                     <h3 class="cardtitle">💰 ربحيةُ المشروع
                         @if (! empty($pcPl['mixed']))<span class="bdg wn" title="فواتيرُ المشروع بعملتين — لا محرّكَ تحويل">عملاتٌ مختلطة</span>@endif
                     </h3>
                     @include('partials.cc.kpis', ['items' => [
-                        ['label' => 'الإيراد المفوتر', 'value' => $pcMoney($pcPl['revenue']['invoiced'] ?? 0, $pcCurLbl),
-                         'sub' => 'محصّل: ' . $pcMoney($pcPl['revenue']['collected'] ?? 0)],
-                        ['label' => 'التكلفة الفعلية', 'value' => $pcMoney($pcPl['cost']['total'] ?? 0, $pcCurLbl),
-                         'sub' => 'ساعات ' . $pcMoney($pcPl['cost']['hours'] ?? 0) . ' · خوادم ' . $pcMoney($pcPl['cost']['servers'] ?? 0)],
-                        ['label' => 'الربح', 'value' => $pcMoney($pcPl['profit'] ?? 0, $pcCurLbl),
-                         'tone' => ($pcPl['profit'] ?? 0) >= 0 ? 'ok' : 'bad'],
-                        ['label' => 'الهامش', 'value' => $pcPl['margin'] !== null ? $pcPl['margin'] . '٪' : '—',
-                         'tone' => ($pcPl['margin'] ?? 0) >= 0 ? 'ok' : 'bad'],
+                        ['label' => 'الإيراد المفوتر', 'value' => $pcIf('revenue', $pcPl['revenue']['invoiced'] ?? 0, $pcCurLbl),
+                         'sub' => 'محصّل: ' . $pcIf('collected', $pcPl['revenue']['collected'] ?? 0)],
+                        ['label' => 'التكلفة الفعلية', 'value' => $pcIf('cost', $pcPl['cost']['total'] ?? 0, $pcCurLbl),
+                         'sub' => 'ساعات ' . $pcIf('hours', $pcPl['cost']['hours'] ?? 0) . ' · خوادم ' . $pcIf('servers', $pcPl['cost']['servers'] ?? 0)],
+                        ['label' => 'الربح', 'value' => $pcIf('profit', $pcPl['profit'] ?? 0, $pcCurLbl),
+                         'tone' => ! $pcSees['profit'] ? 'g' : (($pcPl['profit'] ?? 0) >= 0 ? 'ok' : 'bad')],
+                        ['label' => 'الهامش', 'value' => ! $pcSees['profit'] ? FieldMask::TEXT : ($pcPl['margin'] !== null ? $pcPl['margin'] . '٪' : '—'),
+                         'tone' => ! $pcSees['profit'] ? 'g' : (($pcPl['margin'] ?? 0) >= 0 ? 'ok' : 'bad')],
                     ]])
                     <div style="display:flex;gap:18px;flex-wrap:wrap;margin-top:8px">
                         <div><div class="sub">الميزانية المعتمدة</div><b class="mono">{{ $pcPl['budget'] !== null ? $pcMoney($pcPl['budget'], $pcCurLbl) : '—' }}</b></div>
-                        @if ($pcPl['over'] !== null)
+                        @if ($pcPl['over'] !== null && $pcSees['cost'])
                             <div><div class="sub">فرقُ الميزانية (cost_delta)</div><b class="mono {{ $pcPl['over'] > 0 ? 'txt-bad' : '' }}">{{ $pcPl['over'] > 0 ? '+' : '' }}{{ number_format($pcPl['over'], 3) }}</b></div>
                         @endif
-                        @if (! empty($pcPl['delay']['days']))
+                        @if (! empty($pcPl['delay']['days']) && $pcSees['delay'])
                             <div><div class="sub">تكلفةُ التأخير ({{ $pcPl['delay']['days'] }} يوماً)</div><b class="mono txt-bad">{{ $pcMoney($pcPl['delay']['cost'] ?? 0) }}</b></div>
                         @endif
-                        <div><div class="sub">ساعاتٌ مسجَّلة</div><b class="mono">{{ number_format((float) ($pcPl['hours']['logged'] ?? 0), 1) }}</b></div>
+                        <div><div class="sub">ساعاتٌ مسجَّلة</div><b class="mono">{{ $pcSees['logged'] ? number_format((float) ($pcPl['hours']['logged'] ?? 0), 1) : FieldMask::TEXT }}</b></div>
                     </div>
                     <div class="sub" style="margin-top:8px">دلاءُ التكلفة الأربع (ساعاتٌ · خوادمُ · أدواتٌ · خدماتٌ خارجية) مقابلَ الإيراد المفوتر — كلٌّ من مصدره لا رقمٌ مركّب.</div>
                 </div>
@@ -313,6 +318,7 @@
 
         {{-- ═══════════ ⑥ النشاط (سجلُّ العمل + الخطُّ الزمنيّ + نقاشُ السجلّ) ═══════════ --}}
         <section id="ccp-activity" data-ccpanel="activity" class="ccpanel {{ $pcFirst === 'activity' ? 'on' : '' }}">
+            @if ($pcHide('updates', 'workDate'))<p class="sub">نشاط آخر ٧ أيام: تواريخُ بنود العمل {{ FieldMask::TEXT }}.</p>@endif
             @if ($pcLogs->isNotEmpty())
                 <div class="card">
                     <h3 class="cardtitle">📅 نشاط آخر ٧ أيام
@@ -322,7 +328,7 @@
                     <div style="display:flex;gap:18px;flex-wrap:wrap">
                         <div><div class="sub">موظفون نشطون</div><b>{{ $pcLogs->pluck('created_by')->unique()->count() }}</b>
                             <div class="sub">{{ \Illuminate\Support\Str::limit(collect($pcPeople)->values()->implode('، '), 60) }}</div></div>
-                        <div><div class="sub">ساعات مسجَّلة</div><b class="mono">{{ number_format((float) $pcLogs->sum('hours'), 1) }}</b></div>
+                        <div><div class="sub">ساعات مسجَّلة</div><b class="mono">{{ FieldMask::text('updates', 'hours', number_format((float) $pcLogs->sum('hours'), 1)) }}</b></div>
                         <div><div class="sub">آخر بند</div><b class="mono">{{ substr((string) $pcLogs->max('work_date'), 0, 10) }}</b></div>
                     </div>
                     @if ($pcBlockers->isNotEmpty())
@@ -343,11 +349,11 @@
                             @foreach ($dayLogs->groupBy('created_by') as $uid => $uLogs)
                                 <div style="margin:6px 0;border-inline-start:4px solid var(--aqua);padding-inline-start:14px">
                                     <b>{{ $pcPeople[$uid] ?? '—' }}</b>
-                                    <span class="sub">· {{ number_format((float) $uLogs->sum('hours'),1) }} ساعة · {{ $uLogs->count() }} بند</span>
+                                    <span class="sub">@unless ($pcHide('updates', 'hours'))· {{ number_format((float) $uLogs->sum('hours'),1) }} ساعة @endunless· {{ $uLogs->count() }} بند</span>
                                     @foreach ($uLogs as $l)
                                         @php $rs = $l->review_status ?: 'pending_review'; @endphp
                                         <div style="margin-top:4px">
-                                            ✅ {{ \Illuminate\Support\Str::limit($l->done, 140) }}
+                                            ✅ {{ FieldMask::text('updates', 'done', \Illuminate\Support\Str::limit((string) $l->done, 140)) }}
                                             @if ($l->task_id)<span class="sub">· {{ $pcTasks[$l->task_id] ?? 'مهمّة' }}</span>@endif
                                             @if ($l->progress !== null)<span class="bdg g">{{ (float)$l->progress }}٪</span>@endif
                                             <span class="bdg {{ $rs==='accepted'?'ok':($rs==='needs_revision'?'wn':'') }}">{{ ['pending_review'=>'بانتظار','accepted'=>'مقبول','needs_revision'=>'تنقيح'][$rs] ?? 'بانتظار' }}</span>

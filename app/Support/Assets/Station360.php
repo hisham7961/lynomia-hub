@@ -3,6 +3,7 @@
 namespace App\Support\Assets;
 
 use App\Models\AssetProjectAssignment;
+use App\Support\Platform\Modules\FieldMask;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
@@ -15,6 +16,9 @@ use Illuminate\Support\Facades\DB;
  * المصادرُ المرجعيّة (§4): الشاغلُ `stations.current_employee_id`؛ الأصولُ `assets.station_id`؛
  * **تاريخُ الأصول** `asset_custody.station_id`؛ النقاطُ `endpoint_devices.station_id`؛ الجردُ
  * عبرَ أصولِ المحطة؛ المشروعُ المباشرُ `stations.project_id` والمشتقُّ عبرَ الأصول (موسوم).
+ *
+ * و«أيُّ أصلٍ على أيّ مقعد» حقلٌ في الأصل (`assets.stationId`): من حُجب عنه لا يُعدّ له
+ * ولا يُسرَد، و`*_masked` تقول للشاشة إنه محجوبٌ لا معدوم.
  */
 class Station360
 {
@@ -23,38 +27,53 @@ class Station360
     {
         $sid = (string) $station->id;
 
-        $assets = hub_can($u, 'assets', 'v')
+        $assets = $this->seesAssets($u)
             ? (int) hub_scope(DB::table('assets')->whereNull('deleted_at'), 'assets')->where('station_id', $sid)->count()
             : null;
 
-        $endpoints = (hub_can($u, 'endpoints', 'v') && hub_has_col('endpoint_devices', 'station_id'))
+        $endpoints = (hub_can($u, 'endpoints', 'v') && ! FieldMask::hidden('endpoints', 'stationId', $u) && hub_has_col('endpoint_devices', 'station_id'))
             ? (int) hub_scope(DB::table('endpoint_devices')->whereNull('deleted_at'), 'endpoints')->where('station_id', $sid)->count()
             : null;
 
         $occupant = null;
-        if ($station->current_employee_id && hub_can($u, 'hr', 'v')) {
+        $noOccupant = FieldMask::hidden('stations', 'currentEmployeeId', $u);
+        if ($station->current_employee_id && ! $noOccupant && hub_can($u, 'hr', 'v')) {
             $occupant = hub_ref_labels('users', [$station->current_employee_id])[$station->current_employee_id] ?? null;
         }
 
         return [
             'occupant'       => $occupant,
+            'occupant_masked' => $noOccupant,
+            'assets_masked'  => hub_can($u, 'assets', 'v') && ! $this->seesAssets($u),
             'assets'         => $assets,
             'endpoints'      => $endpoints,
-            'project'        => $station->project_id && hub_can($u, 'projects', 'v')
+            'project'        => $station->project_id && $this->seesProject($u)
                 ? (hub_ref_labels('projects', [$station->project_id])[$station->project_id] ?? null) : null,
             'inventory'      => $this->inventoryStatus($station, $u),
         ];
     }
 
+    /** أيقرأ أيَّ أصلٍ على أيّ مقعد؟ عرضُ الأصول، والربطُ غيرُ محجوبٍ عن دوره */
+    private function seesAssets($u): bool
+    {
+        return hub_can($u, 'assets', 'v') && ! FieldMask::hidden('assets', 'stationId', $u);
+    }
+
+    /** أيقرأ مشروعَ المحطة المباشر؟ */
+    private function seesProject($u): bool
+    {
+        return hub_can($u, 'projects', 'v') && ! FieldMask::hidden('stations', 'projectId', $u);
+    }
+
     /** الأصولُ الحاليّةُ عند المحطة — منطَّقةٌ ومقيَّدة، بترتيبٍ حتميّ */
     public function currentAssets(object $station, $u, int $limit = 60): Collection
     {
-        if (! hub_can($u, 'assets', 'v')) return collect();
+        if (! $this->seesAssets($u)) return collect();
 
-        return hub_scope(DB::table('assets')->whereNull('deleted_at'), 'assets')
+        return FieldMask::rows('assets', hub_scope(DB::table('assets')->whereNull('deleted_at'), 'assets')
             ->where('station_id', (string) $station->id)
             ->orderBy('name')->orderBy('id')->limit($limit)
-            ->get(['id', 'code', 'name', 'type', 'tag', 'holder_id', 'status']);
+            ->get(['id', 'code', 'name', 'type', 'tag', 'holder_id', 'status']), $u);
     }
 
     /**
@@ -63,7 +82,7 @@ class Station360
      */
     public function assetHistory(object $station, $u, int $limit = 40): Collection
     {
-        if (! hub_can($u, 'assets', 'v') || ! hub_has_col('asset_custody', 'station_id')) return collect();
+        if (! $this->seesAssets($u) || ! hub_has_col('asset_custody', 'station_id')) return collect();
 
         $rows = hub_scope(DB::table('asset_custody')->whereNull('deleted_at'), 'assets')
             ->where('station_id', (string) $station->id)
@@ -88,7 +107,7 @@ class Station360
      */
     public function inventoryStatus(object $station, $u): ?array
     {
-        if (! hub_can($u, 'assets', 'v')
+        if (! $this->seesAssets($u)
             || ! \Illuminate\Support\Facades\Schema::hasTable('inventory_scans')) return null;
 
         $assetIds = hub_scope(DB::table('assets')->whereNull('deleted_at'), 'assets')
@@ -114,12 +133,12 @@ class Station360
     {
         if (! hub_can($u, 'projects', 'v')) return ['direct' => null, 'derived' => collect()];
 
-        $direct = $station->project_id
+        $direct = $station->project_id && $this->seesProject($u)
             ? ['id' => $station->project_id,
                'name' => hub_ref_labels('projects', [$station->project_id])[$station->project_id] ?? '—'] : null;
 
         $derived = collect();
-        if (hub_can($u, 'assets', 'v') && hub_has_col('asset_project_assignments', 'asset_id')) {
+        if ($this->seesAssets($u) && hub_has_col('asset_project_assignments', 'asset_id')) {
             $assetIds = hub_scope(DB::table('assets')->whereNull('deleted_at'), 'assets')
                 ->where('station_id', (string) $station->id)->limit(200)->pluck('id')->all();
             if ($assetIds) {

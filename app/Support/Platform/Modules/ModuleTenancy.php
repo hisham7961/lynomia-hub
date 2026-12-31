@@ -134,7 +134,7 @@ final class ModuleTenancy
         if ($role && \App\Support\Workforce\Staff::mayOpenAccounts()) {
             \App\Support\Security\Escalation::guardAssign(auth()->user(), $role);
             if (\App\Support\Security\Escalation::sensitive($role)
-                && ($resp = hub_require_stepup(route('m.create', 'hr', false)))) {
+                && ($resp = hub_require_stepup(route('m.create', 'hr', false), true))) {
                 throw new \Illuminate\Http\Exceptions\HttpResponseException($resp);
             }
         }

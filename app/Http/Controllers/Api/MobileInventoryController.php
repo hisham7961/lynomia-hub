@@ -60,6 +60,7 @@ class MobileInventoryController extends V1Controller
 
         $items = InventoryItem::where('session_id', $session->id)
             ->orderBy('verdict')->orderBy('id')->paginate(50);
+        foreach ($items as $it) $it->setAttribute('snapshot', InventorySessions::shown($it->snapshot));
         $scans = InventoryScan::where('session_id', $session->id)
             ->orderByDesc('at')->orderByDesc('id')->limit(50)->get();
         $counts = InventorySessions::counts($session);
@@ -140,8 +141,8 @@ class MobileInventoryController extends V1Controller
                 // الأصلُ المحلولُ داخلَ النطاق وحدَه (غيرُ المعروف بلا أصلٍ ولا رمز)
                 'asset' => $scan->asset_id ? [
                     'id' => (string) $scan->asset_id,
-                    'code' => (string) data_get($scan->meta, 'code', ''),
-                    'name' => $item ? (string) data_get($item->snapshot, 'name', '') : null,
+                    'code' => $this->scanCode($scan),
+                    'name' => $item ? (string) data_get(InventorySessions::shown($item->snapshot), 'name', '') : null,
                 ] : null,
             ]);
         });
@@ -219,10 +220,16 @@ class MobileInventoryController extends V1Controller
             'result' => (string) $s->result,
             'asset_id' => $s->asset_id ? (string) $s->asset_id : null,
             // الرمزُ لا يُخزَّن إلا للمحلولِ داخلَ النطاق — «غير معروف» بلا رمز
-            'code' => $s->asset_id ? (string) data_get($s->meta, 'code', '') : null,
+            'code' => $s->asset_id ? $this->scanCode($s) : null,
             'by' => $s->by_id ? ['id' => (string) $s->by_id, 'name' => (string) ($names[(string) $s->by_id] ?? '')] : null,
             'at' => optional($s->at)->toIso8601String(),
         ];
+    }
+
+    /** كودُ الأصل الممسوح — فارغٌ لمن حُجب عنه الكود */
+    private function scanCode(InventoryScan $s): string
+    {
+        return (string) (InventorySessions::shown($s->meta)['code'] ?? '');
     }
 
     /** @return array<string,string> */

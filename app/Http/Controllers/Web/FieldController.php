@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Web;
 use App\Http\Controllers\Controller;
 use App\Models\TrackPoint;
 use App\Models\TrackSession;
+use App\Support\Platform\Modules\FieldMask;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -34,29 +35,33 @@ class FieldController extends Controller
             $vq = fn () => hub_scope(\App\Models\Visit::whereNull('deleted_at'), 'visits');
             $monthStart = now()->startOfMonth()->toDateString();
 
-            // مخطط مقابل فعلي هذا الشهر (على تاريخ التخطيط)
-            $planned = (clone $vq())->where('planned_date', '>=', $monthStart)->count();
-            $done = (clone $vq())->where('status', 'تمت')->where('planned_date', '>=', $monthStart)->count();
-            $missed = (clone $vq())->where('status', 'فائتة')->where('planned_date', '>=', $monthStart)->count();
+            // ما حُجب عن المشرف لا يُعَدّ له: التاريخُ يحدّد الشهر، والحالةُ تميّز «تمّت» من «فائتة»
+            $noDate = FieldMask::hidden('visits', 'plannedDate');
+            $noState = $noDate || FieldMask::hidden('visits', 'status');
 
-            // الدورات النشطة بتغطيتها
-            $cycles = hub_scope(\App\Models\Cycle::whereNull('deleted_at')->where('status', 'نشط'), 'cycles')
-                ->orderByDesc('date_start')->limit(12)->get()
-                ->map(fn ($c) => ['id' => $c->id, 'name' => $c->name, 'cov' => $c->coverage()]);
+            // مخطط مقابل فعلي هذا الشهر (على تاريخ التخطيط)
+            $planned = $noDate ? null : (clone $vq())->where('planned_date', '>=', $monthStart)->count();
+            $done = $noState ? null : (clone $vq())->where('status', 'تمت')->where('planned_date', '>=', $monthStart)->count();
+            $missed = $noState ? null : (clone $vq())->where('status', 'فائتة')->where('planned_date', '>=', $monthStart)->count();
+
+            // الدورات النشطة بتغطيتها — وكونُها «نشطة» حالتُها، فلا تُسرد لمن حُجبت عنه
+            $cycles = FieldMask::hidden('cycles', 'status') ? null : hub_scope(\App\Models\Cycle::whereNull('deleted_at')->where('status', 'نشط'), 'cycles')
+                ->when(FieldMask::hidden('cycles', 'dateStart'), fn ($q) => $q->orderBy('name')->orderBy('id'), fn ($q) => $q->orderByDesc('date_start'))->limit(12)->get()
+                ->map(fn ($c) => ['id' => $c->id, 'name' => FieldMask::title('cycles', $c), 'cov' => $c->coverage()]);
 
             // نشاطُ المندوبين هذا الشهر
-            $byRep = (clone $vq())->where('planned_date', '>=', $monthStart)
+            $byRep = $noState || FieldMask::hidden('visits', 'empId') ? null : (clone $vq())->where('planned_date', '>=', $monthStart)
                 ->selectRaw('emp_id, count(*) as planned, sum(case when status = ? then 1 else 0 end) as done', ['تمت'])
                 ->groupBy('emp_id')->orderByDesc('planned')->limit(20)->get();
 
             return [
                 'planned' => $planned, 'done' => $done, 'missed' => $missed,
-                'pct' => $planned > 0 ? (int) round($done * 100 / $planned) : null,
+                'pct' => $done !== null && $planned > 0 ? (int) round($done * 100 / $planned) : null,
                 'cycles' => $cycles, 'byRep' => $byRep,
             ];
         }, ['visits', 'cycles']);
 
-        $repNames = hub_ref_labels('hr', collect($data['byRep'])->pluck('emp_id')->all());
+        $repNames = hub_ref_labels('hr', collect($data['byRep'] ?? [])->pluck('emp_id')->all());
 
         return view('field.dashboard', compact('data', 'repNames'));
     }

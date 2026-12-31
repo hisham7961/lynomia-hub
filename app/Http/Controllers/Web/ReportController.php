@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Web;
 
 use App\Http\Controllers\Controller;
 use App\Support\Finance\Currency;
+use App\Support\Platform\Modules\FieldMask;
 use Illuminate\Support\Facades\DB;
 
 /** التقارير المالية v1 — مبنية على وحدة المالية (fin) مباشرة */
@@ -56,10 +57,12 @@ class ReportController extends Controller
         }
         $max = max(1, ...array_merge(array_column($months, 'i'), array_column($months, 'e')));
 
-        // ما لنا وحدَه: فاتورةُ المورد غيرُ المسدَّدة علينا لا لنا
-        $unpaid = $base()->whereIn('kind', $this->income)->whereIn('state', ['مرسلة', 'مدفوعة جزئياً', 'متأخرة'])
-            ->orderBy('due')->orderBy('id')->limit(12)   // فاصلُ تعادلٍ: due يتساوى فيُقرَع بين المحرّكين بلا id
-            ->get(['id', 'doc_no as no', 'partner', 'total', 'paid', 'due', 'state', 'currency']);
+        // والترتيبُ يفضح المحجوبَ كما يفضحه الرقم: بلا رؤية «الاستحقاق» تُرتَّب بالمعرّف. وما لنا وحدَه: فاتورةُ المورد
+        // غيرُ المسدَّدة علينا لا لنا
+        $hid = fn (string|array $keys) => FieldMask::hidden('fin', $keys);
+        $unpaid = $hid(['state', 'kind']) ? null : FieldMask::rows('fin', $base()->whereIn('kind', $this->income)->whereIn('state', ['مرسلة', 'مدفوعة جزئياً', 'متأخرة'])
+            ->when(! $hid('due'), fn ($q) => $q->orderBy('due'))->orderBy('id')->limit(12)   // فاصلُ تعادلٍ: due يتساوى فيُقرَع بين المحرّكين بلا id
+            ->get(['id', 'doc_no', 'partner', 'total', 'paid', 'due', 'state', 'currency']));
 
         /*
          * **التوزيعاتُ الثلاثة: بالحالة، وبالطرف، وبمركزِ التكلفة.**
@@ -99,15 +102,22 @@ class ReportController extends Controller
             })->sortByDesc('s')->values();
         };
 
-        $byState = $fold($base(), 'state', null, true);
+        // **حجبُ الحقل يسري على التقرير كما يسري على القائمة** (v2.321): مبلغٌ
+        // محجوبٌ عن قارئٍ في شاشة المالية كان يُطبع هنا كاملاً. ومجاميعُ التقرير
+        // مشتقّةٌ من النوع والتاريخ والعملة أيضاً. وقائمةٌ مرتَّبةٌ بمبلغٍ محجوبٍ تفضحه:
+        // «أعلى مصادر الدخل» لا تُعرض، وما يبقى له معنًى بلا مبلغه يُرتَّب بعدده ثم باسمه.
+        $seesTotals = ! $hid(['total', 'currency', 'kind', 'date']);
+        $by = fn ($rows, string $key) => $seesTotals ? $rows : $rows->sortBy([['c', 'desc'], [$key, 'asc']])->values();
+
+        $byState = $hid('state') ? null : $by($fold($base(), 'state', null, true), 'state');
 
         $topPartners = $fold($base()->whereIn('kind', $this->income)
             ->whereNotNull('partner')->where('partner', '!=', ''), 'partner', 7, false)->take(7)->values();
 
         // المصروف حسب مركز التكلفة (سنة جارية): cc_id كان يُملأ ولا يُقرأ في أي تقرير
-        $byCC = $fold($base()->whereIn('kind', $this->expense)
-            ->where('date', '>=', now()->startOfYear()->toDateString()), 'cc_id', 12, true)->take(12)->values();
-        $ccNames = DB::table('cost_centers')->whereIn('id', $byCC->pluck('cc_id')->filter())->pluck('name', 'id');
+        $byCC = $hid(['ccId', 'kind', 'date']) ? null : $by($fold($base()->whereIn('kind', $this->expense)
+            ->where('date', '>=', now()->startOfYear()->toDateString()), 'cc_id', $seesTotals ? 12 : null, true), 'cc_id')->take(12)->values();
+        $ccNames = DB::table('cost_centers')->whereIn('id', collect($byCC)->pluck('cc_id')->filter())->pluck('name', 'id');
 
         // صدقُ العملة: التقرير يجمع `total` بلا تحويل (لا محرّك في النظام). إن حملت
         // المستنداتُ أكثرَ من عملةٍ فالأرقامُ المجمّعة تُخلط تحت لصيقةٍ واحدة — يُرفع
@@ -123,10 +133,8 @@ class ReportController extends Controller
         $converted = $label['converted'];
         $curMissing = $label['missing'];
 
-        // **قفلُ الحقل يسري على التقرير كما يسري على القائمة** (v2.321): مبلغٌ
-        // محجوبٌ عن قارئٍ في شاشة المالية كان يُطبع هنا كاملاً — فالتقريرُ
-        // نافذةٌ خلفية على ما حُجب. العدُّ والحالاتُ والتواريخ تبقى.
-        $seesTotals = hub_field_mode(auth()->user(), 'fin', 'total') !== 'hide';
+        $topPartners = $seesTotals && ! $hid('partner') ? $topPartners : null;
+        if (! $seesTotals) [$cards, $months, $mixed, $converted] = [null, [], false, false];
 
         return view('reports.finance', compact('cards', 'months', 'max', 'unpaid', 'byState', 'topPartners', 'byCC', 'ccNames', 'currency', 'mixed', 'converted', 'curMissing', 'seesTotals'));
     }

@@ -1,4 +1,5 @@
 @extends('layouts.app')
+@use('App\Support\Platform\Modules\FieldMask')
 @section('title', 'جهاز طرفي — ' . $device->hostname)
 @section('content')
 {{-- (Work OS · الطور J · WP-J.3 · §43/§63) صفحةُ الجهاز: هويّةٌ + وضعيّةٌ **صادقة**
@@ -13,7 +14,8 @@
         'locked'    => ['مقفول', 'bad'],
         'retired'   => ['مسحوب', 'wn'],
     ];
-    [$stLabel, $stTone] = $epStatus[$device->status] ?? [$device->status, 'wn'];
+    $epNo = fn (string $k) => FieldMask::hidden('endpoints', $k);
+    [$stLabel, $stTone] = $epNo('status') ? ['الحالة ' . FieldMask::TEXT, ''] : ($epStatus[$device->status] ?? [$device->status, 'wn']);
     $epTech = hub_field_mode(auth()->user(), 'endpoints', 'hw') !== 'hide';
     $hw = is_array($device->hw) ? $device->hw : [];
     $usbModes = [
@@ -27,19 +29,20 @@
 <div class="hero">
     <div>
         <h2>💻 {{ $device->hostname }} <span class="bdg {{ $stTone }}">{{ $stLabel }}</span>
-            @unless (\App\Support\Endpoint\Endpoint::isSupported($device->os))<span class="bdg wn">نظامٌ قديمٌ — غيرُ مدعوم</span>@endunless</h2>
+            @unless ($epNo('os') || \App\Support\Endpoint\Endpoint::isSupported($device->os))<span class="bdg wn">نظامٌ قديمٌ — غيرُ مدعوم</span>@endunless</h2>
         <div class="sub">
-            {{ \App\Support\Endpoint\Endpoint::label($device->os) }}{{ $device->agent_version ? ' · وكيل ' . $device->agent_version : '' }}
-            · آخر نبضة: {{ $device->last_heartbeat_at?->format('Y-m-d H:i') ?? 'لم ينبض بعد' }}
+            {{ $epNo('os') ? 'النظام ' . FieldMask::TEXT : \App\Support\Endpoint\Endpoint::label($device->os) }}{{ $device->agent_version ? ' · وكيل ' . $device->agent_version : '' }}
+            · آخر نبضة: {{ FieldMask::text('endpoints', 'lastHeartbeatAt', $device->last_heartbeat_at?->format('Y-m-d H:i') ?? 'لم ينبض بعد') }}
         </div>
     </div>
     <div><a class="btn ghost sm" href="{{ route('endpoints.index') }}">→ الأسطول</a></div>
 </div>
 
-@php $assetReason = $device->asset?->endpointIneligibleReason(); @endphp
 @if ($assetReason)
     <div class="flash wn" style="margin-top:10px">⚠️ الأصلُ المرتبط: {{ $assetReason }} —
-        @if ($device->status !== 'active')
+        @if ($epNo('status'))
+            وحالةُ الجهاز نفسِه {{ FieldMask::TEXT }}.
+        @elseif ($device->status !== 'active')
             إدارةُ هذا الجهازِ مُعلَّقةٌ تبعاً لحالة الأصل (لا تُصدَر له أوامرُ جديدة).
         @else
             انتبه: قد يلزم قفلُه/عزلُه أو تقاعُدُ الجهاز.
@@ -51,13 +54,13 @@
     <section class="id">
         <h3>الهويّة</h3>
         <table class="mini">
-            <tr><td class="sub">الحامل</td><td>{{ $holder?->name ?? '—' }}</td></tr>
+            <tr><td class="sub">الحامل</td><td>{{ FieldMask::text('endpoints', 'employeeId', $holder?->name ?? '—') }}</td></tr>
             @if ($epTech)
-                <tr><td class="sub">هويّة الوكيل</td><td class="mono" dir="ltr">{{ $device->device_uuid }}</td></tr>
-                @if ($hw['serial'] ?? null)
+                <tr><td class="sub">هويّة الوكيل</td><td class="mono" dir="ltr">{{ FieldMask::text('endpoints', 'deviceUuid', $device->device_uuid) }}</td></tr>
+                @if (($hw['serial'] ?? null) && ! FieldMask::hidden('assets', 'serial'))
                     <tr><td class="sub">السيريال (من الجرد)</td><td class="mono" dir="ltr">{{ \Illuminate\Support\Str::limit((string) $hw['serial'], 40) }}</td></tr>
                 @endif
-                <tr><td class="sub">بصمة المفتاح العامّ</td><td class="mono" dir="ltr">{{ \Illuminate\Support\Str::limit((string) $device->pubkey_fp, 24) }}</td></tr>
+                <tr><td class="sub">بصمة المفتاح العامّ</td><td class="mono" dir="ltr">{{ FieldMask::text('endpoints', 'pubkeyFp', \Illuminate\Support\Str::limit((string) $device->pubkey_fp, 24)) }}</td></tr>
             @else
                 <tr><td class="sub">الهويّة التقنية</td><td>••• محجوبة (صلاحيةُ حقل)</td></tr>
             @endif
@@ -111,7 +114,9 @@
 
     <section class="cmd">
         <h3>الأوامر <small>قائمةٌ مغلقة — لا أوامرَ حرّة</small></h3>
-        @if ((hub_is_owner() || hub_monitor()) && $device->status !== 'active')
+        @if ((hub_is_owner() || hub_monitor()) && $epNo('status'))
+            <div class="sub">حالةُ الجهاز {{ FieldMask::TEXT }}، والأمرُ لا يُصدَر إلا لجهازٍ نشط.</div>
+        @elseif ((hub_is_owner() || hub_monitor()) && $device->status !== 'active')
             <div class="sub">الجهازُ غيرُ نشط ({{ $stLabel }}) — لا تُصدَر له أوامر.</div>
         @elseif (hub_is_owner() || hub_monitor())
             <form method="post" action="{{ route('endpoints.command', $device->id) }}">

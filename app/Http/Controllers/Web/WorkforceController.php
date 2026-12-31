@@ -35,7 +35,7 @@ class WorkforceController extends Controller
                  'overdue' => 'overdue', 'done' => 'done', 'ontime' => 'on_time_pct'];
         $sort = $keys[hub_str($r->query('sort'))] ?? 'open';
         $asc = strtolower(hub_str($r->query('dir'))) === 'asc';
-        usort($x['departments'], function ($a, $b) use ($sort, $asc) {
+        if ($x['departments'] !== null) usort($x['departments'], function ($a, $b) use ($sort, $asc) {
             $va = $a[$sort] ?? -1; $vb = $b[$sort] ?? -1;   // «—» (null) في الذيل دائماً
             $c = $sort === 'dept' ? strcmp($a['dept'], $b['dept']) : ($va <=> $vb);
 

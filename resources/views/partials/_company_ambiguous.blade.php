@@ -11,7 +11,8 @@
 --}}
 @php
     $ambCol = hub_company_col('clients');
-    $ambCos = ($ambCol && blank($row->{$ambCol} ?? null))
+    $ambHid = \App\Support\Platform\Modules\FieldMask::hidden('clients', 'companyId') || \App\Support\Platform\Modules\FieldMask::hidden('projects', ['clientId', 'companyId']);
+    $ambCos = ($ambCol && ! $ambHid && blank($row->{$ambCol} ?? null))
         ? \Illuminate\Support\Facades\DB::table('projects')->whereNull('deleted_at')
             ->where('client_id', $row->id)->whereNotNull('company_id')
             ->distinct()->pluck('company_id')->all()

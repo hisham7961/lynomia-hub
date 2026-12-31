@@ -7,6 +7,7 @@ use App\Models\Employee;
 use App\Models\PayrollLine;
 use App\Models\PayrollRun;
 use App\Support\Finance\JournalPosting;
+use App\Support\Platform\Modules\FieldMask;
 use App\Support\Platform\TwoPeople;
 use Illuminate\Http\Request;
 
@@ -83,7 +84,7 @@ class PayrollController extends Controller
         hub_audit('تعديل مسيّر', 'payroll', $run->id,
             $run->name . ' — إجمالي ' . \App\Support\Finance\Currency::format($run->total, $run->currency));
 
-        return back()->with('ok', '💾 حُفظت التعديلات — الإجمالي الجديد ' . \App\Support\Finance\Currency::format($run->total, $run->currency));
+        return back()->with('ok', '💾 حُفظت التعديلات — الإجمالي الجديد ' . FieldMask::text('payroll', 'total', \App\Support\Finance\Currency::format($run->total, $run->currency)));
     }
 
     /** التوليد على المسودة فقط — يعاد بأمان: يمسح السطور ويبنيها من جديد */
@@ -137,7 +138,7 @@ class PayrollController extends Controller
         $run->save();
         hub_audit('توليد مسيّر', 'payroll', $run->id, $run->name . ' — ' . $emps->count() . ' موظفاً');
 
-        return back()->with('ok', '🧾 وُلّد المسيّر: ' . $emps->count() . ' موظفاً بإجمالي ' . \App\Support\Finance\Currency::format($total, $run->currency)
+        return back()->with('ok', '🧾 وُلّد المسيّر: ' . $emps->count() . ' موظفاً بإجمالي ' . FieldMask::text('payroll', 'total', \App\Support\Finance\Currency::format($total, $run->currency))
             . ' — عدّل السطور إن لزم ثم اعتمده');
     }
 
@@ -165,8 +166,8 @@ class PayrollController extends Controller
             // مختلَق — أعِد التوليد. والقيدُ يبني على المجموع لا على الحقل.
             $sum = (float) PayrollLine::where('run_id', $run->id)->sum('net');
             abort_if(abs($sum - (float) $run->total) > 0.005, 422,
-                'إجمالي المسيّر (' . \App\Support\Finance\Currency::format($run->total, $run->currency) . ') يخالف مجموع سطوره ('
-                . \App\Support\Finance\Currency::format($sum, $run->currency) . ') — أعِد توليد المسيّر قبل اعتماده');
+                'إجمالي المسيّر (' . FieldMask::text('payroll', 'total', \App\Support\Finance\Currency::format($run->total, $run->currency)) . ') يخالف مجموع سطوره ('
+                . FieldMask::text('payroll', 'total', \App\Support\Finance\Currency::format($sum, $run->currency)) . ') — أعِد توليد المسيّر قبل اعتماده');
             $run->total = $sum;
 
             $run->status = 'معتمد';

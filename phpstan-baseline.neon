@@ -355,13 +355,6 @@ parameters:
 			path: app/Http/Controllers/Web/RemediationController.php
 
 		-
-			message: '#^Parameter \#2 \$reports of static method App\\Support\\Ai\\Auditor\\AuditorSignals\:\:notesFor\(\) expects iterable\<App\\Models\\WorkUpdate\>, Illuminate\\Support\\Collection\<int, stdClass\> given\.$#'
-			identifier: argument.type
-			count: 1
-			path: app/Http/Controllers/Web/ReportsController.php
-
-
-		-
 			message: '#^Parameter \#1 \$array \(list\<\(int\|string\)\>\) of array_values is already a list, call has no effect\.$#'
 			identifier: arrayValues.list
 			count: 1
@@ -1016,12 +1009,6 @@ parameters:
 			path: app/Support/Ai/Routing/AiRouteRun.php
 
 		-
-			message: '#^Parameter \#1 \$array \(list\<array\{id\: mixed, name\: mixed, gone\: bool, n\: int\<1, max\>, value\: float, items\: list\}\>\) of array_values is already a list, call has no effect\.$#'
-			identifier: arrayValues.list
-			count: 1
-			path: app/Support/Assets/AssetLife.php
-
-		-
 			message: '#^Offset ''تالف''\|''خارج مؤقتاً''\|''صيانة''\|''قيد الاستخدام''\|''قيد الطلب''\|''مباع''\|''متاح''\|''محجوز''\|''مستبعد''\|''مفقود''\|''مُعاد للمورد'' on array\{''قيد الطلب''\: array\{''متاح'', ''محجوز'', ''مُعاد للمورد'', ''مفقود''\}, متاح\: array\{''محجوز'', ''قيد الاستخدام'', ''صيانة'', ''خارج مؤقتاً'', ''تالف'', ''مفقود'', ''مستبعد'', ''مباع'', \.\.\.\}, محجوز\: array\{''متاح'', ''قيد الاستخدام''\}, ''قيد الاستخدام''\: array\{''متاح'', ''صيانة'', ''خارج مؤقتاً'', ''تالف'', ''مفقود'', ''مستبعد''\}, صيانة\: array\{''متاح'', ''قيد الاستخدام'', ''تالف'', ''مستبعد'', ''مُعاد للمورد''\}, ''خارج مؤقتاً''\: array\{''متاح'', ''قيد الاستخدام'', ''مفقود'', ''تالف'', ''مستبعد''\}, تالف\: array\{''صيانة'', ''مستبعد'', ''مباع'', ''مُعاد للمورد''\}, مفقود\: array\{''متاح'', ''قيد الاستخدام'', ''مستبعد''\}, \.\.\.\} on left side of \?\? always exists and is not nullable\.$#'
 			identifier: nullCoalesce.offset
 			count: 1
@@ -1346,18 +1333,6 @@ parameters:
 			path: app/Support/Workforce/ExecutionStats.php
 
 		-
-			message: '#^Using nullsafe property access "\?\-\>id" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
-			identifier: nullsafe.neverNull
-			count: 1
-			path: app/Support/Workforce/TeamDirectory.php
-
-		-
-			message: '#^Using nullsafe property access "\?\-\>role_id" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
-			identifier: nullsafe.neverNull
-			count: 1
-			path: app/Support/Workforce/TeamDirectory.php
-
-		-
 			message: '#^Parameter \#1 \$array \(array\{int\<min, \-1\>\|int\<1, max\>, int\<min, \-1\>\|int\<1, max\>\}\) to function array_filter does not contain falsy values, the array will always stay the same\.$#'
 			identifier: arrayFilter.same
 			count: 1
@@ -1370,21 +1345,15 @@ parameters:
 			path: app/Support/helpers.php
 
 		-
-			message: '#^Strict comparison using \!\=\= between mixed and null will always evaluate to true\.$#'
-			identifier: notIdentical.alwaysTrue
-			count: 1
-			path: app/Support/helpers.php
-
-		-
 			message: '#^Using nullsafe property access "\?\-\>id" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
 			identifier: nullsafe.neverNull
-			count: 3
+			count: 2
 			path: app/Support/helpers.php
 
 		-
 			message: '#^Using nullsafe property access "\?\-\>role_id" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
 			identifier: nullsafe.neverNull
-			count: 2
+			count: 1
 			path: app/Support/helpers.php
 
 		-

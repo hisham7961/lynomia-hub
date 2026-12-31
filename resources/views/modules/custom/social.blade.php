@@ -1,3 +1,8 @@
+@use('App\Support\Platform\Modules\FieldMask')
+@if (FieldMask::hidden('social', 'followers'))
+<div class="card"><h3 class="cardtitle">📈 منحنى المتابعين</h3><div class="sub">عدد المتابعين {{ FieldMask::TEXT }}، ومعه منحناه ونسبته من الهدف.</div>
+    <div class="sub" style="margin-top:10px"><a href="{{ route('social.index') }}">مركز السوشال ميديا الكامل ←</a></div></div>
+@else
 @php
     $sDays = 90;
     $sSeries = hub_metric_series('social', $row->id, 'followers', $sDays);
@@ -63,3 +68,4 @@
 
     <div class="sub" style="margin-top:10px"><a href="{{ route('social.index') }}">مركز السوشال ميديا الكامل ←</a></div>
 </div>
+@endif

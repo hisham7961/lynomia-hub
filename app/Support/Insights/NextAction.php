@@ -2,6 +2,7 @@
 
 namespace App\Support\Insights;
 
+use App\Support\Platform\Modules\FieldMask;
 use Illuminate\Database\Eloquent\Model;
 
 /**
@@ -32,6 +33,7 @@ class NextAction
 
     protected static function quote(Model $q): array
     {
+        if (FieldMask::hidden('quotes', 'status')) return [];      // الخطوةُ التاليةُ تقول المرحلة
         $status = (string) $q->status;
         $meta = (array) (is_array($q->meta) ? $q->meta : (json_decode((string) $q->meta, true) ?: []));
         $show = route('m.show', ['quotes', $q->id]);
@@ -76,7 +78,7 @@ class NextAction
         $out = [];
         $end = $c->date_end ?? $c->end ?? null;
         $active = ! in_array((string) $c->status, ['منتهٍ', 'ملغى', 'مجدَّد', 'مسودة'], true);
-        if ($end && $active) {
+        if ($end && $active && ! FieldMask::hidden('contracts', ['end', 'status'])) {
             try {
                 // موجَبٌ = أيامٌ تبقّت للانتهاء؛ سالبٌ = مرّ الانتهاءُ (متأخرٌ عن التجديد)
                 $days = (int) \Illuminate\Support\Carbon::parse($end)->startOfDay()->diffInDays(now()->startOfDay(), false) * -1;
@@ -87,7 +89,7 @@ class NextAction
                 }
             } catch (\Throwable $e) {}
         }
-        if (in_array((string) $c->status, ['بانتظار التوقيع', 'مُرسل للتوقيع'], true)) {
+        if (in_array((string) $c->status, ['بانتظار التوقيع', 'مُرسل للتوقيع'], true) && ! FieldMask::hidden('contracts', 'status')) {
             $out[] = self::step('ذكّر بالتوقيع', 'ينتظر توقيعَ العميل — أرسِل تذكيراً.', $show);
         }
 
@@ -99,7 +101,7 @@ class NextAction
         $show = route('m.show', ['projects', $p->id]);
         $out = [];
         try {
-            $h = hub_project_health($p->id);
+            $h = hub_project_health_for(auth()->user(), $p->id);
             if (($h['score'] ?? 100) < 55) {
                 $out[] = self::step('راجِع عواملَ التعثّر', 'صحةُ المشروع ' . ($h['score'] ?? '?') . '/١٠٠ — عالِج العواملَ المعلنة.', $show, true);
             }

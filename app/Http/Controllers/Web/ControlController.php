@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Support\Insights\ActionCenter;
 use App\Support\Insights\AttentionQueue;
 use App\Support\Platform\Audit;
+use App\Support\Platform\Modules\FieldMask;
 use App\Support\Insights\DataQuality;
 use App\Support\Ops\ErrorStats;
 use App\Support\Workforce\ExecutionStats;
@@ -113,6 +114,7 @@ class ControlController extends Controller
             'ttl'   => self::TTL,
             'range' => $range,
             'queue' => AttentionQueue::forControl($sig['visible']),
+            'masked' => ActionCenter::masked(),
         ]);
     }
 
@@ -343,6 +345,13 @@ class ControlController extends Controller
     protected function executionCard(TimeRange $range): array
     {
         $x = ExecutionStats::executionSummary($range);
+        if ($x['hid']['due']) {
+            return [
+                'label' => self::LABELS['execution'] . ' — متأخّرٌ الآن', 'icon' => self::ICONS['execution'],
+                'value' => 'محجوب', 'overdue' => null, 'open' => $x['open'], 'ontime' => null, 'tone' => '',
+                'sub' => FieldMask::TEXT, 'url' => route('quality.index', ['tab' => 'execution']), 'hint' => 'حالةُ المهام أو موعدُها محجوبٌ عن دورك',
+            ];
+        }
         $measured = ($x['open'] ?? 0) > 0 || ($x['completed'] ?? 0) > 0 || (($x['planned']['n'] ?? 0) > 0);
 
         return [

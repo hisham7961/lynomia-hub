@@ -7,6 +7,7 @@ use App\Models\FinDocument;
 use App\Models\Purchase;
 use App\Models\Supplier;
 use App\Support\Assets\PurchaseFlow;
+use App\Support\Platform\Modules\FieldMask;
 use App\Support\Platform\TwoPeople;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -38,19 +39,16 @@ class PurchaseController extends Controller
         $items = \App\Support\Assets\Items::cartons(
             \App\Support\Assets\Items::parse((string) $p->items), $p->company_id);
 
-        // قفل الحقل يسري على مستند الطباعة كما على صفحة العرض (modules/show:90):
-        // دورٌ محجوبٌ عليه «الإجمالي» أو «البنود» لا يراهما عبر مسار الطباعة.
-        $u = auth()->user();
+        // حجبُ الحقل يسري على مستند الطباعة كما على صفحة العرض: في الطلب وفي موردِه
+        $supplier = $p->supplier_id && ! FieldMask::hidden('purchases', 'supplierId') ? Supplier::find($p->supplier_id) : null;
 
         return view('purchases.doc', [
-            'p' => $p,
-            'supplier' => $p->supplier_id ? Supplier::find($p->supplier_id) : null,
+            'p' => FieldMask::rows('purchases', $p),
+            'supplier' => FieldMask::rows('suppliers', $supplier),
             'items' => $items,
             'showCartons' => \App\Support\Assets\Items::anyCartons($items),
             'totalCartons' => \App\Support\Assets\Items::totalCartons($items),
             'logo' => setting('app.logo'),
-            'hideAmount' => hub_field_mode($u, 'purchases', 'amount') === 'hide',
-            'hideItems'  => hub_field_mode($u, 'purchases', 'items') === 'hide',
         ]);
     }
 

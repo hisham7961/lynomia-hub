@@ -28,6 +28,7 @@
     <div role="listitem" class="h-sky" style="--n:{{ max(1, $c['اطّلاع']) }}"><b>{{ $c['اطّلاع'] }}</b><span>للاطّلاع</span></div>
 </div>
 <p class="rc-side"><span><b>{{ $ac['snoozed'] }}</b> مؤجّلة</span><span><b>{{ $ccSystem }}</b> من حالةُ النظام</span><span><b>{{ $ac['awaiting']['count'] }}</b> تنتظرني</span></p>
+@if ($ac['masked'])<p class="sub">تنبيهات لا تظهر لك لأن أصلها محجوب عن دورك: {{ implode('، ', $ac['masked']) }}.</p>@endif
 
 <div class="rc-page">
 <div class="rc-list">
@@ -91,8 +92,9 @@
     </article>
 @empty
     <div class="empty"><span class="big">✅</span>
+        @if ($ac['masked'])لا توصيات الآن فيما يظهر لك.@else
         لا توصيات الآن — لا خدمات تحت الماء ولا فريق فوق طاقته ولا مشاريع متعثرة ولا مستحقات متأخرة
-        ولا عروضٌ مقبولةٌ معلّقة ولا عُهدٌ متأخرة.
+        ولا عروضٌ مقبولةٌ معلّقة ولا عُهدٌ متأخرة.@endif
         <div class="sub">أو أن بياناتك غير مكتملة بعد — كلما سجّلت أكثر، دقّت الإشارات.</div>
     </div>
 @endforelse

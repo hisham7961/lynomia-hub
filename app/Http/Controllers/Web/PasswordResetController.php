@@ -64,6 +64,15 @@ class PasswordResetController extends Controller
         return true;
     }
 
+    /**
+     * أيبلغ الرابطُ صاحبَ هذا الحساب اليوم؟ الرايةُ، واستحقاقُه، وبريدٌ صادرٌ مضبوط — فلا يُحال أحدٌ
+     * إلى «نسيت كلمة المرور» ثم لا يصله شيء.
+     */
+    public static function worksFor(User $u): bool
+    {
+        return self::enabled() && self::eligible($u) && ! in_array((string) config('mail.default'), ['', 'log', 'array'], true);
+    }
+
     /** GET — نموذجُ طلب الرابط */
     public function request()
     {

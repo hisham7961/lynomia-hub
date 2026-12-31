@@ -2,6 +2,7 @@
 
 namespace App\Support\Ai\Understanding;
 
+use App\Support\Platform\Modules\FieldMask;
 use App\Models\ReportDigest;
 use App\Models\User;
 use App\Support\Ai\Ask\AskFailures;
@@ -253,10 +254,20 @@ final class ProjectUnderstanding
 
     // ── العرض والقرار ──────────────────────────────────────────────────────
 
+    /** أيُحجب عن القارئ حقلٌ ممّا يُبنى منه الفهم (`facts`)؟ النصُّ المولَّد يذكره فيُحجب كلُّه */
+    public static function masked(User $u): bool
+    {
+        return DigestAccess::masked($u)
+            || FieldMask::hidden('projects', ['type', 'status', 'priority', 'progress', 'startDate', 'launchExp', 'launchAct', 'market', 'countries', 'url', 'desc', 'notes'], $u)
+            || FieldMask::hidden('tasks', ['status', 'due', 'projectId'], $u)
+            || FieldMask::hidden('issues', ['kind', 'severity', 'status', 'projectId'], $u)
+            || FieldMask::hidden('decisions', ['status', 'due', 'projectId'], $u);
+    }
+
     /** الصفُّ كما يُعرض لهذا القارئ — أو `null` (لا يراه أو لم يُبنَ) */
     public static function forViewer(User $u, string $projectId): ?object
     {
-        if (! self::ready() || ! DigestAccess::canUse($u) || DigestAccess::masked($u)) return null;
+        if (! self::ready() || ! DigestAccess::canUse($u) || self::masked($u)) return null;
         if (DigestAccess::project($u, $projectId) === null) return null;
         $row = DB::table('project_understanding')->where('project_id', $projectId)->orderBy('id')->first();
         if ($row === null) return null;

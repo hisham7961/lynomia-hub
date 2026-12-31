@@ -4,6 +4,7 @@ namespace App\Support\Access;
 
 use App\Models\User;
 use App\Support\Platform\Api;
+use App\Support\Platform\Modules\FieldMask;
 use App\Support\Platform\SchemaCache;
 use App\Support\Platform\Settings;
 use Illuminate\Database\Eloquent\Model;
@@ -119,6 +120,8 @@ final class RecordReads
         if (! self::tracks($module)) return;
         $by ??= auth()->user();
         if (! $by instanceof User || ! $by->id) return;
+        // ما حُجب عن القارئ لم يُعرض له وإن كان من حقول الباب
+        $fields = array_values(array_filter($fields, fn (string $f) => ! FieldMask::hidden($module, $f, $by)));
 
         $turn = self::turn();
         $key = implode('|', [$by->id, $module, $door, implode(',', $fields)]);

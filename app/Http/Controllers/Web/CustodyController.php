@@ -12,6 +12,7 @@ use App\Support\Assets\CustodyHandover;
 use App\Support\Assets\CustodyInsights;
 use App\Support\Ai\Ask\AskFailures;
 use App\Support\Documents\Qr;
+use App\Support\Platform\Modules\FieldMask;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 
@@ -74,6 +75,8 @@ class CustodyController extends Controller
     {
         abort_unless(hub_can(auth()->user(), 'assets', 'v'), 403, 'لا تملك عرض الأصول والعهد');
 
+        abort_unless(Custody::byType(), 403, 'صنفُ العهدة محجوب عن دورك، والصفحةُ مقسومةٌ به');
+
         $types = CustodyFacts::typesOf($code);
         $q = Custody::scoped();
         // «أخرى» تشمل المسجَّل باسمها، وما تُرك بلا صنف، وما كُتب صنفاً خارج السجل — القاعدةُ
@@ -83,15 +86,18 @@ class CustodyController extends Controller
         // الحقائقُ الحتميّةُ بنطاق القارئ وحقوله — قبل مرشّحات البحث (تصف الصنفَ لا نتيجةَ البحث)
         $facts = CustodyFacts::compute(clone $q, auth()->user(), $code);
 
+        // والمرشِّحُ بحقلٍ محجوبٍ لا يعمل: نتيجتُه تقول قيمتَه
+        $no = fn (string $k) => FieldMask::hidden('assets', $k);
         if ($term = trim(hub_str($r->input('q')))) $q->search($term);
-        if (($st = hub_str($r->input('status'))) !== '') $q->where('status', $st);
-        if (($h = hub_str($r->input('holder'))) !== '') {
+        if (($st = $no('status') ? '' : hub_str($r->input('status'))) !== '') $q->where('status', $st);
+        if (($h = $no('holderId') ? '' : hub_str($r->input('holder'))) !== '') {
             $h === '-' ? $q->whereNull('holder_id') : $q->where('holder_id', $h);
         }
 
         // الكودُ ترتيبٌ دلاليّ: تسلسلُه يتبع الصنفَ والسنة، والمفتاحُ فاصلُ
         // تعادلٍ حاسم كي لا تُقرع الصفحاتُ بين المحرّكين على قيمٍ متساوية.
-        $rows = $q->orderBy('code')->orderBy('id')->paginate(30)->withQueryString();
+        $rows = $q->orderBy($no('code') ? 'name' : 'code')->orderBy('id')->paginate(30)->withQueryString();
+        FieldMask::rows('assets', $rows);
 
         $holders = hub_ref_labels('users', $rows->pluck('holder_id')->filter()->unique()->all());
 
@@ -135,12 +141,14 @@ class CustodyController extends Controller
     public function label(Request $r, string $id)
     {
         $a = $this->asset($id);
+        // الملصقُ يُطبع بكوده ورمزُه يحمله: بلا الكود لا ملصق
+        abort_if(FieldMask::hidden('assets', 'code'), 403, 'كودُ العهدة محجوب عن دورك، والملصقُ يُطبع به');
         RecordReads::saw('assets', (string) $a->id, 'print');
         $copies = max(1, min(self::LABEL_MAX, (int) $r->input('copies', 1)));
 
         return view('custody.label', [
-            'a'      => $a,
-            'cat'    => Custody::cat($a->type),
+            'a'      => FieldMask::rows('assets', clone $a),
+            'cat'    => $this->catOf($a),
             'copies' => $copies,
             // **رابطٌ قصيرٌ عمداً** (`/c/{code}`): الرمزُ على ملصقٍ ٤٠×٣٠ مم لا
             // يتّسع لمعرّفٍ عشوائيّ بستٍّ وثلاثين خانة — تتضاعف وحداتُ الرمز
@@ -169,10 +177,11 @@ class CustodyController extends Controller
         RecordReads::saw('assets', (string) $a->id, 'print');
 
         return view('custody.spec', [
-            'a'       => $a,
-            'cat'     => Custody::cat($a->type),
-            'specs'   => Custody::specRows($a),
-            'holder'  => $a->holder_id ? (hub_ref_labels('users', [$a->holder_id])[$a->holder_id] ?? null) : null,
+            'a'       => FieldMask::rows('assets', clone $a),
+            'cat'     => $this->catOf($a),
+            // قالبُ المواصفات من الصنف: أسماؤها («المعالج»، «IMEI») تقول الصنفَ المحجوب
+            'specs'   => Custody::byType() ? Custody::specRows($a) : [],
+            'holder'  => $a->holder_id && ! FieldMask::hidden('assets', 'holderId') ? (hub_ref_labels('users', [$a->holder_id])[$a->holder_id] ?? null) : null,
             'history' => Custody::history($a->id, 8),
             'qr'      => Qr::svg(route('m.show', ['assets', $a->id]), 150),
             'org'     => setting('app.company', setting('app.name', 'Lynomia')),
@@ -182,6 +191,12 @@ class CustodyController extends Controller
             // فيها ألزمُ منه على الشاشة لا أهون.
             'seesPrice' => Custody::seesPrice(),
         ]);
+    }
+
+    /** صنفُ الأصل كما يُطبع: اسمُه وكودُه ورمزُه، أو «محجوب عن دورك» */
+    private function catOf(Asset $a): array
+    {
+        return Custody::byType() ? Custody::cat($a->type) : ['name' => FieldMask::TEXT, 'code' => '', 'icon' => '📦', 'specs' => []];
     }
 
     /* ────────── المواصفات الداخلية ────────── */
@@ -352,10 +367,10 @@ class CustodyController extends Controller
         $sign = $p->sign_id ? \App\Models\SignRequest::find($p->sign_id) : null;
 
         return view('custody.permit', [
-            'a'    => $a,
+            'a'    => FieldMask::rows('assets', clone $a),
             'p'    => $p,
-            'cat'  => Custody::cat($a->type),
-            'to'   => $p->user_id ? (hub_ref_labels('users', [$p->user_id])[$p->user_id] ?? null) : null,
+            'cat'  => $this->catOf($a),
+            'to'   => $p->user_id ? FieldMask::text('assets', 'holderId', hub_ref_labels('users', [$p->user_id])[$p->user_id] ?? null) : null,
             'by'   => $p->by_id ? (hub_ref_labels('users', [$p->by_id])[$p->by_id] ?? null) : null,
             'sign' => $sign,
             'qr'   => Qr::svg(route('custody.permit.doc', [$a->id, $p->id]), 150),

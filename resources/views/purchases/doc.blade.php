@@ -1,3 +1,5 @@
+@use('App\Support\Platform\Modules\FieldMask')
+@php $hid = fn ($k) => FieldMask::hidden('purchases', $k); $sup = fn ($k) => FieldMask::hidden('suppliers', $k); @endphp
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
@@ -48,29 +50,30 @@ tr{break-inside:avoid}
         <div class="qno">
             <span class="sub">أمر شراء</span>
             <b>{{ $p->doc_no }}</b>
-            <span class="sub">التاريخ: {{ $p->date ? $p->date->format('Y-m-d') : now()->toDateString() }}</span><br>
-            @if ($p->due)<span class="sub">التسليم المتوقع: {{ $p->due->format('Y-m-d') }}</span>@endif
+            <span class="sub">التاريخ: {{ $hid('date') ? FieldMask::TEXT : ($p->date ? $p->date->format('Y-m-d') : now()->toDateString()) }}</span><br>
+            @if ($p->due || $hid('due'))<span class="sub">التسليم المتوقع: {{ $p->due?->format('Y-m-d') ?? FieldMask::TEXT }}</span>@endif
         </div>
     </div>
 
     <div class="grid">
         <div class="box">
             <h3>إلى المورد</h3>
-            <b>{{ $supplier?->name ?? '—' }}</b><br>
+            <b>{{ $hid('supplierId') || ($supplier && $sup('name')) ? FieldMask::TEXT : ($supplier?->name ?? '—') }}</b><br>
+            @if ($supplier && $sup(['contact', 'email', 'phone']))<span class="sub">بيانات الاتصال: {{ FieldMask::TEXT }}</span><br>@endif
             @if ($supplier?->contact){{ $supplier->contact }}<br>@endif
             @if ($supplier?->email)<span dir="ltr">{{ $supplier->email }}</span><br>@endif
             @if ($supplier?->phone)<span dir="ltr">{{ $supplier->phone }}</span>@endif
         </div>
         <div class="box">
             <h3>تفاصيل</h3>
-            الحالة: <b>{{ $p->status ?? 'مسودة' }}</b><br>
-            <span class="sub">العملة: {{ $p->currency ?? setting('app.currency', 'د.ك') }}</span>
-            @if ($supplier?->terms)<br><span class="sub">شروط الدفع: {{ $supplier->terms }}</span>@endif
+            الحالة: <b>{{ $hid('status') ? FieldMask::TEXT : ($p->status ?? 'مسودة') }}</b><br>
+            <span class="sub">العملة: {{ $hid('currency') ? FieldMask::TEXT : ($p->currency ?? setting('app.currency', 'د.ك')) }}</span>
+            @if ($supplier && ($supplier->terms || $sup('terms')))<br><span class="sub">شروط الدفع: {{ $supplier->terms ?? FieldMask::TEXT }}</span>@endif
         </div>
     </div>
 
-    @php $showPrice = empty($hideAmount); @endphp
-    @if (count($items) && empty($hideItems))
+    @php $showPrice = ! $hid('amount'); $showItems = ! $hid('items'); @endphp
+    @if (count($items) && $showItems)
     <table>
         <thead><tr><th>البيان</th><th style="width:70px">الكمية</th>@if (! empty($showCartons))<th style="width:130px">الكراتين</th>@endif @if ($showPrice)<th style="width:110px">سعر الوحدة</th><th style="width:110px">الإجمالي</th>@endif</tr></thead>
         <tbody>
@@ -92,11 +95,12 @@ tr{break-inside:avoid}
     @endif
 
     <div class="tot"><table>
-        @if (! empty($showCartons) && ($totalCartons ?? 0) > 0)<tr><td>إجمالي الكراتين الكاملة</td><td>{{ $totalCartons }} كرتونة</td></tr>@endif
-        @if ($showPrice)<tr class="g"><td>الإجمالي</td><td>{{ number_format((float) $p->amount, 3) }} {{ $p->currency ?? '' }}</td></tr>@endif
+        @if (! $showItems)<tr><td>البنود</td><td>{{ FieldMask::TEXT }}</td></tr>@endif
+        @if ($showItems && ! empty($showCartons) && ($totalCartons ?? 0) > 0)<tr><td>إجمالي الكراتين الكاملة</td><td>{{ $totalCartons }} كرتونة</td></tr>@endif
+        <tr class="g"><td>الإجمالي</td><td>{{ $showPrice ? number_format((float) $p->amount, 3) . ' ' . ($p->currency ?? '') : FieldMask::TEXT }}</td></tr>
     </table></div>
 
-    @if ($p->notes)<div class="box" style="margin-bottom:26px"><h3>ملاحظات</h3>{{ $p->notes }}</div>@endif
+    @if ($p->notes || $hid('notes'))<div class="box" style="margin-bottom:26px"><h3>ملاحظات</h3>{{ $p->notes ?? FieldMask::TEXT }}</div>@endif
 
     <div class="sign">
         <div>اعتماد {{ setting('app.company', setting('app.name', '')) }}</div>

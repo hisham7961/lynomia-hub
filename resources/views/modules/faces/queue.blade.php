@@ -5,7 +5,7 @@
     <article class="fx {{ 'h-' . $x->hue() }} {{ $open ? 'open' : '' }} {{ $hot ? 'hot' : '' }}">
         <span class="qu-ava" aria-hidden="true">{{ $x->initials($x->text('by')) }}</span>
         <div class="qu-say">
-            <p class="qu-by"><b>{{ $x->text('by') ?? 'غير معروف' }}</b>@if ($x->text('via'))<span>عبر {{ $x->text('via') }}</span>@endif<time title="{{ $x->row->created_at }}">{{ optional($x->row->created_at)->diffForHumans() }}</time></p>
+            <p class="qu-by"><b>{{ $x->text('by') ?? $x->nil('by', 'غير معروف') }}</b>@if ($x->text('via'))<span>عبر {{ $x->text('via') }}</span>@endif<time title="{{ $x->row->created_at }}">{{ optional($x->row->created_at)->diffForHumans() }}</time></p>
             <h3><a hx-boost="false" href="{{ $x->url() }}">{{ $x->name() }}</a></h3>
             @if ($x->text('text'))<blockquote>{{ \Illuminate\Support\Str::limit($x->text('text'), 170) }}</blockquote>@endif
             <div class="dl-tags">@foreach (['kind', 'ref'] as $r)@if ($x->text($r))<span>{{ $x->text($r) }}</span>@endif @endforeach @if ($pri)<span class="{{ $hot ? 'hot' : '' }}">{{ $pri }}</span>@endif</div>

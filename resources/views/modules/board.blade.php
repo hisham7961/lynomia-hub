@@ -42,19 +42,22 @@
         @php
             // مسار المبيعات رقماً لا عدّاد بطاقات: مجموع القيم والقيمة المرجّحة
             // باحتمال الإغلاق — حقلان مخزَّنان كانا يُملآن ولا يُجمعان في أي مكان
-            $kValue = collect($items)->sum(fn ($r) => (float) ($r->value ?? 0));
-            $kWeighted = collect($items)->sum(fn ($r) => (float) ($r->value ?? 0) * ((float) ($r->prob ?? 0) / 100));
+            // وعملتان لا تُجمعان: عمودٌ مختلطُ العملات تُكتب كلُّ عملةٍ فيه وحدَها
+            $kBy = \App\Support\Platform\Modules\FieldMask::hidden($module, ['value', 'currency']) ? collect()
+                : collect($items)->filter(fn ($r) => (float) ($r->value ?? 0) > 0)->groupBy(fn ($r) => \App\Support\Finance\Currency::canon($r->currency ?? null));
+            $kSum = fn ($rs) => $rs->sum(fn ($r) => (float) $r->value);
+            $kWeighted = fn ($rs) => $rs->sum(fn ($r) => (float) $r->value * ((float) ($r->prob ?? 0) / 100));
         @endphp
         <div class="kcol {{ 'h-' . \App\Support\Platform\Modules\StatusHue::of($status) }}" data-status="{{ $status }}">
             <div class="khead">
                 <span class="bdg {{ hub_tone($status) }}">{{ $status }}</span>
                 <span class="kcount sub">{{ count($items) }}</span>
-                @if ($kValue > 0)
+                @foreach ($kBy as $kCur => $rs)
                     <span class="sub mono" style="flex-basis:100%;margin-top:2px"
-                          title="مجموع القيم{{ $kWeighted > 0 ? ' · المرجّح باحتمال الإغلاق' : '' }}">
-                        {{ number_format($kValue, 0) }}@if ($kWeighted > 0 && round($kWeighted) != round($kValue)) · مرجّح {{ number_format($kWeighted, 0) }}@endif
+                          title="مجموع القيم{{ $kWeighted($rs) > 0 ? ' · المرجّح باحتمال الإغلاق' : '' }}">
+                        {{ number_format($kSum($rs), 0) }}{{ $kBy->count() > 1 ? ' ' . $kCur : '' }}@if ($kWeighted($rs) > 0 && round($kWeighted($rs)) != round($kSum($rs))) · مرجّح {{ number_format($kWeighted($rs), 0) }}@endif
                     </span>
-                @endif
+                @endforeach
                 @if ($canAdd)
                     <a class="kadd" href="{{ route('m.create', $module) }}?{{ http_build_query([$statusKey => $status]) }}"
                        title="إضافة في «{{ $status }}»" aria-label="إضافة سجل في حالة {{ $status }}">＋</a>
@@ -75,7 +78,7 @@
                          الخادمُ يحسم (الجولة 1 · F27)، والواجهةُ لا تُطفئ سحبَه صامتةً --}}
                     <div class="kcard" draggable="true" data-id="{{ $row->id }}"
                          data-mine="{{ $assigneeF && (string) $row->{$assigneeF['col']} === (string) auth()->id() ? 1 : 0 }}">
-                        <a href="{{ route('m.show', [$module, $row->id]) }}">{{ \Illuminate\Support\Str::limit($row->{$disp} ?? $row->id, 60) }}</a>
+                        <a href="{{ route('m.show', [$module, $row->id]) }}">{{ \Illuminate\Support\Str::limit(\App\Support\Platform\Modules\FieldMask::title($module, $row) ?: $row->id, 60) }}</a>
                         @if ($ref)<div class="kref sub">{{ \Illuminate\Support\Str::limit($ref, 34) }}</div>@endif
                         @if ($prio || $due || $who || $bot)
                             <div class="kmeta">

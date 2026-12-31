@@ -1,6 +1,9 @@
+@use('App\Support\Platform\Modules\FieldMask')
 {{-- مسار عرض السعر — يتوقع: $row (Quote) --}}
 @php
-    $st = $row->status ?? 'مسودة';
+    // الحالةُ المحجوبة لا تُقرأ من مسارها ولا من أزراره: يُقال إنّها محجوبة ويبقى ما لا يتوقّف عليها
+    $qaNoSt = FieldMask::hidden('quotes', 'status');
+    $st = $qaNoSt ? '' : ($row->status ?? 'مسودة');
     $meta = (array) $row->meta;
     $canE = hub_can(auth()->user(), 'quotes', 'e');
     /*
@@ -25,8 +28,8 @@
     }
 @endphp
 @php $qoI = $st === 'مسودة' ? 0 : ($st === 'مقبول' ? 2 : (in_array($st, ['مُرسل', 'قيد التفاوض'], true) ? 1 : false)); @endphp
-<section class="wq-box"><h4>مسار العرض @if ($qoI === false || $st === 'قيد التفاوض')<span class="bdg {{ hub_tone($st) }}">{{ $st }}</span>@endif</h4>
-    <ol class="wq-way flat">@foreach (['مسودة', 'مُرسل', 'مقبول', 'عقد وفاتورة ومشروع'] as $i => $sx)<li class="{{ $qoI !== false && $i < $qoI ? 'done' : ($i === $qoI ? 'now' : '') }}"><b>{{ $sx }}</b></li>@endforeach</ol>
+<section class="wq-box"><h4>مسار العرض @if ($qaNoSt)<small>المرحلة {{ FieldMask::TEXT }}</small>@elseif ($qoI === false || $st === 'قيد التفاوض')<span class="bdg {{ hub_tone($st) }}">{{ $st }}</span>@endif</h4>
+    @unless ($qaNoSt)<ol class="wq-way flat">@foreach (['مسودة', 'مُرسل', 'مقبول', 'عقد وفاتورة ومشروع'] as $i => $sx)<li class="{{ $qoI !== false && $i < $qoI ? 'done' : ($i === $qoI ? 'now' : '') }}"><b>{{ $sx }}</b></li>@endforeach</ol>@endunless
     <div class="wq-do">
         <a class="btn ghost sm" href="{{ route('quotes.doc', $row->id) }}">المستند البسيط</a>
         @php $xNight = hub_export_blocked_now('quotes'); @endphp
@@ -38,7 +41,7 @@
         @endif
         @if ($canE && ! $row->trashed())
             {{-- استنساخ: مسودةٌ جديدةٌ من هذا العرض (أساسُ القوالب) --}}
-            <form method="POST" action="{{ route('quotes.act', $row->id) }}" data-confirm="استنساخُ هذا العرض مسودةً جديدة؟ يُنسخ النطاقُ والبنودُ والمراحل.">@csrf<input type="hidden" name="do" value="clone"><button class="btn ghost sm">استنساخ{{ $row->is_template ? ' القالب' : '' }}</button></form>
+            <form method="POST" action="{{ route('quotes.act', $row->id) }}" data-confirm="استنساخُ هذا العرض مسودةً جديدة؟ يُنسخ النطاقُ والبنودُ والمراحل.">@csrf<input type="hidden" name="do" value="clone"><button class="btn ghost sm">استنساخ{{ $row->is_template && ! FieldMask::hidden('quotes', 'isTemplate') ? ' القالب' : '' }}</button></form>
         @endif
 
         @if ($canE && ! $row->trashed())

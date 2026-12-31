@@ -1,3 +1,4 @@
+@use('App\Support\Platform\Modules\FieldMask')
 {{-- بنود المسيّر وإجراءاته — يتوقع $row (المسيّر) --}}
 @php
     $plLines = \App\Models\PayrollLine::where('run_id', $row->id)->orderBy('id')->get();
@@ -5,17 +6,20 @@
     // أسماءَ موظفي شركةٍ أخرى في بنود المسيّر (v2.321)
     $plNames = hub_scope(\App\Models\Employee::query(), 'hr')
         ->whereIn('id', $plLines->pluck('emp_id'))->pluck('name', 'id');
-    \App\Support\Access\RecordReads::saw('hr', $plNames->keys(), 'payroll', ['name', 'salary', 'allow']);   // راتبُ كلٍّ منهم في بنده
-    $plDraft = $row->status === 'مسودة' || blank($row->status);
-    $plCanE = hub_can(auth()->user(), 'payroll', 'e');
+    // الحالةُ المحجوبة لا تُقرأ من أزرارها: لا أفعالَ على مسيّرٍ لا يعرف القارئُ مرحلتَه
+    $plNoSt = FieldMask::hidden('payroll', 'status'); $plNoSum = FieldMask::hidden('payroll', ['total', 'currency']);
+    \App\Support\Access\RecordReads::saw('hr', $plNames->keys(), 'payroll', $plNoSum ? ['name'] : ['name', 'salary', 'allow']);   // راتبُ كلٍّ منهم في بنده
+    $plDraft = ! $plNoSt && ($row->status === 'مسودة' || blank($row->status));
+    $plCanE = ! $plNoSt && hub_can(auth()->user(), 'payroll', 'e');
+    $plNet = fn ($v) => $plNoSum ? FieldMask::TEXT : \App\Support\Finance\Currency::format($v, $row->currency ?: setting('app.currency', 'د.ك'));
     $plCur = $row->currency ?: setting('app.currency', 'د.ك');
 @endphp
 @php $plAt = ['مسودة' => 0, 'معتمد' => 1, 'مدفوع' => 2][$row->status ?: 'مسودة'] ?? 0; $plTop = max(1, (float) $plLines->max('net')); @endphp
 <section class="pe-pay">
-    <header><div><span>صافي المسيّر، {{ $plLines->count() }} موظفاً</span><b>{{ \App\Support\Finance\Currency::format($plLines->sum('net'), $plCur) }} <small>{{ $plCur }}</small></b></div>
-        <ol>@foreach (['مسودة', 'معتمد', 'مدفوع'] as $i => $st)<li class="{{ $i < $plAt ? 'done' : ($i === $plAt ? 'now' : '') }}">{{ $st }}</li>@endforeach</ol></header>
+    <header><div><span>صافي المسيّر، {{ $plLines->count() }} موظفاً</span><b>{{ $plNet($plLines->sum('net')) }} @unless ($plNoSum)<small>{{ $plCur }}</small>@endunless</b></div>
+        <ol>@if ($plNoSt)<li>المرحلة {{ FieldMask::TEXT }}</li>@else @foreach (['مسودة', 'معتمد', 'مدفوع'] as $i => $st)<li class="{{ $i < $plAt ? 'done' : ($i === $plAt ? 'now' : '') }}">{{ $st }}</li>@endforeach @endif</ol></header>
     <h3 class="cardtitle">🧾 بنود المسيّر
-        @unless ($plDraft)<span class="bdg {{ $row->status === 'مدفوع' ? 'ok' : 'wn' }}">{{ $row->status }} 🔏</span>@endunless
+        @unless ($plDraft || $plNoSt)<span class="bdg {{ $row->status === 'مدفوع' ? 'ok' : 'wn' }}">{{ $row->status }} 🔏</span>@endunless
     </h3>
     @php $plEdit = $plDraft && $plCanE; @endphp
     @if ($plLines->isNotEmpty())
@@ -27,8 +31,8 @@
             @foreach ($plLines as $l)
                 <tr>
                     <td>{{ $plNames[$l->emp_id] ?? '؟' }}</td>
-                    <td class="mono">{{ \App\Support\Finance\Currency::format($l->base, $plCur) }}</td>
-                    <td class="mono">{{ \App\Support\Finance\Currency::format($l->allow, $plCur) }}</td>
+                    <td class="mono">{{ $plNet($l->base) }}</td>
+                    <td class="mono">{{ $plNet($l->allow) }}</td>
                     @if ($plEdit)
                         <td><input class="inp mono" type="number" step="any" min="0" style="width:90px"
                             name="ot[{{ $l->id }}]" value="{{ (float) $l->overtime ?: '' }}" placeholder="0"></td>
@@ -41,12 +45,12 @@
                         <td class="mono">{{ $l->deduct ? \App\Support\Finance\Currency::format($l->deduct, $plCur) : '—' }}</td>
                         <td class="mono">{{ $l->advance ? \App\Support\Finance\Currency::format($l->advance, $plCur) : '—' }}</td>
                     @endif
-                    <td class="mono"><b>{{ \App\Support\Finance\Currency::format($l->net, $plCur) }}</b><i class="nt" style="--v:{{ round(max(0, $l->net) / $plTop * 100) }}%" aria-hidden="true"></i></td>
+                    <td class="mono"><b>{{ $plNet($l->net) }}</b>@unless ($plNoSum)<i class="nt" style="--v:{{ round(max(0, $l->net) / $plTop * 100) }}%" aria-hidden="true"></i>@endunless</td>
                 </tr>
             @endforeach
             </tbody>
             <tfoot><tr><th>الإجمالي ({{ $plLines->count() }} موظفاً)</th><th colspan="5"></th>
-                <th class="mono">{{ \App\Support\Finance\Currency::format($plLines->sum('net'), $plCur) }} {{ $plCur }}</th></tr></tfoot>
+                <th class="mono">{{ $plNet($plLines->sum('net')) }} @unless ($plNoSum){{ $plCur }}@endunless</th></tr></tfoot>
         </table></div>
         @if ($plEdit)<button class="btn ghost sm" style="margin-top:8px">💾 حفظ التعديلات وإعادة حساب الصافي</button></form>@endif
     @else

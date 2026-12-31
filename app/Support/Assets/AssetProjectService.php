@@ -6,6 +6,7 @@ use App\Models\Asset;
 use App\Models\AssetProjectAssignment;
 use App\Models\Project;
 use App\Models\User;
+use App\Support\Platform\Modules\FieldMask;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 
@@ -44,7 +45,7 @@ class AssetProjectService
         // حالةٌ نهائيّةٌ لا معنى للتخصيصِ فيها (fail-closed على التطبيع)
         $status = Custody::canonicalStatus($asset->status);
         abort_if($status !== null && in_array($status, self::INELIGIBLE_STATUSES, true),
-            422, 'حالةُ الأصلِ لا تسمح بالتخصيص: ' . $status);
+            422, 'حالةُ الأصلِ لا تسمح بالتخصيص' . (FieldMask::hidden('assets', 'status', $actor) ? '' : ': ' . $status));
 
         $purpose = ($p = trim((string) $purpose)) !== '' ? mb_substr($p, 0, 120) : null;
         $note = ($n = trim((string) $note)) !== '' ? mb_substr($n, 0, 500) : null;

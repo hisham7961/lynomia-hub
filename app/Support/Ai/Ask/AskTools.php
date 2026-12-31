@@ -474,6 +474,10 @@ final class AskTools
             ->orderBy('name')->orderBy('id');
         $total = (clone $emps)->count();
         $emps = $emps->limit(self::MAX_STAFF)->get(['id', 'name', 'dept', 'user_id']);
+        // قُدِّم أو لم يُقدَّم تُحسب من يوم التقرير ومن الإجازة، فمن حُجب عنه أحدُهما لا يُجاب بها
+        if ((new \App\Support\Workforce\DayMask($u))->hides('report') || (new \App\Support\Workforce\DayMask($u))->hides('leave')) {
+            return self::fail('hub_report_compliance', 'امتثال التقارير محجوب عن دورك');
+        }
         $comp = \App\Support\Workforce\DailyWorkCompliance::resolveMany($emps, $date);
         $showName = hub_field_mode($u, 'hr', 'name') !== 'hide';
         $showDept = hub_field_mode($u, 'hr', 'dept') !== 'hide';
