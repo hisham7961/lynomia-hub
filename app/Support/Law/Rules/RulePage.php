@@ -46,7 +46,7 @@ final class RulePage
         $names = self::names([...$changes->pluck('done_by')->all(), ...$watches->flatMap(fn ($w) => array_column((array) $w->skips, 'by'))->all()]);
         $hit = LawRuleVersion::with('rule.pack')->whereIn('id', $changes->pluck('rules')->flatten()->filter()->unique()->values()->all())->orderBy('id')->get()->keyBy('id');
 
-        return ['watches' => $watches, 'changes' => $changes, 'done' => $names, 'hit' => $hit, 'p' => $p, 'name' => Countries::name($p->country), 'rules' => $rules->reject(fn (LawRule $r) => $r->kind === RuleKinds::COVERAGE), 'coverage' => $rules->first(fn (LawRule $r) => $r->kind === RuleKinds::COVERAGE), 'sources' => $sources, 'cited' => array_map('count', $cited), 'day' => today()->toDateString()];
+        return ['citing' => $changes->pluck('source_id')->unique()->mapWithKeys(fn ($id) => [$id => $rules->filter(fn (LawRule $r) => $r->versions->contains(fn (LawRuleVersion $v) => in_array($v->state, ['draft', 'signed', 'active'], true) && in_array($id, array_column((array) $v->cites, 'source'), true)))->count()])->all(), 'watches' => $watches, 'changes' => $changes, 'done' => $names, 'hit' => $hit, 'p' => $p, 'name' => Countries::name($p->country), 'rules' => $rules->reject(fn (LawRule $r) => $r->kind === RuleKinds::COVERAGE), 'coverage' => $rules->first(fn (LawRule $r) => $r->kind === RuleKinds::COVERAGE), 'sources' => $sources, 'cited' => array_map('count', $cited), 'day' => today()->toDateString()];
     }
 
     /** @return array<string, mixed> */

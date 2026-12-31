@@ -3,12 +3,14 @@
 namespace App\Support\Law\Sources;
 
 use App\Models\LawPack;
+use App\Models\LawRuleVersion;
 use App\Models\LawSource;
 use App\Models\LawSourceChange;
 use App\Models\LawSourceWatch;
 use App\Models\User;
 use App\Support\Law\Rules\RuleDesk;
 use App\Support\Law\Rules\RuleScope;
+use App\Support\Platform\Counted;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
@@ -19,6 +21,14 @@ use Illuminate\Validation\ValidationException;
 final class SourceMarks
 {
     private const MOST = 10;
+
+    /** كم تبدُّلاً يُحفظ لكلِّ سطر */
+    private const KEPT = 5;
+
+    private const NEAR = 3;
+
+    /** سطرٌ يبدأ مادّةً أو باباً */
+    private const HEADING = '/^\W*(?:ال)?(?:مادة|مادّة|بند|فصل|باب|فقرة|article|section|clause|chapter)(?![\p{L}])/u';
 
     /** سطرٌ رُصد في تغيُّرٍ يُعلَّم: شكلُه لا يُقاس عليه من الآن. ولا يُعلَّم شكلٌ لأكثرَ من سطر، فقد يكون أحدُها مادّة */
     public static function skip(User $by, LawSourceChange $c, int $at): LawSourceWatch
@@ -36,6 +46,79 @@ final class SourceMarks
             $w->update(['skips' => [...$had, ['id' => Str::lower(Str::random(8)), 'shape' => $shape, 'line' => hub_fit($line, 300), 'by' => (string) $by->id, 'on' => today()->toDateString()]]]);
             RuleDesk::log("سطرٌ يتغيّر كلَّ مرّةٍ في صفحة {$s->title}، فلا يُقاس عليه", $line);
         });
+    }
+
+    /** أيُّ القواعد يمسّها تعليمُ أسطرٍ في هذا المصدر؟ يُقال لمن يعلّم قبل أن يضغط وبعده */
+    public static function warning(int $rules): string
+    {
+        return 'تستند إلى هذا المصدر ' . Counted::of($rules, 'rule') . '. إن كان السطرُ من مادّةٍ فلا تعلّمه: تغيُّرُ رقمه لا يُنبَّه به، وتوسم القاعدةُ وحدَها حين يكون السطرُ في مادّتها أو قربَها.';
+    }
+
+    public static function citing(LawSource $s): int
+    {
+        return RuleDesk::citing($s)->pluck('rule_id')->unique()->count();
+    }
+
+    /**
+     * ما تبدّل من الأسطر المُعلَّمة بين قراءتين: يُحفظ ما كان وما صار بلا تنبيه، والقاعدةُ التي مادّتُها هنا تحتاج نظراً
+     *
+     * @internal تحت قفل الدولة
+     */
+    public static function moved(LawSource $s, LawSourceWatch $w, string $was, string $is): bool
+    {
+        $skips = (array) $w->skips;
+        $moved = array_filter(LawText::steady($was, $is, array_column($skips, 'shape')), fn (array $x) => LawText::plain($x['was']) !== LawText::plain($x['now']));
+        if ($moved === []) return false;
+        $rules = RuleDesk::citing($s);
+        foreach ($skips as $i => $one) {
+            if (! isset($moved[$one['shape']])) continue;
+            $x = $moved[$one['shape']];
+            $hit = $rules->filter(fn (LawRuleVersion $v) => self::near($is, $x['no'], $x['now'], array_filter((array) $v->cites, fn (array $c) => $c['source'] === (string) $s->id)))->values();
+            foreach ($hit as $v) if ($v->review_at === null) RuleDesk::flag($v, "تغيّر رقمٌ في سطرٍ مُعلَّمٍ من «{$s->title}»، في المادة التي تستند إليها أو قربَها. كان: " . Str::limit($x['was'], 150) . ' وصار: ' . Str::limit($x['now'], 150));
+            $skips[$i]['seen'] = array_slice([['was' => hub_fit($x['was'], LawText::LINE), 'now' => hub_fit($x['now'], LawText::LINE), 'at' => now()->toDateTimeString(), 'hit' => $hit->pluck('id')->all()], ...($one['seen'] ?? [])], 0, self::KEPT);
+        }
+        $w->update(['skips' => $skips]);
+
+        return true;
+    }
+
+    /** رقمٌ تغيّر في سطرٍ مُعلَّمٍ عند مادّتها بعد أن وُقّعت @param list<string> $sources */
+    public static function movedSince(LawRuleVersion $v, array $sources): ?string
+    {
+        if (! hub_has_col('law_source_watches', 'skips')) return null;
+        foreach (LawSourceWatch::query()->where(fn ($q) => $q->whereIn('source_id', $sources))->whereNotNull('skips')->oldest('id')->get(['id', 'skips']) as $w) {
+            foreach ((array) $w->skips as $one) foreach ($one['seen'] ?? [] as $x) {
+                if (in_array((string) $v->id, $x['hit'], true) && $v->signed_at?->lte($x['at'])) return 'تغيّر رقمٌ في مادّتها أو قربَها بعد توقيعها، من «' . Str::limit($x['was'], 100) . '» إلى «' . Str::limit($x['now'], 100) . '». تُعاد، ويوقّعها المؤهَّلُ على النصّ كما صار.';
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * أهذا السطرُ من المادّة المُستنَد إليها أو قربَها؟ منها: هو نصُّها المنقول، أو أقربُ عنوانِ مادّةٍ فوقه عنوانُها. وقربَها: بينهما ثلاثةُ
+     * أسطر. ومادّةٌ لا نجدها في الصفحة لا نعرف أين هي، فيُحسب منها
+     *
+     * @param  array<array-key, array<string, mixed>>  $cites
+     */
+    private static function near(string $text, int $no, string $line, array $cites): bool
+    {
+        $lines = array_map(LawText::plain(...), explode("\n", $text));
+        $line = LawText::plain($line);
+        foreach ($cites as $c) {
+            $quote = trim(LawText::plain((string) ($c['quote'] ?? '')));
+            $article = trim(LawText::plain((string) ($c['article'] ?? '')));
+            if ($quote !== '' && (str_contains($line, $quote) || str_contains($quote, $line))) return true;
+            $is = '/(?<![\p{L}\p{N}])' . preg_quote($article, '/') . '(?![\p{L}\p{N}])/u';
+            $at = $article === '' ? [] : array_keys(array_filter($lines, fn (string $l) => preg_match($is, $l) === 1 || ($quote !== '' && str_contains($l, $quote))));
+            if ($at === []) return true;
+            foreach ($at as $i) {
+                if (abs($i - ($no - 1)) <= self::NEAR) return true;
+                if ($i < $no - 1 && preg_grep(self::HEADING, array_slice($lines, $i + 1, $no - 1 - $i)) === []) return true;
+            }
+        }
+
+        return false;
     }
 
     public static function unskip(User $by, LawSource $s, string $id): LawSourceWatch

@@ -15,7 +15,7 @@ return new class extends Migration
     public function up(): void
     {
         if (! Schema::hasTable('outward_decisions')) Schema::create('outward_decisions', function (Blueprint $t) {
-            $t->id('seq');                                       // ترتيبُ كتابتها على هذا الخادم وحدَه: لا يُشار به إليها ولا يعود من نسخة
+            $t->id('seq');                                       // ترتيبُ القرارات، ولا يُسأل عنه الوقت: الساعةُ قد تُردّ. على هذا الخادم وحدَه، فلا يُشار به إليها ولا يعود من نسخة
             $t->uuid('id')->unique('outward_decisions_id');      // ما يشير إليها. لا يُعاد استعمالُه على خادمٍ آخر
             $t->string('act', 32);                               // mail · tg · link · api، أو جدولُ ما يعمل وحدَه
             $t->string('basis', 16);                             // انظر `OutwardDecision`
@@ -28,7 +28,7 @@ return new class extends Migration
             $t->json('reach')->nullable();                       // بصماتُ الوجهات التي قُرّر الإرسالُ إليها. فراغٌ: وجهتُه لا تُحصر
             $t->string('request_id', 64)->nullable();
             $t->dateTime('decided_at');
-            $t->index(['subject_type', 'subject_id', 'decided_at'], 'outward_decisions_of');
+            $t->index(['subject_type', 'subject_id', 'seq'], 'outward_decisions_of');
         });
         foreach (['outbox', 'webhook_deliveries'] as $table) {
             if (! Schema::hasColumn($table, 'outward_id')) Schema::table($table, fn (Blueprint $t) => $t->uuid('outward_id')->nullable());

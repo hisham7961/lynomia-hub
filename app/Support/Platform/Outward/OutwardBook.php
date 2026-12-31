@@ -17,7 +17,7 @@ final class OutwardBook
     public static function last(int $n = 30): array
     {
         if (! Outward::ready()) return [];
-        $rows = Decision::query()->orderByDesc('decided_at')->orderByDesc('seq')->limit($n)->get();
+        $rows = Decision::query()->orderByDesc('seq')->limit($n)->get();
         $names = User::withTrashed()->whereIn('id', $rows->pluck('actor_id')->filter()->unique()->all())->pluck('name', 'id');
         $out = [];
         foreach ($rows as $d) {

@@ -40,11 +40,44 @@ final class LawText
      */
     public static function diff(string $was, string $is, array $steady = []): array
     {
+        $steady = array_keys(self::steady($was, $is, $steady));
         [$old, $new] = [self::keyed($was, $steady), self::keyed($is, $steady)];
         $added = array_values(array_diff_key($new, $old));
         $removed = array_values(array_diff_key($old, $new));
 
         return ['added' => self::kept($added), 'removed' => self::kept($removed), 'added_count' => count($added), 'removed_count' => count($removed)];
+    }
+
+    /**
+     * الأسطرُ المُعلَّمة في القراءتين. ولا يُعفى منها إلا ما كان سطراً واحداً هنا وهناك: ما حُذف حُذف، وما صار سطرين فأحدُهما قد يكون
+     * مادّةً جديدة
+     *
+     * @param  list<string>  $shapes
+     * @return array<string, array{was: string, now: string, no: int}> الشكلُ ⇒ السطرُ قبلُ وبعد، ورقمُه الآن
+     */
+    public static function steady(string $was, string $is, array $shapes): array
+    {
+        $out = [];
+        if ($shapes === []) return $out;
+        [$old, $new] = [self::byShape($was, $shapes), self::byShape($is, $shapes)];
+        foreach ($shapes as $s) if (count($old[$s] ?? []) === 1 && count($new[$s] ?? []) === 1) $out[$s] = ['was' => $old[$s][0][1], 'now' => $new[$s][0][1], 'no' => $new[$s][0][0]];
+
+        return $out;
+    }
+
+    /** @param list<string> $shapes @return array<string, list<array{0: int, 1: string}>> */
+    private static function byShape(string $text, array $shapes): array
+    {
+        $out = [];
+        foreach (explode("\n", $text) as $i => $line) if (in_array($s = self::shape($line), $shapes, true)) $out[$s][] = [$i + 1, $line];
+
+        return $out;
+    }
+
+    /** السطرُ كما يُقارن: بلا فرقِ حالةٍ ولا رسمِ رقم */
+    public static function plain(string $line): string
+    {
+        return mb_strtolower(Digits::latin($line));
     }
 
     /** كم بقي من النصّ المعروف فيما قُرئ، من مئة. القليلُ جداً صفحةٌ غيرُها (دخولٌ أو خطأ) لا تعديلٌ في النصّ */
@@ -81,16 +114,10 @@ final class LawText
      */
     private static function keyed(string $text, array $steady): array
     {
-        $out = $times = $seen = [];
-        $steady = array_flip($steady);
-        $lines = $text === '' ? [] : explode("\n", $text);
-        // صار للشكل سطران: أحدُهما قد يكون جديداً في النصّ، فيُقاسان معاً ولا يُختار
-        if ($steady !== []) foreach ($lines as $i => $line) if (isset($steady[$s = (string) self::shape($line)])) $seen[$s][] = $i;
-        $skip = [];
-        foreach ($seen as $at) if (count($at) === 1) $skip[$at[0]] = true;
-        foreach ($lines as $i => $line) {
-            if (isset($skip[$i])) continue;
-            $k = hash('sha256', mb_strtolower(Digits::latin($line)));
+        $out = $times = [];
+        foreach ($text === '' ? [] : explode("\n", $text) as $i => $line) {
+            if ($steady !== [] && in_array(self::shape($line), $steady, true)) continue;
+            $k = hash('sha256', self::plain($line));
             $times[$k] = ($times[$k] ?? 0) + 1;
             $out[$k . ':' . $times[$k]] = [$i + 1, $line];
         }

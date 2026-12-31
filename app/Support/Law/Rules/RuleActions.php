@@ -33,7 +33,9 @@ final class RuleActions
             case 'skip':
                 SourceMarks::skip($u, $c1 = LawSourceChange::findOr($s('change'), fn () => abort(404)), (int) $s('at'));
 
-                return ['pack', $c1->pack_id, 'لا يُقاس على هذا السطر من الآن. تجده عند المصدر، وتعيده متى شئت.'];
+                $n = SourceMarks::citing(LawSource::findOrFail($c1->source_id));
+
+                return ['pack', $c1->pack_id, 'لا يُنبَّه بتغيُّر هذا السطر من الآن. ما كان وما صار عند المصدر، وتعيده متى شئت.' . ($n > 0 ? ' ' . SourceMarks::warning($n) : '')];
             case 'unskip': return ['pack', ($s1 = $source())->pack_id, SourceMarks::unskip($u, $s1, $s('mark'))->state === 'on' ? 'عاد السطرُ إلى القياس' : 'عاد السطرُ إلى القياس حين تُتابَع صفحتُه'];
             case 'accept': return ['pack', ($s1 = $source())->pack_id, SourceWatch::answer(SourceMarks::accept($u, $s1, $s('seen')), $s1)];
             case 'changed': return ['pack', SourceWatch::done($u, LawSourceChange::findOr($s('change'), fn () => abort(404)), $s('note'))->pack_id, 'كُتب ما وجدتَه. والقواعدُ التي تحتاج نظراً باقيةٌ في قائمتها.'];
