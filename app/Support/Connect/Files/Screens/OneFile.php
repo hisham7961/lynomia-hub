@@ -52,6 +52,7 @@ final readonly class OneFile
             ...Brief::of($import, $mayRead),
             'is_statement' => ! $isATable, 'may_read' => $mayRead, 'digest' => $mayRead ? $import->looked_digest : null, 'kept_until' => $waits || $import->state === ConnectImport::STOPPED ? $import->kept_until : null, 'is_late' => $import->file_path !== null && $import->kept_until?->isPast() === true,
             'file_gone_at' => $import->file_gone_at, 'stopped_at' => $found['stopped_at'] ?? null,
+            'only_with' => $mayRead ? self::onlyWith($import) : [],
             'may' => [
                 'take' => $mayRead && $isThere && $import->looked_digest !== null && ($waits || $import->state === ConnectImport::STOPPED), 'undo' => $mayRead && in_array($import->state, [ConnectImport::TAKEN, ConnectImport::STOPPED], true),
                 'let_go' => in_array($import->state, [ConnectImport::LOOKING, ConnectImport::LOOKED], true), 'explain' => $mayExplain, 'say' => $waits && $isThere && $maySay,
@@ -65,6 +66,20 @@ final readonly class OneFile
             'asked' => $waits && $isThere && $maySay ? self::asked($import, $columns['asked'] ?? $found['asked'] ?? [], $old) : [],
             'at' => ['kind' => $import->kind, 'headings_at' => $found['headings_at'] ?? null, 'sheet' => $found['sheet'] ?? null, 'has_lines' => $import->format !== Format::JSON, 'has_sheets' => $import->format === Format::XLSX],
         ];
+    }
+
+    /**
+     * ملفّاتٌ لا يُسترجع هذا إلا معها. وحيث ذهب واحدٌ منها فالسؤالُ يُعاد من أوّله.
+     *
+     * @return array<int, array{name: string, at: ?CarbonImmutable}>
+     */
+    private static function onlyWith(ConnectImport $import): array
+    {
+        $ids = in_array($import->state, [ConnectImport::TAKEN, ConnectImport::STOPPED], true) ? $import->found['only_with'] ?? [] : [];
+        if ($ids === []) return [];
+        $all = ConnectImport::where('connect_source_id', $import->connect_source_id)->where('company_id', $import->company_id)->whereKey($ids)->whereIn('state', [ConnectImport::TAKEN, ConnectImport::STOPPED])->orderBy('id')->get()->all();
+
+        return count($all) !== count($ids) ? [] : array_column(array_map(static fn (ConnectImport $one): array => ['id' => (int) $one->id, 'its' => ['name' => (string) $one->file_name, 'at' => $one->taken_at?->toImmutable()]], $all), 'its', 'id');
     }
 
     /**
