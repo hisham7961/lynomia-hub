@@ -36,6 +36,11 @@ use App\Support\Insights\Strategy\Entry\EntryDesk;
 use App\Support\Insights\Strategy\Entry\Questions;
 use App\Support\Insights\Strategy\Worth\WorthDesk;
 use App\Support\Insights\Strategy\Flow\Stages;
+use App\Support\Finance\Closing\Closings;
+use App\Support\Metrics\Books\Kinds\GivenKinds;
+use App\Support\Metrics\Books\Tax\RecordedTax;
+use App\Support\Metrics\Books\Kinds\KindTotals;
+use App\Support\Metrics\Commerce\OrderMargins;
 use App\Support\Metrics\Planning\Basis;
 use App\Support\Metrics\Planning\BudgetPlan;
 use App\Support\Metrics\Planning\CashFloor;
@@ -68,7 +73,7 @@ final class PremierWorld
         $last = (int) DB::table('audits')->max('id');
         $w->co = Company::findOrFail($ids['companies'][0]);
         $co = (string) $w->co->id;
-        foreach ([MirrorScope::FEATURE, PlanAccess::FEATURE, Judge::FEATURE, DutyBook::FEATURE, PlanBook::FEATURE, SalesWatch::FEATURE, BooksWatch::FEATURE, FactScope::FEATURE, 'planning.budgets', 'planning.forecast', SectionAccess::MARKET, SectionAccess::PRESENCE, SectionAccess::VALUE] as $f) CompanyFeatures::set($owner, $f, $co, true, 'مسح');
+        foreach ([MirrorScope::FEATURE, BooksAudit::FEATURE, ChangeCatalogue::FEATURE, GivenKinds::FEATURE, OrderMargins::FEATURE, Closings::FEATURE, RecordedTax::FEATURE, PlanAccess::FEATURE, Judge::FEATURE, DutyBook::FEATURE, PlanBook::FEATURE, SalesWatch::FEATURE, BooksWatch::FEATURE, FactScope::FEATURE, 'planning.budgets', 'planning.forecast', SectionAccess::MARKET, SectionAccess::PRESENCE, SectionAccess::VALUE] as $f) CompanyFeatures::set($owner, $f, $co, true, 'مسح');
 
         // المرآة
         $w->src = $w->source($w->co, 'KWD');
@@ -81,6 +86,12 @@ final class PremierWorld
         foreach (['2026-05-02', '2026-06-12', '2026-07-22', '2026-08-20'] as $d) $w->order($d, [[11, '5000', ['quantity' => '45', 'unit_cost' => '61']]]);
         $w->invoice('2026-08-20', '5000', [[11, '5000']]);
         $w->payment('2026-08-22', '1000');
+        $w->entry('2026-05-02', [[4, '0', '20'], [2, '20', '0']], ['state' => 'draft', 'move_name' => 'مسودة قديمة']);
+        // فاتورةٌ ضريبتُها 83 وفي قيدها 89، ومثلُها فرقٌ في مطابقة أودو
+        $w->account(70, '2300', 'ضريبة مستحقّة', 'liability_current');
+        $w->invoice('2026-08-21', '5000', [[11, '5000']], ['odoo_id' => 990001, 'amount_tax' => '83', 'amount_total' => '5083']);
+        $w->entry('2026-08-21', [[70, '0', '89', ['tax_odoo_id' => 1, 'tax_name' => 'ضريبة', 'tax_group_odoo_id' => 1, 'tax_group_name' => 'أساسية']], [2, '89', '0']], ['move_odoo_id' => 990001, 'move_type' => 'out_invoice']);
+        $w->partner(8, 'شركةُ التوريد');
         CashFloor::set($owner, $co, '700');
         BudgetPlan::save($owner, $co, Basis::SALES, '2026-01', 'KWD', array_fill_keys(BudgetPlan::months('2026-01'), ['amount' => '900']), null, '');
 
@@ -180,13 +191,13 @@ final class PremierWorld
         [$src, $connection] = [$odoo->id, $odoo->connection_id];
         $span = 'from=2026-08-01&to=2026-08-31';
         $say = fn (string $u, array $of) => array_map(fn ($x) => sprintf($u, $x), $of);
-        $sheets = array_keys(\App\Support\Insights\Books\BooksScreen::STATEMENTS);
+        $sheets = [...array_keys(\App\Support\Insights\Books\BooksScreen::STATEMENTS), ...array_keys(KindTotals::SHEETS), RecordedTax::SHEET];
         $sides = array_keys(\App\Support\Metrics\Books\Aging::SIDES);
         $metrics = [\App\Support\Metrics\MetricRegistry::CONFIRMED];
         $m = '/api/mobile/v1/ops';
         $duties = ['obligations', 'compliance', 'licenses', 'files', 'contracts', 'policies', 'issues'];
         $records = array_merge(...array_map(fn ($k) => isset($ids[$k]) ? array_map(fn ($id) => "$m/compliance/$k/$id", $ids[$k]) : [], array_unique([...array_keys(DutyBook::SOURCES), ...$duties])));
-        $runs = ['profit', 'balance', 'trial', 'cashflow', 'receivable', 'payable', 'receipts', 'cash', 'sales_confirmed', 'sales_invoiced', 'classes', 'customers', 'lapsed', 'stock'];
+        $runs = ['profit', RecordedTax::SHEET, 'order_margin', ...array_keys(KindTotals::SHEETS), 'balance', 'trial', 'cashflow', 'receivable', 'payable', 'receipts', 'cash', 'sales_confirmed', 'sales_invoiced', 'classes', 'customers', 'lapsed', 'stock'];
 
         return [
             'companysales.index' => ["/company-sales?$c"], 'companysales.classes' => ["/company-sales/classes?$c"],

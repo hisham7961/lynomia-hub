@@ -47,7 +47,7 @@ final class SourceMonths
         foreach (self::FIGURES as $key => [$label, $measure]) {
             $area = self::area($measure);
             $on[$area] ??= ($area === '' ? MirrorScope::hubCompanies($u, $only) : MirrorScope::areaCompanies($area, $u, $only)) !== [];
-            if ($on[$area] && ($measure !== 'payments' || Books::seesCash($u))) $out[$key] = $label;
+            if ($on[$area] && ($measure !== 'payments' || Books::seesCash($u)) && ($key !== 'sales_tax' || Books::seesTax($u))) $out[$key] = $label;
         }
 
         return $out;

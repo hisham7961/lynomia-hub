@@ -24,7 +24,7 @@
             @php $u = \App\Support\Insights\Books\BooksScreen::linesUrl($f['company'], $l['open']); @endphp
             <tr class="{{ $l['level'] }} {{ in_array($l['key'], ['net', 'total:claims', 'closing'], true) || ($sorts && str_starts_with($l['key'], 'total:')) ? 'grand' : '' }}"><th scope="row">@if ($l['code'])<span class="mono">{{ $l['code'] }}</span> @endif @if ($u)<a href="{{ $u }}">{{ $l['label'] }}</a>@else{{ $l['label'] }}@endif
                 @if ($l['note'])<small>{{ $l['note'] }}</small>@endif</th>
-                @foreach (array_keys($s['columns']) as $c)<td class="mono"><bdi dir="ltr">{{ $money($l['amounts'][$c] ?? null) }}</bdi></td>@endforeach @if ($drawn)<td class="draw" aria-hidden="true"><svg focusable="false"><rect class="{{ str_starts_with((string) ($l['amounts']['amount'] ?? ''), '-') ? 'neg' : '' }}" width="{{ $drawn[$i] ?? 0 }}%" height="100%" rx="3"/></svg></td>@endif</tr>
+                @foreach (array_keys($s['columns']) as $c)<td class="mono">@if ($l['amounts'] !== [])<bdi dir="ltr">{{ $money($l['amounts'][$c] ?? null) }}</bdi>@endif</td>@endforeach @if ($drawn)<td class="draw" aria-hidden="true"><svg focusable="false"><rect class="{{ str_starts_with((string) ($l['amounts']['amount'] ?? ''), '-') ? 'neg' : '' }}" width="{{ $drawn[$i] ?? 0 }}%" height="100%" rx="3"/></svg></td>@endif</tr>
             @endif
         @endforeach</tbody></table></div>
     @endif

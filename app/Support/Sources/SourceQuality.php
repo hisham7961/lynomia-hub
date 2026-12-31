@@ -73,7 +73,7 @@ final class SourceQuality
                 continue;
             }
             $f = MirrorFreshness::for($sources, $group);
-            $check = array_map(fn (string $m) => ['measure' => $m, 'label' => SourceCheck::label($m), 'now' => isset(SourceCheck::AS_NOW[$m])] + self::check($sources, $m, $m !== 'payments' || Books::seesCash($u)), $measures);
+            $check = array_map(fn (string $m) => ['measure' => $m, 'label' => SourceCheck::label($m), 'now' => isset(SourceCheck::AS_NOW[$m])] + self::check($sources, $m, $m !== 'payments' || Books::seesCash($u), Books::seesTax($u)), $measures);
             [$tone, $state] = match (true) {
                 $f['absent'] !== [] => ['g', 'غيرُ مثبّتٍ في المصدر'],
                 $f['state'] === 'never' => ['wn', 'أوّلُ استيرادٍ لم يكتمل'],
@@ -110,9 +110,10 @@ final class SourceQuality
     /**
      * @param  Collection<int, OdooCompany>  $sources
      * @param  bool  $amounts  false = المبالغُ محجوبةٌ عن هذا القارئ، ويبقى العددُ والحال
+     * @param  bool  $taxes  false = مبلغُ الضريبة وحدَه محجوب
      * @return array{done: bool, differs: int, moved: int, agrees: int, failed: int, from: ?string, to: ?string, at: ?\Carbon\CarbonImmutable, amounts: bool, months: list<array{month: ?string, words: string, reason: ?string, totals: array<int, array{key: string, source: string, mirror: string}>}>}
      */
-    private static function check(Collection $sources, string $measure, bool $amounts): array
+    private static function check(Collection $sources, string $measure, bool $amounts, bool $taxes): array
     {
         $rows = OdooCheck::query()->whereIn('odoo_company_id', $sources->pluck('id')->all())->where('measure', $measure)->get()->sortBy([['from_day', 'desc'], ['id', 'asc']]);
         $n = $rows->countBy('status');
@@ -123,6 +124,6 @@ final class SourceQuality
             'at' => $rows->isEmpty() ? null : \Carbon\CarbonImmutable::parse((string) $rows->max('checked_at'), (string) config('app.timezone')), 'amounts' => $amounts,
             'months' => $rows->where('status', 'differs')->take(12)->map(fn ($r) => ['month' => $month($r->from_day), 'words' => SourceCheck::words((int) $r->missing, (int) $r->extra, (int) $r->changed), 'reason' => $r->reason,
                 'totals' => $amounts ? array_map(fn (array $t) => ['source' => SourceMonths::written($t['source'], strtok($t['key'], '|')), 'mirror' => SourceMonths::written($t['mirror'], strtok($t['key'], '|'))] + $t,
-                    array_values(array_filter($r->totals ?? [], fn (array $t) => ! SourceCheck::close($t['source'], $t['mirror'])))) : []])->values()->all()];
+                    array_values(array_filter($r->totals ?? [], fn (array $t) => ! SourceCheck::close($t['source'], $t['mirror']) && ($taxes || ! str_ends_with($t['key'], '|amount_tax'))))) : []])->values()->all()];
     }
 }

@@ -195,7 +195,12 @@ final class MirrorMapper
             ...$this->amounts($r, ['debit', 'credit']),
             'document_currency' => OdooValue::currency($r['currency_id'] ?? null),
             'document_amount' => OdooValue::decimal($r['amount_currency'] ?? null),
-        ];
+        ] + (hub_has_col('odoo_ledger_lines', 'tax_odoo_id') ? [
+            'tax_odoo_id' => OdooValue::id($r['tax_line_id'] ?? null),
+            'tax_name' => OdooValue::string($r['tax_line_id'] ?? null),
+            'tax_group_odoo_id' => OdooValue::id($r['tax_group_id'] ?? null),
+            'tax_group_name' => OdooValue::string($r['tax_group_id'] ?? null),
+        ] : []);
     }
 
     private function reconcile(array $r): array

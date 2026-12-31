@@ -70,7 +70,7 @@ final class FindingDocument
         $money = fn (string $label, $v) => AuditScope::money($label, (string) $v, $i->currency_code);
 
         return ['name' => (string) ($i->name ?: '—'), 'head' => [AuditScope::fact('صنفُها', EntryChecks::type($i->move_type)), AuditScope::fact('تاريخُ الفاتورة', $i->invoice_day, 'day'), AuditScope::fact('تستحقّ', $i->due_day, 'day'),
-            AuditScope::fact('حالُ السداد في أودو', DocumentChecks::PAYMENT[$i->payment_state] ?? $i->payment_state), $money('ما قبل الضريبة', $i->amount_untaxed), $money('الضريبة', $i->amount_tax), $money('الإجماليّ', $i->amount_total), $money('المتبقّي', $i->amount_residual)],
+            AuditScope::fact('حالُ السداد في أودو', DocumentChecks::PAYMENT[$i->payment_state] ?? $i->payment_state), $money('ما قبل الضريبة', $i->amount_untaxed), ...($b->taxes ? [$money('الضريبة', $i->amount_tax)] : []), $money('الإجماليّ', $i->amount_total), $money('المتبقّي', $i->amount_residual)],
             'items' => $lines->map(fn ($l) => ['name' => (string) ($l->product ?: ($l->name ?: '—')), 'quantity' => AuditScope::plain($l->quantity), 'amount' => AuditScope::plain($l->price_subtotal), 'currency' => (string) $i->currency_code])->all(),
             'entry' => ($e = self::entry($b, $s, $move))['entry'] ?? [], 'withheld' => $e['withheld'] ?? false];
     }

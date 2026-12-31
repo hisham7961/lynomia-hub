@@ -31,6 +31,8 @@ final class Statements
             'balance' => self::balance($b, $range->to()),
             'trial' => self::trial($b, $range),
             'cashflow' => self::cashFlow($b, $range),
+            'expense_kinds', 'income_kinds' => Kinds\KindTotals::of($b, $kind, $range, $mode),
+            Tax\RecordedTax::SHEET => Tax\RecordedTax::of($b, $range),
             default => throw new \InvalidArgumentException("قائمةٌ غيرُ معروفة: {$kind}"),
         };
     }

@@ -7,6 +7,9 @@ use App\Support\Insights\Books\BooksScreen;
 use App\Support\Insights\Commerce\StockScreen;
 use App\Support\Insights\Sales\SalesScreen;
 use App\Support\Metrics\Books\Books;
+use App\Support\Metrics\Books\Tax\RecordedTax;
+use App\Support\Metrics\Books\Kinds\GivenKinds;
+use App\Support\Metrics\Commerce\OrderMargins;
 use App\Support\Metrics\Commerce\PerRequest;
 use App\Support\Sources\MirrorScope;
 
@@ -49,6 +52,9 @@ final class ReportCatalogue
         $money = ['company', 'period', 'compare'];
         $list = [
             new ReportDefinition('profit', 'قائمة الدخل', 'كم ربحنا في الدفاتر، وما الذي أكل الإيراد؟', 'دفاترُ أودو المرحّلة', 'money', 'companybooks.statement', 'books', $money, 'entries', ['ربح', 'خسارة', 'دخل', 'أرباح وخسائر', 'إيراد', 'مصروفات', 'profit', 'income statement', 'p&l']),
+            new ReportDefinition('expense_kinds', 'المصروفات بأنواعها', 'فيمَ صُرف المال، وكم منه لم يُصنَّف؟', 'دفاترُ أودو المرحّلة وتصنيفُ حساباتها', 'money', 'companybooks.statement', 'books', $money, 'entries', ['مصروفات', 'أنواع', 'تصنيف', 'إيجار', 'رواتب', 'تسويق', 'expenses by kind', 'expense category'], feature: GivenKinds::FEATURE),
+            new ReportDefinition('income_kinds', 'الإيرادات بأنواعها', 'ممَّ جاء الإيراد، وكم منه لم يُصنَّف؟', 'دفاترُ أودو المرحّلة وتصنيفُ حساباتها', 'money', 'companybooks.statement', 'books', $money, 'entries', ['إيرادات', 'أنواع', 'تصنيف', 'خدمات', 'اشتراكات', 'revenue by kind'], feature: GivenKinds::FEATURE),
+            new ReportDefinition(RecordedTax::SHEET, 'الضريبة المسجَّلة', 'كم ضريبةً سُجّلت في الدفاتر، ولأيِّ مجموعة؟', 'سطورُ الضريبة المرحّلة في دفتر أودو', 'money', 'companybooks.statement', 'books', ['company', 'period'], 'entries', ['ضريبة', 'ضرائب', 'القيمة المضافة', 'مجموعات الضريبة', 'vat', 'tax'], feature: RecordedTax::FEATURE),
             new ReportDefinition('balance', 'الميزانية العموميّة', 'ما للشركة وما عليها في نهاية يوم؟', 'دفاترُ أودو المرحّلة', 'money', 'companybooks.statement', 'books', ['company', 'period'], 'entries', ['ميزانية', 'أصول', 'التزامات', 'حقوق الملكية', 'balance sheet'], cash: true, atDay: true),
             new ReportDefinition('trial', 'ميزان المراجعة', 'ما رصيدُ كلِّ حسابٍ وما تحرّك فيه؟', 'دفاترُ أودو المرحّلة', 'money', 'companybooks.statement', 'books', ['company', 'period'], 'entries', ['ميزان', 'حسابات', 'مدين', 'دائن', 'trial balance'], cash: true),
             new ReportDefinition('cashflow', 'حركة النقد', 'ما الذي زاد النقدَ وما الذي نقّصه؟', 'دفاترُ أودو المرحّلة', 'money', 'companybooks.statement', 'books', ['company', 'period'], 'entries', ['تدفقات نقدية', 'سيولة', 'نقد', 'cash flow'], cash: true),
@@ -191,6 +197,9 @@ final class ReportCatalogue
     /** ما يكشف رصيدَ البنوك أو التكلفةَ أو أسماءَ العملاء لا يُعرض على من حُجبا عنه */
     private static function shows(User $u, ReportDefinition $d): bool
     {
+        if ($d->feature === RecordedTax::FEATURE && ! Books::seesTax($u)) return false;
+        if ($d->feature === OrderMargins::FEATURE && OrderMargins::denied($u) !== null) return false;
+
         return (! $d->cash || Books::seesCash($u)) && (! $d->names || MirrorScope::seesCustomers($u));
     }
 

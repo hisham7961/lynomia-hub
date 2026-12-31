@@ -12,6 +12,7 @@ use App\Support\Metrics\Books\Kinds\GivenKinds;
 use App\Support\Metrics\Books\Kinds\KindList;
 use App\Support\Metrics\Books\Receipts;
 use App\Support\Metrics\Books\Statements;
+use App\Support\Metrics\Books\Tax\RecordedTax;
 use App\Support\Metrics\DateRange;
 use App\Support\Sources\MirrorScope;
 
@@ -103,7 +104,18 @@ final class BooksScreen
     /** القوائمُ التي تُفتح لهذا القارئ: ما يكشف رصيدَ البنوك لا يُعرض رابطُه على من حُجب عنه @return array<string, array{0: string, 1: string}> */
     public static function statements(Books $b): array
     {
-        return $b->cash ? self::STATEMENTS : array_intersect_key(self::STATEMENTS, ['profit' => 1]);
+        $all = $b->cash ? self::STATEMENTS : array_intersect_key(self::STATEMENTS, ['profit' => 1]);
+        foreach (GivenKinds::on($b->companyId) ? self::BY_KIND : [] as $sheet => $side) $all[$sheet] = [KindList::SIDES[$side][1], KindList::SIDES[$side][2]];
+
+        if (RecordedTax::on($b)) $all[RecordedTax::SHEET] = ['الضريبة المسجَّلة', 'كم ضريبةً سُجّلت في الدفاتر، ولأيِّ مجموعة'];
+
+        return $all;
+    }
+
+    /** اسمُ قائمةٍ وسؤالُها إن كانت من قوائم هذه الشركة. وما يحجبه رصيدُ البنوك يُسمّى ويقول سببَه @return array{0: string, 1: string}|null */
+    public static function named(Books $b, string $sheet): ?array
+    {
+        return self::STATEMENTS[$sheet] ?? self::statements($b)[$sheet] ?? null;
     }
 
     /** رابطُ السطور خلف سطرٍ من قائمة @param array<string, string>|null $open */
