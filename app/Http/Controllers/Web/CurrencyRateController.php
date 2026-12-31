@@ -81,6 +81,10 @@ class CurrencyRateController extends Controller
 
         // **تصحيحُ السعرِ تحديثٌ لا صفٌّ ثانٍ يتنازعه** — ولو كُتب الزوجُ باسمه الآخر (`USD` و«دولار»)
         $exists = Currency::ruling($key['from_cur'], $key['to_cur'], $asOf);
+        // وعكسُ زوجٍ مسجَّلٍ ليومه سعرٌ ثانٍ له، كما في الملفّ
+        if ($exists === null && ($back = Currency::ruling($key['to_cur'], $key['from_cur'], $asOf)) !== null) {
+            return back()->withInput()->with('err', "سعرُ {$key['to_cur']} ← {$key['from_cur']} ليوم {$asOf} مسجَّلٌ من قبل. صحّحه، ولا تكتب عكسَه: سعران لزوجٍ واحدٍ في يومٍ لا يجتمعان.");
+        }
         if ($exists) {
             DB::table('currency_rates')->where('id', $exists->id)->update([
                 'rate' => $d['rate'], 'note' => $d['note'] ?? null,

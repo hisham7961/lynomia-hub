@@ -29,8 +29,21 @@ final class DocumentChecks
     public const TAX = 'الضريبة';
     public const TOTAL = 'الإجماليّ';
     public const REST = 'المتبقّي';
-    /** ما يُحجب بحجب حقل الضريبة: هي وما تُعرف منه بالطرح */
-    public const BY_TAX = [self::TAX, self::TOTAL, self::REST];
+    /** مبالغُ المستند التي لا تُعرف منها الضريبة. وما عداها يُحجب بحجب حقلها: يُطرح منه ما قبلها فتُعرف */
+    private const UNTAXED = ['ما قبل الضريبة', 'مجموعُ البنود'];
+    private const UNTAXED_AMOUNT = ['parts_differ', 'lines_differ', 'two_months'];
+
+    /** مبلغُ الملاحظة لمن حُجبت عنه الضريبة */
+    public static function amountTells(object $f): bool
+    {
+        return $f->kind === 'document' && ! in_array($f->found_as, self::UNTAXED_AMOUNT, true);
+    }
+
+    /** @param array<string, mixed> $fact */
+    public static function factTells(object $f, array $fact): bool
+    {
+        return in_array($fact['label'] ?? null, [self::TAX, self::TOTAL, self::REST], true) || ($f->kind === 'document' && ($fact['type'] ?? null) === 'money' && ! in_array($fact['label'] ?? null, self::UNTAXED, true));
+    }
 
     public static function totals(AuditScope $a): AuditAnswer
     {

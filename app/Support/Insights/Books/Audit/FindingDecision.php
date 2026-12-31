@@ -24,6 +24,12 @@ final class FindingDecision
 {
     public const AUDIT_DECIDED = 'قرار في ملاحظة دفاتر';
 
+    /** ما رآه من حُجبت عنه الضريبة: في حال المستند متبقّيه، فتُعرف منه */
+    public static function sum(string $state): string
+    {
+        return hash('sha256', $state);
+    }
+
     /** القرارُ ⇒ [كما يُعرض بعده، ما يعنيه لمن يختاره] */
     public const WHAT = [
         'fine' => ['السجلُّ صحيح', 'راجعتُه ولا خطأ فيه.'],
@@ -83,7 +89,7 @@ final class FindingDecision
             $f = DB::table('books_findings')->where('id', $id)->lockForUpdate()->first();
             if ($f === null) return $no('missing', 'لا ملاحظةَ بهذا الرابط ضمن ما تراه');
             if (($why = self::why($u, $one['books'], $f)) !== null) return $no('forbidden', $why);
-            if ((string) ($in['seen'] ?? '') !== $f->state) return $no('changed', 'تبدّل السجلُّ منذ فتحتَ الصفحة. اقرأه من جديدٍ ثم قرّر.');
+            if (! in_array((string) ($in['seen'] ?? ''), [$f->state, self::sum($f->state)], true)) return $no('changed', 'تبدّل السجلُّ منذ فتحتَ الصفحة. اقرأه من جديدٍ ثم قرّر.');
             $c = AuditCatalogue::of($f->check_key);
             $task = null;
             if ($what === 'task') {
