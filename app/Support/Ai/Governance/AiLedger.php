@@ -245,7 +245,7 @@ final class AiLedger
                 // تسويةٌ سبقتنا بين القراءةِ والإفراج؟ الصفُّ لها، ولا يُفرَج عن حجزٍ التُزم
                 $won = AiUsageEvent::query()->whereKey($e->id)->where('status', 'reserved')->whereNull('settled_at')
                     ->update(['status' => 'expired', 'settled_at' => now()]) === 1;
-                if ($won) AiBudgets::releaseAll(self::holdsOf($e));
+                if ($won && ($holds = self::holdsOf($e)) !== []) AiUsageEvent::query()->whereKey($e->id)->update(['holds' => json_encode(AiBudgets::expire($holds))]);
 
                 return $won;
             });

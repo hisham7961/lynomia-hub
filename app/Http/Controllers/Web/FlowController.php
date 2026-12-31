@@ -226,6 +226,8 @@ class FlowController extends Controller
             'def'    => $def,
             'users'  => self::notifyTargets(),
             'digital' => \App\Support\Ai\Workforce\Heard::choices(auth()->user()),
+            'digitalSlot' => \App\Support\Ai\Workforce\Heard::slot(auth()->user(), $flow),
+            'digitalRest' => \App\Support\Ai\Workforce\Heard::rest(auth()->user(), $flow),
         ]);
     }
 
@@ -235,6 +237,14 @@ class FlowController extends Controller
         $flow = Flow::findOrFail($id);
         $d = $this->validated($r);
         $actions = $this->collectActions($r);
+        // عملُ الموظف الرقمي لا يُحذف إلا ممّن رآه في النموذج: ما لا خانةَ له يبقى ما لم يُطلب حذفُه، وما له خانةٌ يبقى إن لم تُعرض
+        $rest = $r->boolean('a_digital_drop') ? [] : \App\Support\Ai\Workforce\Heard::rest($r->user(), $flow);
+        $slot = $r->boolean('a_digital') || $r->boolean('a_digital_shown') ? null : \App\Support\Ai\Workforce\Heard::slot($r->user(), $flow);
+        $kept = array_values(array_filter([$slot, ...array_column($rest, 'act')]));
+        // وحدثٌ آخرُ عملٌ آخر: يبدؤه حقُّ من غيّره
+        if ($d['m'] !== $flow->module || $d['event'] !== $flow->event) $kept = array_map(fn (array $a) => ['by' => (string) $r->user()->id] + $a, $kept);
+        $off = array_values(array_filter(array_column($rest, 'why')))[0] ?? null;
+        $actions = [...$actions, ...$kept];
         if (! $actions) return back()->withErrors(['actions' => 'فعّل إجراءً واحداً على الأقل'])->withInput();
 
         $flow->update([
@@ -248,7 +258,7 @@ class FlowController extends Controller
         hub_audit('تعديل مسار', 'autos', $flow->id, $flow->name);
 
         return redirect()->route('flows.index', ['m' => $flow->module])
-            ->with('ok', '✏️ حُفظ تعديل المسار — عدّاد تشغيلاته وتاريخه كما هما');
+            ->with('ok', '✏️ حُفظ تعديل المسار — عدّاد تشغيلاته وتاريخه كما هما' . ($kept === [] ? '' : '. وبقي عمل الموظف الرقمي فيه كما كان' . ($off === null ? '' : '، ولا يعمل الآن: ' . $off)));
     }
 
     /** استنساخ مسار: أسرع طريق لبناء متغيّرٍ منه — يولد معطّلاً حتى تراجعه */

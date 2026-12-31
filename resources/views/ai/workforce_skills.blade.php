@@ -17,7 +17,7 @@
         @unless ($s['used_by'])<p class="tk-hint">لا يعمل بها أحد ممن تراهم.</p>@endunless
         @if ($s['used'])<p class="tk-hint">قُرئ بها {{ \App\Support\Platform\Counted::of($s['used'], 'time') }} في 30 يوماً@if ($s['empty'])، منها {{ \App\Support\Platform\Counted::of($s['empty'], 'time') }} بلا نتيجة@endif، آخرها <span class="mono ltr">{{ $s['last'] }}</span></p>@endif
         @if ($s['stopped'])<p class="wf-warn">أوقفها {{ $s['stopped']['by'] ?? 'غير معروف' }} في <span class="mono ltr">{{ substr((string) $s['stopped']['at'], 0, 10) }}</span>: {{ $s['stopped']['why'] }}</p>@endif
-        @if ($decides)<form method="POST" action="{{ route($s['stopped'] ? 'ai.workforce.skills.lift' : 'ai.workforce.skills.stop', [$co, $s['key']]) }}">@csrf
+        @if ($decides)<form method="POST" action="{{ $s['stopped'] ? route('ai.workforce.skills.lift', [$co, $s['key']]) : route('ai.workforce.skills.stop', [$co, $s['key']]) }}">@csrf
             <div class="row"><label>{{ $s['stopped'] ? 'سبب إعادتها' : 'سبب الإيقاف' }}<input class="inp" name="why" required maxlength="300"></label></div>
             <div><button class="btn sm {{ $s['stopped'] ? '' : 'danger' }}">{{ $s['stopped'] ? 'أعدها' : 'أوقفها في ' . $companies[$co] }}</button></div></form>@endif
     </details>

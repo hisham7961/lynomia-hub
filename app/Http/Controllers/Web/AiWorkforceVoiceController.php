@@ -33,6 +33,7 @@ class AiWorkforceVoiceController extends Controller
     public function ask(Request $r, string $module, string $record)
     {
         $u = $this->user();
+        abort_unless(hub_can($u, 'tasks', 'a'), 403, 'لا تملك إنشاء المهام مباشرة');   // الحقُّ قبل البحث: السؤالُ مهمّةٌ تُنشأ
         $row = Voices::record($u, $module, $record);
         abort_if($row === null, 404);
         $res = Voices::ask($u, $module, $row, $r->only(['employees', 'cap', 'question', 'project']));
@@ -43,6 +44,7 @@ class AiWorkforceVoiceController extends Controller
     public function adopt(Request $r, string $voice)
     {
         $u = $this->user();
+        abort_unless(hub_can($u, 'meetings', 'e') && hub_can($u, 'decisions', 'a'), 403, 'يقرّه من يعدّل الاجتماعات وينشئ القرارات');
         $v = Voices::ready() ? AiVoice::query()->find($voice) : null;
         abort_if($v === null || Voices::record($u, $v->module, $v->record_id) === null, 404);
 
@@ -57,11 +59,19 @@ class AiWorkforceVoiceController extends Controller
         return $d;
     }
 
-    public function mandate(Request $r, string $deployment)
+    /** الحقُّ قبل البحث: من لا يكتب تفويضاً لا يعرف من الردّ أن المعرّف صحيح */
+    private function writer(): User
     {
         $u = $this->user();
+        abort_if(($no = Mandates::mayNotWrite($u)) !== null, 403, (string) $no);
+
+        return $u;
+    }
+
+    public function mandate(Request $r, string $deployment)
+    {
+        $u = $this->writer();
         $d = $this->employee($u, $deployment);
-        if (($no = Mandates::mayNotWrite($u)) !== null) return $this->said(['ok' => false, 'why' => $no], '');
         if ($resp = hub_require_stepup()) return $resp;
 
         return $this->said(Mandates::write($u, $d, $r->only(['goal', 'until', 'rounds', 'version'])), 'كُتب التفويض، ويعمل به من الآن.');
@@ -69,7 +79,7 @@ class AiWorkforceVoiceController extends Controller
 
     public function withdraw(Request $r, string $deployment)
     {
-        $u = $this->user();
+        $u = $this->writer();
 
         return $this->said(Mandates::withdraw($u, $this->employee($u, $deployment), is_string($r->input('why')) ? $r->input('why') : ''), 'سُحب التفويض. لا يعمل من الآن.');
     }

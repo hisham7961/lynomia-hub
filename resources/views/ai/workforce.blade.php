@@ -54,12 +54,12 @@
 @include('ai.workforce._offices')
 
 @if ($month && $month['rows'])
-<details class="tk-more wf-more"><summary>الكلفة هذا الشهر: {{ \App\Support\Ai\Workforce\Money::say($month['total']['spent']) }}</summary>
+<details class="tk-more wf-more"><summary>الكلفة هذا الشهر: {{ \App\Support\Ai\Workforce\Money::tell($month['total']['spent'], $month['total']['unknown']) }}</summary>
     <table class="tbl"><thead><tr><th>الموظف الرقمي</th><th>الكلفة</th><th>النداءات</th></tr></thead><tbody>
     @foreach ($month['rows'] as $m)<tr><td>@if ($m['id'])<a href="{{ route('ai.workforce.show', $m['id']) }}">{{ $m['name'] }}</a>@else{{ $m['name'] }}@endif</td>
-        <td>{{ \App\Support\Ai\Workforce\Money::say($m['spent']) }}@if ($m['unknown']) <small>ومعها {{ \App\Support\Platform\Counted::of($m['unknown'], 'call') }} بكلفة غير معلومة</small>@endif</td><td>{{ $m['calls'] }}</td></tr>@endforeach</tbody>
-        <tfoot><tr><th>المجموع</th><td>{{ \App\Support\Ai\Workforce\Money::say($month['total']['spent']) }}</td><td>{{ $month['total']['calls'] }}</td></tr></tfoot></table>
-    @if ($month['offices'])<p>حسب المكتب: @foreach ($month['offices'] as $m){{ $m['name'] }} {{ \App\Support\Ai\Workforce\Money::say($m['spent']) }}@unless ($loop->last)، @endunless @endforeach</p>@endif</details>
+        <td>{{ \App\Support\Ai\Workforce\Money::tell($m['spent'], $m['unknown']) }}</td><td>{{ $m['calls'] }}</td></tr>@endforeach</tbody>
+        <tfoot><tr><th>المجموع</th><td>{{ \App\Support\Ai\Workforce\Money::tell($month['total']['spent'], $month['total']['unknown']) }}</td><td>{{ $month['total']['calls'] }}</td></tr></tfoot></table>
+    @if ($month['offices'])<p>حسب المكتب: @foreach ($month['offices'] as $m){{ $m['name'] }} {{ \App\Support\Ai\Workforce\Money::tell($m['spent'], $m['unknown']) }}@unless ($loop->last)، @endunless @endforeach</p>@endif</details>
 @endif
 
 @if ($companies)

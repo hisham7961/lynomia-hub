@@ -57,6 +57,45 @@ final class Heard
         return str_contains($text, '{') ? 'المطلوب من الموظف الرقمي يُكتب بلا قوالب: قيم السجل لا تُنسخ إلى المهمة' : null;
     }
 
+    /** أعمالُ الموظفين الرقميين في المسار: ما يُعدَّل في خانته، وهو أوّلُ من يُختار @return array<string, mixed>|null */
+    public static function slot(User $u, Flow $f): ?array
+    {
+        $may = self::choices($u);
+
+        foreach ((array) $f->actions as $a) {
+            if (is_array($a) && ($a['type'] ?? null) === self::ACTION && isset($may[(string) ($a['deployment'] ?? '')])) return $a;
+        }
+
+        return null;
+    }
+
+    /**
+     * وما سواه محفوظٌ لا خانةَ له: يُعرض ولا يُحذف بحفظ غيره. ومن لا يُختار الآن معه سببُه (`why`)
+     *
+     * @return list<array{name:?string, text:string, why:?string, act:array<string, mixed>}>
+     */
+    public static function rest(User $u, Flow $f): array
+    {
+        $slot = self::slot($u, $f);
+        $may = self::choices($u);
+        $out = [];
+        foreach ((array) $f->actions as $a) {
+            if (! is_array($a) || ($a['type'] ?? null) !== self::ACTION) continue;
+            if ($slot !== null && $a === $slot) { $slot = null; continue; }
+            $id = (string) ($a['deployment'] ?? '');
+            $d = Staff::find($u, $id);
+            $out[] = ['name' => $d?->name, 'text' => (string) ($a['text'] ?? ''), 'act' => $a, 'why' => match (true) {
+                isset($may[$id]) => null,
+                $d === null => 'الموظف الرقمي لم يعد موجوداً فيما تراه',
+                $d->state !== 'active' => 'الموظف الرقمي لا يعمل',
+                (int) $d->version?->level < Acts::LEVELS[Acts::OWN_ROUND] => 'مستواه لا يبدأ عملاً بنفسه',
+                default => 'لا تدير الموظفين الرقميين في شركته',
+            }];
+        }
+
+        return $out;
+    }
+
     /** يُنادى من المسار: السماعُ وحدَه، والعملُ في دورة العامل. وما لا يُسمع له يظهر تعثّراً في سجلّ المسار */
     public static function hear(string $deployment, ?string $author): void
     {

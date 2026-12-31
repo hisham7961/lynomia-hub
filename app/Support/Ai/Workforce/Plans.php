@@ -160,6 +160,7 @@ final class Plans
             $p->model_asked_at !== null => 'سُئل عنه نموذج من قبل. اختر الكتيّب بنفسك',
             ! AskPolicy::canAsk($u) => 'استعمال الذكاء خارج صلاحيتك. اختر الكتيّب بنفسك',
             ! isset(self::companies($u)[$p->company_id]) => 'لا موظف رقمي تُسند إليه عملاً في هذه الشركة',
+            HoldBook::on($p->company_id) !== null => 'عمل الموظفين الرقميين موقوف الآن. اختر الكتيّب بنفسك',
             default => Judge::modelWhyNot(),
         };
     }
@@ -179,8 +180,10 @@ final class Plans
         $system = 'تختار لطلبٍ كتبه موظفٌ كتيّبَ العمل الذي يناسبه. لا تُجب عن الطلب ولا تكتب شيئاً غير المفتاح. الكتيّبات:' . "\n"
             . implode("\n", array_map(fn (string $k) => "- {$k}: " . $may[$k] . '. ' . Playbooks::all()[$k]['for'], array_keys($may))) . "\n" . 'الشكل: {"playbook":["المفتاح"]}، وإن لم يناسبه واحدٌ منها {"playbook":[]}.';
         $gc = GovernedCompletion::open($profile, ['request_id' => $p->id, 'company_id' => (string) $p->company_id] + $auth['gov'], ['feature' => AiPurposes::WORKFORCE, 'max_calls' => 1, 'max_output' => self::MODEL_OUTPUT])
-            ->forCompany((string) $p->company_id)->carrying(Sensitivity::of('tasks', 'title', 'description'));
+            ->forCompany((string) $p->company_id)->carrying(Sensitivity::of('tasks', 'title', 'desc'));
         $res = AuditorAi::ask($gc, $system, [$p->request], 'playbook', self::MAX_REQUEST);
+        // لم يُرسل شيء (إيقافٌ أو سقفٌ سبقه، أو لم يُفتح اتصال)؟ يبقى السؤالُ له
+        if (! $res['ok'] && ! Money::called($p->id)) AiPlan::query()->whereKey($p->id)->update(['model_asked_at' => null]);
         if (! $res['ok']) return ['ok' => false, 'why' => 'لم يُجب النموذج. اختر الكتيّب بنفسك'];
         $key = $res['json']['playbook'][0] ?? null;
         if (count($res['json']['playbook']) !== 1 || ! is_string($key) || ! isset($may[$key])) return ['ok' => false, 'why' => 'لم يجد النموذج كتيّباً يناسبه. اختر بنفسك'];

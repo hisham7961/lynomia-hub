@@ -63,6 +63,16 @@ final class Offices
         return $q->oldest('name')->oldest('id')->get()->filter(fn (AiOffice $o) => Acting::inCompany($u, (string) $o->company_id))->values();
     }
 
+    /** ما يراه من هذه المكاتب ولو أُغلق: سقفُ المغلق يبقى له من يعطّله @param list<string> $ids @return list<string> */
+    public static function known(User $u, array $ids): array
+    {
+        if (! self::ready() || hub_is_client($u)) return [];
+        $all = AiAccess::canView($u);
+
+        return array_values(AiOffice::query()->tap(fn ($q) => $q->whereIn('id', $ids))->oldest('id')->get()
+            ->filter(fn (AiOffice $o) => ($all || (string) $o->responsible_user_id === (string) $u->id) && Acting::inCompany($u, (string) $o->company_id))->map(fn (AiOffice $o) => (string) $o->id)->all());
+    }
+
     public static function find(User $u, string $id): ?AiOffice
     {
         return self::visible($u)->firstWhere('id', $id);
