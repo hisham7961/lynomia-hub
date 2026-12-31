@@ -12,6 +12,7 @@ use App\Support\Documents\DocumentPolicy;
 use App\Support\Insights\Duties\Proof;
 use App\Support\Law\EntityScope;
 use App\Support\Platform\Approvals\ApprovalWords;
+use App\Support\Platform\SchemaCache;
 use App\Support\Platform\TwoPeople;
 use App\Support\Security\StepUp;
 use Carbon\CarbonImmutable;
@@ -228,7 +229,7 @@ final class FilingDesk
         });
     }
 
-    /** وما نُقل سجلُّه إلى شركةٍ أخرى يتركه من يكتب تقديماتِ شركته، ولو لم يعد السجلُّ يظهر له */
+    /** وما نُقل سجلُّه إلى شركةٍ أخرى أو حُذف يتركه من يكتب تقديماتِ شركته، ولو لم يعد السجلُّ يظهر له */
     public static function drop(User $u, ComplianceFiling $f, string $why): ComplianceFiling
     {
         $moved = FilingBook::leavesMoved($u, $f);
@@ -247,8 +248,18 @@ final class FilingDesk
             $now = ComplianceFiling::findOrFail($f->id);
             abort_unless(FilingBook::leavesMoved($u, $now), 404);
 
-            return $do($now, ComplianceItem::withTrashed()->findOrFail($now->item_id));
+            // سجلٌّ لم يبقَ منه شيء: يُترك تقديمُه بما حُفظ معه
+            return $do($now, ComplianceItem::withTrashed()->find($now->item_id) ?? (new ComplianceItem)->forceFill(['id' => $now->item_id]));
         });
+    }
+
+    /** أيُحذف السجلُّ وعليه تقديمٌ اعتُمد أو سُجّل؟ ما قُدّم يبقى سجلُّه، وما اعتُمد يُنهى أولاً */
+    public static function mayDeleteRecord(ComplianceItem $i): void
+    {
+        if (! SchemaCache::hasTable('compliance_filings')) return;
+        $on = ComplianceFiling::where('item_id', $i->id)->whereIn('state', ['approved', 'filed'])->when(! $i->isForceDeleting(), fn ($q) => $q->where('company_id', $i->company_id))->orderBy('id')->pluck('state');
+        self::refuse($on->contains('filed'), 'title', 'سُجّل على هذا الالتزام تقديمٌ لجهةٍ بإيصاله، فلا يُحذف. وإن انتهى الالتزامُ فغيّر حالتَه أو أرشفه.');
+        self::refuse($on->isNotEmpty(), 'title', 'على هذا الالتزام تقديمٌ معتمدٌ لم يُسجَّل، فلا يُحذف. سجّل إيصالَه أو اتركه بسببه من «ما يُقدَّم للجهة» في صفحته، ثم احذفه.');
     }
 
     // ── ما تحته ──
@@ -302,11 +313,14 @@ final class FilingDesk
             'said_where' => $version === null ? self::word($typed('said_where'), 'said_where', 'أين قاله ومتى', 300) : null, 'summary' => hub_fit($typed('summary'), 4000) ?: null, 'hands' => self::hands($f, $u)]);
         // كلامُ من يرى الخاصَّ قد يحمله: يُحجب عمّن لا يراه، إلا أن يقول كاتبُه إنّه خالٍ منه
         $f->said_private = $kept || ($sees && hub_str($in['nothing_private'] ?? null) !== '1');
+        // وورقتُه مثلُ كلامه. ومن لا يرى الخاصَّ لا يفتح بقوله ورقةً ليست منه
+        $shut = $sees && $f->said_private;
         if ($paper !== null) {
             [$a] = AttachmentService::attach(ComplianceItem::MODULE, (string) $i->id, [$paper], ['note' => 'ما سيُقدَّم للجهة']);
             $f->fill(['paper_id' => $a->id, 'paper_print' => $a->checksum]);
         }
         $f->save();
+        if ($f->paper_id !== null && ($sees || $paper !== null)) FilingPapers::keep($f, $f->paper_id, $shut);
     }
 
     /** @return array<string, null> */
@@ -328,13 +342,19 @@ final class FilingDesk
         self::refuse($print === $f->paper_print, 'file', 'هذه الورقةُ التي قُدّمت لا إيصالُها. ارفع ما أعطته الجهة.');
         // إيصالٌ واحدٌ لالتزامين يقوله إنسان. والقفلُ على الشركة ثم قراءةُ آخرِ ما حُفظ: تسجيلان معاً يُقرآن واحداً بعد الآخر
         DB::table('companies')->where('id', $f->company_id)->lockForUpdate()->value('id');
-        $shared = EvidenceLink::where('module', ComplianceItem::MODULE)->where('record_id', '!=', $i->id)->whereIn('record_id', ComplianceItem::withTrashed()->where('company_id', $f->company_id)->select('id'))
-            ->where('source_module', 'attachments')->where('source_value', $print)->whereNull('withdrawn_at')->orderBy('id')->sharedLock()->get(['id'])->isNotEmpty();
+        $shared = EvidenceLink::where('module', ComplianceItem::MODULE)->where('record_id', '!=', $i->id)->where('source_module', 'attachments')->where('source_value', $print)->whereNull('withdrawn_at')->orderBy('id')->sharedLock()->get(['id', 'record_id', 'source_id']);
+        // ما قُدّم به عن هذه الشركة ولو نُقل سجلُّه، لا ما قُدّم به عن غيرها ولو صار سجلُّه هنا
+        $of = FilingPapers::companies($shared->pluck('source_id')->map('strval')->all());
+        $here = ComplianceItem::withTrashed()->whereIn('id', $shared->pluck('record_id')->unique()->values())->where('company_id', $f->company_id)->orderBy('id')->pluck('id')->flip();
+        $shared = $shared->contains(fn (EvidenceLink $e) => isset($of[(string) $e->source_id]) ? $of[(string) $e->source_id] === $f->company_id : isset($here[$e->record_id]));
         $why = trim(hub_str($in['shared_why'] ?? null));
         self::refuse($shared && mb_strlen($why) < 5, 'file', 'هذا الملفُّ نفسُه إيصالُ التزامٍ آخر. إن كانت الجهةُ أعطت إيصالاً واحداً للاثنين فاكتب ذلك في خانته وارفعه ثانيةً.');
         if ($shared) self::log($i, 'إيصالٌ واحدٌ لالتزامين، بقول من سجّله', $why);
 
-        return ['receipt_id' => (string) Proof::upload($u, ComplianceItem::MODULE, $i, $file, ['issued_at' => $on, 'note' => 'إيصالُ الجهة', 'next_due' => $next])->id, 'shared_why' => $shared ? hub_fit($why, 500) : null];
+        $e = Proof::upload($u, ComplianceItem::MODULE, $i, $file, ['issued_at' => $on, 'note' => 'إيصالُ الجهة', 'next_due' => $next]);
+        FilingPapers::keep($f, (string) $e->source_id, self::seesPrivate($u, $f) && ($f->said_private || FilingPapers::isPrivate($f->paper_id)));
+
+        return ['receipt_id' => (string) $e->id, 'shared_why' => $shared ? hub_fit($why, 500) : null];
     }
 
     private static function mayWrite(User $u, ComplianceItem $i): void

@@ -12,6 +12,7 @@ use App\Support\Ai\Brain\BrainFiles;
 use App\Support\Ai\Brain\PhpVectorStore;
 use App\Support\Documents\Sealing\KeptFile;
 use App\Support\Insights\DataQuality;
+use App\Support\Insights\Duties\Filings\FilingPapers;
 use App\Support\Law\EntityScope;
 use App\Support\Law\LawDates;
 use App\Support\Platform\CompanyFeatures;
@@ -260,6 +261,7 @@ final class Privilege
     /** قيودُ التدقيق التي تسمّي ورقةً سريةً مهنياً لا يقرؤها من لا يعرف بها */
     public static function audits($q, ?User $u)
     {
+        $q = FilingPapers::audits($q, $u);
         if (DocumentPolicy::opensPrivileged($u) || ! SchemaCache::hasColumn('attachments', 'privileged_at')) return $q;
 
         return $q->whereNotExists(fn ($d) => $d->selectRaw('1')->from('documents as held_doc')->whereColumn('held_doc.id', 'audits.record_id')
@@ -355,7 +357,7 @@ final class Privilege
     }
 
     /** نصٌّ استُخرج منها لنموذجٍ أو فُهرس له يُمحى مع القرار، لا في جولةٍ تأتي */
-    private static function unread(Document|Attachment $row): void
+    public static function unread(Document|Attachment $row): void
     {
         $files = $row instanceof Attachment ? [$row->id] : DB::table('attachments')->where('module', Document::MODULE)->where('record_id', $row->id)->orderBy('id')->pluck('id')->all();
         $was = SchemaCache::hasTable('attachment_texts') ? DB::table('attachment_texts')->whereIn('attachment_id', $files)->delete() : 0;

@@ -72,7 +72,7 @@ final class FilingActions
      */
     public static function mine(User $u, array $rows): array
     {
-        $act = array_filter($rows, fn (array $r) => $r['needs'] !== null && $r['state'] !== 'draft' && ! $r['moved'] && $r['basis']['says'] !== FilingBook::PRIVATE);
+        $act = array_filter($rows, fn (array $r) => $r['needs'] !== null && $r['state'] !== 'draft' && ! $r['moved'] && ! $r['gone'] && $r['basis']['says'] !== FilingBook::PRIVATE);
         if ($act === []) return [];
         [$writes, $approves] = [hub_can($u, ComplianceItem::MODULE, 'e') && ! hub_needs_approval($u, ComplianceItem::MODULE, 'e'), hub_can($u, ComplianceItem::MODULE, 'approve')];
         $open = [];

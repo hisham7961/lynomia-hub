@@ -3,11 +3,13 @@
 namespace App\Support\Insights\Duties;
 
 use App\Models\Attachment;
+use App\Models\ComplianceItem;
 use App\Models\EvidenceLink;
 use App\Models\User;
 use App\Support\Collaboration\AttachmentService;
 use App\Support\Documents\DocumentPolicy;
 use App\Support\Insights\Decisions\Evidence;
+use App\Support\Insights\Duties\Filings\FilingPapers;
 use App\Support\Platform\CompanyFeatures;
 use App\Support\Platform\RecordCompany;
 use Illuminate\Database\Eloquent\Model;
@@ -45,10 +47,13 @@ final class Proof
     public const UNDATED = 'بلا تاريخ: لا تاريخَ وثيقةٍ ولا سريان';
 
     /**
+     * إيصالُ تقديمٍ عن شركةٍ كان لها السجلُّ لا يُثبت التزامَ من صار له.
+     *
      * @param  list<string>  $ids
+     * @param  ?string  $for  تُسأل عن أدلّةٍ أُسندت وهو لهذه الشركة، أيّاً كانت شركتُه الآن
      * @return array<string, list<array{id: string, key: string, stands: bool, until: ?string, on: ?string, why: ?string, added: string, own: bool}>>
      */
-    public static function of(string $module, array $ids): array
+    public static function of(string $module, array $ids, ?string $for = null): array
     {
         $out = array_fill_keys($ids, []);
         foreach (array_chunk($ids, 500) as $some) {
@@ -58,6 +63,8 @@ final class Proof
             $src = Evidence::sources($links);
             $stale = Evidence::staleMany($links, $src);
             $mine = self::companies(DB::table((string) hub_mod($module)['table'])->whereIn('id', $links->pluck('record_id')->unique()->values())->get()->keyBy('id'));
+            if ($for !== null) $mine = array_fill_keys($some, $for);
+            $filed = $module === ComplianceItem::MODULE ? FilingPapers::companies($links->where('kind', Evidence::FILE)->pluck('source_id')->filter()->unique()->values()->map('strval')->all()) : [];
             $theirs = array_map(fn ($rows) => self::companies($rows), array_diff_key($src, ['attachments' => 1]));
             foreach ($links as $e) {
                 /** @var EvidenceLink $e */
@@ -78,6 +85,7 @@ final class Proof
                     $stale[$e->id] !== null => $stale[$e->id],
                     $e->kind === 'record' && ! self::fits($how, $row) => 'سجلٌّ لا يُثبت: ' . (hub_mod($m)['label'] ?? $m) . (filled($row->{$how['state'] ?? ''} ?? null) ? '، حالتُه «' . $row->{$how['state']} . '»' : ''),
                     $e->kind === Evidence::FILE && ($row->module !== $module || (string) $row->record_id !== (string) $e->record_id) => 'نُقل الملفُّ إلى سجلٍّ آخر',
+                    $e->kind === Evidence::FILE && isset($filed[(string) $e->source_id]) && $filed[(string) $e->source_id] !== $a => 'إيصالُ تقديمٍ عن شركةٍ كان لها السجلّ',
                     $a !== null && $b !== null && $a !== $b => 'صار لشركةٍ أخرى',
                     $e->file_found === false => 'الملفُّ غيرُ موجودٍ على القرص',
                     $begins > $today => 'لم يبدأ سريانُه بعد: ' . $begins,
@@ -237,7 +245,10 @@ final class Proof
             DB::table($record->getTable())->where('id', $record->getKey())->lockForUpdate()->value('id');
             // الملفُّ نفسُه مرّتين نقرةٌ مكرّرة لا دليلٌ ثانٍ
             $same = EvidenceLink::where('module', $module)->where('record_id', $record->getKey())->whereNull('withdrawn_at')
-                ->where('source_module', 'attachments')->where('source_value', (string) hash_file('sha256', $file->getRealPath()))->pluck('source_id');
+                ->where('source_module', 'attachments')->where('source_value', (string) hash_file('sha256', $file->getRealPath()))->pluck('source_id')->map('strval')->all();
+            // وما رُفع إيصالاً لتقديمِ شركةٍ أخرى ليس من أدلّة هذه، ولا يُقال لها
+            $company = (string) RecordCompany::of($module, $record);
+            $same = array_diff($same, array_keys(array_filter(FilingPapers::companies($same), fn (string $c) => $c !== $company)));
             if (Attachment::query()->whereIn('id', $same)->exists()) throw ValidationException::withMessages(['file' => 'هذا الملفُّ نفسُه مُسنَدٌ إلى السجلّ. اسحبه أوّلاً إن أردت تغييرَ تاريخه.']);
             [$a] = AttachmentService::attach($module, (string) $record->getKey(), [$file], ['note' => $in['note'] ?? null, 'issued_at' => $in['issued_at'] ?? null, 'expires_at' => $in['valid_until'] ?? null]);
             $e = Evidence::attachFile($u, $module, $record, $a, ['valid_until' => $in['valid_until'] ?? null, 'seen_on' => $in['issued_at'] ?? null, 'statement' => $in['note'] ?? null]);

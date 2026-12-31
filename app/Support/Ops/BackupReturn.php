@@ -64,7 +64,7 @@ final class BackupReturn
         'law_qualified',   // وتأهيلُ مراجعٍ سُحب
         // وما قُرّر في القواعد بعدها: توقيعٌ أو اعتمادٌ أو نهايةٌ أو نظرٌ. ومصدرُها معها، فبصمتُها عليه
         'law_sources', 'law_rule_versions', 'law_source_watches', 'law_source_changes', 'law_source_moves', 'law_source_texts',
-        'compliance_filings',   // وتقديمٌ اعتُمد أو أُعيد أو تُرك بعدها
+        'compliance_filings', 'compliance_filing_papers',   // وتقديمٌ اعتُمد أو أُعيد أو تُرك بعدها
         // مفتاحُ مزوّدٍ سُحب، وعنوانُ رسائلَ أُغلق، ومضيفٌ رُفض، وحدُّ كلفةٍ أُنهي وما صُرف منه. والحسابُ مع مفتاحه: مفتاحُ متجرٍ لا يُرسَل إلى عنوان غيره
         'connect_accounts', 'connect_secrets', 'connect_hooks', 'connect_hosts', 'connect_storages', 'connect_budgets', 'connect_spendings',
     ];

@@ -82,7 +82,7 @@ class HubBackup extends Command
         // قواعدُ الدول ومصادرُها ومن وقّعها واعتمدها، والمؤهَّلون بتراخيصهم
         'outward_decisions', 'law_packs', 'law_sources', 'law_rules', 'law_rule_versions', 'law_qualified', 'law_source_watches', 'law_source_changes', 'law_source_moves', 'law_source_texts',
         // ما قُدّم لكلِّ جهةٍ عن كلِّ فترة، ومن اعتمده وإيصالُه
-        'compliance_filings',
+        'compliance_filings', 'compliance_filing_papers',
         'webauthn_credentials', 'user_devices', 'asset_custody', 'record_identifiers', 'identity_lookups',
         // (الطور F · WP-F.1) المحطاتُ وتاريخُ إسنادها — `stations` وحدةُ سجلٍّ فتُغطَّى
         // ضمناً، لكنها هنا صراحةً؛ و`station_assignments` سجلُّ حركاتٍ ليس وحدةً فيلزم

@@ -11,6 +11,7 @@ use Illuminate\Validation\Rule;
 use App\Support\Documents\DocumentPolicy;
 use App\Support\Documents\Privilege;
 use App\Support\Documents\Sealing\KeptFile;
+use App\Support\Insights\Duties\Filings\FilingPapers;
 
 /**
  * **جوهرُ المرفقات المشترك** — Mobile Readiness · الطور F · F.2 (نمطُ الجواهرِ
@@ -153,7 +154,7 @@ class AttachmentService
      */
     public static function download(Attachment $a): \Symfony\Component\HttpFoundation\BinaryFileResponse
     {
-        self::guardRecord($a->module, $a->record_id, 'v');
+        if (! FilingPapers::opensAway(auth()->user(), $a)) self::guardRecord($a->module, $a->record_id, 'v');
         // طبقةُ الوثيقةِ على مستوى المورد (المستوى 5/6): منعٌ صريحٌ لهذه الوثيقةِ ⇒ ٤٠٣
         DocumentPolicy::authorize(auth()->user(), $a, 'download');
 
@@ -203,7 +204,7 @@ class AttachmentService
      */
     public static function stream(Attachment $a): \Symfony\Component\HttpFoundation\Response
     {
-        self::guardRecord($a->module, $a->record_id, 'v');
+        if (! FilingPapers::opensAway(auth()->user(), $a)) self::guardRecord($a->module, $a->record_id, 'v');
         // نفسُ طبقةِ الوثيقةِ على المعاينة (نظيرُ التنزيل): منعٌ صريحٌ ⇒ ٤٠٣ — لا معاينةَ تتجاوز
         DocumentPolicy::authorize(auth()->user(), $a, 'preview');
 

@@ -11,5 +11,5 @@
     <label class="wide">ما الذي يُقدَّم<textarea class="inp" name="summary" rows="3" maxlength="4000">{{ $o('summary', $of?->summary) }}</textarea></label>
     <label>الورقةُ التي ستُقدَّم<input class="inp" type="file" name="file"></label>
     @if ($veiled)<p class="wq-nil wide">ما كُتب هنا لا يظهر لحسابك. اتركه فارغاً ليبقى كما هو.</p>@endif
-    @if ($p['private'])<label class="wide"><span><input type="checkbox" name="nothing_private" value="1" @checked($back ? old('nothing_private') : $of && ! $of->said_private)> ليس فيما كتبتُه بيانٌ خاصٌّ من ملفّ الكيان (الملاك، رأس المال، الحسابات). بلا هذا لا يقرؤه إلا من يرى الخاصّ.</span></label>@endif
+    @if ($p['private'])<label class="wide"><span><input type="checkbox" name="nothing_private" value="1" @checked($back ? old('nothing_private') : $of && ! $of->said_private)> ليس فيما كتبتُه ولا في ورقته بيانٌ خاصٌّ من ملفّ الكيان (الملاك، رأس المال، الحسابات). بلا هذا لا يقرؤهما إلا من يرى الخاصّ.</span></label>@endif
     <button class="btn p">{{ $do === 'write' ? 'احفظ' : 'افتحه' }}</button></form>

@@ -5,6 +5,7 @@ namespace App\Support\Insights\Duties\Filings;
 use App\Models\Attachment;
 use App\Models\ComplianceFiling;
 use App\Models\ComplianceItem;
+use App\Models\EvidenceLink;
 use App\Models\LawRuleVersion;
 use App\Models\LegalEntity;
 use App\Models\LegalEntityCompany;
@@ -30,7 +31,7 @@ use Illuminate\Support\Facades\DB;
  * يقرأ السجلّ. واسمُ الكيان وقاعدتُه لمن يقرأ الملفَّ القانوني. ولا يُرسل النظامُ شيئاً إلى جهة: يقدّمه إنسانٌ خارجه ويسجّل إيصالَه.
  *
  * @phpstan-type Basis array{kind: string, says: string, stands: ?bool, why: ?string, version: ?string}
- * @phpstan-type Row array{id: string, item_id: string, company_id: string, moved: bool, title: string, authority: ?string, due: ?string, entity: ?string, from: string, to: string, no: int, amends: bool, state: string, done: bool, basis: Basis, summary: ?string, paper: ?array{id: string, name: string}, paper_note: ?string, by: array<string, ?string>, prepared_on: ?string, decided_on: ?string, returned: ?string, filed_on: ?string, reference: ?string, receipt: ?string, result: ?string, result_on: ?string, result_note: ?string, ended: ?string, needs: ?string}
+ * @phpstan-type Row array{id: string, item_id: string, company_id: string, moved: bool, gone: bool, title: string, authority: ?string, due: ?string, entity: ?string, from: string, to: string, no: int, amends: bool, state: string, done: bool, basis: Basis, summary: ?string, paper: ?array{id: string, name: string}, paper_note: ?string, by: array<string, ?string>, prepared_on: ?string, decided_on: ?string, returned: ?string, filed_on: ?string, reference: ?string, receipt: ?string, receipt_file: ?array{id: string, name: string}, result: ?string, result_on: ?string, result_note: ?string, ended: ?string, needs: ?string}
  */
 final class FilingBook
 {
@@ -48,6 +49,8 @@ final class FilingBook
     public const FILE_IT = 'قدّمه عند الجهة، ثم سجّل يومَه وإيصالَه';
 
     private const MOVED = 'نُقل السجلُّ إلى شركةٍ أخرى، فلا يُقدَّم من هنا. اتركه، ويُفتح غيرُه في شركته الجديدة.';
+
+    private const GONE = 'حُذف السجلُّ الذي هو عليه، فلا يُقدَّم من هنا. أعِد السجلَّ من المحذوفات أو اتركه بسببه.';
 
     /** شركاتٌ يقرأ هذا الحسابُ تقديماتِها: ومعها «الالتزامُ بدليله»، فالإيصالُ دليلٌ هناك @param list<string>|null $only @return list<string> */
     public static function companies(?User $u, ?array $only = null): array
@@ -79,7 +82,7 @@ final class FilingBook
     }
 
     /**
-     * تقديماتُ الشركة كما يراها هذا القارئ: ما ينتظر عملاً أولاً، ثم الأحدثُ فترةً. وما قُدّم عنها يبقى لها ولو نُقل سجلُّه إلى غيرها.
+     * تقديماتُ الشركة كما يراها هذا القارئ: ما ينتظر عملاً أولاً، ثم الأحدثُ فترةً. وما قُدّم عنها يبقى لها ولو نُقل سجلُّه إلى غيرها أو حُذف.
      *
      * @param  bool  $model  يذهب إلى نموذج: لا يُقال له ما قام على بيانٍ خاصٍّ ولا كلامٌ كتبه شخص، ولو لمن يراهما
      * @return list<Row>
@@ -88,8 +91,13 @@ final class FilingBook
     {
         if (self::companies($u, [$company]) === []) return [];
         $items = hub_scope(ComplianceItem::query(), ComplianceItem::MODULE, $u)->where('company_id', $company)->orderBy('id')->get()->keyBy('id');
-        // من قُيِّد بمشاريع أو عملاء لا يُعرف أكان السجلُّ المنقولُ له
-        if (ModuleGate::isWhole($u)) $items = $items->union(ComplianceItem::withTrashed()->whereIn('id', ComplianceFiling::where('company_id', $company)->select('item_id'))->where(fn ($q) => $q->whereNull('company_id')->orWhere('company_id', '!=', $company))->orderBy('id')->get()->keyBy('id'));
+        $filed = ComplianceFiling::where('company_id', $company)->select('item_id');
+        $items = $items->union(hub_scope(ComplianceItem::withTrashed(), ComplianceItem::MODULE, $u)->where('company_id', $company)->whereNotNull('deleted_at')->whereIn('id', clone $filed)->orderBy('id')->get()->keyBy('id'));
+        // من قُيِّد بمشاريع أو عملاء لا يُعرف أكان السجلُّ المنقولُ أو الذي لم يبقَ منه شيءٌ له
+        if (ModuleGate::isWhole($u)) {
+            $items = $items->union(ComplianceItem::withTrashed()->whereIn('id', clone $filed)->where(fn ($q) => $q->whereNull('company_id')->orWhere('company_id', '!=', $company))->orderBy('id')->get()->keyBy('id'));
+            foreach ((clone $filed)->whereNotIn('item_id', ComplianceItem::withTrashed()->select('id'))->distinct()->orderBy('item_id')->pluck('item_id') as $id) $items->put((string) $id, (new ComplianceItem)->forceFill(['id' => (string) $id, 'company_id' => $company, 'deleted_at' => now()]));
+        }
 
         return self::rows($u, $company, $items, $model);
     }
@@ -100,11 +108,11 @@ final class FilingBook
         return self::item($u, (string) $i->id) === null ? [] : self::rows($u, (string) $i->company_id, $i->newCollection([$i])->keyBy('id'), false);
     }
 
-    /** تقديمٌ مفتوحٌ نُقل سجلُّه إلى شركةٍ أخرى: لا يُقدَّم، ويتركه من يكتب تقديماتِ شركته */
+    /** تقديمٌ مفتوحٌ نُقل سجلُّه إلى شركةٍ أخرى أو حُذف: لا يُقدَّم، ويتركه من يكتب تقديماتِ شركته */
     public static function leavesMoved(User $u, ComplianceFiling $f): bool
     {
         return $f->isOpen() && ModuleGate::isWhole($u) && self::companies($u, [$f->company_id]) !== [] && hub_can($u, ComplianceItem::MODULE, 'e') && ! hub_needs_approval($u, ComplianceItem::MODULE, 'e')
-            && ComplianceItem::withTrashed()->whereKey($f->item_id)->where(fn ($q) => $q->whereNull('company_id')->orWhere('company_id', '!=', $f->company_id))->exists();
+            && ComplianceItem::whereKey($f->item_id)->where('company_id', $f->company_id)->doesntExist();
     }
 
     /** ما لم يُسجَّل تقديمُه بإيصالٍ قائم، وما أُنجز @param list<Row> $rows @return array{open: int, done: int} */
@@ -127,32 +135,36 @@ final class FilingBook
         $private = $model ? [] : EntityScope::privateIds($u);
         $linked = LegalEntityCompany::where('company_id', $company)->where('state', 'verified')->orderBy('id')->pluck('legal_entity_id')->map('strval')->all();
         $proofs = [];
-        foreach (Proof::of(ComplianceItem::MODULE, $all->where('state', 'filed')->pluck('item_id')->unique()->values()->all()) as $of) foreach ($of as $p) $proofs[$p['id']] = $p['stands'];
-        $papers = DocumentPolicy::filterListable($u, Attachment::query()->whereIn('id', $all->pluck('paper_id')->filter()->unique()->values())->orderBy('id')->get())->keyBy('id');
+        // الإيصالُ يُسأل عنه لشركته، ولو صار السجلُّ لغيرها أو حُذف
+        foreach (Proof::of(ComplianceItem::MODULE, $all->where('state', 'filed')->pluck('item_id')->unique()->values()->all(), $company) as $of) foreach ($of as $p) $proofs[$p['id']] = $p['stands'];
+        $receipts = EvidenceLink::whereIn('id', $all->pluck('receipt_id')->filter()->unique()->values())->orderBy('id')->pluck('source_id', 'id');
+        $papers = DocumentPolicy::filterListable($u, Attachment::query()->whereIn('id', $all->pluck('paper_id')->concat($receipts->values())->filter()->unique()->values())->orderBy('id')->get())->keyBy('id');
         $rules = self::rules($u, $all);
         $prints = self::digests($all->where('state', 'approved')->values(), $items);
         $names = User::withTrashed()->whereIn('id', $all->flatMap(fn (ComplianceFiling $f) => [$f->prepared_by ?? $f->created_by, $f->decided_by, $f->filed_by])->filter()->unique()->values())->orderBy('id')->pluck('name', 'id');
         $out = [];
         foreach ($all as $f) {
             $i = $items[$f->item_id];
-            $moved = (string) $i->company_id !== $company;
+            [$moved, $gone] = [(string) $i->company_id !== $company, $i->trashed()];
+            $file = fn (?Attachment $a) => $a === null ? null : ['id' => (string) $a->id, 'name' => (string) $a->original_name];
             // ما قُدّم أو تُرك يُقال كما كان، وما نُقل سجلُّه لا يُقال عنه ما صار إليه
-            $kept = $moved || ! $f->isOpen();
+            $kept = $moved || $gone || ! $f->isOpen();
             $paper = $f->paper_id === null ? null : $papers->get($f->paper_id);
             $stands = $f->receipt_id !== null && ($proofs[$f->receipt_id] ?? false);
             $sees = in_array($f->legal_entity_id, $private, true);
             $basis = self::basis($f, $rules, isset($entities[$f->legal_entity_id]) && self::readsRules($u), $sees, $model);
             $name = fn (?string $id) => $id === null ? null : (string) ($names[$id] ?? '—');
-            $out[] = ['id' => $f->id, 'item_id' => $f->item_id, 'company_id' => $f->company_id, 'moved' => $moved, 'title' => in_array('title', $hide, true) ? 'التزامٌ عنوانُه محجوبٌ عنك' : (string) ($kept ? $f->title_was : $i->title),
+            $out[] = ['id' => $f->id, 'item_id' => $f->item_id, 'company_id' => $f->company_id, 'moved' => $moved, 'gone' => $gone, 'title' => in_array('title', $hide, true) ? 'التزامٌ عنوانُه محجوبٌ عنك' : (string) ($kept ? $f->title_was : $i->title),
                 'authority' => in_array('authority', $hide, true) ? null : (($kept ? $f->authority_was : $i->authority) ?: null), 'due' => in_array('due', $hide, true) || $f->amends_id !== null ? null : ($kept ? $f->due_was : $i->due)?->toDateString(),
                 'entity' => $entities[$f->legal_entity_id] ?? null, 'from' => $f->period_from->toDateString(), 'to' => $f->period_to->toDateString(), 'no' => $f->no, 'amends' => $f->amends_id !== null,
-                'state' => $f->state, 'done' => $f->state === 'filed' && $stands, 'basis' => $basis, 'summary' => $f->summary !== null && self::veiled($f, $sees) ? self::VEILED : $f->summary, 'paper' => $paper === null ? null : ['id' => (string) $paper->id, 'name' => (string) $paper->original_name],
+                'state' => $f->state, 'done' => $f->state === 'filed' && $stands, 'basis' => $basis, 'summary' => $f->summary !== null && self::veiled($f, $sees) ? self::VEILED : $f->summary, 'paper' => $file($paper),
                 'paper_note' => $f->paper_id === null ? 'لم تُرفع' : ($paper === null ? 'لا تظهر لحسابك، أو حُذفت' : null),
                 'by' => ['prepared' => $name($f->prepared_by ?? $f->created_by), 'decided' => $name($f->decided_by), 'filed' => $name($f->filed_by)], 'prepared_on' => $f->prepared_at?->toDateString(), 'decided_on' => $f->decided_at?->toDateString(),
                 'returned' => $f->returned_why, 'filed_on' => $f->filed_on?->toDateString(), 'reference' => $f->reference, 'receipt' => $f->state !== 'filed' ? null : ($stands ? 'الإيصالُ محفوظ' . ($f->shared_why === null ? '' : '، وهو لالتزامٍ آخرَ أيضاً: ' . $f->shared_why) : 'سقط إيصالُه: سُحب أو لم يعد ملفُّه موجوداً'),
-                'result' => $f->result, 'result_on' => $f->result_on?->toDateString(), 'result_note' => $f->result_note, 'ended' => $f->end_reason,
+                'receipt_file' => $stands ? $file($papers->get((string) ($receipts[$f->receipt_id] ?? ''))) : null, 'result' => $f->result, 'result_on' => $f->result_on?->toDateString(), 'result_note' => $f->result_note, 'ended' => $f->end_reason,
                 'needs' => match (true) {
                     $f->isOpen() && $moved => self::MOVED,
+                    $f->isOpen() && $gone => self::GONE,
                     $f->isOpen() && ! in_array($f->legal_entity_id, $linked, true) => 'لم يعد كيانُه مربوطاً بالشركة. اتركه وافتح غيرَه.',
                     // جملةٌ واحدةٌ قامت القاعدةُ أو سقطت: ما بينهما يقول البيان
                     $f->isOpen() && $basis['says'] === self::PRIVATE => 'يكمله من يرى البيانَ الخاصَّ الذي يقوم عليه',
@@ -161,7 +173,7 @@ final class FilingBook
                     $f->state === 'draft' => 'أكمله وأرسله للقرار',
                     $f->state === 'waiting' => 'يقرؤه من لم يكتب فيه، ويعتمده أو يعيده',
                     $f->state === 'approved' => self::FILE_IT,
-                    $f->state === 'filed' && ! $stands && ! $moved => 'ارفع إيصالاً بديلاً',
+                    $f->state === 'filed' && ! $stands && ! $moved && ! $gone => 'ارفع إيصالاً بديلاً',
                     default => null,
                 }];
         }
