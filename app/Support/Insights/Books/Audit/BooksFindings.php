@@ -36,7 +36,7 @@ final class BooksFindings
     /** ما في السجلِّ عن مصادر هذه الشركة اليوم: مصدرٌ فُكّ ربطُه لا تُفتح سجلاتُه */
     private static function all(string $companyId): Builder
     {
-        return DB::table('books_findings')->where('company_id', $companyId)->whereIn('check_key', array_keys(AuditCatalogue::ALL))
+        return DB::table('books_findings')->where('company_id', $companyId)->whereIn('check_key', array_keys(AuditCatalogue::on($companyId)))
             ->whereIn('odoo_company_id', MirrorScope::areaForCompany(Books::AREA, $companyId)->pluck('id')->all());
     }
 
@@ -56,9 +56,15 @@ final class BooksFindings
         };
     }
 
+    /** فحوصٌ لا يقرؤها هذا القارئ @return list<string> */
+    private static function kept(Books $b): array
+    {
+        return [...($b->cash ? [] : AuditCatalogue::withCash()), ...($b->costs ? [] : AuditCatalogue::withCost())];
+    }
+
     private static function readable(Books $b): Builder
     {
-        return $b->cash ? self::all($b->companyId) : self::all($b->companyId)->whereNotIn('check_key', AuditCatalogue::withCash());
+        return self::all($b->companyId)->whereNotIn('check_key', self::kept($b));
     }
 
     /** @return array{waiting: int, said: int, gone: int} */
@@ -89,8 +95,7 @@ final class BooksFindings
         $waiting = self::in(self::readable($b), 'waiting')->groupBy('check_key')->selectRaw('check_key, count(*) as n')->pluck('n', 'check_key');
         $runs = DB::table('books_checks')->where('company_id', $b->companyId)->orderByDesc('from_day')->get()->groupBy('check_key');
         $out = [];
-        foreach (AuditCatalogue::ALL as $k => $c) {
-            if (! $b->cash && ($c['cash'] ?? false)) continue;
+        foreach (array_diff_key(AuditCatalogue::on($b->companyId), array_flip(self::kept($b))) as $k => $c) {
             $years = [];
             foreach ($runs[$k] ?? [] as $r) $years[] = ['year' => str_starts_with((string) $r->from_day, substr(BooksAudit::NOW, 0, 4)) ? null : substr((string) $r->from_day, 0, 4), 'to' => substr((string) $r->to_day, 0, 10), 'status' => (string) $r->status, 'code' => $r->code, 'said' => $r->said,
                 'examined' => (int) $r->examined, 'affected' => (int) $r->affected, 'notes' => array_values((array) json_decode((string) $r->notes, true)), 'at' => (string) $r->checked_at];
@@ -106,7 +111,7 @@ final class BooksFindings
     /** فحوصٌ حُجبت عن هذا القارئ بأسمائها @return list<string> */
     public static function hidden(Books $b): array
     {
-        return $b->cash ? [] : array_map(fn (string $k) => AuditCatalogue::ALL[$k]['title'], AuditCatalogue::withCash());
+        return array_values(array_map(fn (array $c) => $c['title'], array_intersect_key(AuditCatalogue::on($b->companyId), array_flip(self::kept($b)))));
     }
 
     /** ملاحظةٌ واحدةٌ بمستندها ودليلها وما قيل فيها. null = ليست له @return array{books: Books, finding: array<string, mixed>, document: array<string, mixed>, why: ?string}|null */

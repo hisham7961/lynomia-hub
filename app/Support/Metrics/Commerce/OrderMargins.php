@@ -2,6 +2,7 @@
 
 namespace App\Support\Metrics\Commerce;
 
+use App\Models\Mirror\OdooCompany;
 use App\Models\User;
 use App\Support\Metrics\DateRange;
 use App\Support\Metrics\MetricRegistry;
@@ -19,6 +20,7 @@ use App\Support\Sources\MirrorScope;
 use Brick\Math\BigDecimal;
 use Brick\Math\RoundingMode;
 use Illuminate\Database\Query\Builder;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -88,6 +90,12 @@ final class OrderMargins
         return ['notes' => $notes, 'sums' => $sums->map(self::sum(...))->all(), 'count' => (clone $list)->count(), 'rows' => self::rows($u, $list->orderByDesc('o.day')->orderByDesc('o.odoo_id')->orderBy('o.id')->forPage($page, $per)->get()->all())] + $out;
     }
 
+    /** الأوامرُ في فترةٍ لعملٍ بلا قارئ (تدقيقُ الدفاتر). بقاعدة هذه الشاشة نفسِها: ما خسر هنا خسر هناك @param Collection<int, OdooCompany> $sources */
+    public static function behind(Collection $sources, DateRange $range): Builder
+    {
+        return DB::query()->fromSub(self::orders(new SalesFacts(MetricRegistry::get(MetricRegistry::CONFIRMED), $sources, 'KWD', new CurrencyConverter(new HubExchangeRates())), $range), 'o');
+    }
+
     /** أمرٌ في كلِّ صفّ: مبيعُه، وتكلفةُ ما عُرفت تكلفتُه، وعددُ بنوده بلا تكلفة */
     private static function orders(SalesFacts $facts, DateRange $range): Builder
     {
@@ -98,7 +106,7 @@ final class OrderMargins
             ->groupBy('d.id', 'd.odoo_id', 'd.name', 'd.order_day', 'd.currency_code', 'd.connection_id', 'd.partner_odoo_id', 'd.odoo_company_id')
             ->selectRaw('d.id, d.odoo_id, d.name, d.order_day as day, d.currency_code as currency, d.connection_id, d.partner_odoo_id, d.odoo_company_id, count(*) as line_count, max(case when l.unit_cost is null then 0 else 1 end) as said, '
                 . "sum({$money('l.price_subtotal')}) as revenue, sum(case when {$goods} then {$money('round(l.quantity * coalesce(l.unit_cost, 0), 6)')} else 0 end) as cost, "
-                . "sum(case when {$goods} and coalesce(l.unit_cost, 0) = 0 then 1 else 0 end) as missing");
+                . "sum(case when {$goods} and coalesce(l.unit_cost, 0) = 0 then 1 else 0 end) as missing, sum(case when {$goods} and coalesce(l.unit_cost, 0) = 0 then {$money('l.price_subtotal')} else 0 end) as unknown_revenue");
     }
 
     /** @return array<string, mixed> */

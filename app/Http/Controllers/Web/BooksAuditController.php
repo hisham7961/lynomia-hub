@@ -45,7 +45,7 @@ class BooksAuditController extends Controller
         $may = $one['why'] === null;
 
         return view('companybooks.finding', $one + ['f' => $f, 'may' => $may, 'opens' => $may && FindingDecision::mayOpenTask($r->user()) && ! ($f['task']['open'] ?? false), 'people' => $may && FindingDecision::mayOpenTask($r->user()) ? SalesFollowUp::assignable($one['books']->companyId) : [],
-            'company' => $one['books']->companyId, 'cur' => CurrencyCode::label($one['books']->currency), 'fig' => self::figure(), 'draft' => mb_substr($f['title'] . ': ' . $f['reference'], 0, 200)]);
+            'company' => $one['books']->companyId, 'cur' => CurrencyCode::label($one['books']->currency), 'fig' => self::figure(), 'draft' => mb_substr(FindingDecision::title((object) ['check_key' => $f['check'], 'reference' => $f['reference']]), 0, 200)]);
     }
 
     public function decide(Request $r, string $id)

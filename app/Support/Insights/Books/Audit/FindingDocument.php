@@ -29,6 +29,7 @@ final class FindingDocument
             'entry' => self::entry($b, $s, (int) $f->record) + $out,
             'document' => self::invoice($b, $s, (int) $f->record) + $out,
             'payment' => self::payment($b, $s, (int) $f->record) + $out,
+            'order' => self::order($b, $s, (int) $f->record) + $out,
             'company' => ['url' => route('companybooks.aging', ['company' => $b->companyId, 'side' => 'receivable'], false), 'link' => 'أعمارُ ما لنا'] + $out,
             default => ['url' => BooksScreen::linesUrl($b->companyId, $open), 'link' => $open === null ? null : 'سطورُ الدفتر خلف هذا الرقم'] + $out,
         };
@@ -81,6 +82,22 @@ final class FindingDocument
             ...($b->taxes ? [$money(DocumentChecks::TAX, $i->amount_tax), $money(DocumentChecks::TOTAL, $i->amount_total), $money(DocumentChecks::REST, $i->amount_residual)] : [])],
             'items' => $lines->map(fn ($l) => ['name' => (string) ($l->product ?: ($l->name ?: '—')), 'quantity' => AuditScope::plain($l->quantity), 'amount' => AuditScope::plain($l->price_subtotal), 'currency' => (string) $i->currency_code])->all(),
             'entry' => ($e = self::entry($b, $s, $move))['entry'] ?? [], 'notes' => $b->taxes ? [] : ($e['notes'] ?? []), 'withheld' => $e['withheld'] ?? false];
+    }
+
+    /** أمرُ البيع ببنوده وتكلفةِ وحدة كلٍّ منها يومَ البيع. ولا يصل إلا من يرى التكلفة (`BooksFindings::kept`) @return array<string, mixed> */
+    private static function order(Books $b, OdooCompany $s, int $id): array
+    {
+        $o = DB::table('odoo_sales_orders')->where('odoo_company_id', $s->id)->where('odoo_id', $id)->orderBy('id')->first();
+        if ($o === null || $o->removed_at !== null) return ['notes' => ['لم يعد هذا الأمرُ في المستورد: حُذف في أودو.']];
+        if (! $b->costs) return ['notes' => ['التكلفةُ محجوبةٌ عن حسابك.'], 'withheld' => true];
+        $lines = DB::table('odoo_sales_order_lines as x')->leftJoin('odoo_products as p', fn ($j) => $j->on('p.odoo_id', '=', 'x.product_odoo_id')->on('p.connection_id', '=', 'x.connection_id'))
+            ->where('x.odoo_company_id', $s->id)->where('x.order_id', $o->id)->whereNull('x.removed_at')->where(fn ($w) => $w->whereNull('x.display_type')->orWhereIn('x.display_type', ['', 'product']))
+            ->orderBy('x.odoo_id')->limit(self::LINES + 1)->get(['x.name', 'p.name as product', 'x.quantity', 'x.price_subtotal', 'x.unit_cost']);
+        $cost = fn (object $l) => $l->unit_cost === null || AuditScope::plain($l->unit_cost) === '0' ? null : AuditScope::plain($l->unit_cost);
+
+        return ['name' => (string) ($o->name ?: '—'), 'head' => [AuditScope::fact('صنفُه', 'أمرُ بيع'), AuditScope::fact('تاريخُه', $o->order_day, 'day')],
+            'items' => $lines->take(self::LINES)->map(fn ($l) => ['name' => (string) ($l->product ?: ($l->name ?: '—')), 'quantity' => AuditScope::plain($l->quantity), 'amount' => AuditScope::plain($l->price_subtotal), 'currency' => (string) $o->currency_code, 'unit_cost' => $cost($l)])->all(),
+            'notes' => $lines->count() > self::LINES ? ['المعروضُ أوّلُ ' . self::LINES . ' بنداً، وبقيّتُها في أودو.'] : []];
     }
 
     /** @return array<string, mixed> */

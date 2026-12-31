@@ -92,9 +92,9 @@ final class BooksAudit
     {
         $day = CarbonImmutable::now(config('app.timezone'))->subDay()->toDateString();
         $year = (int) substr($day, 0, 4);
-        $since = array_filter([$b->since('books'), $b->since('invoices'), $b->since('payments')]);
+        $since = array_filter([$b->since('books'), $b->since('invoices'), $b->since('payments'), $b->since('orders')]);
         $first = max($year - self::YEARS + 1, min($year, (int) substr($since === [] ? $day : min($since), 0, 4)));
-        [$now, $yearly] = [array_keys(array_filter(AuditCatalogue::ALL, fn (array $c) => $c['now'] ?? false)), array_keys(array_filter(AuditCatalogue::ALL, fn (array $c) => ! ($c['now'] ?? false)))];
+        [$now, $yearly] = [array_keys(array_filter($all = AuditCatalogue::on($b->companyId), fn (array $c) => $c['now'] ?? false)), array_keys(array_filter($all, fn (array $c) => ! ($c['now'] ?? false)))];
 
         $out = array_map(fn (string $k) => [$k, self::NOW, $day], $now);
         $fresh = DB::table('books_checks')->where('company_id', $b->companyId)->where('checked_at', '>=', now()->subDays(self::AGAIN_DAYS))->where(fn ($q) => $q->whereNull('code')->orWhereNotIn('code', ['behind', 'held', 'failed']))
@@ -148,14 +148,16 @@ final class BooksAudit
             'overdue' => StandingChecks::overdue($a),
             'suspense' => StandingChecks::suspense($a),
             'cash_negative' => StandingChecks::cash($a),
+            'sold_below_cost' => OrderChecks::belowCost($a),
+            'cost_missing' => OrderChecks::unwritten($a),
             default => throw new \InvalidArgumentException("فحصٌ غيرُ معروف: {$check}"),
         };
     }
 
-    /** ما لا يُنبَّه إليه هنا: ما له تنبيهُه في رصد الدفاتر، وما هو عن رصيد البنك @return list<string> */
+    /** ما لا يُنبَّه إليه هنا: ما له تنبيهُه في رصد الدفاتر، وما هو عن رصيد البنك أو التكلفة: التنبيهُ يبلغ من حُجبا عنه @return list<string> */
     public static function silent(string $companyId): array
     {
-        return array_values(array_unique([...(BooksWatch::watched($companyId) ? array_keys(AuditCatalogue::WATCHED) : []), ...AuditCatalogue::withCash()]));
+        return array_values(array_unique([...(BooksWatch::watched($companyId) ? array_keys(AuditCatalogue::WATCHED) : []), ...AuditCatalogue::withCash(), ...AuditCatalogue::withCost()]));
     }
 
     /** تنبيهٌ واحدٌ للشركة ما بقيت ملاحظةٌ عاجلةٌ أو مهمّةٌ بلا قرار. بلا مبالغ ولا أسماء: يبلغ من قد لا يراها */
