@@ -67,7 +67,7 @@ class MobileWorkforceController extends MobileWorkflowController
 
         return $this->ok(['employee' => $card, 'terms' => $d->version === null ? null : Board::terms($d->version), 'draft' => Board::draft($u, $d), 'not_working' => Judge::modelWhyNot(),
             'give' => $card['can']['give'] ? ['needs_project' => Orders::needsProject(), 'projects' => self::pairs(Orders::projects($u, $d))] : null,
-            'runs' => AiRun::query()->where('deployment_id', $d->id)->latest('created_at')->latest('id')->tap(fn ($q) => $q->limit(20))->get()->map(fn (AiRun $x) => Board::brief($u, $x))->values()->all()]);
+            'runs' => Board::recent($u, $d)]);
     }
 
     /** `GET ops/workforce/tasks/{task}` — جولاتُه على مهمّةٍ يراها القارئ. بابُها المهمّةُ لا القسم */

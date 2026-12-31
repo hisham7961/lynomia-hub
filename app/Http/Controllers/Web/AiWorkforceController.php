@@ -62,7 +62,7 @@ class AiWorkforceController extends Controller
         return view('ai.workforce_show', ['sections' => AiAccess::sections($u), 'section' => 'workforce', 'd' => $d, 'c' => Board::card($u, $d), 'role' => Roles::get($d->role_key),
             'inForce' => $d->version === null ? null : Board::terms($d->version), 'draft' => Board::draft($u, $d),
             'past' => $d->versions()->with('responsible')->whereIn('state', ['approved', 'rejected'])->when($d->version_id, fn ($q, $id) => $q->whereKeyNot($id))->limit(10)->get()->map(Board::terms(...))->all(),
-            'runs' => AiRun::query()->where('deployment_id', $d->id)->latest('created_at')->latest('id')->tap(fn ($q) => $q->limit(20))->get()->map(fn (AiRun $r) => Board::brief($u, $r))->all(),
+            'runs' => Board::recent($u, $d),
             'people' => Door::manages($u, $d->company_id) ? Staff::people($d->company_id) : [], 'model' => Judge::modelWhyNot(), 'levels' => Acts::LEVEL_WORDS, 'projects' => Orders::projects($u, $d), 'needsProject' => Orders::needsProject()]);
     }
 

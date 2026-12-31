@@ -10,6 +10,7 @@ use App\Models\User;
 use App\Support\Ai\Center\AiAccess;
 use App\Support\Platform\Approvals\ApprovalWords;
 use App\Support\Platform\CompanyFeatures;
+use App\Support\Platform\Once;
 use App\Support\Platform\Redactor;
 use App\Support\Platform\TwoPeople;
 use Illuminate\Support\Collection;
@@ -196,20 +197,23 @@ final class Staff
      * لماذا لا يحسم هذا الشخصُ هذه المسودة؟ null = يحسمها. غيرُ كاتبها، ومعها موافقةُ من سيُسأل عنه: إمّا أنه كتبها أو أنه يعتمدها.
      * والمالكُ مستثنىً من الاثنين ويُسجَّل استثناؤه.
      */
-    public static function cannotDecide(User $u, AiDeployment $d, AiDeploymentVersion $v): ?string
+    public static function cannotDecide(User $u, AiDeployment $d, AiDeploymentVersion $v, Once $once = new Once): ?string
     {
-        return self::mayNotDecide($u, $d, $v) ?? ($d->state === 'retired' || $v->state !== 'draft' ? 'هذه النسخة حُسمت من قبل' : null);
+        return self::mayNotDecide($u, $d, $v, $once) ?? ($d->state === 'retired' || $v->state !== 'draft' ? 'هذه النسخة حُسمت من قبل' : null);
     }
 
-    /** الحقُّ وحدَه، منتظِرةً كانت أو محسومة: من لا يملك حسمَها يُقال له ذلك قبل أن تُطلب كلمةُ مروره، ولا يقول له الردُّ أحُسمت */
-    public static function mayNotDecide(User $u, AiDeployment $d, AiDeploymentVersion $v): ?string
+    /**
+     * الحقُّ وحدَه، منتظِرةً كانت أو محسومة: من لا يملك حسمَها يُقال له ذلك قبل أن تُطلب كلمةُ مروره، ولا يقول له الردُّ أحُسمت.
+     * و`$once` لمسوداتٍ كثيرةٍ معاً: من كتب أكثرَ من واحدةٍ يُسأل عنه مرّة
+     */
+    public static function mayNotDecide(User $u, AiDeployment $d, AiDeploymentVersion $v, Once $once = new Once): ?string
     {
         if (! TwoPeople::isPerson($u) || hub_is_client($u) || ! Acting::inCompany($u, $d->company_id)) return 'لا تملك اعتماد شروطه';
         if (hub_is_owner($u)) return null;
         $answers = (string) $v->responsible_user_id === (string) $u->id;
         if (! $answers && ! Door::manages($u, $d->company_id)) return 'لا تملك اعتماد شروطه';
         if (TwoPeople::blocks($u, $v)) return 'كتبتها أنت، فيعتمدها غيرك';
-        if ($one = TwoPeople::oneOf($u, $v)) return ApprovalWords::of($one);
+        if ($one = $once->of('writer:' . $v->created_by, fn () => TwoPeople::oneOf($u, $v))) return ApprovalWords::of($one);
 
         return $answers || (string) $v->created_by === (string) $v->responsible_user_id ? null : 'يعتمدها الشخص المسؤول المذكور فيها، أو مالك النظام';
     }

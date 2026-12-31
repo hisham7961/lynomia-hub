@@ -4,9 +4,11 @@ namespace App\Support\Ai\Workforce;
 
 use App\Models\AiDeployment;
 use App\Models\AiDeploymentVersion;
+use App\Models\AiHold;
 use App\Models\User;
 use App\Support\Ai\Ask\AskPolicy;
 use App\Support\Platform\CompanyFeatures;
+use App\Support\Platform\Once;
 
 /**
  * **الحكمُ قبل كلِّ خطوة، من القاعدة لا من الذاكرة.** الترتيبُ مقصود: المحظورُ أوّلاً فلا يُسأل عن حقٍّ فيه، ثم ما يوقف
@@ -19,29 +21,55 @@ final class Judge
 
     public static function of(string $deploymentId, string $act, ?string $skill = null): Verdict
     {
-        if (isset(Acts::NEVER[$act])) return Verdict::no('never', Acts::NEVER[$act] . ': لا يفعله موظف رقمي أبداً');
-        if (! isset(Acts::LEVELS[$act])) return Verdict::no('unknown_act', 'فعلٌ غيرُ معروف');
+        return self::many([$deploymentId], $act, $skill)[$deploymentId];
+    }
 
-        $d = AiDeployment::query()->find($deploymentId);
-        if ($d === null) return Verdict::no('not_employed', 'هذا الموظف الرقمي غير موجود');
+    /**
+     * الحكمُ على دفعةٍ معاً: كلُّ ما يُقرأ يُقرأ الآن من القاعدة مرّةً للدفعة، وما يملكه الشخصُ المسؤول يُحسب مرّةً له في شركته ومهاراته.
+     *
+     * @param  list<string>  $ids
+     * @return array<string, Verdict>
+     */
+    public static function many(array $ids, string $act, ?string $skill = null): array
+    {
+        if (isset(Acts::NEVER[$act])) return array_fill_keys($ids, Verdict::no('never', Acts::NEVER[$act] . ': لا يفعله موظف رقمي أبداً'));
+        if (! isset(Acts::LEVELS[$act])) return array_fill_keys($ids, Verdict::no('unknown_act', 'فعلٌ غيرُ معروف'));
+
+        $all = AiDeployment::query()->findMany($ids)->keyBy('id');
+        $on = CompanyFeatures::onlyEnabled(self::FEATURE, $all->pluck('company_id')->map('strval')->unique()->values()->all());
+        $holds = HoldBook::overMany($all);
+        $versions = AiDeploymentVersion::query()->findMany($all->pluck('version_id')->filter()->unique()->values()->all())->keyBy('id');
+        $people = User::query()->with(['role', 'memberships'])->findMany($versions->pluck('responsible_user_id')->filter()->unique()->values()->all())->keyBy('id');
+        $once = new Once;
+        $out = [];
+        foreach ($ids as $id) {
+            $d = $all->get($id);
+            $v = $versions->get((string) $d?->version_id);
+            $out[$id] = $d === null ? Verdict::no('not_employed', 'هذا الموظف الرقمي غير موجود')
+                : self::judge($d, in_array((string) $d->company_id, $on, true), $holds[$id] ?? null, $v, $people->get((string) $v?->responsible_user_id), $act, $skill, $once);
+        }
+
+        return $out;
+    }
+
+    private static function judge(AiDeployment $d, bool $on, ?AiHold $h, ?AiDeploymentVersion $v, ?User $p, string $act, ?string $skill, Once $once): Verdict
+    {
         $company = (string) $d->company_id;
-        if (! CompanyFeatures::on(self::FEATURE, $company)) return Verdict::no('off', 'قدرة «الموظفون الرقميون» مطفأة لهذه الشركة');
-        if (($h = HoldBook::over($d)) !== null) return Verdict::no('held', 'موقوف (' . HoldBook::SCOPES[$h->scope] . '): ' . $h->why);
-
-        $v = $d->version_id === null ? null : AiDeploymentVersion::query()->find($d->version_id);
+        if (! $on) return Verdict::no('off', 'قدرة «الموظفون الرقميون» مطفأة لهذه الشركة');
+        if ($h !== null) return Verdict::no('held', 'موقوف (' . HoldBook::SCOPES[$h->scope] . '): ' . $h->why);
         if ($d->state !== 'active' || $v === null || $v->state !== 'approved') return Verdict::no('not_employed', 'لا نسخة شروط معتمدة سارية');
         if (! hash_equals((string) $v->digest, $v->seal())) return Verdict::no('not_employed', 'شروط النسخة تغيّرت بعد اعتمادها — اعتمد نسخة جديدة');
 
-        $p = User::query()->find($v->responsible_user_id);
-        if ($p === null || ($no = Acting::unfit($p, $company)) !== null) return Verdict::no('person', $no ?? 'الشخص المسؤول غير موجود');
+        if ($p === null || ($no = $once->of("fit:{$p->id}:{$company}", fn () => Acting::unfit($p, $company))) !== null) return Verdict::no('person', $no ?? 'الشخص المسؤول غير موجود');
         // ما يقترحه أو يبدؤه مهمّةٌ جديدة: لا يقترح باسم من لا يملك إنشاءها
         if (in_array($act, [Acts::PROPOSE, Acts::OWN_ROUND], true) && ! hub_can($p, 'tasks', 'a')) return Verdict::no($act === Acts::PROPOSE ? 'level' : 'person', 'الشخص المسؤول لا ينشئ المهام');
         if ($act === Acts::OWN_ROUND && hub_needs_approval($p, 'tasks', 'a')) return Verdict::no('person', 'إنشاء المهام في دور الشخص المسؤول يمرّ بالموافقات، فلا تبدأ دورة وحدها');
 
-        $lent = Acting::lends($p, $company, (array) $v->skills);
+        $skills = (array) $v->skills;
+        $lent = $once->of("lends:{$p->id}:{$company}:" . implode(',', $skills), fn () => Acting::lends($p, $company, $skills));
         if ($lent === []) return Verdict::no('person', 'الشخص المسؤول لا يرى الآن ما تقرؤه مهاراته، أو أن مصدرها مطفأ');
         if ($act === Acts::READ) {
-            if ($skill === null || ! in_array($skill, (array) $v->skills, true)) return Verdict::no('terms', 'هذه المهارة ليست في شروطه المعتمدة');
+            if ($skill === null || ! in_array($skill, $skills, true)) return Verdict::no('terms', 'هذه المهارة ليست في شروطه المعتمدة');
             if (! in_array($skill, $lent, true)) return Verdict::no('skill', 'هذه المهارة غير متاحة الآن: ' . Roles::skill($skill));
         }
         if ($v->level > Acts::MAX_LEVEL || $v->level < Acts::LEVELS[$act]) return Verdict::no('level', 'مستواه المعتمد لا يبلغ هذا الفعل');

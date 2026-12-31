@@ -173,7 +173,7 @@ class MobileOpenApi
             'evidence' => 'معرّفُ الدليل (من `evidence[].id`)',
             'deployment' => 'معرّفُ الموظف الرقميّ', 'task' => 'معرّفُ المهمّة', 'run' => 'معرّفُ الجولة (من `rounds[].id`)', 'hold' => 'معرّفُ الإيقاف',
             'terms_id' => 'معرّفُ نسخة الشروط (UUID، من `draft.id`)',
-            'number' => 'رقمُ نسخة الخطة (من `versions[].number`): 1 لأولى نسخها',
+            'number' => 'رقمُ نسخة الخطة (من `versions[].version`): 1 لأولى نسخها',
         ];
         $out = [];
         foreach ($route->parameterNames() as $pn) {

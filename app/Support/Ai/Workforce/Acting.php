@@ -51,6 +51,8 @@ final class Acting
         $u = new User(['name' => 'موظف رقمي', 'email' => 'digital@service.invalid']);
         $u->forceFill(['id' => (string) $p->id, 'account_type' => 'internal', 'companies' => [$companyId], 'clients' => $p->clients]);
         $u->setRelation('role', $role);
+        // عضويّاتُه عند العملاء تُقرأ مرّةً لهذه الهويّة، لا مرّةً لكلِّ أداةٍ تسأل عنها (`hub_client_ids`)
+        $u->setRelation('memberships', $p->relationLoaded('memberships') ? $p->memberships : $p->memberships()->get());
 
         return $u;
     }
@@ -69,6 +71,6 @@ final class Acting
         $skills = array_values(array_filter($skills, fn (string $s) => array_filter(Roles::modules([$s]), fn (string $m) => ! hub_can($p, $m, 'v')) === []));
         $as = self::identity($p, $companyId, $skills);
 
-        return array_values(array_intersect($skills, array_keys(AskToolRegistry::current()->offered($as, AskTools::catalog($as)))));
+        return array_values(array_intersect($skills, array_keys(AskToolRegistry::current()->offered($as, AskTools::catalog($as), $skills))));
     }
 }

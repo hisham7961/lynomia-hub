@@ -122,8 +122,11 @@ final class Orders
     {
         if (self::mayNotAssign($u) !== null || filled($t->assignee_id) || filled($t->assignee_deployment_id) || $t->private || blank($t->company_id) || hub_is_closed($t->status)) return [];
 
-        return AiDeployment::query()->where('company_id', $t->company_id)->where('state', 'active')->oldest('created_at')->oldest('id')->get()
-            ->filter(fn (AiDeployment $d) => self::cannotGive($u, $d, false) === null)->mapWithKeys(fn (AiDeployment $d) => [$d->id => $d->name . '، ' . Roles::title($d->role_key)])->all();
+        $mine = AiDeployment::query()->where('company_id', $t->company_id)->where('state', 'active')->oldest('created_at')->oldest('id')->get()
+            ->filter(fn (AiDeployment $d) => self::mayNotGive($u, $d, false) === null);
+        $now = Judge::many($mine->pluck('id')->all(), Acts::DRAFT);
+
+        return $mine->filter(fn (AiDeployment $d) => $now[$d->id]->ok())->mapWithKeys(fn (AiDeployment $d) => [$d->id => $d->name . '، ' . Roles::title($d->role_key)])->all();
     }
 
     /** مهمّةٌ قائمةٌ على اللوحة بلا مسؤول @return array{ok:bool, why?:string} */

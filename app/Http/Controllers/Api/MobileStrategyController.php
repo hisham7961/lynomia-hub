@@ -68,7 +68,7 @@ class MobileStrategyController extends MobileWorkflowController
             'lines' => self::lines($x['lines']), 'decision' => $d === null ? null : array_diff_key($d, ['url' => 1]), 'decision_hidden' => $d === null && ! $gone && $one->decision_id !== null, 'decision_gone' => $gone]);
     }
 
-    /** `GET ops/plans/{id}/versions/{number}` — نسخةٌ كاملةً كما كُتبت، بحجب شاشتها. والرقمُ من `versions[].number` */
+    /** `GET ops/plans/{id}/versions/{number}` — نسخةٌ كاملةً كما كُتبت، بحجب شاشتها. والرقمُ من `versions[].version` */
     public function version(Request $r, string $id, string $number): Response
     {
         if ($deny = $this->deny($r)) return $deny;

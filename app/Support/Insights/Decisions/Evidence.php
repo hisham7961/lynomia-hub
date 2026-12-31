@@ -134,7 +134,7 @@ final class Evidence
         $one = EvidenceLink::where('module', $module)->where('record_id', $recordId)->whereNull('withdrawn_at')->findOrFail($id);
         // ما لا يُرى لا يُسحب
         $it = collect([$one]);
-        abort_if(self::shown($user, $one, self::sources($it), self::opened($it, $user)) === null, 404);
+        abort_if(self::shown($user, $one, self::sources($it), self::opened($it, $user), self::files($it, $user)) === null, 404);
         $one->update(['withdrawn_at' => now(), 'withdrawn_by' => $user->id]);
         self::log($module, $recordId, 'سحب دليل: ' . self::ROLES[$one->role] . '، ' . self::kindLabel($one->kind), $company);
     }
@@ -148,23 +148,23 @@ final class Evidence
         $all = EvidenceLink::where('module', $module)->where('record_id', $recordId)->whereNull('withdrawn_at')
             ->orderBy('created_at')->orderBy('id')->get();
 
-        return self::sift($user, $all, self::sources($all), self::opened($all, $user), $words);
+        return self::sift($user, $all, self::sources($all), self::opened($all, $user), self::files($all, $user), $words);
     }
 
     /** أدلّةُ سجلّاتٍ كثيرة بقراءةٍ واحدة لكلِّ وحدة @param Collection<int, EvidenceLink> $links @return array<string, array{rows: Collection<int, array>, withheld: bool, strength: array<string, array>}> بمعرّف السجل */
     public static function readMany($user, Collection $links, bool $words = true): array
     {
-        [$src, $open] = [self::sources($links), self::opened($links, $user)];
+        [$src, $open, $files] = [self::sources($links), self::opened($links, $user), self::files($links, $user)];
 
-        return $links->groupBy('record_id')->map(fn ($g) => self::sift($user, $g, $src, $open, $words))->all();
+        return $links->groupBy('record_id')->map(fn ($g) => self::sift($user, $g, $src, $open, $files, $words))->all();
     }
 
-    /** @param Collection<int, EvidenceLink> $all @param array<string, Collection<string, object>> $src @param array<string, Collection<string, object>> $open */
-    private static function sift($user, Collection $all, array $src, array $open, bool $words): array
+    /** @param Collection<int, EvidenceLink> $all @param array<string, Collection<string, object>> $src @param array<string, Collection<string, object>> $open @param array<string, array<string, mixed>> $files */
+    private static function sift($user, Collection $all, array $src, array $open, array $files, bool $words): array
     {
         // ما سُحب لا يصل إلى هنا إلا من نسخةٍ ثُبِّت معها
         $stale = $all->mapWithKeys(fn ($e) => [$e->id => $e->withdrawn_at ? 'سُحب بعد اعتماد النسخة' : self::stale($e, $src[$e->source_module][$e->source_id] ?? null)]);
-        $rows = $all->map(fn ($e) => ($s = self::shown($user, $e, $src, $open)) === null ? null : $s + [
+        $rows = $all->map(fn ($e) => ($s = self::shown($user, $e, $src, $open, $files)) === null ? null : $s + [
             'id' => $e->id, 'option' => $e->option_id, 'role' => $e->role, 'kind' => $e->kind, 'url' => $e->url,
             'statement' => $words ? $e->statement : ($e->statement === null ? null : '•••'),
             'seen_on' => $e->seen_on, 'valid_until' => $e->valid_until, 'added_at' => $e->created_at, 'stale' => $stale[$e->id]])->filter()->values();
@@ -222,28 +222,35 @@ final class Evidence
     }
 
     /**
-     * اسمُ ملفٍّ مرفقٍ لمن تُجيزه له قواعدُ الوثائق وحقلُه، وإلا null (يُقال إن شيئاً حُجب ولا يُسمّى).
+     * أسماءُ الملفّات المرفقة لمن تُجيزها له قواعدُ الوثائق وحقلُها وسجلُّها، بقراءةٍ واحدةٍ لها ولكلِّ وحدةٍ تتبعها. وما غاب منها حُجب: يُقال
+     * إن شيئاً حُجب ولا يُسمّى.
      *
-     * @return array{label: ?string, link: ?string, figure: null}|null
+     * @param  Collection<int, EvidenceLink>  $links
+     * @return array<string, array{label: ?string, link: ?string, figure: null}>
      */
-    public static function shownFile($user, string $id): ?array
+    private static function files(Collection $links, $user): array
     {
-        $a = Attachment::withTrashed()->find($id);
-        if (! $a || ! DocumentPolicy::listable($user, $a)) return null;
-        if ($a->field && hub_field_mode($user, (string) $a->module, (string) $a->field) === 'hide') return null;
-        if (! hub_read((string) $a->module, $user)?->where('id', $a->record_id)->exists()) return null;
+        $ids = $links->where('kind', self::FILE)->pluck('source_id')->filter()->unique()->values();
+        if ($user === null || $ids->isEmpty()) return [];
+        $out = [];
+        $all = DocumentPolicy::filterListable($user, Attachment::withTrashed()->whereIn('id', $ids)->orderBy('id')->get())
+            ->reject(fn (Attachment $a) => $a->field && hub_field_mode($user, (string) $a->module, (string) $a->field) === 'hide');
+        foreach ($all->groupBy('module') as $module => $of) {
+            $open = hub_read((string) $module, $user)?->whereIn('id', $of->pluck('record_id')->unique()->values())->pluck('id')->flip();
+            foreach ($of as $a) if (isset($open[$a->record_id])) $out[(string) $a->id] = ['label' => (string) $a->original_name, 'link' => $a->trashed() ? null : route('att.view', $a->id), 'figure' => null];
+        }
 
-        return ['label' => (string) $a->original_name, 'link' => $a->trashed() ? null : route('att.view', $a->id), 'figure' => null];
+        return $out;
     }
 
-    /** ما يُعرض من المصدر، أو null إن لم يكن لهذا القارئ أن يعرفه @param array<string, Collection<string, object>> $src @param array<string, Collection<string, object>> $open */
-    private static function shown($user, EvidenceLink $e, array $src, array $open): ?array
+    /** ما يُعرض من المصدر، أو null إن لم يكن لهذا القارئ أن يعرفه @param array<string, Collection<string, object>> $src @param array<string, Collection<string, object>> $open @param array<string, array<string, mixed>> $files */
+    private static function shown($user, EvidenceLink $e, array $src, array $open, array $files): ?array
     {
-        if ($e->kind === self::FILE) return self::shownFile($user, (string) $e->source_id);
+        if ($e->kind === self::FILE) return $files[(string) $e->source_id] ?? null;
         if ($e->kind !== 'record') return ['label' => null, 'link' => null, 'figure' => null];
         $def = hub_mod($e->source_module);
         // المحذوفُ يبقى دليلاً زال أصلُه: يُقال لمن كان له أن يقرأ الوحدة، بلا اسمه
-        if (! self::open($e->source_module, $user)) return null;
+        if (! isset($open[$e->source_module])) return null;
         if (! $row = $open[$e->source_module][$e->source_id] ?? null) {
             return ! isset($src[$e->source_module][$e->source_id]) && hub_company_ids($user) === null && ! hub_scoped($user)
                 ? ['label' => $def['label'] . ': سجلٌّ لم يعد موجوداً', 'link' => null, 'figure' => null] : null;
@@ -284,12 +291,13 @@ final class Evidence
         return $src;
     }
 
-    /** ومنها ما يفتحه هذا القارئ وحده. والملفُّ له بابُه (`shownFile`) @param Collection<int, EvidenceLink> $links @return array<string, Collection<string, object>> */
+    /** ومنها ما يفتحه هذا القارئ وحده. والملفُّ له بابُه (`files`) @param Collection<int, EvidenceLink> $links @return array<string, Collection<string, object>> */
     private static function opened(Collection $links, $user): array
     {
         $open = [];
         foreach ($links->where('kind', 'record')->groupBy('source_module') as $module => $g) {
-            $open[$module] = self::open((string) $module, $user)?->whereIn('id', $g->pluck('source_id')->unique()->values())->get()->keyBy('id') ?? collect();
+            $q = self::open((string) $module, $user);
+            if ($q !== null) $open[$module] = $q->whereIn('id', $g->pluck('source_id')->unique()->values())->get()->keyBy('id');
         }
 
         return $open;

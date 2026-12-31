@@ -10,6 +10,7 @@ use App\Support\Platform\BusinessDate;
 use Brick\Math\BigDecimal;
 use Brick\Math\RoundingMode;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Collection;
 
 /**
  * **كلفةُ الموظف الرقميّ من دفتر الاستهلاك نفسِه** (`ai_usage_events.correlation` = الجولة). لا مجموعَ محفوظٌ يفترق عنه.
@@ -19,8 +20,13 @@ final class Money
 {
     private static function events(string $deploymentId): Builder
     {
-        return AiUsageEvent::query()->where('feature', \App\Support\Ai\Routing\AiPurposes::WORKFORCE)
-            ->tap(fn ($q) => $q->whereIn('correlation', fn ($q) => $q->select('id')->from('ai_runs')->where('deployment_id', $deploymentId)));
+        return self::work()->tap(fn ($q) => $q->whereIn('correlation', fn ($q) => $q->select('id')->from('ai_runs')->where('deployment_id', $deploymentId)));
+    }
+
+    /** @return Builder<AiUsageEvent> */
+    private static function work(): Builder
+    {
+        return AiUsageEvent::query()->where('feature', \App\Support\Ai\Routing\AiPurposes::WORKFORCE);
     }
 
     private static function monthStart(): \Illuminate\Support\Carbon
@@ -28,13 +34,22 @@ final class Money
         return BusinessDate::now()->startOfMonth()->setTimezone((string) config('app.timezone'));
     }
 
+    private const KNOWN = 'COALESCE(SUM(cost_micro),0) spent, COALESCE(SUM(CASE WHEN cost_micro IS NULL THEN 1 ELSE 0 END),0) unknown';
+
     /** @return array{micro:int, unknown:int} */
     private static function known(Builder $q): array
     {
-        $r = $q->whereNotIn('status', ['released'])->toBase()
-            ->selectRaw('COALESCE(SUM(cost_micro),0) spent, COALESCE(SUM(CASE WHEN cost_micro IS NULL THEN 1 ELSE 0 END),0) unknown')->first();
+        $r = $q->whereNotIn('status', ['released'])->toBase()->selectRaw(self::KNOWN)->first();
 
         return ['micro' => (int) ($r->spent ?? 0), 'unknown' => (int) ($r->unknown ?? 0)];
+    }
+
+    /** ولدفعةٍ من الموظفين معاً @param Collection<int, string> $ids @return array<string, array{micro:int, unknown:int}> */
+    private static function knownOf(Collection $ids, ?\Illuminate\Support\Carbon $from = null): array
+    {
+        return self::work()->whereNotIn('ai_usage_events.status', ['released'])->when($from !== null, fn ($q) => $q->where('ai_usage_events.created_at', '>=', $from))->toBase()
+            ->join('ai_runs', 'ai_runs.id', '=', 'ai_usage_events.correlation')->whereIn('ai_runs.deployment_id', $ids)->groupBy('ai_runs.deployment_id')
+            ->selectRaw('ai_runs.deployment_id deployment, ' . self::KNOWN)->get()->mapWithKeys(fn ($r) => [(string) $r->deployment => ['micro' => (int) $r->spent, 'unknown' => (int) $r->unknown]])->all();
     }
 
     /** المحسوبُ على السقف: المعروفُ، وما جُهلت كلفتُه بتقديره */
@@ -55,11 +70,19 @@ final class Money
     /** @return array{month:string, total:string, cap:?string, unknown:int, currency:string} مبالغُ عشريّةٌ نصّاً */
     public static function of(AiDeployment $d): array
     {
-        $month = self::known(self::events($d->id)->where('created_at', '>=', self::monthStart()));
-        $all = self::known(self::events($d->id));
+        return self::ofMany([$d])[$d->id];
+    }
 
-        return ['month' => self::usd($month['micro']), 'total' => self::usd($all['micro']), 'cap' => $d->version === null ? null : self::usd($d->version->month_cap_micro),
-            'unknown' => $all['unknown'], 'currency' => AiCost::CURRENCY];
+    /** @param iterable<AiDeployment> $all @return array<string, array{month:string, total:string, cap:?string, unknown:int, currency:string}> */
+    public static function ofMany(iterable $all): array
+    {
+        $by = collect($all)->keyBy('id');
+        if ($by->isEmpty()) return [];
+        $month = self::knownOf($by->keys(), self::monthStart());
+        $ever = self::knownOf($by->keys());
+
+        return $by->map(fn (AiDeployment $d) => ['month' => self::usd($month[$d->id]['micro'] ?? 0), 'total' => self::usd($ever[$d->id]['micro'] ?? 0),
+            'cap' => $d->version === null ? null : self::usd($d->version->month_cap_micro), 'unknown' => $ever[$d->id]['unknown'] ?? 0, 'currency' => AiCost::CURRENCY])->all();
     }
 
     public static function ofRun(string $runId): array

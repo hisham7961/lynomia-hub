@@ -58,10 +58,10 @@ final class AskToolRegistry
     }
 
     /** وصفُ المتاحِ لهذا القارئِ بشكلِ البوّابة @return array<string, array<string, mixed>> بمفتاحِ الأداة */
-    public function offered(mixed $u, array $catalog): array
+    public function offered(mixed $u, array $catalog, ?array $only = null): array
     {
         $out = [];
-        foreach ($this->tools as $key => $t) {
+        foreach ($only === null ? $this->tools : array_intersect_key($this->tools, array_flip($only)) as $key => $t) {
             $s = $u instanceof User ? $this->schemaFor($t, $u, $catalog) : null;
             if ($s === null) continue;
             $params = ['type' => 'object', 'properties' => $s['properties'] === [] ? new \stdClass() : $s['properties']];

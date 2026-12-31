@@ -303,22 +303,29 @@ final class Proof
         $judged = array_column(self::of($module, [$id])[$id], null, 'id');
         $dark = self::hiddenFrom($u, array_column($judged, 'key'));
         $of = EvidenceLink::whereIn('id', $all['rows']->pluck('id'))->get(['id', 'added_by', 'source_module', 'source_id'])->keyBy('id');
+        $may = $all['rows']->isNotEmpty() && self::mayAttach($u, $module, $record);
 
-        return ['rows' => $all['rows']->map(function (array $e) use ($u, $module, $record, $judged, $dark, $of) {
+        return ['rows' => $all['rows']->map(function (array $e) use ($u, $module, $may, $judged, $dark, $of) {
             $p = $judged[(string) $e['id']] ?? null;
             $veiled = $p !== null && isset($dark[$p['key']]);
             $why = $veiled && $p['why'] !== null ? 'لم يعد قائماً' : ($p['why'] ?? null);
             $on = $veiled && $p['own'] ? null : ($veiled ? $e['seen_on']?->toDateString() : ($p['on'] ?? null));
             $x = $of[$e['id']] ?? null;
 
-            return ['stale' => $e['stale'] ?? $why, 'seen_on' => $on === null ? null : \Carbon\CarbonImmutable::parse($on), 'can_withdraw' => self::mayWithdraw($u, $module, $record, $x?->added_by), 'source' => $x === null || $e['link'] === null ? null : ['module' => (string) $x->source_module, 'id' => (string) $x->source_id]] + $e;
+            return ['stale' => $e['stale'] ?? $why, 'seen_on' => $on === null ? null : \Carbon\CarbonImmutable::parse($on), 'can_withdraw' => $may && self::undoes($u, $module, $x?->added_by), 'source' => $x === null || $e['link'] === null ? null : ['module' => (string) $x->source_module, 'id' => (string) $x->source_id]] + $e;
         }), 'withheld' => $all['withheld']];
     }
 
     /** يسحبه من أسنده، أو من يملك تعديلَ السجلّ بلا موافقة */
     public static function mayWithdraw(User $u, string $module, Model $record, ?string $addedBy): bool
     {
-        return self::mayAttach($u, $module, $record) && ($addedBy === (string) $u->id || (hub_can($u, $module, 'e') && ! hub_needs_approval($u, $module, 'e')));
+        return self::mayAttach($u, $module, $record) && self::undoes($u, $module, $addedBy);
+    }
+
+    /** بعد أن عُرف أن له الإسنادَ إلى هذا السجلّ: أهذا الدليلُ ممّا يسحبه؟ */
+    private static function undoes(User $u, string $module, ?string $addedBy): bool
+    {
+        return $addedBy === (string) $u->id || (hub_can($u, $module, 'e') && ! hub_needs_approval($u, $module, 'e'));
     }
 
     public static function withdraw(User $u, string $module, Model $record, string $id): void
