@@ -180,8 +180,10 @@ class MobileSyncController extends V1Controller
             'has_tombstones' => $softDeletes,        // false ⇒ وحدةُ حذفٍ صلب: الغيابُ = إسقاطٌ من الخبيئة
             'next_cursor'    => $nextCursor,
             'has_more'       => $hasMore,
-            // نسخةُ العقد المشتركة (C.4)، ولمن تحدّه منحٌ بموعدٍ ما هو له الآن: منحةٌ بدأت أو انتهت تعيد جوالَه إلى مزامنةٍ كاملة
-            'sync_version'   => MobileContextController::schemaVersion() . \App\Support\Access\CompanyGrants::stamp(auth()->user()),
+            // نسخةُ العقد المشتركة (C.4). ومعها ما يعيد جوالَه إلى مزامنةٍ كاملة: منحةٌ بموعدٍ بدأت أو انتهت، وآخرُ استعادة (ما خبّأه
+            // الهاتفُ قد يكون ممّا كُتب بعد النسخة ولم يعد قائماً)
+            'sync_version'   => MobileContextController::schemaVersion() . \App\Support\Access\CompanyGrants::stamp(auth()->user())
+                . (filled($restored = setting(\App\Support\Ops\BackupReturn::AT, '')) ? '.' . substr(hash('sha256', (string) $restored), 0, 6) : ''),
             'server_time'    => now()->toISOString(),
         ], 'request_id' => Api::requestId()], 200);
     }
