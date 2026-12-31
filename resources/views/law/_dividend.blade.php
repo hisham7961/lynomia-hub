@@ -12,11 +12,11 @@
     @else<p class="wq-say wn">{{ Dividends::WHY[$d['because']] }}@if ($d['entity']) <a href="{{ route('law.entity', [$d['entity']->id] + ($a->decided_on->isBefore(today()) ? ['on' => $a->decided_on->toDateString()] : [])) }}#shareholder">افتح ملّاكَه في ذلك اليوم</a>@endif</p>@endif
     @if ($d['unseen'])<p class="wq-nil">وعلى المحضر {{ Counted::of($d['unseen'], 'payment') }} من مستندٍ لا يظهر لحسابك، فلا يُقال كم بقي.</p>@endif
     @if ($d['owners'])<ul class="lw-l">@foreach ($d['owners'] as $o)
-        <li class="lw-f"><div><b>{{ $o['name'] }}</b><small>يملك <bdi>{{ $o['share'] }}٪</bdi></small></div>
+        <li class="lw-f"><div><b><bdi>{{ $o['name'] }}</bdi></b><small>يملك <bdi>{{ $o['share'] }}٪</bdi></small></div>
             <small>@if ($o['due'] !== null)له <b class="mono">{{ SpendPaper::say($o['due'], $cur) }}</b>@if (! $p['draft'] && $o['left'] !== null)@if (! $none($o['over']))، وكُتب أنه دُفع له <b class="mono">{{ SpendPaper::say($o['paid'], $cur) }}</b>، أي <b class="mono">{{ SpendPaper::say($o['over'], $cur) }}</b> فوق نصيبه@elseif ($none($o['left']))، وكُتب أنها دُفعت كلُّها@elseif ($none($o['paid']))، ولم يُكتب أنه دُفع له شيء@else، وبقي <b class="mono">{{ SpendPaper::say($o['left'], $cur) }}</b> لم يُكتب دفعُها@endif @endif
                 @elseif (! $none($o['paid']))كُتب أنه دُفع له <b class="mono">{{ SpendPaper::say($o['paid'], $cur) }}</b>@endif</small></li>@endforeach</ul>@endif
     @if ($d['lines'])<h4 class="lw-h">ما كُتب أنه دُفع</h4><ul class="lw-l">@foreach ($d['lines'] as $l)
-        <li class="lw-f"><div><b>{{ $l['name'] ?? 'مالكٌ لا يظهر لحسابك' }}</b><small>{{ implode('، ', array_filter([$l['day'], $l['reference'], $l['by'] ? 'كتبها ' . $l['by'] : null])) }}</small>@if ($l['why'])<small>{{ $l['why'] }}</small>@endif
+        <li class="lw-f"><div><b><bdi>{{ $l['name'] ?? 'مالكٌ لا يظهر لحسابك' }}</bdi></b><small>@foreach (array_values(array_filter([$l['day'], $l['reference'], $l['by'] ? 'كتبها ' . $l['by'] : null])) as $x){{ $loop->first ? '' : '، ' }}<bdi>{{ $x }}</bdi>@endforeach</small>@if ($l['why'])<small>{{ $l['why'] }}</small>@endif
                 @if ($l['name'] && ! in_array($l['holding'], array_column($d['owners'], 'id'), true) && $d['owners'])<small>ليس من ملّاك يوم القرار كما هم مكتوبون الآن. راجع ملفَّ الكيان أو أزل الدفعة.</small>@endif</div>
             <small>@if ($l['doc'])@if ($l['doc']['url'])<a href="{{ $l['doc']['url'] }}"><bdi>{{ $l['doc']['label'] }}</bdi></a>@else<bdi>{{ $l['doc']['label'] }}</bdi>@endif @elseif ($l['state'] === 'word')<span class="bdg g">بلا مستند</span>@endif
                 @if ($l['why'] === null)@if (! $none($l['paid']))<b class="mono">{{ SpendPaper::say($l['paid'], $cur) }}</b> دُفعت@endif @if (! $none($l['owed']))@if (! $none($l['paid']))و@endif<b class="mono">{{ SpendPaper::say($l['owed'], $cur) }}</b> لم تُدفع بعد@endif @endif</small>
@@ -25,11 +25,11 @@
     @if ($p['mayPay'] && $d['payable'])
     <div class="wq-do">
         @if ($p['documents'])<details class="wq-more" @if ($form === 'paper') open @endif><summary>اربط مستندَ صرف</summary><form method="POST" action="{{ $post }}" class="sl-task">@csrf<input type="hidden" name="do" value="pay">
-            @include('law._dividend_owner')
+            @include('law._dividend_owner', ['mine' => $form !== 'word'])
             <label class="wide">المستند<select class="inp" name="document" id="f-document" required><option value="">اختر</option>@foreach ($p['documents'] as $id => $x)<option value="{{ $id }}" @selected(old('document') === (string) $id)>{{ $x }}</option>@endforeach</select></label>
             <p class="wide"><button class="btn p">اربطه</button></p></form></details>@endif
         <details class="wq-more" @if ($form === 'word') open @endif><summary>دُفعت بلا مستندٍ في النظام</summary><form method="POST" action="{{ $post }}" class="sl-task">@csrf<input type="hidden" name="do" value="pay">
-            @include('law._dividend_owner')
+            @include('law._dividend_owner', ['mine' => $form === 'word' || ! $p['documents']])
             <label>المبلغ ({{ $cur }})<input class="inp mono" name="amount" id="f-amount" inputmode="decimal" value="{{ old('amount') }}" required></label>
             <label>يومُ الدفع<input class="inp mono" type="date" name="paid_on" id="f-paid_on" min="{{ $a->decided_on->toDateString() }}" max="{{ today()->toDateString() }}" value="{{ old('paid_on') }}" required></label>
             <label>رقمُ التحويل أو الشيك<input class="inp mono" name="reference" id="f-reference" maxlength="120" value="{{ old('reference') }}" required></label>

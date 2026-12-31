@@ -5,7 +5,7 @@
 @endphp
 <section class="sl-src"><h3>وصولٌ باسم الشخص</h3>
     @if ($now->isEmpty())<p class="wq-nil">لم يُعطَ أحدٌ وصولاً باسمه. المالكُ يصل دائماً.</p>
-    @else<ul class="lw-l">@foreach ($now as $g)<li class="lw-f"><div><b>{{ $g->user?->name }}</b><small>{{ implode('، ', ['يقرأ', ...array_map(fn ($a) => LegalEntityGrant::AREAS[$a] ?? $a, (array) $g->areas)]) }}</small><small>{{ $g->purpose }}</small></div>
+    @else<ul class="lw-l">@foreach ($now as $g)<li class="lw-f"><div><b><bdi>{{ $g->user?->name }}</bdi></b><small>{{ implode('، ', ['يقرأ', ...array_map(fn ($a) => LegalEntityGrant::AREAS[$a] ?? $a, (array) $g->areas)]) }}</small><small>{{ $g->purpose }}</small></div>
         <small>من <bdi>{{ $g->starts_on?->toDateString() }}</bdi> {{ $g->ends_on ? 'إلى ' : 'بلا نهاية' }}<bdi>{{ $g->ends_on?->toDateString() }}</bdi>@if ($g->granted_by)، أعطاه {{ $who[$g->granted_by] ?? '—' }}@endif
             <details class="wq-more" @if (old('grant') === $g->id) open @endif><summary>اسحبه</summary><form method="POST" action="{{ $post }}" class="wq-invite">@csrf<input type="hidden" name="do" value="take"><input type="hidden" name="grant" value="{{ $g->id }}"><label>لماذا؟<input class="inp" name="reason" maxlength="300" value="{{ old('grant') === $g->id ? old('reason') : '' }}" required></label><button class="btn">اسحب الوصول</button></form></details></small></li>@endforeach</ul>@endif
     <details class="wq-more" @if (old('do') === 'give') open @endif><summary>أعطِ وصولاً</summary>
@@ -20,4 +20,4 @@
 <section class="sl-src"><h3>يصلون إليه من شركته</h3>
     @if ($through->isEmpty())<p class="wq-nil">لا أحد. الدورُ يحتاج «قراءة الملف القانوني» على الشركات.</p>
     @else<ul class="wq-acted">@foreach ($through as $x)<li><span>{{ $x->name }}</span><small>{{ $x->role?->name }}</small></li>@endforeach</ul>@endif</section>
-@if ($old->isNotEmpty())<section class="sl-src"><h3>وصولٌ انتهى</h3><ul class="wq-acted">@foreach ($old as $g)<li><span>{{ $g->user?->name }}<small>{{ $g->purpose }}</small></span><small>@if ($g->revoked_at)سُحب <bdi>{{ $g->revoked_at->toDateString() }}</bdi>@if ($g->revoked_by)، {{ $who[$g->revoked_by] ?? '—' }}@endif: {{ $g->revoked_reason }}@else انتهى <bdi>{{ $g->ends_on?->toDateString() }}</bdi>@endif</small></li>@endforeach</ul></section>@endif
+@if ($old->isNotEmpty())<section class="sl-src"><h3>وصولٌ انتهى</h3><ul class="lw-l">@foreach ($old as $g)<li class="lw-f"><div><b><bdi>{{ $g->user?->name }}</bdi></b><small>{{ $g->purpose }}</small></div><small>@if ($g->revoked_at)سُحب <bdi>{{ $g->revoked_at->toDateString() }}</bdi>@if ($g->revoked_by)، {{ $who[$g->revoked_by] ?? '—' }}@endif: {{ $g->revoked_reason }}@else انتهى <bdi>{{ $g->ends_on?->toDateString() }}</bdi>@endif</small></li>@endforeach</ul></section>@endif

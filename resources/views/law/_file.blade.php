@@ -47,7 +47,7 @@
         @if ($linkable)<details class="wq-more" @if (old('do') === 'propose') open @endif><summary>اربطه بشركة</summary><form method="POST" action="{{ $post }}" class="wq-invite">@csrf<input type="hidden" name="do" value="propose">
             <label>الشركة<select class="inp" name="company" id="f-company" required><option value="">اختر</option>@foreach ($linkable as $id => $n)<option value="{{ $id }}" @selected(old('company') === (string) $id)>{{ $n }}</option>@endforeach</select></label>
             <label>من أين عرفت؟<input class="inp" name="basis" maxlength="500" value="{{ old('basis') }}" placeholder="مثل: رقمُ السجل واحدٌ في الرخصتين"></label><button class="btn p">اقترح الربط</button></form></details>@endif
-        @foreach ($companies['rows'] as $c)@if (isset($links[$c->id]))<details class="wq-more" @if (old('do') === 'unlink' && old('link') === $links[$c->id]) open @endif><summary>أنهِ ربطَ «{{ $names[$c->id] ?? 'الشركة' }}»</summary><form method="POST" action="{{ $post }}" class="wq-invite">@csrf<input type="hidden" name="do" value="unlink"><input type="hidden" name="link" value="{{ $links[$c->id] }}">
+        @foreach ($companies['rows'] as $c)@if (isset($links[$c->id]))<details class="wq-more" @if (old('do') === 'unlink' && old('link') === $links[$c->id]) open @endif><summary>{{ $companies['rows']->count() > 1 ? 'أنهِ ربطَ «' . ($names[$c->id] ?? 'الشركة') . '»' : 'أنهِ الربط' }}</summary><form method="POST" action="{{ $post }}" class="wq-invite">@csrf<input type="hidden" name="do" value="unlink"><input type="hidden" name="link" value="{{ $links[$c->id] }}">
             <label>لماذا؟<input class="inp" name="reason" maxlength="300" value="{{ old('do') === 'unlink' ? old('reason') : '' }}" required></label><button class="btn" data-confirm="إنهاء الربط يغلق الملفَّ عن أهل هذه الشركة. متابعة؟">أنهِ الربط</button></form></details>@endif @endforeach</div>@endif</section>
 </div>
 
@@ -66,8 +66,8 @@
     @else @foreach ($ownership['classes'] as $c)
         @if ($c['class'] !== '' || count($ownership['classes']) > 1)<h4 class="lw-h">{{ $c['class'] ?: 'بلا فئة' }}</h4>@endif
         <ul class="wq-bars lw-own">@foreach ($c['holders'] as $f)@php $v = $f->said(); $x = array_diff_key(FactShape::details('shareholder', $v), ['النسبة ٪' => 1, 'فئة الحصص' => 1]); @endphp
-            <li><span>@if ($to($f))<a href="{{ $to($f) }}">{{ $v['name'] ?? '•••' }}</a>@else{{ $v['name'] ?? '•••' }}@endif
-                <small>@if (isset($holders[$v['holder_entity_id'] ?? '']))<a href="{{ route('law.entity', $v['holder_entity_id']) }}">{{ $holders[$v['holder_entity_id']] }}</a>، @endif{{ implode('، ', $x) }}{{ $x ? '، ' : '' }}{{ \App\Models\LegalEntityFact::GRADES[$f->provenance] }} من <bdi>{{ $f->from() }}</bdi>@if ($sources[$f->id]['url'])، <a href="{{ $sources[$f->id]['url'] }}">{{ $sources[$f->id]['label'] }}</a>@endif</small></span>
+            <li><span>@if ($to($f))<a href="{{ $to($f) }}"><bdi>{{ $v['name'] ?? '•••' }}</bdi></a>@else<bdi>{{ $v['name'] ?? '•••' }}</bdi>@endif
+                <small>@if (isset($holders[$v['holder_entity_id'] ?? '']))<a href="{{ route('law.entity', $v['holder_entity_id']) }}">{{ $holders[$v['holder_entity_id']] }}</a>، @endif@foreach ($x as $y)<bdi>{{ $y }}</bdi>، @endforeach{{ \App\Models\LegalEntityFact::GRADES[$f->provenance] }} من <time>{{ $f->from() }}</time>@if ($sources[$f->id]['url'])، <a href="{{ $sources[$f->id]['url'] }}">{{ $sources[$f->id]['label'] }}</a>@endif</small></span>
                 <i style="--w:{{ $v['percentage'] ?? 0 }}%"></i><b><bdi>{{ $v['percentage'] ?? '؟' }}٪</bdi></b></li>@endforeach
             @if ($c['left'])<li class="lw-left"><span>لا نعرف مالكَه</span><i style="--w:{{ $c['left'] }}%"></i><b><bdi>{{ $c['left'] }}٪</bdi></b></li>@endif</ul>
         @if ($c['state'] === 'over')<p class="wq-say wn">مجموعُ هذه الفئة <bdi>{{ $c['total'] }}٪</bdi>، فوق المئة. راجع الحصص.</p>@endif
