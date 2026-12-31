@@ -7,7 +7,7 @@
 @foreach ($errors->all() as $why)<p class="sl-note bad">{{ $why }}</p>@endforeach
 @if (! $mayWrite)<p class="sub">يكتب الإعدادَ من يحرّر القيود، ويرى الملّاكَ والأرصدةَ في شركاتها كلِّها.</p>@endif
 <form method="POST" action="{{ $act }}">@csrf<input type="hidden" name="seen" value="{{ $s->version ?? 0 }}"><input type="hidden" name="company" value="{{ $company }}"><fieldset @disabled(! $mayWrite) class="cg-f">
-<section class="sl-next" aria-labelledby="cs-p"><h3 id="cs-p">ما تختارونه</h3><p>هذه سياساتٌ محاسبية لا يختارها النظام.@if ($s) آخرُ من كتبها {{ $people[$s->made_by] ?? 'حسابٌ حُذف' }}.@endif</p><div class="sl-task">
+<section class="sl-next" aria-labelledby="cs-p"><h3 id="cs-p">ما تختارونه</h3><p>هذه سياساتٌ محاسبية لا يختارها النظام.@if ($s) آخرُ من كتبها {{ $by }}.@endif</p><div class="sl-task">
     <label>عملةُ القوائم <input class="inp" name="currency" maxlength="10" required dir="ltr" placeholder="KWD" value="{{ old('currency', $s?->currency) }}"></label>
     <label>الإيراداتُ والمصروفاتُ تُترجم بـ <select class="inp" name="flow_rate" required><option value="">اختر</option>@foreach (Setups::FLOW as $k => $n)<option value="{{ $k }}" @selected(old('flow_rate', $s?->flow_rate) === $k)>{{ $n }}</option>@endforeach</select></label>
     <label>وحقوقُ الملكيّة بـ <select class="inp" name="equity_rate" required><option value="">اختر</option>@foreach (Setups::EQUITY as $k => $n)<option value="{{ $k }}" @selected(old('equity_rate', $s?->equity_rate) === $k)>{{ $n }}</option>@endforeach</select></label>
@@ -21,14 +21,5 @@
 @if ($mayWrite)<button class="btn p">احفظ الإعداد</button>@endif</fieldset></form>
 
 <form method="GET" class="sl-ask"><label>دفترُ شركة <select class="inp" name="company" data-submit-on-change>@foreach ($names as $id => $n)<option value="{{ $id }}" @selected($id === $company)>{{ $n }}</option>@endforeach</select></label><label>ابحث في جهات اتصالها <input class="inp" name="q" value="{{ $words }}" maxlength="80"></label><button class="btn">اعرض</button></form>
-<section class="sl-src" aria-labelledby="cs-c"><h3 id="cs-c">شركاتُ المجموعة في دفتر {{ $names[$company] }}</h3>
-    <p class="sub">أيُّ جهةِ اتصالٍ في أودو هي شركةٌ من المجموعة؟ منها يُعرف ما بين الشركات فيُستبعد.</p>
-    @php $ask = collect($questions)->map(fn ($x) => $x + ['asked' => true])->concat(collect($found)->map(fn ($x) => $x + ['company' => null, 'asked' => false])); @endphp
-    @if ($ask->isNotEmpty())<ul class="wq-acted">@foreach ($ask as $x)<li><span><b>{{ $x['name'] }}</b>@if ($x['asked']) <small class="sub">يشبه اسمُها {{ $names[$x['company']] }}</small>@endif</span>
-        @if ($mayWrite)<form method="POST" action="{{ $act }}" class="wq-do">@csrf<input type="hidden" name="do" value="contact"><input type="hidden" name="company" value="{{ $company }}"><input type="hidden" name="partner" value="{{ $x['connection'] }}:{{ $x['partner'] }}">
-            @if ($x['asked'])<input type="hidden" name="of" value="{{ $x['company'] }}"><button class="btn p sm" name="is_it" value="1">هي {{ $names[$x['company']] }}</button><button class="btn ghost sm" name="is_it" value="0">ليست هي</button>
-            @else<select class="inp" name="of" aria-label="الشركة" required><option value="">هي شركة…</option>@foreach ($names as $id => $n)@continue($id === $company)<option value="{{ $id }}">{{ $n }}</option>@endforeach</select><button class="btn sm" name="is_it" value="1">احفظ</button>@endif</form>@endif</li>@endforeach</ul>@endif
-    @if ($said->isNotEmpty())<ul class="wq-acted">@foreach ($said as $x)<li><span>{{ $partners[$x->connection_id . ':' . $x->partner_odoo_id] ?? 'جهةٌ حُذفت' }} <small class="sub">{{ $x->is_it ? 'هي' : 'ليست' }} {{ $names[$x->company_id] }}، قاله {{ $people[$x->said_by] ?? 'حسابٌ حُذف' }}</small></span>
-        @if ($mayWrite)<form method="POST" action="{{ $act }}">@csrf<input type="hidden" name="do" value="contact"><input type="hidden" name="company" value="{{ $company }}"><input type="hidden" name="partner" value="{{ $x->connection_id }}:{{ $x->partner_odoo_id }}"><input type="hidden" name="of" value="{{ $x->company_id }}"><button class="btn ghost sm" name="is_it" value="{{ $x->is_it ? 0 : 1 }}">{{ $x->is_it ? 'ليست هي' : 'بل هي' }}</button></form>@endif</li>@endforeach</ul>
-    @elseif ($ask->isEmpty())<p class="wq-nil">لم تُعرف جهةٌ بعد. ابحث عنها باسمها.</p>@endif</section>
+@include('companygroups._contacts', $contacts + ['act' => $act])
 @endsection

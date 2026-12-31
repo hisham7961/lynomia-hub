@@ -96,11 +96,11 @@ final class Entries
         return $out;
     }
 
-    private static function amount(mixed $v, int $decimals): BigDecimal
+    public static function amount(mixed $v, int $decimals, string $field = 'lines'): BigDecimal
     {
         $v = str_replace([',', '٬', ' '], '', str_replace('٫', '.', Digits::latin(is_scalar($v) ? (string) $v : '')));
         if ($v === '') return BigDecimal::zero();
-        GroupDesk::must(preg_match('/^\d{1,15}(\.\d+)?$/', $v) === 1 && BigDecimal::of($v)->strippedOfTrailingZeros()->getScale() <= $decimals, 'lines', "اكتب المبلغَ رقماً موجباً بمنازل العملة ({$decimals}).");
+        GroupDesk::must(preg_match('/^\d{1,15}(\.\d+)?$/', $v) === 1 && BigDecimal::of($v)->strippedOfTrailingZeros()->getScale() <= $decimals, $field, "اكتب المبلغَ رقماً موجباً بمنازل العملة ({$decimals}).");
 
         return BigDecimal::of($v)->toScale($decimals);
     }

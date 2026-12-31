@@ -5,13 +5,10 @@ namespace App\Support\Group;
 use App\Models\Group\CompanyGroup;
 use App\Models\Group\GroupEntry;
 use App\Models\Group\GroupRun;
-use App\Models\Group\IntercompanyContact;
 use App\Models\User;
 use App\Support\Metrics\Books\AccountKinds;
 use App\Support\Metrics\Books\Books;
 use App\Support\Sources\MirrorScope;
-use Illuminate\Support\Collection;
-use Illuminate\Support\Facades\DB;
 
 /** ما تعرضه شاشاتُ القوائم وإعدادِها وقيودِها، بعد أن يمرّ القارئُ بـ`Groups` و`Statement::denied` */
 final class StatementPage
@@ -87,20 +84,11 @@ final class StatementPage
         }
         $names = Groups::names($u, $ids);
         $others = array_diff($ids, [$company]);
-        $said = IntercompanyContact::query()->whereNull('ended_at')->whereIn('connection_id', $books->books->sources->pluck('connection_id')->all())->whereIn('company_id', $others)->orderBy('partner_odoo_id')->orderBy('id')->get()->toBase();
+        $contacts = ArrangementPage::said($books->books->sources, array_values($others), $to, $words);
 
         return ['g' => $g, 's' => $s, 'names' => $names, 'company' => $company, 'all' => $all, 'words' => $words, 'accounts' => $accounts, 'lines' => $lines, 'stop' => $books->books->stop !== null, 'head' => $ids[0],
-            'questions' => Contacts::unsure($books->books->sources, array_intersect_key(Contacts::names($ids), array_flip($others)), $to), 'said' => $said, 'partners' => self::partners($said), 'found' => Contacts::search($books->books->sources, $words),
-            'mayWrite' => self::mayWrite($u, $g), 'people' => User::withTrashed()->whereIn('id', [...$said->pluck('said_by')->all(), $s?->made_by])->orderBy('id')->pluck('name', 'id')->all()];
-    }
-
-    /** @param Collection<int, object> $said @return array<string, string> */
-    private static function partners(Collection $said): array
-    {
-        $out = [];
-        foreach ($said->groupBy('connection_id') as $connection => $rows) foreach (DB::table('odoo_partners')->where('connection_id', $connection)->whereIn('odoo_id', $rows->pluck('partner_odoo_id')->all())->orderBy('odoo_id')->get(['odoo_id', 'name']) as $p) $out["$connection:{$p->odoo_id}"] = (string) $p->name;
-
-        return $out;
+            'contacts' => $contacts,
+            'mayWrite' => self::mayWrite($u, $g), 'by' => $s === null ? null : (string) (User::withTrashed()->whereKey($s->made_by)->value('name') ?? 'حسابٌ حُذف')];
     }
 
     /** أنواعُ حسابات شركةٍ كما في أودو، لمن يضعها في بنودها @return array<string, ?string> */

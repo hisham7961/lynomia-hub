@@ -68,7 +68,7 @@ final class PremierWorld
     use MirrorFixture, Story;
 
     /** أبوابُها، وحصّتُها في المسح وحدَها */
-    public const DOORS = '/^(law|companygroups|pricing|closing|company(sales|books|outlook|customers|stock|changes)|strategy|market|markets|presence|processes|value|compliance|reportcenter|sources\.(quality|months)|ai\.workforce|connect|mobile\.ops\.(law|groups|closing|exchange_rates|connect|books|changes|sources|sales|outlook|stock|customers|plans|reports|workforce|compliance|continuity|strategy))\b/';
+    public const DOORS = '/^(law|companygroups|intercompany|pricing|closing|company(sales|books|outlook|customers|stock|changes)|strategy|market|markets|presence|processes|value|compliance|reportcenter|sources\.(quality|months)|ai\.workforce|connect|mobile\.ops\.(law|groups|closing|exchange_rates|connect|books|changes|sources|sales|outlook|stock|customers|plans|reports|workforce|compliance|continuity|strategy))\b/';
 
     private function __construct(protected User $owner) {}
 
@@ -243,7 +243,11 @@ final class PremierWorld
         $live = \App\Support\Group\Statement::live($books, '2026-05-01', '2026-08-31');
         $run = \App\Models\Group\GroupRun::query()->create(['group_id' => $books->id, 'from_day' => '2026-05-01', 'to_day' => '2026-08-31', 'state' => 'waiting', 'content' => $live['text'], 'hash' => $live['hash'], 'hands' => [(string) $reader->id], 'prepared_by' => $reader->id, 'prepared_at' => now()]);
 
+        foreach ($companies as $c) CompanyFeatures::set($owner, \App\Support\Group\Arrangements::FEATURE, $c, true, 'مسح');
+        \App\Support\Group\Arrangements::write($owner, ['provider' => $co, 'receiver' => $companies[1], 'kind' => 'services', 'title' => 'إدارةٌ مشتركة', 'starts' => '2026-01-01', 'price_kind' => 'cost', 'price_basis' => 'بالوقت', 'amount' => '731', 'currency' => 'KWD', 'per' => 'month']);
+
         return [
+            'intercompany.index' => ["/intercompany?company=$co&from=2026-05&to=2026-08"],
             'companygroups.index' => ['/company-groups'], 'companygroups.show' => ["/company-groups/{$group->id}"],
             'mobile.ops.groups' => ["$m/groups"], 'mobile.ops.groups.run' => ["$m/groups/runs/{$run->id}"],
             'companygroups.statement' => ["/company-groups/{$books->id}/statement?from=2026-05&to=2026-08"], 'companygroups.setup' => ["/company-groups/{$books->id}/setup?all=1"], 'companygroups.entries' => ["/company-groups/{$books->id}/entries"], 'companygroups.run' => ["/company-groups/runs/{$run->id}"],
