@@ -45,7 +45,7 @@ use Illuminate\Http\Request;
 /**
  * **يرث `V1Controller`** عمداً (نظيرُ `ApprovalDecisionController extends ModuleController`
  * في الويب) — لا لِـCRUD بل لِيَرِثَ **آلةَ الـIdempotency** المفتوحةَ على مالكِ الجوال
- * (`idempotentBegin/Finish/Release` + `ikeyOf` ⇒ `Idempotency::owner` ⇒ `mobile_session->id`
+ * (`idempotentBegin/Finish/Release` + `ikeyOf` ⇒ `Idempotency::owner` ⇒ `mobile_session->family_id`
  * · Critic F1): فحسمُ الموافقة (approve/reject) جانبٌ قابلٌ لإعادة المحاولة يُحجَز لمرّة.
  * لا مسارَ يوجّه لأيٍّ من طرائق CRUD الموروثة (الأسماءُ الحرفيّةُ وحدَها مُوجَّهة).
  */

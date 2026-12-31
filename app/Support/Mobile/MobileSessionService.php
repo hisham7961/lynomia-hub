@@ -6,6 +6,7 @@ use App\Models\MobileInstallation;
 use App\Models\MobileSession;
 use App\Models\MobileStepupGrant;
 use App\Models\User;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Str;
 
@@ -102,10 +103,21 @@ class MobileSessionService
     public static function rotate(string $refreshPlain,
                                   ?string $ip = null, ?string $appVersion = null, ?string $platform = null): array
     {
-        $h = hash('sha256', $refreshPlain);
+        // تحت قفل صفِّه: طلبان معاً بالرمز نفسِه لا يخرج كلٌّ منهما بزوج
+        return DB::transaction(fn () => self::turn(hash('sha256', $refreshPlain), $ip, $appVersion, $platform));
+    }
 
+    /**
+     * كم ثانيةً يُعدّ الرمزُ المُستهلَك «ردّاً ضاع» لا هجوماً؟ ولا يكفي الوقتُ وحدَه: الزوجُ الذي خلَفه لم يُستعمل قطّ.
+     * وإن كان من أعاده سارقاً، فأوّلُ ما يستعمل صاحبُ الهاتف زوجَه يُكشف وتُبطَل العائلة.
+     */
+    private const LOST = 60;
+
+    /** @return array{result:string,session?:MobileSession,access?:string,refresh?:string,family_id?:string,user_id?:string} */
+    private static function turn(string $h, ?string $ip, ?string $appVersion, ?string $platform): array
+    {
         // البحثُ بـrefresh_hash فريدٌ ⇒ صفٌّ واحدٌ على الأكثر (orderBy دفاعيّ · C13)
-        $row = MobileSession::where('refresh_hash', $h)->orderBy('id')->first();
+        $row = MobileSession::where('refresh_hash', $h)->orderBy('id')->lockForUpdate()->first();
 
         if (! $row) {
             // لم يُعرَف كـrefresh_hash حيّ — فهل هو رمزٌ مُدوَّرٌ صار prev لصفٍّ لاحق؟ ⇒ إعادةٌ
@@ -121,13 +133,15 @@ class MobileSessionService
 
         // صفٌّ بالتجزئة نفسِها لكنه مُبطَل ⇒ رمزٌ استُهلك بالتدوير ثم أُعيد ⇒ إعادةٌ. ودليلُ الاستهلاك صفٌّ خلَفه:
         // فمن أنهى المالكُ جلستَه أو غيّر كلمتَه لا يُنذَر بهجومٍ حين يفتح هاتفَه.
-        if ($row->revoked_at && ! MobileSession::where('prev_refresh_hash', $h)->exists()) {
-            return ['result' => 'ended', 'user_id' => (string) $row->user_id];
-        }
         if ($row->revoked_at) {
-            self::revokeFamily($row->family_id, 'إعادةُ استخدامِ رمزِ تحديثٍ مُبطَل');
+            if (! MobileSession::where('prev_refresh_hash', $h)->exists()) return ['result' => 'ended', 'user_id' => (string) $row->user_id];
+            $unheard = self::unheard($row);
+            if ($unheard === null) {
+                self::revokeFamily($row->family_id, 'إعادةُ استخدامِ رمزِ تحديثٍ مُبطَل');
 
-            return ['result' => 'reuse', 'family_id' => $row->family_id];
+                return ['result' => 'reuse', 'family_id' => $row->family_id];
+            }
+            [$row, $h] = [$unheard, (string) $unheard->refresh_hash];
         }
 
         // رمزٌ حيٌّ لكنه انتهى ⇒ غيرُ صالحٍ (انتهاءٌ لا هجوم — فلا تُبطَل العائلة)
@@ -148,7 +162,7 @@ class MobileSessionService
             'prev_refresh_hash'  => $h,                        // رمزُ التحديث المُستهلَك (سلسلةُ التدوير)
             'access_expires_at'  => self::accessTtlAt(),
             'refresh_expires_at' => self::refreshTtlAt(),
-            'last_used_at'       => now(),
+            'last_used_at'       => null,                      // لم يُستعمل بعد (`unheard`)
             'last_ip'            => hub_fit($ip, 60),
             'app_version'        => hub_fit($appVersion ?? $row->app_version, 40),
             'platform'           => hub_fit($platform ?? $row->platform, 10),
@@ -160,6 +174,20 @@ class MobileSessionService
         ])->save();
 
         return ['result' => 'rotated', 'session' => $next, 'access' => $access, 'refresh' => $refresh];
+    }
+
+    /** الزوجُ الحيُّ الذي خلَف هذا الرمزَ ولم يصل صاحبَه: دُوّر قبل أقلَّ من دقيقة، ولم يُستعمل هو ولا ما قبله. null: إعادةٌ */
+    private static function unheard(MobileSession $row): ?MobileSession
+    {
+        if (now()->diffInSeconds($row->revoked_at, true) > self::LOST) return null;
+        for ($i = 0; $i < 10; $i++) {
+            $next = MobileSession::where('prev_refresh_hash', $row->refresh_hash)->orderBy('id')->lockForUpdate()->first();
+            if ($next === null || $next->last_used_at !== null) return null;
+            if ($next->revoked_at === null) return $next;
+            $row = $next;
+        }
+
+        return null;
     }
 
     /**

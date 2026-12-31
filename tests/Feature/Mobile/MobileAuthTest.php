@@ -392,7 +392,9 @@ class MobileAuthTest extends TestCase
         $family = MobileSession::where('id', $data['session_id'])->value('family_id');
 
         // تدويرٌ ناجح — الرمزُ القديم صار مُستهلَكاً
-        $this->postJson('/api/mobile/v1/auth/refresh', ['refresh_token' => $oldRefresh])->assertOk();
+        $new = $this->postJson('/api/mobile/v1/auth/refresh', ['refresh_token' => $oldRefresh])->assertOk()->json('data.access_token');
+        // ووصل صاحبَه فاستعمله (وما لم يصل: `LostRepliesTest`)
+        $this->withHeaders($this->bearer($new))->getJson('/api/mobile/v1/home')->assertOk();
 
         // إعادةُ استعمالِ الرمزِ القديم = إشارةُ هجوم
         $reuse = $this->postJson('/api/mobile/v1/auth/refresh', ['refresh_token' => $oldRefresh]);

@@ -127,7 +127,8 @@ class MobileOpenApi
             $op = [
                 'tags' => [$meta['tag'] ?? 'mobile'],
                 'summary' => $meta['summary'] ?? ($verb . ' ' . $route->uri()),
-                'operationId' => $name !== '' ? str_replace('.', '_', $name) : ($verb . '_' . md5($route->uri())),
+                // بابٌ يقبل فعلين: للثاني اسمٌ يخصّه
+                'operationId' => $name !== '' ? str_replace('.', '_', $name) . ($out === [] ? '' : '_' . $verb) : ($verb . '_' . md5($route->uri())),
             ];
             if ($name !== '') $op['x-route-name'] = $name;
 
@@ -550,13 +551,13 @@ class MobileOpenApi
                 'ok' => $env($obj(['session' => $str, 'chunk_size' => $int, 'max_parts' => $int, 'max_bytes' => $int, 'module' => $str, 'record_id' => $str])),
                 'errors' => ['403', '404', '413', '422']],
             'mobile.files.upload_chunk' => ['tag' => 'files', 'bodyRequired' => true, 'bodyType' => 'multipart/form-data',
-                'summary' => 'إلحاقُ قطعةٍ بالترتيب (i صفريّ) — من مجلّد صاحبها',
+                'summary' => 'إلحاقُ قطعةٍ بالترتيب (i صفريّ) — من مجلّد صاحبها. أرسِلها POST: PHP قبل 8.4 لا يقرأ multipart في PUT',
                 'body' => $obj(['i' => $int, 'chunk' => ['type' => 'string', 'format' => 'binary']], ['i', 'chunk']),
                 'ok' => $env($obj(['session' => $str, 'received' => $int, 'next' => $int])), 'errors' => ['413', '422']],
-            'mobile.files.upload_complete' => ['tag' => 'files', 'bodyRequired' => false,
+            'mobile.files.upload_complete' => ['tag' => 'files', 'bodyRequired' => true,
                 'summary' => 'تجميعُ القطع وإرفاقُها (Idempotency) — الجوهرُ المشترك: validateUpload+guardRecord+attach',
                 'params' => ['Idempotency-Key'],
-                'body' => $obj(['parts' => ['type' => 'integer', 'nullable' => true], 'filename' => $strN, 'kind' => $strN]),
+                'body' => $obj(['module' => $str, 'record_id' => $str, 'parts' => ['type' => 'integer', 'nullable' => true], 'filename' => $strN, 'kind' => $strN], ['module', 'record_id']),
                 'ok' => $env($ref('AttachmentsResult')), 'errors' => ['403', '404', '422']],
             'mobile.files.attach' => ['tag' => 'files', 'bodyRequired' => true, 'bodyType' => 'multipart/form-data',
                 'summary' => 'رفعٌ مفردٌ (multipart) — لا base64 ولا رابطٌ عامّ، Idempotency',

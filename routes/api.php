@@ -326,7 +326,8 @@ Route::prefix('mobile/v1')->middleware(['throttle:api', 'mobile.session', 'mobil
     // F.1 — الرفعُ المقطَّع (جلسة ← قطعة ← إتمام) + الرفعُ المفرد. حرفيّاتٌ:
     // `files/upload-session*` و`files/attach` قبل الـcatch-all (F9).
     Route::post('files/upload-session', [\App\Http\Controllers\Api\MobileFileController::class, 'uploadSession'])->name('mobile.files.upload_session');
-    Route::put('files/upload-session/{id}/chunk', [\App\Http\Controllers\Api\MobileFileController::class, 'uploadChunk'])->name('mobile.files.upload_chunk');
+    // وPOST أيضاً: PHP قبل 8.4 لا يقرأ جسمَ multipart في PUT
+    Route::match(['put', 'post'], 'files/upload-session/{id}/chunk', [\App\Http\Controllers\Api\MobileFileController::class, 'uploadChunk'])->name('mobile.files.upload_chunk');
     Route::post('files/upload-session/{id}/complete', [\App\Http\Controllers\Api\MobileFileController::class, 'uploadComplete'])->name('mobile.files.upload_complete');
     Route::post('files/attach', [\App\Http\Controllers\Api\MobileFileController::class, 'attach'])->name('mobile.files.attach');
 
