@@ -11,6 +11,7 @@ use App\Models\Webhook;
 use App\Models\WebhookDelivery;
 use App\Support\Ops\AlertEngine;
 use App\Support\Ops\Integrations;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
 
@@ -34,6 +35,7 @@ final class OutwardRelease
     public static function message(OutboxMessage $m, string $why): void
     {
         if ($why === Outward::HELD && ($of = self::sender($m)) !== null) self::held($of);
+        elseif ($why === Outward::GONE) self::raise(self::goneKey($m), 'رسائلُ مسارٍ حُذف', 'صفّها قبل أن يُحذف ولم تخرج.');   // بلاغٌ واحدٌ للمسار مهما كثرت
         elseif ($why !== Outward::STOPPED) self::raise('outward:outbox:' . $m->id, 'رسالة', 'قرارُ إرسالها كان لوجهةٍ أو لنصٍّ غيرِ ما فيها الآن.');
     }
 
@@ -67,7 +69,7 @@ final class OutwardRelease
                 }
             }
         }
-        foreach (self::loose($shown) as $m) {
+        foreach ([...self::loose($shown), ...self::orphans()->oldest('created_at')->oldest('id')->get()->take(self::MOST)] as $m) {
             $out[] = ['kind' => 'outbox', 'id' => (string) $m->id, 'type' => 'رسالة', 'name' => (string) $m->kind, 'seen' => self::print($m),
                 'lines' => ['إلى: ' . ($m->target ?: 'القناة العامة'), Integrations::outboxPreview((string) $m->kind, (string) $m->text)], 'waiting' => 1];
         }
@@ -84,10 +86,12 @@ final class OutwardRelease
     {
         $name = DB::transaction(function () use ($by, $kind, $id, $seen): ?string {
             if ($kind === 'outbox') {
-                $m = OutboxMessage::query()->whereKey($id)->where('state', 'failed')->where(fn ($q) => $q->whereIn('error', [Outward::HELD, Outward::OTHER]))->lockForUpdate()->first();
-                if (! $m instanceof OutboxMessage || ! hash_equals(self::print($m), $seen)) return null;
+                $m = OutboxMessage::query()->whereKey($id)->where('state', 'failed')->where(fn ($q) => $q->whereIn('error', [Outward::HELD, Outward::OTHER, Outward::GONE, Outward::STOPPED]))->lockForUpdate()->first();
+                if (! $m instanceof OutboxMessage || ($m->error === Outward::STOPPED && self::orphans()->whereKey($m->id)->doesntExist()) || ! hash_equals(self::print($m), $seen)) return null;
+                $gone = in_array($m->error, [Outward::GONE, Outward::STOPPED], true) ? self::goneKey($m) : null;
                 $m->forceFill(['outward_id' => Outward::letter(Decision::PERSON, $m, (string) $by->id)->id, 'outward_for' => null, 'state' => 'queued', 'error' => null, 'attempts' => 0, 'next_at' => null])->save();
                 AlertEngine::settle('outward:outbox:' . $m->id);
+                if ($gone !== null && self::orphans()->where(fn ($q) => $q->whereIn('outward_id', self::same($gone)))->doesntExist()) AlertEngine::settle($gone);
 
                 return (string) $m->kind;
             }
@@ -124,6 +128,28 @@ final class OutwardRelease
         $q->limit(self::MOST);
 
         return $q->get();
+    }
+
+    /**
+     * رسائلُ حُذف مسارُها قبل أن تخرج. ومنها ما وُقف يومَ كان المسارُ مطفأً ثم حُذف: لا تشغيلَ يعيدها
+     *
+     * @return Builder<OutboxMessage>
+     */
+    private static function orphans(): Builder
+    {
+        return OutboxMessage::query()->where('state', 'failed')->where(fn ($q) => $q->whereIn('error', [Outward::GONE, Outward::STOPPED]))
+            ->where(fn ($q) => $q->whereIn('outward_id', Decision::query()->where('subject_type', 'flows')->where(fn ($w) => $w->whereNotIn('subject_id', Flow::query()->select('id')))->select('id')));
+    }
+
+    private static function goneKey(OutboxMessage $m): string
+    {
+        return 'outward:gone:' . Decision::query()->whereKey((string) $m->outward_id)->value('subject_id');
+    }
+
+    /** قراراتُ المسار الذي في مفتاح بلاغه @return list<string> */
+    private static function same(string $key): array
+    {
+        return Decision::query()->where('subject_type', 'flows')->where('subject_id', substr($key, strlen('outward:gone:')))->oldest('seq')->pluck('id')->all();
     }
 
     /** @return list<string> */

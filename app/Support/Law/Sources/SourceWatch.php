@@ -105,7 +105,7 @@ final class SourceWatch
         $ids = array_column((array) $v->cites, 'source');
         if ($ids === [] || ! hub_has_col('law_source_changes', 'seen_at')) return null;
         $c = LawSourceChange::query()->where(fn ($q) => $q->whereIn('source_id', $ids))->where(fn ($q) => $q->whereNull('done_at')->when($v->signed_at !== null, fn ($w) => $w->orWhere('seen_at', '>=', $v->signed_at)))->oldest('seen_at')->oldest('id')->first();
-        if ($c === null) return null;
+        if ($c === null) return $v->signed_at === null ? null : SourceMarks::movedSince($v, $ids);
         $title = LawSource::whereKey($c->source_id)->value('title');
 
         return $c->done_at === null ? "تغيّر نصُّ «{$title}» ولم يُنظر فيه. اقرأ التغيُّر أولاً." : "تغيّر نصُّ «{$title}» بعد توقيعها. تُعاد، ويوقّعها المؤهَّلُ على النصّ كما صار.";
@@ -133,7 +133,7 @@ final class SourceWatch
                 report($e);
                 continue;
             }
-            if (! in_array($came, ['first', 'same', 'changed', 'missed'], true)) continue;
+            if (! in_array($came, ['first', 'same', 'marked', 'changed', 'missed'], true)) continue;
             $sites[$site] = ($sites[$site] ?? 0) + 1;
             $told['looked']++;
             if ($came === 'changed' || $came === 'missed') $told[$came]++;
@@ -145,7 +145,7 @@ final class SourceWatch
     /**
      * نظرةٌ واحدة: تُحجز، ثم تُقرأ خارج المعاملة، ثم يُكتب ما كان
      *
-     * @return 'first'|'same'|'changed'|'missed'|'busy'|'early'|'off'|'shut'
+     * @return 'first'|'same'|'marked'|'changed'|'missed'|'busy'|'early'|'off'|'shut'
      */
     public static function look(string $sourceId, bool $asked = false): string
     {
@@ -181,7 +181,7 @@ final class SourceWatch
         });
     }
 
-    /** @internal ينادى تحت قفل الدولة: من النظرة، وممّن قال إن المشكوكَ فيه هو النصّ @return 'first'|'same'|'changed' */
+    /** @internal ينادى تحت قفل الدولة: من النظرة، وممّن قال إن المشكوكَ فيه هو النصّ @return 'first'|'same'|'marked'|'changed' */
     public static function read(LawSource $s, LawSourceWatch $w, string $text): string
     {
         $was = $w->text;
@@ -190,8 +190,9 @@ final class SourceWatch
         $w->update(['text' => $text, 'read_at' => now(), 'last' => 'read', 'misses' => 0, 'doubt' => null, 'landed' => null, 'busy_until' => null, 'next_at' => now()->addDay()]);
         AlertEngine::settle(self::unreadKey($s));
         if ($was === null) return 'first';
+        $marked = SourceMarks::moved($s, $w, $was, $text);
         $d = LawText::diff($was, $text, array_column((array) $w->skips, 'shape'));
-        if ($d['added_count'] + $d['removed_count'] === 0 && ! $back) return 'same';
+        if ($d['added_count'] + $d['removed_count'] === 0 && ! $back) return $marked ? 'marked' : 'same';
         self::tell($s, $back ? 'back' : 'text', $since, $d);
 
         return 'changed';
@@ -251,6 +252,7 @@ final class SourceWatch
             // لا نعرف من أوّل قراءةٍ أهو النصّ أم صفحةُ دخول: يُقال أوّلُه لمن يعرف
             'first' => 'قُرئت الصفحةُ وحُفظت، ويُقاس عليها ما بعدها. أوّلُها: «' . Str::limit(Str::before((string) self::of($s)?->text, "\n"), 160) . '». إن لم يكن هذا هو النصَّ فأوقف المتابعةَ واكتب عنواناً غيرَه.',
             'same' => 'النصُّ كما قُرئ آخرَ مرّة.',
+            'marked' => 'تغيّر سطرٌ عُلّم أنه يتغيّر كلَّ مرّة، ولم يتغيّر غيرُه. تجد ما كان وما صار عند المصدر.',
             'changed' => 'تغيّر النصّ. تجد الفرقَ عند المصدر.',
             'busy' => 'يُقرأ الآن. أعد فتح الصفحة بعد دقيقة.',
             'early' => 'نظرنا إليه قبل قليل. انتظر ' . Counted::of(self::REST, 'minute') . '.',

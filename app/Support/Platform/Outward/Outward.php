@@ -45,6 +45,8 @@ final class Outward
 
     public const STOPPED = 'لم تُرسَل: أُوقف ما يرسلها بعد صفّها. تُعاد بعد تشغيله.';
 
+    public const GONE = 'موقوفةٌ حتى ينظر فيها المالك: حُذف المسارُ الذي صفّها قبل أن تخرج.';
+
     public static function ready(): bool
     {
         return hub_has_col('outward_decisions', 'reach') && hub_has_col('outbox', 'outward_for') && hub_has_col('webhook_deliveries', 'outward_id');
@@ -101,7 +103,7 @@ final class Outward
         if (! self::ready()) return;
         $then = [];
         $log = (array) ($tables['outward_decisions'] ?? []);
-        usort($log, fn ($a, $b) => [(string) $a['decided_at'], (int) ($a['seq'] ?? 0)] <=> [(string) $b['decided_at'], (int) ($b['seq'] ?? 0)]);
+        usort($log, fn ($a, $b) => (int) ($a['seq'] ?? 0) <=> (int) ($b['seq'] ?? 0));
         foreach ($log as $d) if (($d['basis'] ?? null) !== Decision::PERSON && isset($d['subject_id'])) $then[$d['subject_type'] . ':' . $d['subject_id']] = (string) ($d['digest'] ?? '');
 
         foreach (self::RUNS as $class => $table) {
@@ -215,7 +217,7 @@ final class Outward
     }
 
     /**
-     * آخرُ قرارٍ لكلٍّ منها، باستعلامٍ واحد
+     * آخرُ قرارٍ لكلٍّ منها، باستعلامٍ واحد. الأخيرُ آخرُ ما كُتب لا أحدثُه ساعةً: ساعةُ الخادم قد تُردّ، وساعةُ خادمِ النسخة قد تسبق
      *
      * @param  list<string>  $ids
      * @return array<string, Decision>
@@ -223,7 +225,7 @@ final class Outward
     public static function lasts(string $table, array $ids): array
     {
         $out = [];
-        if ($ids !== []) foreach (Decision::query()->where('subject_type', $table)->where(fn ($q) => $q->whereIn('subject_id', $ids))->where('basis', '!=', Decision::PERSON)->oldest('decided_at')->oldest('seq')->get() as $d) $out[(string) $d->subject_id] = $d;
+        if ($ids !== []) foreach (Decision::query()->where('subject_type', $table)->where(fn ($q) => $q->whereIn('subject_id', $ids))->where('basis', '!=', Decision::PERSON)->oldest('seq')->get() as $d) $out[(string) $d->subject_id] = $d;
 
         return $out;
     }

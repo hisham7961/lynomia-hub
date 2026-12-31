@@ -13,6 +13,7 @@ use App\Models\WebhookDelivery;
 use App\Support\Ops\WebhookDispatcher;
 use App\Support\Platform\FlowRunner;
 use App\Support\Platform\Outward\Outward;
+use App\Support\Platform\Outward\OutwardRelease;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
@@ -263,6 +264,53 @@ class OutwardOriginTest extends TestCase
         $this->restore($file);
         $this->assertSame([OutwardDecision::STANDING, $this->owner->id], [Outward::standing($f->fresh())?->basis, Outward::standing($f->fresh())?->actor_id]);
         $this->assertSame(['مسارٌ يراسل شريكاً', 'قرارُ هذا الخادم'], OutwardDecision::query()->oldest('decided_at')->oldest('seq')->pluck('what')->all());
+    }
+
+    public function test_a_backup_from_a_faster_server_does_not_outrank_what_is_decided_after_it_came_back(): void
+    {
+        $this->travelTo('2027-01-12 15:00:00');
+        $this->actingAs($this->owner);
+        $f = $this->flow();
+        $file = $this->backup();
+        foreach (['outward_decisions', 'flows'] as $t) DB::table($t)->delete();
+        $this->travelTo('2027-01-12 09:00:00');
+        $this->restore($file);
+        $f->fresh()->update(['actions' => [['type' => 'mail', 'to_email' => 'partner@outside.test', 'text' => 'عُدّل هنا']]]);
+        $m = $this->fired();
+        auth()->logout();
+        $this->artisan('hub:outbox');
+        $this->assertSame('sent', $m->refresh()->state, (string) $m->error);
+    }
+
+    public function test_what_a_deleted_flow_left_queued_or_stopped_is_told_once_and_released_one_by_one(): void
+    {
+        $this->actingAs($this->owner);
+        $f = $this->flow();
+        $first = $this->fired();
+        $f->update(['enabled' => false]);
+        $this->artisan('hub:outbox');
+        $this->assertSame(['failed', Outward::STOPPED], [$first->refresh()->state, $first->error]);
+        $this->assertSame([], OutwardRelease::waiting(), 'مُطفأٌ يُشغَّل، ليس محذوفاً');
+        $this->assertFalse(OutwardRelease::release($this->owner, 'outbox', (string) $first->id, Outward::said('mail', (string) $first->target, (string) $first->text)));
+        $f->update(['enabled' => true]);
+        $this->travel(1)->minutes();
+        [$b, $c] = [$this->fired(), null];
+        $this->travel(1)->minutes();
+        $c = $this->fired();
+        $f->delete();
+        $this->artisan('hub:outbox');
+        $this->assertSame([Outward::GONE, Outward::GONE], [$b->refresh()->error, $c->refresh()->error]);
+        $alerts = fn () => DB::table('alert_instances')->where('dedup_key', 'outward:gone:' . $f->id)->where('status', '!=', 'resolved')->count();
+        $this->assertSame(1, $alerts());
+        $held = OutwardRelease::waiting();
+        $this->assertEqualsCanonicalizing([(string) $first->id, (string) $b->id, (string) $c->id], array_column($held, 'id'));
+        foreach ($held as $i => $w) {
+            $this->assertSame(1, $alerts(), 'يبقى البلاغُ ما بقي منها شيء');
+            $this->assertTrue(OutwardRelease::release($this->owner, 'outbox', $w['id'], $w['seen']));
+        }
+        $this->assertSame(0, $alerts());
+        $this->artisan('hub:outbox');
+        $this->assertSame(['sent', 'sent', 'sent'], [$first->refresh()->state, $b->refresh()->state, $c->refresh()->state]);
     }
 
     public function test_what_an_unknown_hand_changed_before_the_backup_does_not_become_a_decision_by_restoring_it(): void

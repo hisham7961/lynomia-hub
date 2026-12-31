@@ -63,7 +63,9 @@ final class OutwardBatch
     private function sender(OutboxMessage $m, string $key): ?string
     {
         $of = $this->subjects[$key] ?? null;
-        if ($of === null || ! Outward::runs($of)) return Outward::STOPPED;
+        // حُذف المسارُ ولا يعود، فلا «تُعاد بعد تشغيله»: ينظر فيها المالك
+        if ($of === null) return str_starts_with($key, 'flows:') ? Outward::GONE : Outward::STOPPED;
+        if (! Outward::runs($of)) return Outward::STOPPED;
         if (! $of instanceof SignRequest) return null;
         // الرابطُ يفتح الوثيقةَ كما هي الآن لا كما كانت ساعةَ صُفّت الرسالة
         if (! array_key_exists($key, $this->signing)) $this->signing[$key] = Outward::standing($of);
@@ -91,8 +93,7 @@ final class OutwardBatch
             if ($its === []) continue;
             foreach ($class::query()->where(fn ($q) => $q->whereIn('id', $its))->get() as $m) $this->subjects[$table . ':' . $m->getKey()] = $m;
             if ($waits !== []) {
-                // بوقت القرار لا بترتيب كتابته: ما عاد من نسخةٍ كُتب اليوم وقُرّر قبله
-                foreach (Decision::query()->where('subject_type', $table)->where(fn ($q) => $q->whereIn('subject_id', $its))->where('basis', '!=', Decision::PERSON)->oldest('decided_at')->oldest('seq')->get() as $d) $this->decided[$table . ':' . $d->subject_id . ':' . substr((string) $d->digest, 0, 32)] = $d;
+                foreach (Decision::query()->where('subject_type', $table)->where(fn ($q) => $q->whereIn('subject_id', $its))->where('basis', '!=', Decision::PERSON)->oldest('seq')->get() as $d) $this->decided[$table . ':' . $d->subject_id . ':' . substr((string) $d->digest, 0, 32)] = $d;
             }
             if ($class === SignRequest::class) {
                 foreach (ContractSigner::query()->where(fn ($q) => $q->whereIn('request_id', $its)->whereNotNull('email'))->get(['request_id', 'email']) as $s) $this->signers[(string) $s->request_id][mb_strtolower(trim((string) $s->email))] = true;

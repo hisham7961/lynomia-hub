@@ -128,7 +128,7 @@ class SourceReadingTest extends TestCase
         $this->assertSame('changed', SourceWatch::look($this->text->id));
         $c = LawSourceChange::sole();
         $page = route('law.rules.pack', $this->pack->id);
-        $this->actingAs($this->writer)->get($page)->assertSee('يتغيّر كلَّ مرّة، لا تقس عليه');
+        $this->actingAs($this->writer)->get($page)->assertSee('يتغيّر كلَّ مرّة، لا تنبّه به');
         $act = ['do' => 'skip', 'change' => $c->id, 'at' => 0];
         $this->actingAs($this->person(self::READ))->post(route('law.rules.act'), $act)->assertForbidden();
         $this->actingAs($this->writer)->post(route('law.rules.act'), $act)->assertSessionHasNoErrors();
@@ -137,7 +137,10 @@ class SourceReadingTest extends TestCase
 
         $this->travel(25)->hours();
         $day('c3');
-        $this->assertSame('same', SourceWatch::look($this->text->id));
+        $this->assertSame('marked', SourceWatch::look($this->text->id));
+        $this->assertStringNotContainsString('كما قُرئ', SourceWatch::answer('marked', $this->text));
+        $this->get($page)->assertSee('كان: رقم الجلسة: b2')->assertSee('وصار: رقم الجلسة: c3');
+        $this->assertSame(1, LawSourceChange::count());
         // ومادّةٌ تغيّرت معه تُقال وحدَها
         $this->travel(25)->hours();
         $day('d4', 'بند 3: صار غيرَ ما كان');
@@ -152,6 +155,40 @@ class SourceReadingTest extends TestCase
         $this->assertSame([], $this->watch()->skips);
         $this->travel(25)->hours();
         $this->page([self::LINES[0], self::LINES[1], 'بند 3: صار غيرَ ما كان', 'رقم الجلسة: f6', 'رقم الجلسة: 77']);
+        $this->assertSame('changed', SourceWatch::look($this->text->id));
+    }
+
+    public function test_a_number_in_a_marked_line_flags_the_rule_of_its_article_and_stops_an_approval_and_no_other_rule(): void
+    {
+        $at = fn (string $n) => $this->page(['مادة 1: رأسُ المال', 'يحدَّد رأسُ المال هنا', 'تمهيدٌ أوّل', 'تمهيدٌ ثانٍ', 'تمهيدٌ ثالث', "ولا يقلُّ عن {$n} دينار", 'مادة 2: الدفاتر', 'تُحفظ الدفاتر', 'سطرٌ أول', 'سطرٌ ثانٍ', 'سطرٌ ثالث', 'مادة 12: العقوبات']);
+        $at('5000');
+        $this->watched();
+        $at('6000');
+        SourceWatch::look($this->text->id);
+        $c = LawSourceChange::sole();
+        SourceWatch::done($this->writer, $c, 'قرأته ونظرت فيه');
+        $this->travel(1)->minutes();
+        $this->coverage();
+        $cite = fn (string $article) => ['cites' => [['source' => $this->text->id, 'article' => $article, 'quote' => null]]];
+        [$mine, $far, $lost] = [$this->passed($this->ready($cite('مادة 1'))), $this->passed($this->ready($cite('مادة 12'))), $this->passed($this->ready($cite('مادة 77')))];
+        // قبل أن يضغط وبعده: تستند إليه قواعد
+        $this->travel(1)->minutes();
+        $this->actingAs($this->writer)->get(route('law.rules.pack', $this->pack->id))->assertSee('إن كان السطرُ من مادّةٍ فلا تعلّمه');
+        $this->post(route('law.rules.act'), ['do' => 'skip', 'change' => $c->id, 'at' => 0])->assertSessionHas('ok', fn ($said) => str_contains($said, 'إن كان السطرُ من مادّةٍ فلا تعلّمه'));
+        $signed = $this->ready($cite('مادة 1'));
+        $this->unasked(fn () => \App\Support\Law\Rules\RuleDesk::sign($this->adviser, $signed->fresh(), \App\Support\Law\Rules\RuleDesk::seen($signed->fresh())));
+
+        $this->travel(25)->hours();
+        $at('50000');
+        $this->assertSame('marked', SourceWatch::look($this->text->id));
+        // ومادّةٌ لا نجدها في الصفحة لا نعرف أبعيدةٌ هي
+        $this->assertSame([true, false, true], array_map(fn ($v) => $v->fresh()->review_at !== null, [$mine, $far, $lost]));
+        $this->assertStringContainsString('50000', (string) $mine->fresh()->review_why);
+        $this->assertStringContainsString('بعد توقيعها', (string) \App\Support\Law\Rules\RuleDesk::unapprovable($this->second, $signed->fresh()));
+        $this->assertSame(1, LawSourceChange::count());
+        // وحذفُها يُقال دائماً
+        $this->travel(25)->hours();
+        $this->page(['مادة 1: رأسُ المال', 'يحدَّد رأسُ المال هنا', 'تمهيدٌ أوّل', 'تمهيدٌ ثانٍ', 'تمهيدٌ ثالث', 'مادة 2: الدفاتر', 'تُحفظ الدفاتر', 'سطرٌ أول', 'سطرٌ ثانٍ', 'سطرٌ ثالث', 'مادة 12: العقوبات']);
         $this->assertSame('changed', SourceWatch::look($this->text->id));
     }
 

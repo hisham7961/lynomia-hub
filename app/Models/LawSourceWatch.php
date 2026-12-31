@@ -15,7 +15,7 @@ use Illuminate\Support\Carbon;
  * @property ?string $set_by
  * @property string $url
  * @property ?string $text
- * @property ?list<array{id: string, shape: string, line: string, by: string, on: string}> $skips
+ * @property ?list<array{id: string, shape: string, line: string, by: string, on: string, seen?: list<array{was: string, now: string, at: string, hit: list<string>}>}> $skips
  * @property ?string $doubt
  * @property ?string $landed
  * @property ?string $landed_ok
