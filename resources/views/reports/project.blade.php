@@ -1,9 +1,9 @@
 @extends('layouts.app')
-@section('title', 'تقارير المشروع — ' . $project->name)
+@section('title', 'تقارير المشروع — ' . $name)
 @section('content')
 <div class="hero">
     <div>
-        <h2>📁 {{ $project->name }} <span class="sub">— تقارير المشروع</span></h2>
+        <h2>📁 {{ $name }} <span class="sub">— تقارير المشروع</span></h2>
         <div class="sub">ملخّصُ التقارير، ثمّ التقاريرُ نفسُها.</div>
     </div>
     <div style="display:flex;gap:8px;flex-wrap:wrap">

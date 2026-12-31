@@ -128,6 +128,10 @@ class InboxDocController extends Controller
             if ($base() === null) {
                 return back()->withErrors(['module' => 'لا تملك صلاحية العرض على الوحدة المختارة']);
             }
+            // واسمٌ محجوبٌ لا يُبحث به: «لا سجلَّ» و«يطابق أكثرَ من سجل» يقولانه، والثانيةُ تطبعه
+            if (\App\Support\Platform\Modules\FieldMask::column($module, $disp)) {
+                return back()->withErrors(['record' => 'أسماءُ هذه الوحدة محجوبةٌ عن دورك، فلا يُربط سجلُّها بالاسم']);
+            }
 
             // تهريب محارف LIKE: بدونه يطابق «%» كل السجلات فتُربط الوثيقة بسجل عشوائي
             $like = '%' . str_replace(['\\', '%', '_'], ['\\\\', '\%', '\_'], $term) . '%';

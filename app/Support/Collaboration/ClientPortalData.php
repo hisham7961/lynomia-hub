@@ -14,6 +14,7 @@ use App\Models\FinDocument;
 use App\Models\Project;
 use App\Models\Ticket;
 use App\Models\User;
+use App\Support\Platform\Modules\FieldMask;
 use Illuminate\Support\Str;
 
 /**
@@ -92,6 +93,33 @@ class ClientPortalData
      */
     public const TICKET_DUP_WINDOW_DAYS = 30;
 
+    /**
+     * **وما حُجب بـ`field_rules` عن دور العميل لا يبلغه**: الأعمدةُ العميليّةُ سقفٌ لا إذن. تُنزَع قيمُه من
+     * الصفوف، ويُكتب «محجوب عن دورك» موضعَ عنوانها. يُنادى آخرَ القراءة: بعد الترشيح والترتيب.
+     *
+     * @template T
+     * @param  T  $rows
+     * @return T
+     */
+    private static function shown(string $module, mixed $rows): mixed
+    {
+        FieldMask::rows($module, $rows);
+        $title = hub_display_col($module);
+        if (FieldMask::column($module, $title)) {
+            foreach ($rows instanceof \Illuminate\Database\Eloquent\Model ? [$rows] : $rows as $row) {
+                $row->setAttribute($title, FieldMask::TEXT)->syncOriginalAttribute($title);
+            }
+        }
+
+        return $rows;
+    }
+
+    /** ما يُكتب حين لا قيمة: «—»، أو «محجوب عن دورك» إن كانت محجوبةً لا غائبة */
+    public static function none(string $module, string $col, string $none = '—'): string
+    {
+        return FieldMask::column($module, $col) ? FieldMask::TEXT : $none;
+    }
+
     /** عملاءُ القارئ المسموحون — مصفوفةٌ فارغةٌ (لا null): التقييدُ صريحٌ ومغلق */
     public static function clientIds(?User $user = null): array
     {
@@ -110,8 +138,8 @@ class ClientPortalData
     {
         if (! $ids) return collect();
 
-        return Client::whereIn('id', $ids)->whereNull('deleted_at')
-            ->orderBy('name')->orderBy('id')->get(['id', 'name']);
+        return self::shown('clients', Client::whereIn('id', $ids)->whereNull('deleted_at')
+            ->orderBy('name')->orderBy('id')->get(['id', 'name']));
     }
 
     public static function clientName(?string $clientId, array $ids): ?string
@@ -120,7 +148,7 @@ class ClientPortalData
             return null;
         }
 
-        return Client::whereKey($clientId)->value('name');
+        return FieldMask::column('clients', 'name') ? FieldMask::TEXT : Client::whereKey($clientId)->value('name');
     }
 
     public static function engagementRows(array $ids, ?int $limit = null)
@@ -133,7 +161,7 @@ class ClientPortalData
             ->orderByDesc('created_at')->orderBy('id')
             ->select('id', 'name', 'type', 'status', 'renewal', 'client_note', 'client_id');
 
-        return $limit ? $q->limit($limit)->get() : $q->get();
+        return self::shown('engagements', $limit ? $q->limit($limit)->get() : $q->get());
     }
 
     public static function projectRows(array $ids, ?int $limit = null)
@@ -145,7 +173,7 @@ class ClientPortalData
             ->orderByDesc('created_at')->orderBy('id')
             ->select('id', 'name', 'status', 'priority', 'progress', 'launch_exp');
 
-        return $limit ? $q->limit($limit)->get() : $q->get();
+        return self::shown('projects', $limit ? $q->limit($limit)->get() : $q->get());
     }
 
     /** سجلُّ مشروعٍ واحدٍ بأعمدته العميليّة — خارجُ النطاق 404 (findOrFail) */
@@ -153,11 +181,11 @@ class ClientPortalData
     {
         abort_if(! $ids, 404);
 
-        return hub_scope(Project::query(), 'projects')
+        return self::shown('projects', hub_scope(Project::query(), 'projects')
             ->whereIn('client_id', $ids)->whereNull('deleted_at')
             ->select('id', 'name', 'status', 'priority', 'progress', 'start_date',
                 'launch_exp', 'launch_act', 'description', 'client_id', 'engagement_id')
-            ->findOrFail($id);
+            ->findOrFail($id));
     }
 
     /** اسمُ مشروعٍ — ضمن عملاءِ القارئ حصراً (وإلا null: لا اسمَ لمشروعِ غيره) */
@@ -165,7 +193,7 @@ class ClientPortalData
     {
         if (! $projectId || ! $ids) return null;
 
-        return Project::whereIn('client_id', $ids)->whereNull('deleted_at')
+        return FieldMask::column('projects', 'name') ? FieldMask::TEXT : Project::whereIn('client_id', $ids)->whereNull('deleted_at')
             ->whereKey($projectId)->value('name');
     }
 
@@ -174,7 +202,7 @@ class ClientPortalData
     {
         if (! $engagementId || ! $ids) return null;
 
-        return Engagement::whereIn('client_id', $ids)->whereKey($engagementId)->value('name');
+        return FieldMask::column('engagements', 'name') ? FieldMask::TEXT : Engagement::whereIn('client_id', $ids)->whereKey($engagementId)->value('name');
     }
 
     /**
@@ -195,15 +223,15 @@ class ClientPortalData
             ->orderByDesc('created_at')->orderBy('id')
             ->select('id', 'name', 'cat', 'doc_no', 'issue_date', 'expiry', 'audience');
 
-        return $limit ? $q->limit($limit)->get() : $q->get();
+        return self::shown('files', $limit ? $q->limit($limit)->get() : $q->get());
     }
 
     public static function documentDetail(array $ids, string $id): Document
     {
-        return self::clientDocs($ids)
+        return self::shown('files', self::clientDocs($ids)
             ->select('id', 'name', 'cat', 'doc_no', 'issue_date', 'expiry', 'description',
                 'audience', 'client_id')
-            ->findOrFail($id);
+            ->findOrFail($id));
     }
 
     /**
@@ -258,22 +286,22 @@ class ClientPortalData
         $q = hub_scope(FinDocument::query(), 'fin')
             ->whereIn('client_id', $ids)->whereIn('kind', self::CLIENT_INVOICE_KINDS)
             ->whereNull('deleted_at')
-            ->orderByDesc('date')->orderBy('id')
+            ->when(! FieldMask::hidden('fin', 'date'), fn ($q) => $q->orderByDesc('date'))->orderBy('id')
             ->select('id', 'doc_no', 'kind', 'date', 'due', 'total', 'paid', 'currency', 'state');
 
-        return $limit ? $q->limit($limit)->get() : $q->get();
+        return self::shown('fin', $limit ? $q->limit($limit)->get() : $q->get());
     }
 
     public static function invoiceDetail(array $ids, string $id): FinDocument
     {
         abort_if(! $ids, 404);
 
-        return hub_scope(FinDocument::query(), 'fin')
+        return self::shown('fin', hub_scope(FinDocument::query(), 'fin')
             ->whereIn('client_id', $ids)->whereIn('kind', self::CLIENT_INVOICE_KINDS)
             ->whereNull('deleted_at')
             ->select('id', 'doc_no', 'kind', 'date', 'due', 'total', 'paid', 'currency',
                 'state', 'client_id', 'project_id')
-            ->findOrFail($id);
+            ->findOrFail($id));
     }
 
     public static function conversationRows(?string $userId = null, ?int $limit = null)
@@ -354,7 +382,7 @@ class ClientPortalData
             ->orderByDesc('created_at')->orderBy('id')
             ->select('id', 'subject', 'status', 'priority', 'cat', 'project_id', 'client_id', 'created_at');
 
-        return $limit ? $q->limit($limit)->get() : $q->get();
+        return self::shown('tickets', $limit ? $q->limit($limit)->get() : $q->get());
     }
 
     /** تذكرةٌ واحدةٌ — خارجَ عملاءِ القارئ ٤٠٤ (نمطُ البوّابة: لا كشفَ وجود) */
@@ -362,11 +390,11 @@ class ClientPortalData
     {
         abort_if(! $ids, 404);
 
-        return hub_scope(Ticket::query(), 'tickets')
+        return self::shown('tickets', hub_scope(Ticket::query(), 'tickets')
             ->whereIn('client_id', $ids)->whereNull('deleted_at')
             ->select('id', 'subject', 'body', 'status', 'priority', 'cat', 'project_id',
                 'client_id', 'created_at', 'updated_at')
-            ->findOrFail($id);
+            ->findOrFail($id));
     }
 
     /**
@@ -423,7 +451,7 @@ class ClientPortalData
 
         foreach ($rows as $t) {
             if (self::ticketFingerprint($t->subject, $t->body,
-                $t->project_id !== null ? (string) $t->project_id : null) === $key) return $t;
+                $t->project_id !== null ? (string) $t->project_id : null) === $key) return self::shown('tickets', $t);
         }
 
         return null;
@@ -560,11 +588,12 @@ class ClientPortalData
     {
         if (! in_array((string) $t->status, self::TICKET_DONE_STATUSES, true)) return;
 
-        $subject = trim((string) $t->subject) ?: 'بلاغُك';
-        $text = '🎫 تذكرتك «' . Str::limit($subject, 90) . '» — الحالة الآن: ' . $t->status
-            . '. تجد ملخّصَ الحلّ في «تذاكري» بمساحتك.';
-
         foreach (self::clientAccountIds($t->client_id !== null ? (string) $t->client_id : null) as $uid) {
+            // والنصُّ يبلغ جوالَ صاحبه: لا يقول ما حُجب عن دوره
+            $subject = (FieldMask::hiddenFrom((string) $uid, 'tickets', 'subject') ? '' : trim((string) $t->subject)) ?: 'بلاغُك';
+            $text = '🎫 تذكرتك «' . Str::limit($subject, 90) . '» — '
+                . (FieldMask::hiddenFrom((string) $uid, 'tickets', 'status') ? 'فيها جديد' : 'الحالة الآن: ' . $t->status)
+                . '. تجد ملخّصَ الحلّ في «تذاكري» بمساحتك.';
             hub_notify($uid, 'ticket', $text);
         }
     }

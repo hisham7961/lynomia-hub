@@ -7,6 +7,7 @@
 @extends('layouts.portal')
 @section('title', 'تذكرة')
 @section('content')
+@php $none = \App\Support\Collaboration\ClientPortalData::none(...); @endphp
 
 <div class="po-hi"><div><h2>{{ $ticket->subject }}</h2>
         <p>فُتحت {{ $ticket->created_at ? \Illuminate\Support\Str::of((string) $ticket->created_at)->substr(0, 16) : '' }}@if ($projectName)، {{ $projectName }}@endif</p></div>
@@ -41,9 +42,9 @@
     </form>
 </div>
 <dl class="po-facts">
-    <div><dt>الحالة</dt><dd><span class="bdg {{ hub_tone((string) $ticket->status) }}">{{ $ticket->status ?: '—' }}</span></dd></div>
-    <div><dt>الأولوية</dt><dd>{{ $ticket->priority ?: '—' }}</dd></div>
-    <div><dt>المشروع</dt><dd>{{ $projectName ?: '—' }}</dd></div>
+    <div><dt>الحالة</dt><dd><span class="bdg {{ hub_tone((string) $ticket->status) }}">{{ $ticket->status ?: $none('tickets', 'status') }}</span></dd></div>
+    <div><dt>الأولوية</dt><dd>{{ $ticket->priority ?: $none('tickets', 'priority') }}</dd></div>
+    <div><dt>المشروع</dt><dd>{{ $projectName ?: $none('tickets', 'project_id') }}</dd></div>
     <div><dt>آخر تحديث</dt><dd>{{ $ticket->updated_at ? \Illuminate\Support\Str::of((string) $ticket->updated_at)->substr(0, 16) : '' }}</dd></div>
 </dl>
 </div>

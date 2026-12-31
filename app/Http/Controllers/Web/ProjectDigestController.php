@@ -44,15 +44,18 @@ class ProjectDigestController extends Controller
 
             return redirect()->route('reports.projects.show', $pick);
         }
-        $options = DigestAccess::projects($u)->orderBy('name')->orderBy('id')->limit(1000)->pluck('name', 'id')->all();
+        // واسمٌ محجوبٌ لا يُطبع ولا يُبحث به ولا يُرتَّب عليه
+        $noName = FieldMask::hidden('projects', 'name', $u);
+        $options = $noName ? [] : DigestAccess::projects($u)->orderBy('name')->orderBy('id')->limit(1000)->pluck('name', 'id')->all();
 
         $visible = DigestAccess::projects($u);
-        if ($q !== '') $visible->where('name', 'like', '%' . $q . '%');
+        if ($q !== '' && ! $noName) $visible->where('name', 'like', '%' . $q . '%');
         $digests = ReportDigest::query()
             ->whereIn('project_id', (clone $visible)->select('id'))
             ->orderByDesc('generated_at')->orderBy('id')->limit(self::LIST_LIMIT)->get();
         $pids = $digests->pluck('project_id')->map(fn ($x) => (string) $x)->all();
-        $names = $pids === [] ? [] : DigestAccess::projects($u)->whereIn('id', $pids)->pluck('name', 'id')->all();
+        $names = $noName ? array_fill_keys($pids, FieldMask::TEXT)
+            : ($pids === [] ? [] : DigestAccess::projects($u)->whereIn('id', $pids)->pluck('name', 'id')->all());
 
         // «متأخّر»: تقريرٌ أحدثُ ممّا شمله الملخّص — بعين القارئ نفسِه
         $latest = $pids === [] ? collect() : hub_scope(DB::table('work_updates')->whereNull('deleted_at'), 'updates', $u)
@@ -96,7 +99,7 @@ class ProjectDigestController extends Controller
         $authors = hub_ref_labels('users', $reports->pluck('created_by')->filter()->unique()->values()->all());
 
         return view('reports.project', [
-            'project' => $project, 'digest' => $digest, 'reports' => $reports, 'see' => $see, 'authors' => $authors,
+            'project' => $project, 'name' => FieldMask::title('projects', $project, $u), 'digest' => $digest, 'reports' => $reports, 'see' => $see, 'authors' => $authors,
             'masked' => DigestAccess::masked($u), 'canRefresh' => DigestAccess::canRefresh($u) && ProjectReportDigest::ready(),
             'why' => ProjectReportDigest::whyNot(),
             // ملفُّ فهم المشروع واقتراحاتُه (المرحلة ٥) — لمن يراه وحدَه

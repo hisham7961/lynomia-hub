@@ -7,6 +7,7 @@
 @extends('layouts.portal')
 @section('title', 'تذاكري')
 @section('content')
+@php $none = \App\Support\Collaboration\ClientPortalData::none(...); @endphp
 
 <div class="po-hi"><div><h2>تذاكري</h2><p>بلاغاتُك وحالةُ كلٍّ منها وردودُ الفريق عليها</p></div>
     <a class="btn p" href="{{ route('portal.ticket.create') }}">＋ أبلغ عن مشكلة</a></div>
@@ -18,9 +19,9 @@
 @else
     <div class="po-stubs">
     @foreach ($tickets as $t)
-        <a href="{{ route('portal.ticket', $t->id) }}"><span class="stub"><span class="bdg {{ hub_tone((string) $t->status) }}">{{ $t->status ?: '—' }}</span></span>
-            <span class="tx"><b>{{ $t->subject }}</b><small>{{ $projects->firstWhere('id', $t->project_id)?->name ?: 'بلا مشروع محدّد' }}</small></span>
-            <span class="dt"><small>أولوية {{ $t->priority ?: '—' }}</small><small>{{ $t->created_at ? \Illuminate\Support\Str::of((string) $t->created_at)->substr(0, 16) : '' }}</small></span></a>
+        <a href="{{ route('portal.ticket', $t->id) }}"><span class="stub"><span class="bdg {{ hub_tone((string) $t->status) }}">{{ $t->status ?: $none('tickets', 'status') }}</span></span>
+            <span class="tx"><b>{{ $t->subject }}</b><small>{{ $projects->firstWhere('id', $t->project_id)?->name ?: $none('tickets', 'project_id', 'بلا مشروع محدّد') }}</small></span>
+            <span class="dt"><small>أولوية {{ $t->priority ?: $none('tickets', 'priority') }}</small><small>{{ $t->created_at ? \Illuminate\Support\Str::of((string) $t->created_at)->substr(0, 16) : '' }}</small></span></a>
     @endforeach
     </div>
 @endif
