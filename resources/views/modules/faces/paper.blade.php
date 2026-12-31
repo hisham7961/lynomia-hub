@@ -15,7 +15,7 @@
         @if ($dl !== null || $x->date('from'))
         <div class="pr-term {{ $dl !== null && $dl < 0 ? 'late' : ($dl !== null && $dl < 60 ? 'soon' : '') }}">
             <span class="pr-bar" style="--p:{{ $el ?? ($dl !== null && $dl < 0 ? 100 : 0) }}%"><i></i></span>
-            <small>{{ $x->text('from') ?? '—' }}</small><b>{{ $dl === null ? $x->nil('to', 'بلا نهاية مسجَّلة') : $x->left('to') }}</b><small>{{ $x->text('to') ?? '' }}</small>
+            <small>{{ $x->text('from') ?? $x->nil('from', '—') }}</small><b>{{ $dl === null ? $x->nil('to', 'بلا نهاية مسجَّلة') : $x->left('to') }}</b><small>{{ $x->text('to') ?? '' }}</small>
         </div>@endif
         @include('modules.faces._rest')@include('modules.faces._acts')
     </article>

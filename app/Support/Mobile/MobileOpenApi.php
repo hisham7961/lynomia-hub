@@ -709,7 +709,7 @@ class MobileOpenApi
             ]],
             'ApprovalCard' => ['type' => 'object', 'properties' => [
                 'id' => $s, 'title' => $s, 'type' => $sN, 'status' => $s, 'op' => $sN, 'amount' => $sN, 'currency' => $sN,
-                'due' => $sN, 'reason' => $sN, 'requested_by' => $sN,
+                'due' => $sN, 'reason' => $sN, 'requested_by' => $sN, 'masked' => ['type' => 'array', 'items' => $s],
                 'target' => ['type' => ['object', 'null'], 'properties' => ['module' => $s, 'id' => $s]],
                 'record_version' => ['nullable' => true], 'created_at' => $dt, 'expires_at' => $dt,
                 'waiting_on' => ['type' => 'string', 'nullable' => true, 'description' => 'في `?mine=1` وحدَها: عند من الدورُ الآن في طلبٍ متتابع. null حيث يحسم أيُّ عضوٍ وحدَه'],

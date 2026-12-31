@@ -12,7 +12,7 @@
             @if ($p1 !== null)<a class="sw-bar {{ $b ? '' : 'open' }} {{ $b && $p2 - $p1 < 16 ? 'thin' : '' }}" hx-boost="false" href="{{ $x->url() }}" tabindex="-1" style="--a:{{ $p1 }}%;--w:{{ max(1.6, ($b ? $p2 : 100) - $p1) }}%"><b>{{ $x->text('n') !== null ? $x->text('n') . ' يوم' : ($a && $b ? (int) $a->diffInDays($b) + 1 . ' يوم' : $x->nil('to', 'مفتوح')) }}</b></a>
             @else<span class="sw-none">{{ $x->nil('from', 'بلا تاريخ بداية') }}</span>@endif
         </div>
-        <div class="sw-end"><time>من <bdi>{{ $x->text('from') ?? '—' }}</bdi><br>إلى <bdi>{{ $x->text('to') ?? $x->nil('to', 'مفتوح') }}</bdi></time>@include('modules.faces._status')</div>
+        <div class="sw-end"><time>من <bdi>{{ $x->text('from') ?? $x->nil('from', '—') }}</bdi><br>إلى <bdi>{{ $x->text('to') ?? $x->nil('to', 'مفتوح') }}</bdi></time>@include('modules.faces._status')</div>
         @include('modules.faces._rest')@include('modules.faces._acts')
     </article>
 @endforeach
