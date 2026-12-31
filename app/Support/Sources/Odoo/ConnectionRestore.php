@@ -79,7 +79,7 @@ final class ConnectionRestore
     {
         $t = $this->tables;
         if (! OdooConnection::extended()) return $t;
-        $this->key = (string) setting('odoo.key', '');
+        $this->key = Odoo::storedKey();
         $back = array_column($t['odoo_connections'] ?? [], null, 'id');
         foreach ($back as $b) if (($b['adopted_from'] ?? null) !== null) $this->default = $b;
         $ids = [];   // الاتصالُ ⇒ رقمُ الشركة في أودو ⇒ معرّفُ صفّها في النسخة
@@ -117,7 +117,7 @@ final class ConnectionRestore
     {
         if (! OdooConnection::extended()) return;
         // عاد مفتاحٌ آخر، ولا صفَّ في النسخة يقول تاريخَه: ما كُتب هنا كان لما قبله
-        if ($this->default === null && $this->key !== (string) setting('odoo.key', '')) DefaultConnection::follow(['odoo.key']);
+        if ($this->default === null && $this->key !== Odoo::storedKey()) DefaultConnection::follow(['odoo.key']);
 
         foreach (PrivateRoute::all()->keys() as $id) {
             $url = $id === 'default' ? Odoo::for(null)->host() : (string) OdooConnection::query()->find($id)?->url;

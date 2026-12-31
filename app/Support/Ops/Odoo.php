@@ -202,6 +202,12 @@ class Odoo
 
     public function database(): string { return $this->db; }
 
+    /** مفتاحُ الاتصال الافتراضي كما هو محفوظ، ليُعرف أتبدّل */
+    public static function storedKey(): string
+    {
+        return (string) setting('odoo.key', '');
+    }
+
     public function account(): string { return $this->user; }
 
     public function protocol(): string
