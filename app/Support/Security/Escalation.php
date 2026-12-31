@@ -51,7 +51,8 @@ final class Escalation
     /**
      * **خاناتٌ من حملها لا يأخذ حسابَه من لا يحملها** (`true` كلُّ أفعال الوحدة، و`*` أيُّ وحدة)، ومعها حقولُ
      * الراتب والهويّة في ملفّات الموظفين من سجلِّها (`hub_field_sec.hr`). وما عداها (مهامّ، عملاء، مخزون، وقراءةُ
-     * المالية) لا يُقاس، فإعادةُ كلمة موظفٍ عاديّ تبقى عملَ إدارة المستخدمين.
+     * المالية) لا يُقاس، فإعادةُ كلمة موظفٍ عاديّ تبقى عملَ إدارة المستخدمين. ولذلك أيضاً لا تُحسب «عرض» وحدَها على
+     * حسابٍ محصورٍ بمشاريعه ولا يقرأ بها سجلاً: دورُ «عضو فريق» المُسلَّم يحملها على كلّ وحدة.
      */
     private const GUARDED = [
         'payroll' => true, 'vault' => true,
@@ -80,15 +81,22 @@ final class Escalation
         return self::beyondRights($actor, $target) ?? self::beyondReach($actor, $target);
     }
 
-    /** الشقُّ الأوّل: ما في دور الحساب — الملكية، والنطاق، والرايات والخانات والحقول الحسّاسة */
-    public static function beyondRights(User $actor, User $target): ?string
+    /**
+     * الشقُّ الأوّل: ما في دور الحساب — الملكية، والنطاق، والرايات والخانات والحقول الحسّاسة.
+     *
+     * @param bool $look أيُسأل الجدولُ عمّا يقرؤه حسابٌ محصورٌ بمشاريعه؟ القوائمُ تمرّر false فلا استعلامَ لكلّ صفّ،
+     *                   ويبقى الحكمُ الجازم عند الفعل
+     */
+    public static function beyondRights(User $actor, User $target, bool $look = true): ?string
     {
         if (hub_is_owner($actor) || $target->is($actor) || ! ($role = $target->role)) return null;
         if ($role->is_owner) return 'ملكية النظام';
         if (hub_scoped($actor) && ($role->scope ?? 'all') !== 'proj') return 'نطاق كل المشاريع';
 
         return self::beyondFlags($actor, $role, [...RoleController::RISKY_FLAGS, 'approve'])
-            ?? self::beyondCells($actor, $role, self::GUARDED) ?? self::beyondPay($actor, $target);
+            ?? self::beyondCells($actor, $role, self::GUARDED,
+                fn (string $module): bool => hub_scoped($target) && ! ($look && self::reads($target, $module)))
+            ?? self::beyondPay($actor, $target);
     }
 
     /** أتجمعهما شركة؟ حسابٌ لا يجمعه شيءٌ بالمدير المحصور لا يعدّله ولا يحذفه */
@@ -164,8 +172,17 @@ final class Escalation
         return null;
     }
 
-    /** @param array<string,true|list<string>>|null $only خاناتٌ بعينها، أو null لكلّ المصفوفة */
-    private static function beyondCells(User $actor, Role $role, ?array $only): ?string
+    /** أيقرأ هذا الحسابُ سجلاً واحداً في الوحدة؟ بنطاقه هو، لا بخانة دوره */
+    private static function reads(User $u, string $module): bool
+    {
+        return hub_scope(('App\\Models\\' . hub_mod($module)['model'])::query(), $module, $u)->exists();
+    }
+
+    /**
+     * @param array<string,true|list<string>>|null $only خاناتٌ بعينها، أو null لكلّ المصفوفة
+     * @param (callable(string): bool)|null $idle «عرض» هذه الوحدة لا تُري صاحبَها شيئاً، فلا تُحسب
+     */
+    private static function beyondCells(User $actor, Role $role, ?array $only, ?callable $idle = null): ?string
     {
         foreach (self::arr($role->matrix) as $module => $ops) {
             // خاناتُ `users` عقيمة: إدارةُ المستخدمين رايةٌ لا خانة (RoleController::groupedModules)
@@ -173,9 +190,10 @@ final class Escalation
             $asked = $only === null || ($only[$module] ?? null) === true ? true : [...($only[$module] ?? []), ...$only['*']];
             foreach (array_keys(array_filter((array) $ops)) as $op) {
                 if ($asked !== true && ! in_array((string) $op, $asked, true)) continue;
-                if (! self::holds($actor, (string) $module, (string) $op)) {
-                    return '«' . self::opLabel((string) $op) . '» في ' . (hub_mod((string) $module)['label'] ?? $module);
-                }
+                if (self::holds($actor, (string) $module, (string) $op)) continue;
+                if ((string) $op === 'v' && $idle !== null && $idle((string) $module)) continue;
+
+                return '«' . self::opLabel((string) $op) . '» في ' . (hub_mod((string) $module)['label'] ?? $module);
             }
         }
 

@@ -5,6 +5,7 @@ namespace App\Support\Workforce;
 use App\Models\Employee;
 use App\Models\Role;
 use App\Models\User;
+use App\Support\Security\Escalation;
 use Illuminate\Support\Str;
 
 /**
@@ -92,7 +93,7 @@ class Staff
     {
         $actor = $actor ?? auth()->user();
 
-        return $actor instanceof User && \App\Support\Security\Escalation::beyondAccount($actor, $target) === null;
+        return $actor instanceof User && Escalation::beyondAccount($actor, $target) === null;
     }
 
     /**
@@ -109,7 +110,50 @@ class Staff
         return true;
     }
 
+    /**
+     * لِمَ لا ينقل هذا الفاعلُ بريدَ الملفّ إلى حسابه؟ — أو null إن نقله. البريدُ هويّةُ الدخول، ومن بدّله إلى بريدٍ
+     * يقرؤه فتح به «نسيت كلمة المرور»: فهو لمن يفتح الحسابات، ولا إلى حسابٍ فيه ما لا يملكه، ولا إن كان مأخوذاً
+     * بحسابٍ آخر ولو محذوفاً (الفهرسُ الفريد يشمله). والقائمةُ تسأل بلا استعلام (`$look`)، والجازمُ عند الفعل.
+     */
+    public static function emailStays(Employee $emp, User $u, bool $look = true): ?string
+    {
+        $actor = auth()->user();
+        if (! $actor || ! self::mayOpenAccounts($actor)) return 'تبدّله إدارةُ المستخدمين أو من يفتح حساباتِ الدخول، أو مالكُ النظام';
+        $lack = $look ? Escalation::beyondAccount($actor, $u) : Escalation::beyondRights($actor, $u, false);
+        if ($lack !== null) return 'يبدّله مالكُ النظام، ففي الحساب ما لا تملكه: ' . $lack;
+
+        return $look && User::withTrashed()->where('email', $emp->email)->where('id', '!=', $u->id)->exists()
+            ? 'بريدُ الملفّ محجوزٌ بحسابٍ آخر' : null;
+    }
+
     /* ────────── الربط ────────── */
+
+    /** ما يُقال لمن حاول، ومعه من يفعلها */
+    public const OWN = 'لا يربط أحدٌ حسابَه بملفٍّ وظيفيّ ولا يفكّه: يفعلها غيرُك ممّن يحرّر ملفّات الموظفين، أو مالكُ النظام';
+
+    /**
+     * **حسابُ الفاعل نفسِه، وليس مالكاً؟** من ربط حسابَه بملفّ زميله قرأ وثائقَه ورصيدَه، ومن فكّ ملفَّه بقي حسابُه
+     * حيّاً بعد انتهاء خدمته. وربطُ حسابِ شخصٍ ثالث يبقى لمن يحرّر الملفّ (`mayGovern`).
+     */
+    public static function own(?string $userId): bool
+    {
+        return filled($userId) && auth()->check() && (string) auth()->id() === (string) $userId && ! hub_is_owner();
+    }
+
+    /** الربطُ الآليّ بالبريد: يتخطّى حسابَ الفاعل ويقول ذلك — في شاشته إن كانت له شاشة وإلا إشعاراً — ولا يُسقط الحفظ */
+    private static function attach(Employee $emp, User $u): bool
+    {
+        if (self::own($u->id)) {
+            $said = 'حُفظ ملفُّ «' . $emp->name . '» ولم يُربط بحسابك، وبريدُه بريدُك. ' . self::OWN;
+            if (request()->hasSession()) session()->flash('warn', $said);
+            else hub_notify($u->id, 'مستخدمون', '⚠️ ' . $said, 'hr', $emp->id);
+
+            return false;
+        }
+        $emp->forceFill(['user_id' => $u->id])->saveQuietly();
+
+        return true;
+    }
 
     /**
      * البريدُ محجوزٌ بحسابٍ **محذوفٍ ناعماً**؟
@@ -178,11 +222,8 @@ class Staff
         if ($emp->user_id || blank($emp->email)) return null;
 
         $u = self::freeAccountFor((string) $emp->email, $emp->id);
-        if (! $u) return null;
 
-        $emp->forceFill(['user_id' => $u->id])->saveQuietly();
-
-        return $u;
+        return $u && self::attach($emp, $u) ? $u : null;
     }
 
     /** والعكس: حسابٌ جديد يجد ملفَّه الذي ينتظره */
@@ -191,11 +232,8 @@ class Staff
         if (blank($u->email)) return null;
 
         $emp = self::waitingFile((string) $u->email);
-        if (! $emp || self::accountTaken($u->id)) return null;
 
-        $emp->forceFill(['user_id' => $u->id])->saveQuietly();
-
-        return $emp;
+        return $emp && ! self::accountTaken($u->id) && self::attach($emp, $u) ? $emp : null;
     }
 
     /**
@@ -230,7 +268,7 @@ class Staff
      * فيُقال لصاحب النظام «أُضيف السجل بنجاح» ولا يعلم أنّ نصفَ طلبه سقط.
      *
      * @return array{temp: ?string, outcome: string, user: ?User}
-     *         outcome: created · linked · taken · no_email
+     *         outcome: created · linked · taken · own · no_email
      */
     public static function makeAccountResult(Employee $emp, string $roleId, $actor = null): array
     {
@@ -247,12 +285,13 @@ class Staff
         abort_if(self::roleIsPrivileged($role) && ! (hub_is_owner($actor) || hub_flag($actor, 'users')), 403,
             'منحُ دورٍ يملك إدارةَ المستخدمين لا يكون إلا ممن يملكها');
         // وما دون الملكية وإدارةِ المستخدمين بالقاعدة نفسها: لا يُمنح ما لا يملكه المانح
-        \App\Support\Security\Escalation::guardAssign($actor, $role);
+        Escalation::guardAssign($actor, $role);
 
         $email = trim((string) $emp->email);
         if ($email === '') return ['temp' => null, 'outcome' => 'no_email', 'user' => null];
 
         if ($existing = User::whereNull('deleted_at')->where('email', $email)->orderBy('id')->first()) {
+            if (self::own($existing->id)) return ['temp' => null, 'outcome' => 'own', 'user' => $existing];
             // حسابٌ بهذا البريد موجود: يُربط إن كان حرّاً، وإلا فهو لملفٍّ آخر
             $linked = self::linkByEmail($emp);
 
@@ -305,6 +344,7 @@ class Staff
     {
         $actor = $actor ?? auth()->user();
         abort_unless(hub_can($actor, 'hr', 'a'), 403, 'إنشاء ملفٍّ وظيفي يحتاج صلاحية إضافة في ملفات الموظفين');
+        abort_if(self::own($u->id), 403, self::OWN);
 
         if (Employee::whereNull('deleted_at')->where('user_id', $u->id)->exists()) return null;
         if (filled($u->email) && ($emp = self::waitingFile((string) $u->email))) {

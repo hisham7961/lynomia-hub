@@ -2,14 +2,21 @@
 
 namespace Tests\Feature\Platform;
 
+use App\Models\Attachment;
 use App\Models\Candidate;
 use App\Models\Client;
 use App\Models\ClientMembership;
 use App\Models\Company;
 use App\Models\Employee;
+use App\Models\HubNotification;
 use App\Models\OutboxMessage;
+use App\Models\PayrollRun;
+use App\Models\Project;
 use App\Models\Role;
 use App\Models\User;
+use App\Models\VaultSecret;
+use Database\Seeders\CoreSeeder;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Testing\TestResponse;
 use Tests\TestCase;
 
@@ -123,19 +130,54 @@ class AccountTakeoverTest extends TestCase
         }
     }
 
-    /** وكذلك من بابِ ملفّ الموظف: توحيدُ البريد يكتب هويّةَ الدخول، ومن يملك `hr:e` وحدَها لا يملكها */
-    public function test_the_employee_file_does_not_hand_over_a_stronger_account(): void
+    /** ملفٌّ مربوطٌ بحسابٍ واسمُه وبريدُه غيرُ ما في الحساب */
+    private function drifted(string $name, array $matrix = ['tasks' => ['v' => 1]], bool $named = true): Employee
+    {
+        $u = $this->person($name, $matrix);
+        $emp = Employee::create(['name' => ($named ? 'ملفّ ' : 'شخص ') . $name, 'email' => $u->email, 'status' => 'نشط']);
+        $emp->forceFill(['user_id' => $u->id, 'email' => 'new-' . $u->email])->saveQuietly();
+
+        return $emp;
+    }
+
+    /**
+     * توحيدُ الحساب على ملفّه: الاسمُ لمن يحرّر الملفّ، والبريدُ هويّةُ الدخول — من بدّله إلى بريدٍ يقرؤه فتح به
+     * «نسيت كلمة المرور». فلا ينقله إلا من يفتح الحسابات، ولا إلى حسابٍ فيه ما لا يملكه.
+     */
+    public function test_the_employee_file_moves_the_email_only_for_those_who_open_accounts(): void
     {
         $hr = $this->person('hr', ['hr' => ['v' => 1, 'a' => 1, 'e' => 1]]);
-        foreach (['staff-opener' => ['hr' => ['v' => 1, 'staffAccounts' => 1]], 'payer' => ['payroll' => ['v' => 1]]] as $name => $matrix) {
-            $strong = $this->person($name, $matrix);
-            $emp = Employee::create(['name' => 'ملفّ ' . $name, 'email' => $strong->email, 'status' => 'نشط']);
-            $emp->forceFill(['user_id' => $strong->id, 'email' => 'mine-' . $strong->email])->saveQuietly();
+        $opener = $this->person('opener', ['hr' => ['v' => 1, 'e' => 1, 'staffAccounts' => 1]]);
+        $align = function (User $by, Employee $emp): array {
+            $said = (string) $this->stepped($by)->post(route('staff.align', $emp))->assertRedirect()->getSession()->get('ok');
+            $u = $emp->user->fresh();
 
-            $this->stepped($hr)->post(route('staff.align', $emp))->assertForbidden();
-            $this->assertSame($strong->email, $strong->fresh()->email);
-            $this->get(route('staff.index'))->assertOk()->assertDontSee(route('staff.align', $emp), false);
+            return [$u->name === $emp->name, $u->email === $emp->email, $said];
+        };
+
+        // `hr:e` وحدَها: الاسمُ كما كان، والبريدُ يبقى ويُقال من يبدّله — لا رفضَ للعملية كلِّها
+        [$named, $mailed, $said] = $align($hr, $this->drifted('one'));
+        $this->assertSame([true, false], [$named, $mailed]);
+        $this->assertStringContainsString('إدارةُ المستخدمين', $said);
+
+        // ومن يفتح الحسابات ينقلهما: مالكٌ، أو رايةُ المستخدمين، أو مفتاحُ `hr:staffAccounts`
+        foreach (['owner' => $this->owner, 'admin' => $this->admin(), 'opener' => $opener] as $who => $by) {
+            [$named, $mailed] = $align($by, $this->drifted('by-' . $who));
+            $this->assertSame([true, true], [$named, $mailed], "لم يُوحَّد بيد {$who}");
         }
+
+        // إلا على حسابٍ أقوى: يبقى بريدُه ويُسمّى ما ينقص
+        foreach (['opener' => $opener, 'admin' => $this->admin()] as $who => $by) {
+            [$named, $mailed, $said] = $align($by, $this->drifted('payer-' . $who, ['payroll' => ['v' => 1]]));
+            $this->assertSame([true, false], [$named, $mailed], "نُقل بريدُ حسابٍ يقرأ الرواتب بيد {$who}");
+            $this->assertStringContainsString('مسيّرات الرواتب', $said);
+        }
+
+        // والشاشةُ: لا زرَّ لمن لا يغيّر به شيئاً، ومعه السبب
+        [$mail, $both] = [$this->drifted('mail-only', named: false), $this->drifted('both')];
+        $this->stepped($hr)->get(route('staff.index'))->assertOk()->assertSee(route('staff.align', $both), false)
+            ->assertDontSee(route('staff.align', $mail), false)->assertSee('إدارةُ المستخدمين');
+        $this->stepped($opener)->get(route('staff.index'))->assertOk()->assertSee(route('staff.align', $mail), false);
     }
 
     /** إعادةُ كلمة موظفٍ عاديّ تبقى عملَ إدارة المستخدمين، ولو كان في دوره ما ليس في دور المدير */
@@ -408,7 +450,153 @@ class AccountTakeoverTest extends TestCase
         $this->assertNotNull($late->fresh()->user_id);
     }
 
-    // ── ٦ · ما يبقى كما كان ──
+    // ── ٦ · ما يقرؤه الحسابُ فعلاً ──
+
+    /** حسابٌ على دور «عضو فريق» كما يُسلَّم مع النظام */
+    private function member(string $name): User
+    {
+        if (! Role::where('name', 'عضو فريق')->exists()) $this->seed(CoreSeeder::class);
+
+        return User::create(['name' => 'شخص ' . $name, 'email' => $name . '@test.local', 'password' => 'Secret!2026x', 'status' => 'نشط',
+            'role_id' => Role::where('name', 'عضو فريق')->orderBy('id')->value('id'), 'password_changed_at' => now()]);
+    }
+
+    /**
+     * دورُ «عضو فريق» يحمل «عرض» الرواتب والخزنة ونطاقُه مشاريعُه: على تنصيبٍ جديد لا يقرأ منهما سطراً، فإعادةُ كلمته
+     * عملُ إدارة المستخدمين. ومتى كان في مشاريعه مسيّرٌ أو سرٌّ يقرؤه صار فيه ما لا يملكه المدير.
+     */
+    public function test_a_project_bound_account_is_stronger_only_by_what_it_reads(): void
+    {
+        $admin = $this->admin();
+        $run = PayrollRun::create(['name' => 'مسيّر نوفمبر', 'month' => '2026-11', 'status' => 'مسودة']);
+        $secret = VaultSecret::create(['title' => 'مفتاحُ الخادم', 'type' => 'كلمة مرور', 'secret_cipher' => 'x1y2z3']);
+
+        $member = $this->member('member');
+        $this->assertTrue(hub_can($member, 'payroll', 'v') && hub_can($member, 'vault', 'v'), 'الدورُ المُسلَّم لا يحمل ما يُختبر');
+        $this->assertCount(4, $this->opened($admin, $member), 'مُنعت إعادةُ كلمة موظفٍ عاديّ على تنصيبٍ جديد');
+        $this->stepped($admin)->get(route('users.edit', $member))->assertOk()->assertSee('name="password"', false);
+
+        foreach ([[$run, 'مسيّرات الرواتب'], [$secret, 'الخزنة']] as [$row, $where]) {
+            $one = $this->member('reader-' . $row->getTable());
+            $row->forceFill(['project_id' => Project::create(['name' => 'مشروع ' . $where, 'members' => [$one->id]])->id])->save();
+            $this->assertSame([], $this->opened($admin, $one), "أُخذ حسابٌ يقرأ {$where}");
+            $this->stepped($admin)->get(route('users.edit', $one))->assertOk()->assertSee($where)->assertDontSee('name="password"', false);
+        }
+
+        // والكتابةُ والاعتمادُ يُحسبان بلا سؤال: أوّلُ سجلٍّ يكتبه يقرؤه
+        foreach (['add' => ['payroll' => ['v' => 1, 'a' => 1]], 'sign' => ['payroll' => ['v' => 1, 'approve' => 1]],
+            'edit' => ['vault' => ['v' => 1, 'e' => 1]]] as $name => $matrix) {
+            $this->assertSame([], $this->opened($admin, $this->person($name, $matrix, [], [], ['role' => ['scope' => 'proj']])), $name);
+        }
+    }
+
+    /** والسؤالُ عند الحفظ وفي النموذج: لا يزيد استعلاماً لكلّ صفٍّ في قائمة الحسابات ولا في شاشة الموظفين */
+    public function test_the_lists_do_not_ask_the_database_once_per_account(): void
+    {
+        $asked = function (User $by, string $url): int {
+            $this->stepped($by)->get($url)->assertOk();            // ما يُحفظ لأوّل طلبٍ لا يُحسب
+            DB::flushQueryLog();
+            DB::enableQueryLog();
+            $this->stepped($by)->get($url)->assertOk();
+            DB::disableQueryLog();
+
+            return count(DB::getQueryLog());
+        };
+        $rows = function (int $from, int $to): void {
+            for ($i = $from; $i <= $to; $i++) {
+                ($u = $this->member('row' . $i))->forceFill(['companies' => [$this->a->id]])->saveQuietly();
+                Employee::create(['name' => 'ملفّ ' . $i, 'email' => $u->email, 'status' => 'نشط', 'company_id' => $this->a->id])
+                    ->forceFill(['user_id' => $u->id, 'email' => 'new-' . $u->email])->saveQuietly();
+            }
+        };
+        $doors = [];
+        $rows(1, 2);
+        foreach (['يرى الكل' => $this->admin(), 'محصور' => $this->admin([$this->a])] as $who => $by) {
+            foreach (['users.index', 'staff.index'] as $door) $doors["{$door} {$who}"] = [$by, route($door), $asked($by, route($door))];
+        }
+        $rows(3, 9);
+        foreach ($doors as $name => [$by, $url, $few]) {
+            $this->assertSame($few, $asked($by, $url), "استعلامٌ لكلِّ صفٍّ في {$name}");
+        }
+    }
+
+    // ── ٧ · حسابُك وملفُّك ──
+
+    /** يفكّ ملفَّه، ثم يكتب بريدَه في ملفّ زميله، ثم يفتح وثائقَه: خطوةٌ تُردّ وخطوةٌ تُحفظ ولا تربط */
+    public function test_nobody_links_or_unlinks_their_own_account(): void
+    {
+        $all = ['hr' => ['v' => 1, 'a' => 1, 'e' => 1, 'd' => 1, 'staffAccounts' => 1], 'tasks' => ['v' => 1]];
+        $me = $this->person('me', $all);
+        $mine = Employee::create(['name' => 'ملفّي', 'email' => $me->email, 'status' => 'نشط']);
+        $mate = Employee::create(['name' => 'زميلي', 'email' => 'mate@test.local', 'status' => 'نشط']);
+        $slip = Attachment::create(['module' => 'hr', 'record_id' => $mate->id, 'kind' => 'other', 'disk' => 'local', 'path' => 'hub/slip.pdf',
+            'original_name' => 'قسيمة راتب نوفمبر.pdf', 'mime' => 'application/pdf', 'size' => 15, 'av_status' => 'clean', 'uploaded_by' => $this->owner->id]);
+        $this->assertSame($me->id, $mine->user_id);
+        $form = fn (Employee $e, array $with): array => $with + ['name' => $e->name, 'email' => $e->email, 'status' => $e->status, 'userId' => $e->user_id];
+        $token = ['Authorization' => 'Bearer ' . $this->apiToken($me)];
+
+        // ١ · لا يفكّ ملفَّه من أيّ باب: حسابٌ بلا ملفٍّ يبقى حيّاً بعد انتهاء خدمته
+        $said = $this->stepped($me)->post(route('staff.unlink', $mine))->assertForbidden()->getContent();
+        $this->assertStringContainsString('مالكُ النظام', $said, 'الرفضُ لا يقول من يفعلها');
+        $this->stepped($me)->put(route('m.update', ['hr', $mine]), $form($mine, ['userId' => '']))->assertForbidden();
+        $this->stepped($me)->delete(route('m.destroy', ['hr', $mine]))->assertForbidden();
+        $this->putJson("/api/v1/hr/{$mine->id}", ['name' => $mine->name, 'userId' => null], $token)->assertForbidden();
+        $this->assertSame([$me->id, null], [$mine->fresh()->user_id, $mine->fresh()->deleted_at]);
+        $this->assertDatabaseMissing('audits', ['action' => 'فكّ ربط ملف وظيفي', 'record_id' => $mine->id]);
+
+        // ٢ · ولو كان حسابُه بلا ملفٍّ أصلاً لم يربطه بملفّ زميله
+        $mine->forceFill(['user_id' => null, 'email' => 'old-me@test.local'])->saveQuietly();
+        $this->stepped($me)->post(route('staff.link', $mate), ['user_id' => $me->id])->assertForbidden();
+        $this->stepped($me)->put(route('m.update', ['hr', $mate]), $form($mate, ['userId' => $me->id]))->assertForbidden();
+        $this->putJson("/api/v1/hr/{$mate->id}", ['name' => $mate->name, 'userId' => $me->id], $token)->assertForbidden();
+        $this->stepped($me)->post(route('staff.file', $me))->assertForbidden();
+
+        // ٣ · والربطُ بالبريد لا يُسقط الحفظ: يُكتب البريدُ ولا يُربط، ويُقال ذلك
+        $this->stepped($me)->put(route('m.update', ['hr', $mate]), $form($mate, ['email' => $me->email]))->assertRedirect()->assertSessionHasNoErrors();
+        $this->assertSame([$me->email, null], [$mate->fresh()->email, $mate->fresh()->user_id]);
+        $this->stepped($me)->post(route('staff.account', $mate), ['role_id' => $this->person('plain')->role_id])->assertSessionHasErrors('email');
+        $this->assertNull($mate->fresh()->user_id, 'رُبط حسابُه بملفّ زميله من باب فتح الحساب');
+        $mate->refresh()->forceFill(['email' => 'mate@test.local'])->saveQuietly();
+
+        $this->stepped($me)->post(route('m.store', 'hr'), ['name' => 'ملفٌّ ثانٍ', 'email' => $me->email, 'status' => 'نشط'])
+            ->assertRedirect()->assertSessionHasNoErrors()->assertSessionHas('warn', fn ($t) => str_contains((string) $t, 'مالكُ النظام'));
+        $second = Employee::where('name', 'ملفٌّ ثانٍ')->sole();
+        $this->assertNull($second->user_id);
+        $second->forceFill(['email' => null])->saveQuietly();
+        $this->postJson('/api/v1/hr', ['name' => 'ملفٌّ ثالث', 'email' => $me->email, 'status' => 'نشط'], $token)->assertCreated();
+        $this->assertNull(Employee::where('name', 'ملفٌّ ثالث')->sole()->user_id);
+        $this->assertSame(1, HubNotification::where('user_id', $me->id)->where('text', 'LIKE', '%ملفٌّ ثالث%')->count(), 'تخطّى الربطَ ولم يقله');
+
+        // ٤ · فلا يصل إلى وثائق زميله
+        $this->stepped($me)->get(route('portal.me'))->assertOk()->assertDontSee('قسيمة راتب نوفمبر');
+        $this->get(route('portal.doc.dl', $slip))->assertNotFound();
+
+        // ٥ · ويفعلها غيرُه، والمالكُ لنفسه
+        $this->stepped($this->person('hr2', $all))->post(route('staff.link', $mine), ['user_id' => $me->id])->assertRedirect()->assertSessionHasNoErrors();
+        $this->assertSame($me->id, $mine->fresh()->user_id);
+        $own = Employee::create(['name' => 'ملفُّ المالك', 'email' => 'o@test.local', 'status' => 'نشط']);
+        $this->stepped($this->owner)->post(route('staff.link', $own), ['user_id' => $this->owner->id])->assertRedirect()->assertSessionHasNoErrors();
+        $this->stepped($this->owner)->post(route('staff.unlink', $own))->assertRedirect()->assertSessionHasNoErrors();
+        $this->assertNull($own->fresh()->user_id);
+    }
+
+    /** والشاشةُ لا تعرض عليه ما يُردّ */
+    public function test_the_staff_screen_does_not_offer_your_own_link(): void
+    {
+        $me = $this->person('me', ['hr' => ['v' => 1, 'a' => 1, 'e' => 1, 'staffAccounts' => 1]]);
+        $mate = Employee::create(['name' => 'زميلي', 'email' => 'mate@test.local', 'status' => 'نشط']);
+        $free = $this->person('free');
+        $page = fn (User $by) => $this->stepped($by)->get(route('staff.index'))->assertOk();
+        $page($me)->assertDontSee(route('staff.file', $me), false)->assertDontSee('<option value="' . $me->id . '"', false)
+            ->assertSee(route('staff.file', $free), false)->assertSee('<option value="' . $free->id . '"', false);
+        $page($this->owner)->assertSee(route('staff.file', $me), false);
+
+        $mate->forceFill(['user_id' => $me->id])->saveQuietly();
+        $page($me)->assertDontSee(route('staff.unlink', $mate), false);
+        $page($this->owner)->assertSee(route('staff.unlink', $mate), false);
+    }
+
+    // ── ٨ · ما يبقى كما كان ──
 
     /** انتهاءُ خدمة محاسبٍ يوقف حسابَه ولو كان من يحفظ الملفَّ لا يرى الرواتب */
     public function test_ending_service_still_closes_the_account_of_a_stronger_person(): void

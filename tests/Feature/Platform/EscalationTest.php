@@ -140,8 +140,10 @@ class EscalationTest extends TestCase
         $emp = Employee::create(['name' => 'قويّ', 'email' => 'strong@test.local', 'status' => 'نشط']);
         $emp->forceFill(['user_id' => $strong->id, 'email' => 'mine@test.local'])->saveQuietly();
 
-        $this->actingAs($admin)->post("/staff/{$emp->id}/align")->assertForbidden();
-        $this->assertSame('strong@test.local', $strong->fresh()->email);
+        // الاسمُ يُوحَّد، والبريدُ يبقى ويُقال لماذا: لا تُردّ العمليةُ كلُّها
+        $this->actingAs($admin)->post("/staff/{$emp->id}/align")->assertRedirect()
+            ->assertSessionHas('ok', fn ($said) => str_contains((string) $said, 'بقي بريدُ الحساب كما هو') && str_contains((string) $said, 'مالكُ النظام'));
+        $this->assertSame(['قويّ', 'strong@test.local'], [$strong->fresh()->name, $strong->fresh()->email]);
     }
 
     public function test_the_list_offers_only_what_the_server_accepts(): void
