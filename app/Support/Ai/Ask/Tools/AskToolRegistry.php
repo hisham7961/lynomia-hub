@@ -6,6 +6,7 @@ use App\Models\User;
 use App\Support\Ai\Ask\AskPolicy;
 use App\Support\Ai\Ask\AskTools;
 use App\Support\Platform\Redactor;
+use App\Support\Sources\MirrorScope;
 
 /**
  * **سجلُّ الأدواتِ المضافةِ إلى «اسأل Hub»** — فوق أدواتِ `AskTools` الثمانِ لا بدلَها.
@@ -24,7 +25,8 @@ final class AskToolRegistry
         PlanStandingTool::class, PlanLateTool::class, DutiesLateTool::class, TopRisksTool::class, RecoveryPlansTool::class,
         SalesForecastTool::class, CashAheadTool::class, WhatIfTool::class,
         WaitingTool::class, ProposalsTool::class, CompetitorsTool::class, ImpactTool::class, DataQualityTool::class, ReadAttachment::class, SourcesHealthTool::class, StoresOrderedTool::class, SourceCasesTool::class,
-        RivalsTool::class, WatchedPagesTool::class, MarketEntryTool::class, PresenceTool::class, ImprovementsTool::class, ProcessesTool::class];
+        RivalsTool::class, WatchedPagesTool::class, MarketEntryTool::class, PresenceTool::class, ImprovementsTool::class, ProcessesTool::class,
+        SourceCheckTool::class, BooksFindingsTool::class, CompanyChangesTool::class, ClosedPeriodsTool::class, ExchangeRateTool::class];
 
     public const MAX_ARG_CHARS = 120;
 
@@ -68,16 +70,19 @@ final class AskToolRegistry
      */
     public function offered(mixed $u, array $catalog, array $without = [], ?array $only = null): array
     {
-        $out = [];
-        foreach ($only === null ? $this->tools : array_intersect_key($this->tools, array_flip($only)) as $key => $t) {
-            $s = $u instanceof User && ! in_array($key, $without, true) ? $this->schemaFor($t, $u, $catalog) : null;
-            if ($s === null) continue;
-            $params = ['type' => 'object', 'properties' => $s['properties'] === [] ? new \stdClass() : $s['properties']];
-            if (($s['required'] ?? []) !== []) $params['required'] = array_values($s['required'] ?? []);
-            $out[$key] = ['type' => 'function', 'function' => ['name' => $key, 'description' => $s['description'], 'parameters' => $params]];
-        }
+        // أكثرُ الأدوات يسأل عن شركات القارئ نفسِها: يُجاب مرّةً في هذه الحلقة
+        return MirrorScope::during(function () use ($u, $catalog, $without, $only) {
+            $out = [];
+            foreach ($only === null ? $this->tools : array_intersect_key($this->tools, array_flip($only)) as $key => $t) {
+                $s = $u instanceof User && ! in_array($key, $without, true) ? $this->schemaFor($t, $u, $catalog) : null;
+                if ($s === null) continue;
+                $params = ['type' => 'object', 'properties' => $s['properties'] === [] ? new \stdClass() : $s['properties']];
+                if (($s['required'] ?? []) !== []) $params['required'] = array_values($s['required'] ?? []);
+                $out[$key] = ['type' => 'function', 'function' => ['name' => $key, 'description' => $s['description'], 'parameters' => $params]];
+            }
 
-        return $out;
+            return $out;
+        });
     }
 
     /** لماذا لا يُنفَّذ هذا الطلبُ الآن؟ `null` = يجوز. و«غيرُ متاحة» لا «ممنوعة» */

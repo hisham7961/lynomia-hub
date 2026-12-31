@@ -25,10 +25,11 @@ final class ReadModels
             // حقولُ الاشتراك تأتي مع تطبيقه (أودو ١٧ فما فوق). بلا التطبيق لا يعلنها أودو فتبقى null
             // و`client_order_ref` رقمُ الطلب عند من طلبه: به يُعرف أمرُ متجرٍ من بين أوامر أودو
             'optional' => ['currency_rate', 'team_id', 'website_id', 'client_order_ref', 'is_subscription', 'subscription_state', 'recurring_monthly', 'start_date', 'end_date', 'next_invoice_date']],
-        'order_lines' => ['model' => 'sale.order.line', 'table' => 'odoo_sales_order_lines', 'label' => 'بنود الأوامر', 'parent' => 'orders', 'version' => 2,
+        'order_lines' => ['model' => 'sale.order.line', 'table' => 'odoo_sales_order_lines', 'label' => 'بنود الأوامر', 'parent' => 'orders', 'version' => 3,
             'required' => ['id', 'order_id', 'product_id', 'product_uom_qty', 'price_subtotal', 'price_tax', 'price_total', 'write_date'],
             // الكميّةُ بوحدة البند لا بوحدة الصنف: `product_uom` حتى ١٨، ثم `product_uom_id`
-            'optional' => ['display_type', 'product_uom_id', 'product_uom']],
+            // و`purchase_price` تكلفةُ الوحدة يومَ البيع، مع تطبيق «هامش المبيعات»
+            'optional' => ['display_type', 'product_uom_id', 'product_uom', 'purchase_price']],
         'invoices' => ['model' => 'account.move', 'table' => 'odoo_invoices', 'label' => 'الفواتير والمرتجعات',
             'required' => ['id', 'name', 'company_id', 'partner_id', 'move_type', 'state', 'date', 'invoice_date', 'invoice_date_due', 'currency_id',
                 'amount_untaxed', 'amount_tax', 'amount_total', 'amount_residual', 'write_date'],
@@ -69,19 +70,21 @@ final class ReadModels
         'purchase_lines' => ['model' => 'purchase.order.line', 'table' => 'odoo_purchase_order_lines', 'label' => 'بنود أوامر الشراء', 'area' => 'purchases', 'parent' => 'purchases', 'version' => 2,
             'required' => ['id', 'order_id', 'company_id', 'product_id', 'product_qty', 'price_subtotal', 'write_date'],
             'optional' => ['qty_received', 'date_planned', 'display_type', 'product_uom_id', 'product_uom']],
-        'ledger' => ['model' => 'account.move.line', 'table' => 'odoo_ledger_lines', 'label' => 'سطور الدفتر', 'area' => 'books', 'page' => 1000, 'index' => 5000,
+        'ledger' => ['model' => 'account.move.line', 'table' => 'odoo_ledger_lines', 'label' => 'سطور الدفتر', 'area' => 'books', 'page' => 1000, 'index' => 5000, 'version' => 2,
             'required' => ['id', 'move_id', 'company_id', 'account_id', 'date', 'debit', 'credit', 'parent_state', 'write_date'],
             // نوعُ القيد على السطر منذ ١٦، وقبلها يُقرأ من القيد نفسِه (`MirrorSync::kindsOfMoves`)
-            'optional' => ['move_name', 'move_type', 'journal_id', 'partner_id', 'date_maturity', 'currency_id', 'amount_currency']],
+            'optional' => ['move_name', 'move_type', 'journal_id', 'partner_id', 'date_maturity', 'currency_id', 'amount_currency', 'tax_line_id', 'tax_group_id']],
         'reconciles' => ['model' => 'account.partial.reconcile', 'table' => 'odoo_reconciles', 'label' => 'التسويات', 'area' => 'books', 'page' => 1000, 'index' => 5000,
             'required' => ['id', 'debit_move_id', 'credit_move_id', 'amount', 'company_id', 'write_date'],
             'optional' => ['max_date']],
     ];
 
-    /** يُقرأ ولا يُحفظ: القيودُ التي تبدّلت، لتُعاد قراءةُ سطورها كلِّها */
+    /** يُقرأ ولا يُحفظ: القيودُ التي تبدّلت، لتُعاد قراءةُ سطورها كلِّها. والمتبقّي من سطور الذمم كما يقوله أودو، ليُقابَل بما نحسبه من التسويات */
     private const ASIDE = [
         'ledger_moves' => ['model' => 'account.move', 'table' => '', 'label' => 'القيود', 'area' => 'books',
             'required' => ['id', 'company_id', 'move_type', 'write_date'], 'optional' => []],
+        'residuals' => ['model' => 'account.move.line', 'table' => 'odoo_ledger_lines', 'label' => 'المتبقّي من سطور الذمم', 'area' => 'books',
+            'required' => ['id', 'move_id', 'company_id', 'account_id', 'date', 'amount_residual', 'parent_state', 'write_date'], 'optional' => []],
     ];
 
     /** البنودُ ⇒ حقلُ مستندها في أودو */
@@ -108,6 +111,10 @@ final class ReadModels
     /** نسخةُ قراءة الكيان: تُرفع حين يُقرأ منه حقلٌ جديد، فيُعاد جلبُ ما استُورد قبلها */
     public static function version(string $entity): int
     {
+        // بلا عمود التكلفة تبقى النسخةُ السابقة: يُعاد الجلبُ حين تُشغَّل الهجرةُ لا قبلها
+        if ($entity === 'order_lines' && ! hub_has_col('odoo_sales_order_lines', 'unit_cost')) return 2;
+        if ($entity === 'ledger' && ! hub_has_col('odoo_ledger_lines', 'tax_odoo_id')) return 1;
+
         return self::spec($entity)['version'] ?? 1;
     }
 
@@ -132,7 +139,7 @@ final class ReadModels
             'invoice_lines' => [$own, ['move_id.move_type', 'in', self::MOVES], ...(in_array('exclude_from_invoice_tab', $fields, true)
                 ? [['exclude_from_invoice_tab', '=', false], ['display_type', '=', false]] : [['display_type', '=', 'product']])],
             // عناوينُ الفاتورة وملاحظاتُها سطورٌ بلا حساب. وكلُّ سطرٍ له مبلغٌ له حساب
-            'ledger' => [$own, ['account_id', '!=', false]],
+            'ledger', 'residuals' => [$own, ['account_id', '!=', false]],
             'accounts' => [[in_array('company_ids', $fields, true) ? 'company_ids' : 'company_id', 'in', [...$companies, ...$above]]],
             // الموقعُ الداخليّ وحدَه: ما عند العميل والمورّد وفي الطريق ليس مخزوناً
             'stock' => [$own, ['location_id.usage', '=', 'internal']],

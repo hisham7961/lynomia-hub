@@ -99,6 +99,23 @@ final class Ledger
         return ['code' => $a?->code, 'name' => $a->name ?? ($odooId === null ? 'سطورٌ بلا حساب' : "حسابٌ غيرُ مستورد ({$odooId})"), 'kind' => $a?->kind];
     }
 
+    /** دليلُ الحسابات كلُّه بمفاتيحه «شركةُ المصدر:الرقم» @return array<string, object> */
+    public function everyAccount(): array
+    {
+        $out = [];
+        foreach ($this->chart() as $source => $of) foreach ($of as $id => $a) $out["{$source}:{$id}"] = $a;
+
+        return $out;
+    }
+
+    /** نوعُ حسابٍ في أودو بمفتاحه */
+    public function kindOf(string $key): ?string
+    {
+        [$source, $id] = explode(':', $key) + [1 => '0'];
+
+        return ($this->chart()[$source][(int) $id] ?? null)?->kind;
+    }
+
     /**
      * أرقامُ حسابات شركةِ مصدرٍ من أنواعٍ بعينها.
      *

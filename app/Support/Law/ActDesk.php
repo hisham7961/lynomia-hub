@@ -210,16 +210,21 @@ final class ActDesk
         });
     }
 
-    /** @param string $seen بصمةُ ما عُرض على من يحسم @return string ما يُقال له */
-    public static function decide(User $by, GovernanceAct $act, bool $approves, string $seen, string $note = ''): string
+    /**
+     * @param  string  $seen  بصمةُ ما عُرض على من يعتمد
+     * @param  string  $asked  رقمُ الطلب الذي عُرض: قد يُحسم ويحلّ محلَّه غيرُه والصفحةُ مفتوحة. وفارغٌ من تطبيقٍ أقدم
+     * @return string ما يُقال له
+     */
+    public static function decide(User $by, GovernanceAct $act, bool $approves, string $seen, string $note = '', string $asked = ''): string
     {
-        return self::alone($act, function (GovernanceAct $a) use ($by, $approves, $seen, $note) {
+        return self::alone($act, function (GovernanceAct $a) use ($by, $approves, $seen, $note, $asked) {
             $why = self::whyNotDecide($by);
             abort_if($why !== null, 403, (string) $why);
             $now = self::pending($a);
             self::refuse($now === null, 'do', 'لا طلبَ ينتظر الحسمَ على هذا المحضر.');
             assert($now !== null);
             [$p, $to] = [$now['ap'], $now['to']];
+            self::refuse($asked !== '' && $asked !== (string) $p->id, 'do', 'حُسم الطلبُ الذي فتحتَه، وعلى المحضر طلبٌ آخر. اقرأه ثم احسمه.');
             $why = $approves ? self::whyNotApprove($by, $a, $p) : self::whyNotReject($by, $p);
             abort_if($why !== null, 403, (string) $why);
             self::refuse(! $approves && trim($note) === '', 'note', 'اكتب لماذا يُردّ، ليُصحَّح.');

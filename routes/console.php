@@ -160,6 +160,9 @@ Schedule::command('hub:sales-watch')->dailyAt('08:10')->withoutOverlapping(60)
     ->onFailure(fn () => hub_schedule_failed('hub:sales-watch', 'QUEUE', 'ERROR'));
 Schedule::command('hub:books-watch')->dailyAt('08:20')->withoutOverlapping(60)
     ->onFailure(fn () => hub_schedule_failed('hub:books-watch', 'QUEUE', 'ERROR'));
+// بعد رصد الدفاتر: فحوصُها كلُّها سنةً سنة، وخمسُ دقائقَ للشركة على الأكثر، وما بقي في الغد
+Schedule::command('hub:books-audit')->dailyAt('08:30')->withoutOverlapping(120)
+    ->onFailure(fn () => hub_schedule_failed('hub:books-audit', 'QUEUE', 'ERROR'));
 // بعد رصد المبيعات: يقرأ المخزونَ والمشتريات التي اكتمل استيرادُها حتى أمس
 Schedule::command('hub:commerce-watch')->dailyAt('08:25')->withoutOverlapping(60)
     ->onFailure(fn () => hub_schedule_failed('hub:commerce-watch', 'QUEUE', 'ERROR'));
@@ -206,3 +209,6 @@ Schedule::command('hub:connect-files')->everyMinute()->withoutOverlapping(10)
 // قياسُ النماذج: دفعةُ أسئلةٍ من الجولةِ التي بدأها المالك، ولا شيءَ بلا جولة. آخرَ القائمة لأنّ دفعتَه تأخذ دقائق فلا تؤخّر ما سواها
 Schedule::command('hub:ai-benchmark')->everyFiveMinutes()->withoutOverlapping(20)
     ->onFailure(fn () => hub_schedule_failed('hub:ai-benchmark', 'QUEUE', 'ERROR'));
+// آخرَ الرصد: يقرأ الدفاترَ والمبيعاتِ والمشترياتِ التي اكتمل استيرادُها حتى أمس
+Schedule::command('hub:changes-watch')->dailyAt('08:55')->withoutOverlapping(60)
+    ->onFailure(fn () => hub_schedule_failed('hub:changes-watch', 'QUEUE', 'ERROR'));

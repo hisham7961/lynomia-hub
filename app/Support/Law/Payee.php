@@ -14,21 +14,23 @@ use Illuminate\Support\Collection;
 final class Payee
 {
     /**
+     * قولُ الشخص يعلو على ما تبع الحصّةَ باسمها، ولا يعلو على الكيان ورقم الهويّة والحصّةِ نفسِها إن وصلت إلى مالكٍ بعد قوله.
+     *
      * @param  Collection<string, LegalEntityFact>  $held  حصصُ الكيان كلُّها بمعرّفاتها
      * @param  array<string, string>  $today  حصصُ يوم القرار: الحصّةُ ⇒ مالكُها
-     * @return array{row: ?string, none: bool} الحصّةُ القائمة، أو فراغٌ لما لا يُعرف صاحبُه. و`none`: قال شخصٌ إنه ليس منهم
+     * @return array{row: ?string, none: bool, weak: bool, sure: bool} الحصّةُ القائمة، أو فراغٌ لما لا يُعرف صاحبُه. و`none`: قال شخصٌ إنه ليس منهم. و`weak`: تبعت الحصّةَ وليس عليها ما يُثبت صاحبَها إلا اسمُه. و`sure`: يُثبته الملفُّ، فلا يُقال فيه قول
      */
     public static function of(LegalDividendPayment $p, Collection $held, array $today): array
     {
         $was = $held->get((string) $p->holding_id);
         $paid = array_filter(['holder_entity_id' => $p->paid_entity_id, 'identifier' => $p->numbered()]) + ($was?->said() ?? []);
-        $first = self::follow((string) $p->holding_id, $paid, $held, $today);
-        if ($p->said_at === null) return ['row' => $first, 'none' => false];
-        // قال إنه ليس منهم: يبقى قولُه ما لم تصل السلسلةُ إلى واحدٍ منهم بعدَه
-        if ($p->said_holding_id === null) return ['row' => $first, 'none' => $first === null];
+        [$first, $weak] = self::follow((string) $p->holding_id, $paid, $held, $today);
+        if ($p->said_at === null || ($first !== null && ! $weak)) return ['row' => $first, 'none' => false, 'weak' => $weak, 'sure' => $first !== null && ! $weak];
+        if ($p->said_holding_id === null) return ['row' => null, 'none' => true, 'weak' => false, 'sure' => false];
         $id = (string) $p->said_holding_id;
+        [$row, $weak] = self::follow($id, $held->get($id)?->said() ?? [], $held, $today);
 
-        return ['row' => self::follow($id, $held->get($id)?->said() ?? [], $held, $today) ?? $first, 'none' => false];
+        return ['row' => $row, 'none' => false, 'weak' => $weak, 'sure' => false];
     }
 
     /**
@@ -53,14 +55,23 @@ final class Payee
         return $of;
     }
 
-    /** @param array<string, string> $paid من دُفع له كما كُتب @param Collection<string, LegalEntityFact> $held @param array<string, string> $today */
-    private static function follow(string $id, array $paid, Collection $held, array $today): ?string
+    /**
+     * الحصّةُ نفسُها أو كيانُه أو رقمُه أولاً، ثم ما صارت إليه الحصّةُ وهي باسمه ولا يخالفه رقمٌ ولا كيان. وإن قال رقمُه مالكاً وقالت حصّتُه غيرَه فلا يُعرف لمن هي.
+     *
+     * @param  array<string, string>  $paid  من دُفع له كما كُتب
+     * @param  Collection<string, LegalEntityFact>  $held
+     * @param  array<string, string>  $today
+     * @return array{0: ?string, 1: bool} والثاني: لا يُثبته إلا اسمُه
+     */
+    private static function follow(string $id, array $paid, Collection $held, array $today): array
     {
-        if (isset($today[$id])) return $id;
-        $found = self::chain($id, $held, $today);
-        foreach (array_keys($today) as $t) if (Ownership::isSameHolder($paid, $held->get((string) $t)?->said() ?? [])) $found[] = (string) $t;
+        if (isset($today[$id])) return [$id, false];
+        $said = fn (string $t) => $held->get($t)?->said() ?? [];
+        $sure = array_values(array_filter(array_map(strval(...), array_keys($today)), fn (string $t) => Ownership::isSameHolder($paid, $said($t))));
+        $chain = self::chain($id, $held, $today);
+        $found = $sure !== [] ? [...$sure, ...$chain] : array_values(array_filter($chain, fn (string $t) => ! Ownership::isAnotherHolder($paid, $said($t))));
 
-        return count(array_unique(array_map(fn (string $t) => $today[$t], $found))) === 1 ? $found[0] : null;
+        return count(array_unique(array_map(fn (string $t) => $today[$t], $found))) === 1 ? [$found[0], $sure === []] : [null, false];
     }
 
     /** الحصّةُ كما صُحّحت آخرَ مرّة: باسمها يُقال ما لا يُعرف صاحبُه @param Collection<string, LegalEntityFact> $held */
@@ -70,7 +81,7 @@ final class Payee
             $seen[$id] = true;
             $f = $held->get($id);
             $after = $held->get((string) $f?->superseded_by_id);
-            if ($f?->withdrawn_at === null || $after === null || self::isAnother($f->said(), $after->said())) break;
+            if ($f === null || $after === null || ! self::isCorrected($f, $after) || self::isAnother($f->said(), $after->said())) break;
         }
 
         return $id;
@@ -90,13 +101,19 @@ final class Payee
                 continue;
             }
             $after = $held->get((string) $f->superseded_by_id);
-            if ($after !== null && ($f->withdrawn_at !== null ? ! self::isAnother($f->said(), $after->said()) : self::isKept($f->said(), $after->said()))) $next[] = (string) $after->id;
+            if ($after !== null && (self::isCorrected($f, $after) ? ! self::isAnother($f->said(), $after->said()) : self::isKept($f->said(), $after->said()))) $next[] = (string) $after->id;
             // وما كانت عليه قبل هذا التغيير: صُحّح يومُه فصار بعد يوم القرار
             $before = $held->filter(fn (LegalEntityFact $x) => $x->withdrawn_at === null && (string) $x->superseded_by_id === (string) $f->id && self::isKept($x->said(), $f->said()));
             array_push($next, ...$before->map(fn (LegalEntityFact $x) => (string) $x->id)->values()->all());
         }
 
         return $found;
+    }
+
+    /** أتصحيحٌ لها أم ما جاء بعدها؟ البيعُ ينهيها قبل يومه، فإن سُحبت بعده بقي المشتري مشترياً */
+    private static function isCorrected(LegalEntityFact $f, LegalEntityFact $after): bool
+    {
+        return $f->withdrawn_at !== null && ($f->to() === null || $after->from() <= $f->to());
     }
 
     /** تغييرٌ من يومٍ أبقى الحصّةَ لصاحبها؟ بكيانه أو رقمه، وإلا فباسمه كما هو على الحصّة نفسِها. وما عداه قد يكون بيعاً @param array<string, string> $a @param array<string, string> $b */

@@ -116,6 +116,23 @@ class PayeeTest extends TestCase
         $this->assertSame([(string) $again->id => '1000.000'], $this->paid());
     }
 
+    public function test_what_a_person_said_stands_over_the_name_but_not_over_the_number(): void
+    {
+        $was = $this->owns('محمد العلي', '100');
+        $this->pay((string) $was->id, '1000')->assertSessionHasNoErrors();
+        $new = $this->rewrite($was, ['name' => 'محمد العلي', 'percentage' => '100'], '2026-06-01');
+        // تبعت الحصّةَ باسمها: تُحسب له، وتقول الصفحةُ إن لا رقمَ يُثبتها
+        $this->assertSame([(string) $new->id => '1000.000'], $this->paid());
+        $this->actingAs($this->clerk)->get(route('m.show', ['acts', $this->act->id]))->assertOk()->assertSee('وليس عليها رقمُ هويّةٍ يُثبت أنها له')->assertSee('قل لمن هي');
+        $this->tell(Dividends::NONE)->assertSessionHasNoErrors();
+        $this->assertSame([(string) $new->id => '0'], $this->paid());
+        // وتغييرٌ بعدها بالاسم نفسِه لا يعيدها إليه، ويُصحَّح القولُ بقولٍ بعده
+        $again = $this->rewrite($new, ['name' => 'محمد العلي', 'percentage' => '100'], '2026-07-01');
+        $this->assertSame([(string) $again->id => '0'], $this->paid());
+        $this->tell((string) $again->id)->assertSessionHasNoErrors();
+        $this->assertSame([(string) $again->id => '1000.000'], $this->paid());
+    }
+
     public function test_a_renamed_owner_is_followed_by_number_or_entity(): void
     {
         $holder = $this->entity(['name_ar' => 'القابضة', 'registration_no' => '99']);

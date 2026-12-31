@@ -2,6 +2,7 @@
 
 namespace App\Support\Ai\Ask\Tools;
 
+use App\Models\User;
 use App\Support\Insights\Books\BooksScreen;
 use App\Support\Metrics\Books\Books;
 use App\Support\Metrics\Books\Statements;
@@ -73,7 +74,13 @@ final class BooksProfitTool extends BooksTool
 
         return AskToolResult::ok(array_slice($rows, 0, self::ACCOUNTS), $this->measured($p, $source), [],
             self::note($company, $p, $p['comparison_reason'] === null ? '' : 'المقارنةُ غيرُ متاحة: ' . $p['comparison_reason'] . '. فلا تقل زاد ولا نقص.', (string) ($p['figures']['pct_reason'] ?? ''), self::NOTE),
-            count($rows) > self::ACCOUNTS, ['companies' => [$b->companyId], 'names' => false]);
+            count($rows) > self::ACCOUNTS, ['companies' => [$b->companyId], 'names' => false, 'tax' => $b->taxes]);
+    }
+
+    /** حسابُ ضريبةٍ بلا موضعٍ يظهر فيه لمن يراها */
+    public function stillVisible(User $u, array $seen): bool
+    {
+        return parent::stillVisible($u, $seen) && (($seen['tax'] ?? true) === false || Books::seesTax($u));
     }
 
     /** بمنازل العملة. وطرفٌ مجهولٌ لا فرقَ له */

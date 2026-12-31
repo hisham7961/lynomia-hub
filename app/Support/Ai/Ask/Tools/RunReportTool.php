@@ -4,6 +4,7 @@ namespace App\Support\Ai\Ask\Tools;
 
 use App\Models\User;
 use App\Support\Insights\Sales\SalesScreen;
+use App\Support\Metrics\Books\Books;
 use App\Support\Metrics\DateRange;
 use App\Support\Metrics\SalesQuestion;
 use App\Support\Reports\ReportCatalogue;
@@ -15,6 +16,9 @@ use App\Support\Sources\MirrorScope;
 final class RunReportTool implements AskTool
 {
     private const ROWS = 15;
+
+    /** قوائمُ فيها رصيدُ الضريبة لمن يراها */
+    private const TAXED = ['profit', 'expense_kinds', 'income_kinds', 'balance', 'trial', 'cashflow'];
 
     /** أنواعُ أعمدة التقرير بوحدات الأرقام المقيسة */
     private const UNITS = ['money' => 'currency', 'count' => 'count', 'percent' => 'percent', 'number' => 'quantity'];
@@ -82,7 +86,7 @@ final class RunReportTool implements AskTool
             'الأعمدة: ' . implode('، ', array_map(fn (array $c) => "{$c['key']} = {$c['label']}", $a['columns'])) . '.', $a['complete'] ? null : 'المصدرُ لم يصل كاملاً لهذه الفترة: قل ذلك مع الرقم.',
             $h['previous'] === null || $run->against() === null ? null : "المقابلة: {$run->against()}.", $a['comparison_reason'] === null ? null : "بلا مقارنة: {$a['comparison_reason']}.",
             ...$a['gaps'], ...$a['notes'], $more ? $part : null])),
-            $more, ['report' => $d->key, 'company' => $pick->id, 'names' => MirrorScope::seesCustomers($u)]);
+            $more, ['report' => $d->key, 'company' => $pick->id, 'names' => MirrorScope::seesCustomers($u), 'tax' => Books::seesTax($u)]);
     }
 
     public function stillVisible(User $u, array $seen): bool
@@ -91,6 +95,7 @@ final class RunReportTool implements AskTool
         if (! isset($seen['report'])) return ($ids = (array) ($seen['companies'] ?? [])) !== [] && array_diff($ids, MirrorScope::hubCompanies($u)) === [];
         $d = ReportCatalogue::find($u, (string) $seen['report']);
 
-        return $d !== null && isset(ReportCatalogue::companies($u, $d)[(string) ($seen['company'] ?? '')]) && (($seen['names'] ?? true) === false || MirrorScope::seesCustomers($u));
+        return $d !== null && isset(ReportCatalogue::companies($u, $d)[(string) ($seen['company'] ?? '')]) && (($seen['names'] ?? true) === false || MirrorScope::seesCustomers($u))
+            && (! in_array($d->key, self::TAXED, true) || ($seen['tax'] ?? true) === false || Books::seesTax($u));
     }
 }

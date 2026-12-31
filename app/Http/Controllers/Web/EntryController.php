@@ -86,7 +86,7 @@ class EntryController extends Controller
         \Illuminate\Support\Facades\DB::transaction(function () use ($e, $lineId) {
             $fresh = JournalEntry::whereKey($e->id)->lockForUpdate()->firstOrFail();
             abort_if($fresh->state === 'مرحّل', 422, 'القيد المُرحَّل مقفل — رُحِّل قبل حذف السطر');
-            JournalLine::where('entry_id', $fresh->id)->where('id', $lineId)->delete();
+            JournalLine::where('entry_id', $fresh->id)->where('id', $lineId)->get()->each->delete();   // بأحداث النموذج: قفلُ الفترة عليها
         });
 
         return back()->with('ok', 'حُذف السطر');

@@ -47,6 +47,9 @@ class NotificationLink
         'presence.index' => ['presence', ['company']],
         'value.index' => ['value', ['company']],
         'processes.index' => ['processes', ['company']],
+        'sources.quality' => ['sources', ['company']],
+        'companychanges.index' => ['changes', ['company']],
+        'companychanges.show' => ['change', ['company', 'what', 'of']],
     ];
 
     /** شاشةُ تقريرٍ من الكتالوج (`reportcenter.show`) */
@@ -190,9 +193,9 @@ class NotificationLink
         if (($path = parse_url($link, PHP_URL_PATH)) && $path === parse_url(route('sources.quality'), PHP_URL_PATH)) {
             parse_str((string) parse_url($link, PHP_URL_QUERY), $q);
             $only = is_string($q['company'] ?? null) ? [$q['company']] : null;
-            $area = ($q['area'] ?? '') === 'books' ? 'books' : '';
+            $area = is_string($q['area'] ?? null) && isset(\App\Support\Sources\MirrorScope::AREAS[$q['area']]) ? $q['area'] : null;
 
-            return $once->of("quality:{$area}:" . implode($only ?? []), fn () => ($area === 'books' ? \App\Support\Sources\MirrorScope::areaCompanies('books', $u, $only) : \App\Support\Sources\MirrorScope::hubCompanies($u, $only)) === []);
+            return $once->of("quality:{$area}:" . implode($only ?? []), fn () => ($area === null ? \App\Support\Sources\MirrorScope::hubCompanies($u, $only) : \App\Support\Sources\MirrorScope::areaCompanies($area, $u, $only)) === []);
         }
         $s = self::screenOf($link);
         // تقريرٌ أُرسل يومَ كان يفتحه، وما قيل لصاحب الجدولة عنه: يُسأل الكتالوجُ عنهما الآن، مرّةً لكلِّ إشعارات الصفحة
@@ -224,6 +227,13 @@ class NotificationLink
         if ($s['name'] === 'process') return $u === null || ! in_array($s['params']['module'], \App\Support\Insights\Strategy\Flow\FlowBook::open($u, (string) $company), true);
         // وما كُتب عن رصيد نقدٍ لا يقرؤه من حُجب عنه رصيدُ البنوك
         if ($s['name'] === 'books' && ! $once->of('cash', fn () => \App\Support\Metrics\Books\Books::seesCash($u)) && \App\Support\Metrics\Books\LedgerEvidence::onCash($s['params'])) return true;
+
+        // «ما تغيّر»: لكلِّ كاشفٍ بابُ مصدره، والشاشةُ كلُّها بأوسع أبوابها
+        if ($s['name'] === 'change' || $s['name'] === 'changes') {
+            $domain = $s['name'] === 'changes' ? 'change_sales' : \App\Support\Insights\Changes\ChangeCatalogue::domain((string) ($s['params']['what'] ?? ''));
+
+            return $domain === null || \App\Support\Sources\MirrorAudience::companies($domain, $u, $company === null ? null : [$company]) === [];
+        }
 
         // «إلى أين نتجه» شاشةٌ لها بابان: ما كُتب عن النقد لا يُقرأ بباب الموازنة
         $domain = $s['name'] !== 'outlook' ? self::AUDIENCE[$s['name']] : (($s['params']['part'] ?? '') === 'budget' ? 'budget_ahead' : 'cash_ahead');

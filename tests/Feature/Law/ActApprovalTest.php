@@ -242,6 +242,23 @@ class ActApprovalTest extends TestCase
         $this->assertSame($this->owner->id, $this->request()->approver_id);
     }
 
+    /** ردُّ طلبٍ تبدّل بغيره لا يقع على الثاني: من ردّ الاعتمادَ لا يردّ الإلغاء */
+    public function test_a_refusal_falls_on_the_request_that_was_shown(): void
+    {
+        $by = $this->approver();
+        $this->press($this->writer, 'ask');
+        $first = (string) $this->request()->id;
+        $this->actingAs($by)->get(route('m.show', ['acts', $this->act->id]))->assertOk()->assertSee('name="asked" value="' . $first . '"', false);
+        $this->press($by, 'approve')->assertSessionHasNoErrors();
+        $this->press($this->writer, 'cancel', ['reason' => 'كُتب على شركةٍ أخرى خطأً'])->assertSessionHasNoErrors();
+        $this->press($by, 'reject', ['note' => 'اذكر من حضر', 'asked' => $first])->assertSessionHasErrors('do');
+        $this->assertSame(1, ActDesk::pending($this->act->fresh()) === null ? 0 : 1);
+        $now = (string) ActDesk::pending($this->act->fresh())['ap']->id;
+        $this->phone($by)->getJson('/api/mobile/v1/ops/law/acts/' . $this->act->id)->assertOk()->assertJsonPath('data.waits.asked', $now);
+        $this->press($by, 'reject', ['note' => 'السببُ لا يكفي', 'asked' => $now])->assertSessionHasNoErrors();
+        $this->assertSame(0, ActDesk::pending($this->act->fresh()) === null ? 0 : 1);
+    }
+
     public function test_a_refusal_reaches_who_asked_and_the_draft_goes_on(): void
     {
         $by = $this->approver();

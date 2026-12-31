@@ -53,6 +53,7 @@ class PaperReadersTest extends TestCase
         'app/Http/Controllers/Web/ReportsController.php' => [2, 'تقاريرُ الدوام والتنفيذ، ولا ورقةَ فيها'],
         'app/Support/Ai/Sources/DocumentText.php' => [1, '`DocumentPolicy::mayLeave` أوّلاً'],
         'app/Support/Collaboration/AttachmentService.php' => [4, '`authorize` ثم أثرُ الفتح ثم البايتات'],
+        'app/Support/Connect/Files/ForAWhile.php' => [2, 'كشفٌ رفعه صاحبُه يُختم ساعةً ثم يُمحى، ولا يصير مرفقَ سجلّ'],
         'app/Support/Documents/Privilege.php' => [1, 'بصمةُ الملفّ'],
         'app/Support/Documents/Sealing/Resealing.php' => [2, 'ختمُ الملفات على القرص'],
         'app/Support/Documents/Sealing/SealedDisk.php' => [1, 'كذلك'],
@@ -102,10 +103,11 @@ class PaperReadersTest extends TestCase
             'app/Http/Controllers/Api/MobileContextController.php' => 1, 'app/Http/Controllers/Web/EsignController.php' => 5, 'app/Http/Controllers/Web/ReportController.php' => 1, 'app/Models/SignRequest.php' => 1,
             'app/Support/Ai/Privacy/NameBook.php' => 2, 'app/Support/Security/Escalation.php' => 1, 'app/Support/Sources/Odoo/ConnectionData.php' => 2, 'app/Support/Sources/Odoo/ConnectionPurge.php' => 1,
             'app/Support/Sources/Odoo/ConnectionRestore.php' => 2, 'app/Support/Assets/DigitalAssets.php' => 1, 'app/Support/Collaboration/Acknowledgement.php' => 1, 'app/Support/Documents/ContractVars.php' => 1, 'app/Support/Finance/Pricing.php' => 1,
+            'app/Support/Finance/Closing/Closings.php' => 2, 'app/Support/Metrics/Commerce/PurchaseBook.php' => 1,
             'app/Support/Insights/Duties/DutyBook.php' => 1, 'app/Support/Insights/MediaCenter.php' => 1, 'app/Support/Metrics/SalesFacts.php' => 2, 'app/Support/Ops/Uptime.php' => 1, 'app/Support/Platform/Audit.php' => 2,
             // تعليقاتُ سجلّات العمل المسمّاة في `ON` (لا وثائقَ فيها)، وجداولُ الحقائق في `fabric_*` من مصادرها
             'app/Support/Ai/FollowUp/CommitmentsElsewhere.php' => 1, 'app/Support/Fabric/FactScope.php' => 1, 'app/Support/Fabric/Identity/Matcher.php' => 1, 'app/Support/Fabric/Identity/Sides.php' => 1, 'app/Support/Fabric/Identity/Told.php' => 1,
-            'app/Support/Fabric/Intake/Tables.php' => 7, 'app/Support/Fabric/Keep/Clearing.php' => 4, 'app/Support/Fabric/Keep/FactsReturn.php' => 7, 'app/Support/Fabric/Keep/Forget.php' => 1,
+            'app/Support/Connect/Files/FilesReturn.php' => 1, 'app/Support/Fabric/Intake/Tables.php' => 7, 'app/Support/Fabric/Keep/Clearing.php' => 4, 'app/Support/Fabric/Keep/FactsReturn.php' => 7, 'app/Support/Fabric/Keep/Forget.php' => 1,
         ],
         self::OWNER => ['app/Http/Controllers/Web/FlowController.php' => 1],
         self::SYSTEM => [

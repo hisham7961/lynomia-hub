@@ -8,10 +8,10 @@ use App\Support\Insights\Books\BooksScreen;
 use App\Support\Insights\Sales\SalesScreen;
 use App\Support\Metrics\Books\Aging;
 use App\Support\Metrics\Books\Books;
+use App\Support\Metrics\Books\Kinds\KindTotals;
 use App\Support\Metrics\Books\LedgerEvidence;
 use App\Support\Metrics\Books\Receipts;
 use App\Support\Metrics\Books\Statements;
-use App\Support\Metrics\Unavailable;
 use App\Support\Money\CurrencyCode;
 use App\Support\Money\Money;
 use App\Support\Reports\Charts\MoneyCharts;
@@ -36,12 +36,13 @@ class CompanyBooksController extends Controller
 
     public function statement(Request $r, string $kind)
     {
-        abort_unless(isset(BooksScreen::STATEMENTS[$kind]), 404);
         $p = $this->need($r);
+        $named = BooksScreen::named($p['books'], $kind);
+        abort_if($named === null, 404);
         $s = Statements::of($p['books'], $kind, $p['range'], $p['f']['compare']);
 
         // «ما الذي أكل الإيراد» في الشاشة الأولى تحت الربح
-        return view('companybooks.statement', $p + ['kind' => $kind, 's' => $s, 'charts' => array_filter(MoneyCharts::of($s), fn (array $c) => $c['key'] !== 'falls'), 'export' => BooksExport::allowed()]);
+        return view('companybooks.statement', $p + ['kind' => $kind, 'named' => $named, 'sorts' => isset(KindTotals::SHEETS[$kind]) ? KindTotals::SHEETS[$kind] : null, 's' => $s, 'charts' => array_filter(MoneyCharts::of($s), fn (array $c) => $c['key'] !== 'falls'), 'export' => BooksExport::allowed()]);
     }
 
     public function aging(Request $r)
@@ -90,13 +91,14 @@ class CompanyBooksController extends Controller
 
     public function export(Request $r, string $what)
     {
-        abort_unless(isset(BooksScreen::STATEMENTS[$what]) || isset(Aging::SIDES[$what]), 404);
         abort_unless(BooksExport::allowed(), 403, 'التصدير يتطلب صلاحية');
         $p = $this->need($r);
+        abort_unless(isset(Aging::SIDES[$what]) || BooksScreen::named($p['books'], $what) !== null, 404);
         $company = $p['companies'][$p['f']['company']];
+        $none = 'لا أرقامَ متاحةً لتصديرها في هذه الفترة';
 
         return (isset(Aging::SIDES[$what]) ? BooksExport::aging($p['books'], $what, BooksScreen::day($r->query(), $p['range']), $company)
-            : BooksExport::statement($p['books'], $what, $p['range'], $p['f']['compare'], $company)) ?? back()->with('err', $p['books']->cash || $what === 'profit' || isset(Aging::SIDES[$what]) ? 'لا أرقامَ متاحةً لتصديرها في هذه الفترة' : Unavailable::text(Unavailable::CASH_HIDDEN));
+            : BooksExport::statement($p['books'], $what, $p['range'], $p['f']['compare'], $company)) ?? back()->with('err', isset(Aging::SIDES[$what]) ? $none : Statements::of($p['books'], $what, $p['range'], $p['f']['compare'])['reason'] ?? $none);
     }
 
     private function side(Request $r): string

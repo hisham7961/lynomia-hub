@@ -9,6 +9,7 @@ use App\Support\Metrics\Books\Books;
 use App\Support\Metrics\Books\Cash;
 use App\Support\Metrics\Books\Receipts;
 use App\Support\Metrics\Books\Statements;
+use App\Support\Metrics\Books\Tax\RecordedTax;
 use App\Support\Metrics\Books\Window;
 use App\Support\Metrics\Unavailable;
 use App\Support\Reports\Charts\MoneyCharts;
@@ -158,11 +159,15 @@ final class BooksReader implements ReportReader
             'headline' => $g === null ? null : match ($this->d->key) {
                 'profit' => ReportRun::measure('الربح في الدفاتر', $g['net'], 'money', $g['previous']['net'] ?? null, $g),
                 'balance' => $m('مجموع الأصول', 'assets'),
+                'expense_kinds', 'income_kinds' => ReportRun::measure($this->d->key === 'expense_kinds' ? 'مجموع المصروفات' : 'إيراد الدفاتر', $g['total'], 'money', $g['previous']['total'] ?? null, $g),
+                RecordedTax::SHEET => $m('مجموعُ ضريبة المبيعات المسجَّلة', 'sale'),
                 'trial' => $m('ما تحرّك مديناً في الفترة', 'debit'),
                 default => $m('صافي حركة النقد', 'net'),
             },
             'measures' => $g === null ? [] : match ($this->d->key) {
                 'profit' => [$m('إيراد الدفاتر', 'income'), $m('تكلفة المبيعات', 'cost_of_sales'), $m('المصروفات', 'expenses')],
+                'expense_kinds', 'income_kinds' => [$m('غيرُ مصنَّف', 'unclassified'), ReportRun::measure('حساباتٌ لم تُصنَّف', (string) $g['accounts'], 'count')],
+                RecordedTax::SHEET => [$m('مجموعُ ضريبة المشتريات المسجَّلة', 'purchase'), $m('سطورُ ضريبةٍ في قيودٍ أخرى', 'other'), ReportRun::measure('مستنداتٌ لا توافق سطورَها', (string) $g['differ'], 'count')],
                 'balance' => [$m('مجموع الالتزامات', 'liabilities'), $m('مجموع حقوق الملكيّة', 'equity')],
                 'trial' => [$m('رصيد أوّل الفترة', 'opening'), $m('ما تحرّك دائناً', 'credit'), $m('رصيد آخر الفترة', 'closing')],
                 default => [$m('النقد أوّلَ الفترة', 'opening'), $m('النقد آخرَ الفترة', 'closing')],
