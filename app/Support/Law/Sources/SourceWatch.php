@@ -15,6 +15,7 @@ use App\Support\Ops\AlertEngine;
 use App\Support\Platform\Counted;
 use App\Support\Platform\WebHost;
 use App\Support\Research\Rules\Manners;
+use App\Support\Research\Rules\ReadingStop;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
@@ -306,11 +307,22 @@ final class SourceWatch
         return $q->get()->toBase();
     }
 
-    /** حالُ المتابعة في جملة. ما لم يُقرأ لا يُقال إنه كما هو */
-    public static function say(?LawSourceWatch $w): string
+    /** أوقف المالكُ القراءةَ كلَّها، ومنذ متى. وفارغٌ إن لم يوقفها. واسمُه وسببُه في شاشته وحدَها */
+    public static function held(): string
     {
+        $stop = ReadingStop::standing();
+
+        return $stop === null ? '' : 'أوقف المالكُ القراءةَ من الإنترنت' . ($stop->placed_at === null ? '' : ' في ' . Carbon::parse($stop->placed_at)->toDateString()) . '.';
+    }
+
+    /** حالُ المتابعة في جملة. ما لم يُقرأ لا يُقال إنه كما هو. و`$held` من `held` لمن يعرض مصادرَ كثيرة، فلا يُسأل عنها لكلِّ مصدر */
+    public static function say(?LawSourceWatch $w, ?string $held = null): string
+    {
+        $held ??= self::held();
+
         return match (true) {
             $w === null || $w->state !== 'on' => 'لا تُتابَع صفحتُه، فلا نعرف إن تغيّر نصُّه.' . ($w?->read_at === null ? '' : ' آخرُ قراءةٍ في ' . $w->read_at->toDateString() . '.'),
+            $held !== '' => $held . ' ' . ($w->read_at === null ? 'ولم تُقرأ صفحتُه قطّ.' : 'آخرُ قراءةٍ في ' . $w->read_at->toDateString() . '، ولا نعرف إن تغيّر بعدها.'),
             $w->last === null => 'تُقرأ صفحتُه أوّلَ مرّةٍ قريباً.',
             $w->last !== 'read' => 'تعذّرت آخرُ قراءة: ' . (self::states()[$w->last] ?? 'سببٌ غير معروف') . '. ' . ($w->read_at === null ? 'لم تُقرأ قطّ.' : 'ولا نعرف ما بعد ' . $w->read_at->toDateString() . '.'),
             default => 'قُرئت صفحتُه في ' . $w->read_at?->toDateString() . '.',

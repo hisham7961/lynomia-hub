@@ -107,7 +107,7 @@ class VoiceQuestionTest extends AiGuardCase
 
         // ٣ ثوانٍ × ٠٫٠٠٠١ دولار
         $e = AiUsageEvent::query()->where('feature', 'transcribe')->sole();
-        $this->assertSame([300, 12000, 'calculated'], [(int) $e->cost_micro, (int) $e->estimate_micro, $e->cost_source]);
+        $this->assertSame([300, 12000, 6000, 'calculated'], [(int) $e->cost_micro, (int) $e->reserved_micro, (int) $e->estimate_micro, $e->cost_source]);
         $this->assertSame([300, 0], array_map('intval', [DB::table('ai_budget_periods')->sum('spent_micro'), DB::table('ai_budget_periods')->sum('reserved_micro')]));
     }
 
@@ -397,7 +397,58 @@ class VoiceQuestionTest extends AiGuardCase
         $this->assertCount(0, $this->sent, 'خرج نداءٌ قد يتجاوز السقف');
         Settings::put('ask.voice_monthly', '5', 'test');
         $send()->assertOk();
-        $this->assertSame(112000, (int) AiUsageEvent::query()->where('feature', 'transcribe')->orderByDesc('created_at')->orderByDesc('estimate_micro')->value('estimate_micro'));
+        $this->assertSame(112000, (int) AiUsageEvent::query()->where('feature', 'transcribe')->orderByDesc('reserved_micro')->value('reserved_micro'));
+    }
+
+    /** يُحجز أقصاه والنداءُ في الطريق. وما لم يُعرف ما كلّف يُحسب طولُه كما قسناه إلى الدقيقة، لا أقصاه */
+    public function test_an_unknown_outcome_costs_what_was_measured_not_the_reserve(): void
+    {
+        $f = self::m4a(array_fill(0, 1000, "\x01\x40\x22\x80" . str_repeat("\x5a", 696)));   // ٦٤ ثانية
+        $open = [];
+        $sum = fn () => array_map('intval', [DB::table('ai_budget_periods')->sum('reserved_micro'), DB::table('ai_budget_periods')->sum('spent_micro')]);
+        $this->hears(function () use (&$open, $sum) { $open[] = $sum(); throw new \Illuminate\Http\Client\ConnectionException('cURL error 28: timed out'); });
+        $u = $this->person();
+        Settings::put('ask.voice_monthly', '5', 'test');
+        $this->speak($u, UploadedFile::fake()->createWithContent('q.m4a', $f))->assertJson(['ok' => false]);
+        $this->assertSame([1120000, 0], $open[0], 'المحجوزُ والنداءُ في الطريق');
+        $this->assertSame([0, 12000 * count($open)], $sum());
+    }
+
+    /** طال حتى انتهى حجزُه: يُحسب بالطول نفسِه، ولا يُحسب مرّتين حين يصل جوابُه بلا كلفة، ويُصحَّح بفاتورته */
+    public function test_a_call_whose_hold_ended_is_counted_at_what_was_measured(): void
+    {
+        $sum = fn () => array_map('intval', [DB::table('ai_budget_periods')->sum('reserved_micro'), DB::table('ai_budget_periods')->sum('spent_micro')]);
+        $then = [];
+        $this->hears(function () use (&$then, $sum) {
+            $this->travel(2)->hours();
+            \App\Support\Ai\Governance\AiLedger::expireStale();
+            $then = $sum();
+
+            return Http::response(['text' => 'كم']);
+        });
+        Settings::put('ask.voice_monthly', '5', 'test');
+        $this->speak($this->person(), UploadedFile::fake()->createWithContent('q.m4a', self::m4a(array_fill(0, 1000, "\x01\x40\x22\x80" . str_repeat("\x5a", 696)))))->assertOk();
+        $this->assertSame([[0, 12000], [0, 12000]], [$then, $sum()]);
+        $this->assertTrue(\App\Support\Ai\Governance\AiGovernance::billed(AiUsageEvent::query()->sole(), 6400));
+        $this->assertSame([0, 6400], $sum());
+    }
+
+    public function test_a_recording_the_budget_cannot_hold_is_told_how_long_would_fit(): void
+    {
+        $file = fn (int $n) => UploadedFile::fake()->createWithContent('q.m4a', self::m4a(array_fill(0, $n, "\x01\x40\x22\x80" . str_repeat("\x5a", 696))));
+        $u = $this->person();
+        $say = function (string $purse, int $n = 100) use ($u, $file): string { Settings::put('ask.voice_monthly', $purse, 'test'); return (string) (VoiceQuestion::hear($file($n), $u)['message'] ?? 'سُمع'); };
+        $this->hears();
+        $this->assertSame('تسجيلك أطول مما تسمح به ميزانية الصوت لهذا الشهر. يسع مثلُه نحو ثانيتين. لم يُرسل التسجيل. يمكنك كتابة سؤالك.', $say('0.05'));
+        $this->assertStringContainsString('أقلُّ من ثمن سؤالٍ واحد', $say('0.011'));
+        $this->assertCount(0, $this->sent);
+        // وما قيل إنه يسعه يسعه
+        $this->assertSame('سُمع', $say('0.05', 31));
+        $this->assertStringContainsString('أطول مما بقي من ميزانية الصوت', $say('0.05'));
+        $this->assertStringContainsString('بلغ السؤال بالصوت ميزانيته لهذا الشهر', $say('0.0115'));
+        // وسقفٌ غيرُ سقف الصوت لا يُنسب إليه
+        \App\Models\AiBudget::create(['key' => 'b-all', 'label' => 'سقف', 'scope_type' => 'global', 'period' => 'monthly', 'limit_micro' => 1, 'enforce' => true, 'enabled' => true]);
+        $this->assertSame(\App\Support\Ai\Ask\AskFailures::message('BUDGET_EXCEEDED') . ' لم يُحفظ التسجيل. يمكنك كتابة سؤالك.', $say('5'));
     }
 
     /** الطولُ ممّا سيُسمع: رأسٌ يكذب لا يمرّ، وما لا يُقاس يُردّ */

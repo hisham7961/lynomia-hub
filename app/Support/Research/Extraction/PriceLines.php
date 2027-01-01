@@ -6,18 +6,13 @@ use App\Support\Platform\Digits;
 use Brick\Math\BigDecimal;
 
 /**
- * أسعارُ صفحةٍ **بلا نموذجٍ ولا تخمين**. ما أعلنته بياناً يُعرض للقبول (`StatedPrice`). وما كتبته كلاماً تُعرض سطورُه حرفاً بما
- * حولها، ويقرؤها إنسانٌ ويكتب السعرَ بنفسه: لا يُقرأ من الكلام رقمٌ ولا اسم.
+ * أسعارُ صفحةٍ **بلا نموذجٍ ولا تخمين**: سطورُها حرفاً بما حولها، وبجانبها ما أعلنته بياناً (`StatedPrice`). يقرؤهما إنسانٌ ويكتب
+ * السعرَ بنفسه. ولا سعرَ في صفحةٍ جاهزٌ للقبول، مهما بدا واضحاً.
  *
  * الأصل: premier-dash bcbd06372 backend/app/Domain/Research/Extraction/{Extractor,Prices}.php
  */
 final class PriceLines
 {
-    public const CODES = ['KWD', 'USD', 'SAR', 'AED', 'QAR', 'BHD', 'OMR', 'EGP', 'JOD', 'EUR', 'GBP'];
-
-    /** ثلاثُ خاناتٍ بعد الفاصلة */
-    public const THREE = ['KWD', 'BHD', 'OMR', 'JOD'];
-
     /** كم سطراً قبله وبعده يُعرض معه */
     private const BESIDE = 2;
 
@@ -30,10 +25,7 @@ final class PriceLines
 
     private const PRICE = '(?:ال)?(?:سعر|ثمن)|(?i:price)';
 
-    private const NUMBER = '\d{1,3}(?:[,٬]\d{3})+(?:[.٫]\d{1,3})?|\d{1,9}(?:[.٫]\d{1,3})?';
-
-    /** كلامٌ بجوار الرقم يجعله غيرَ ثمن الشيء كلِّه. لا يُقرأ به سعر: يُردّ به ما أعلنته البيانات */
-    private const PART = '~شهري|سنوي|أسبوعي|اسبوعي|/\s?(?:شهر|سنة|يوم)|(?<!\p{L})(?:في|كل|لكل|لل?) ?(?:الشهر|السنة|شهر|سنة|متر|كيلو|كغم|كجم|لتر|شخص|مستخدم|قطعة|حبة)|قسط|أقساط|اقساط|دفعات|(?:ت|ي)بدأ|ابتداء|\bمن\s*$|\b(?:monthly|yearly|annual\w*|weekly|per|installments?|instalments?|starting at|starts at|subscription)\b|\bfrom\s*(?:\W*\d|[A-Z]{2,3}\b|$)|/\s?(?:mo|month|yr|year|week|day|kg|g|l|ml|m|user|seat|unit|pc|piece)\b~iu';
+    private const NUMBER = '\d{1,3}(?:[,٬]\d{3})+(?:[.٫]\d{1,6})?|\d{1,12}(?:[.٫]\d{1,6})?';
 
     public static function text(string $html): string
     {
@@ -41,15 +33,15 @@ final class PriceLines
     }
 
     /**
-     * `prices` ما أعلنته الصفحةُ بياناً، واحدٌ أو لا شيء. و`unsure` كم سطرَ سعرٍ في النصّ المحفوظ يُقرأ بعين. و`why` لماذا لم يُعرض المُعلَن.
+     * `prices` ما يُقبل بضغطةٍ من صفحة: لا شيء، أبداً. و`stated` ما أعلنته بياناً، و`unsure` كم سطرَ سعرٍ في النصّ المحفوظ، و`why` ما لم يُقرأ منها.
      *
-     * @return array{prices: list<array{name: string, amount: string, currency: string, passage: string}>, unsure: int, why: array<string, int>}
+     * @return array{prices: array{}, stated: list<array{text: string, numbers: list<string>}>, unsure: int, why: array<string, int>}
      */
     public static function in(string $html, string $text): array
     {
-        $got = StatedPrice::of($html, PageBody::of($html));
+        $got = StatedPrice::of($html);
 
-        return ['prices' => $got['price'] === null ? [] : [$got['price']], 'unsure' => count(self::lines($text)), 'why' => $got['why'] === null ? [] : [$got['why'] => 1]];
+        return ['prices' => [], 'stated' => $got['said'], 'unsure' => count(self::lines($text)), 'why' => $got['why']];
     }
 
     /**
@@ -80,52 +72,50 @@ final class PriceLines
     }
 
     /**
-     * أيقول نصُّ الصفحة غيرَ ما أعلنته بياناتُها؟ المبلغُ ليس فيه، أو مشطوبٌ فيه، أو بعملةٍ أخرى، أو بجواره رقمٌ آخر أو ما يجعله لمدّةٍ
-     * أو قسطاً. ونصٌّ لا رقمَ فيه بسعرٍ لا يخالف شيئاً.
+     * الأرقامُ في كلامٍ، وكلٌّ منها بما يُقرأ به: «1.200» ألفٌ ومئتان أو واحدٌ وخُمس. للمقارنة بما كتبه إنسان، لا ليُعرض منها سعر.
+     *
+     * @param  list<string>  $said
+     * @return list<list<string>> بلا تكرار
      */
-    public static function against(PageBody $body, string $amount, string $currency, string $name): bool
+    public static function numbers(array $said): array
     {
-        if (self::isPartOfPrice($name)) return true;
-        $plain = array_map(static fn (array $l) => self::bare($l['text']), $body->lines);
-        $priced = self::lines($body->text());
-        foreach ($plain as $i => $l) if (preg_match('/^[^\p{L}\d]*(?:' . self::NUMBER . ')[^\p{L}\d]*$/u', $l)) $priced[$i] ??= [];
-        $at = [];
-        foreach (array_keys($priced) as $i) if (self::amounts($plain[$i], $amount)[0]) $at[] = $i;
-        if ($at === []) return $priced !== [];
-        foreach ($at as $i) {
-            // «30 د.ك / كيلو»: ثمنُ ما بعد الشرطة
-            if ($body->lines[$i]['old'] || self::amounts($plain[$i], $amount)[1] || preg_match('~/\s*\p{L}~u', $plain[$i]) === 1) return true;
-            foreach (range($i - self::BESIDE, $i + self::BESIDE) as $j) {
-                if (! isset($plain[$j])) continue;
-                // جملةٌ طويلةٌ بجوار السعر وصفٌ للصنف لا للسعر
-                if (($j === $i || mb_strlen($plain[$j]) <= 40) && self::isPartOfPrice($plain[$j])) return true;
-                if (isset($priced[$j]) && $j !== $i && self::amounts($plain[$j], $amount)[1] && ! $body->lines[$j]['old']) return true;
+        $out = [];
+        foreach ($said as $s) {
+            preg_match_all('~(?<![\d.,٬٫])(?:' . self::NUMBER . ')(?!\d|[.,٬٫]\d)~u', self::bare($s), $m);
+            foreach ($m[0] as $n) {
+                $ways = preg_match('/^\d{1,3}[.,]\d{3}$/', $n) ? [str_replace([',', '.'], '', $n), str_replace(',', '.', $n)] : [strtr($n, [',' => '', '٬' => '', '٫' => '.'])];
+                $ways = array_values(array_unique(array_map(static fn (string $w) => (string) BigDecimal::of($w)->toScale(6), $ways)));
+                if (! self::isAmong($ways, $out)) $out[] = $ways;
             }
-            foreach (self::MONEY as $code => $as) if ($code !== '' && $code !== $currency && preg_match("~(?<![\p{L}])(?:{$as})(?![\p{L}])~u", $plain[$i])) return true;
         }
+
+        return $out;
+    }
+
+    /**
+     * أرقامُ سطور الأسعار لتُقارن بما في البيانات: ما جاور عملةً في سطره، وإلا فكلُّ ما في السطر. «عطر 100 مل 18 د.ك» ثمنُه 18.
+     *
+     * @param  list<string>  $lines
+     * @return list<list<string>>
+     */
+    public static function priced(array $lines): array
+    {
+        $money = '(?:' . implode('|', self::MONEY) . ')';
+        $said = [];
+        foreach ($lines as $l) {
+            preg_match_all('~(?<![\d.,٬٫])(?:' . self::NUMBER . ')(?=\s?' . $money . '(?!\p{L}))|(?<!\p{L})' . $money . '\s?\K(?:' . self::NUMBER . ')~u', self::bare($l), $m);
+            $said = [...$said, ...($m[0] === [] ? [$l] : $m[0])];
+        }
+
+        return self::numbers($said);
+    }
+
+    /** أهذا الرقمُ منها، بوجهٍ من وجوهه؟ @param list<string> $ways @param list<list<string>> $numbers */
+    public static function isAmong(array $ways, array $numbers): bool
+    {
+        foreach ($numbers as $one) if (array_intersect($ways, $one) !== []) return true;
 
         return false;
-    }
-
-    public static function isPartOfPrice(string $s): bool
-    {
-        return preg_match(self::PART, self::bare($s)) === 1;
-    }
-
-    /** أفي السطر هذا المبلغ، وأفيه غيرُه؟ «1.200» تُقرأ هنا بوجهيها @return array{0: bool, 1: bool} */
-    private static function amounts(string $line, string $amount): array
-    {
-        preg_match_all('~(?<![\d.,٬٫])(?:' . self::NUMBER . ')(?!\d|[.,٬٫]\d)~u', $line, $m);
-        [$has, $other] = [false, count($m[0]) === 0];
-        foreach ($m[0] as $n) {
-            $ways = [strtr($n, [',' => '', '٬' => '', '٫' => '.'])];
-            if (preg_match('/^\d{1,3}[.,]\d{3}$/', $n)) $ways = [str_replace([',', '.'], '', $n), str_replace(',', '.', $n)];
-            $is = array_filter($ways, static fn (string $w) => BigDecimal::of($w)->isEqualTo($amount)) !== [];
-            $has = $has || $is;
-            $other = $other || ! $is;
-        }
-
-        return [$has, $other];
     }
 
     private static function bare(string $s): string

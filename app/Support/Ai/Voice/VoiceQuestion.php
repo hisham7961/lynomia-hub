@@ -2,6 +2,7 @@
 
 namespace App\Support\Ai\Voice;
 
+use App\Models\AiBudgetPeriod;
 use App\Models\AiModel;
 use App\Models\AiProfile;
 use App\Models\AiUsageEvent;
@@ -20,6 +21,7 @@ use App\Support\Ai\Routing\AiPurposes;
 use App\Support\Ai\Workforce\Money;
 use App\Support\Platform\BusinessDate;
 use App\Support\Platform\CompanyFeatures;
+use App\Support\Platform\Counted;
 use App\Support\Platform\SchemaCache;
 use Brick\Math\BigDecimal;
 use Brick\Math\RoundingMode;
@@ -152,17 +154,17 @@ final class VoiceQuestion
     {
         try {
             if (($why = self::whyNot($u)) !== null) return self::no(self::NOT_AVAILABLE, $why);
-            [$bad, $sound, $most] = self::take($file, $said);
+            [$bad, $sound, $most, $long] = self::take($file, $said);
             if ($bad !== null) return self::no($bad, self::SAID[$bad]);
 
             $gc = self::door($u);
             if ($gc instanceof GovernedCompletion) {
                 // لا يُعرف ما في الصوت قبل أن يُسمع، فهو بأعلى درجة
-                $res = $gc->carrying(Classification::RESTRICTED)->transcribe($sound, self::name($file), $most, $language);
+                $res = $gc->carrying(Classification::RESTRICTED)->transcribe($sound, self::name($file), $most, $language, $long);
             } else {
                 $res = ['ok' => false, 'code' => $gc];
             }
-            if (! $res['ok']) return self::no((string) $res['code'], self::failure((string) $res['code']));
+            if (! $res['ok']) return self::no((string) $res['code'], self::failure((string) $res['code'], $long, $most));
 
             $text = trim((string) preg_replace('/[\p{Cc}\p{Cf}\s]+/u', ' ', mb_scrub(hub_str($res['data']['text'] ?? ''))));
             if ($text === '') return self::no(self::NO_SOUND, self::SAID[self::NO_SOUND]);
@@ -185,15 +187,15 @@ final class VoiceQuestion
         return AiProfile::query()->where('key', self::PROFILE)->where('enabled', true)->first();
     }
 
-    /** ما يُعرف قبل أن يُرسل شيءٌ أو يُحجز مال. والمقبولُ في الذاكرة وحدَها @return array{0: ?string, 1: string, 2: int} والثالثُ ثواني ما يُحجز له */
+    /** ما يُعرف قبل أن يُرسل شيءٌ أو يُحجز مال. والمقبولُ في الذاكرة وحدَها @return array{0: ?string, 1: string, 2: int, 3: float} والثالثُ ثواني ما يُحجز له، والرابعُ طولُه كما قسناه */
     private static function take(UploadedFile $file, ?float $said): array
     {
-        if (($bad = self::refuses($file, $said)) !== null) return [$bad, '', 0];
+        if (($bad = self::refuses($file, $said)) !== null) return [$bad, '', 0, 0.0];
         $sound = (string) @file_get_contents((string) $file->getRealPath());
         self::discard($file);
         $long = SoundLength::in($sound);
 
-        return [$long === null ? self::KIND : ($long > self::MAX_SECONDS ? self::TOO_LONG : null), $sound, max(self::MAX_SECONDS, (int) ceil(SoundLength::most($sound) ?? 0))];
+        return [$long === null ? self::KIND : ($long > self::MAX_SECONDS ? self::TOO_LONG : null), $sound, max(self::MAX_SECONDS, (int) ceil(SoundLength::most($sound) ?? 0)), (float) $long];
     }
 
     private static function refuses(UploadedFile $file, ?float $said): ?string
@@ -238,12 +240,29 @@ final class VoiceQuestion
         return Money::counted(AiUsageEvent::query()->where('feature', AiPurposes::TRANSCRIBE)->where('created_at', '>=', Money::monthStart()));
     }
 
-    private static function failure(string $code): string
+    private static function failure(string $code, float $long, int $most): string
     {
-        return match ($code) {
-            AskFailures::BUDGET_EXCEEDED => 'بلغ السؤال بالصوت ميزانيته لهذا الشهر، فلم يُرسل التسجيل. اكتب سؤالك.',
-            default => AskFailures::message($code) . ' لم يُحفظ التسجيل. يمكنك كتابة سؤالك.',
-        };
+        return ($code === AskFailures::BUDGET_EXCEEDED ? self::tooDear($long, $most) : null) ?? AskFailures::message($code) . ' لم يُحفظ التسجيل. يمكنك كتابة سؤالك.';
+    }
+
+    /**
+     * أميزانيةُ الصوت هي التي لا تسعه؟ تسجيلٌ أطولُ مما بقي غيرُ ميزانيةٍ بُلغت، فيُقال كم يسع. و`null` إن ردّه سقفٌ آخر.
+     * ما يسعه بقدر طوله: ما يُحجز لتسجيلٍ يكبر مع طوله، وأقلُّه دقيقتان.
+     */
+    private static function tooDear(float $long, int $most): ?string
+    {
+        $p = self::profile();
+        $price = $p === null ? null : AiCost::ofSeconds((array) AiProfiles::chain($p, AiPurposes::TRANSCRIBE)->values()->get(0)?->pricing, 3600);
+        $row = AiBudgetPeriod::query()->where('budget_id', self::PURSE)->where('period_key', BusinessDate::now()->format('Y-m'))->orderBy('id')->first();
+        if ($price === null || $price <= 0 || $row === null) return null;
+        $gone = $row->spent_micro + $row->reserved_micro;
+        $fits = intdiv(max(0, self::budget() - $gone) * 3600, $price);   // ثواني ما يُحجز
+        if ($fits >= $most) return null;
+        $end = ' لم يُرسل التسجيل. يمكنك كتابة سؤالك.';
+        if ($fits < self::MAX_SECONDS) return ($gone > 0 ? 'بلغ السؤال بالصوت ميزانيته لهذا الشهر.' : 'ميزانية السؤال بالصوت لهذا الشهر أقلُّ من ثمن سؤالٍ واحد.') . $end;
+        $seconds = max(1, (int) floor($long * $fits / $most));
+
+        return ($gone > 0 ? 'تسجيلك أطول مما بقي من ميزانية الصوت لهذا الشهر.' : 'تسجيلك أطول مما تسمح به ميزانية الصوت لهذا الشهر.') . ' يسع مثلُه نحو ' . Counted::of($seconds, 'second') . '.' . $end;
     }
 
     /** @return array{ok: false, code: string, message: string} */

@@ -22,7 +22,7 @@ use Illuminate\Support\Facades\Schema;
 use Tests\Feature\Strategy\PageFixture;
 use Tests\TestCase;
 
-/** (C-051، E-028) ما يُستخرج من صفحةٍ زرناها: بسطرها حرفاً ورابطها ويومها، ولا يُكتب حتى يقبله من رآه كما هو الآن */
+/** (C-051، E-028) ما يُستخرج من صفحةٍ زرناها: بسطرها حرفاً ورابطها ويومها، ولا يدخل السجلَّ إلا ما كتبه إنسانٌ قرأها كما هي الآن */
 class PageFindsTest extends TestCase
 {
     use PageFixture;
@@ -45,28 +45,71 @@ class PageFindsTest extends TestCase
         return $this->actingAs($u ?? $this->rep)->post(route('market.pages.act'), $x + ['do' => $do, 'page' => $p->id]);
     }
 
-    public function test_a_stated_price_carries_what_stated_it_and_enters_nothing_by_itself(): void
+    /** ما أعلنته بياناً يُعرض كما كُتب بجانب سطرها، ولا يُقبل بضغطة ولا تُملأ به خانة */
+    public function test_what_the_page_states_is_shown_beside_its_words_and_never_ready(): void
     {
-        $p = $this->shop('باقة النمو', '45');
-        $f = $this->finds($p)['waiting'];
-        $said = '{"@type":"Product","name":"باقة النمو","offers":{"@type":"Offer","price":"45","priceCurrency":"KWD"}}';
-        $this->assertSame([['باقة النمو', '45', 'KWD', $said, self::PAGE, '2027-03-01']], array_map(fn ($x) => [$x['name'], $x['amount'], $x['currency'], $x['passage'], $x['url'], $x['read_on']], $f));
-        $this->assertSame([0, 0], [CompetitorPrice::count(), CompetitorItem::count()]);
-        $this->actingAs($this->rep)->get(route('market.pages'))->assertOk()->assertSee('باقة النمو 45 د.ك')->assertSee($said)->assertSee('لم يُختر مزوّد بحث');
+        $p = $this->shop('باقة النمو', '45.500');
+        $v = $this->finds($p)['versions'][0];
+        $said = 'name: باقة النمو · @type: Offer · price: 45.500 · priceCurrency: KWD';
+        $this->assertSame([[$said], ['باقة النمو 45.500 د.ك'], 0], [$v['stated'], array_column($v['lines'], 'line'), $v['apart']]);
+        $html = $this->actingAs($this->rep)->get(route('market.pages'))->assertOk()->assertSeeInOrder(['بيان الصفحة', $said, 'نص الصفحة', 'باقة النمو 45.500 د.ك'])->assertDontSee('مختلفين')->assertDontSee('اقبل السعر')->assertSee('لم يُختر مزوّد بحث')->getContent();
+        foreach (['amount', 'name'] as $k) $this->assertMatchesRegularExpression('~<input class="inp[^"]*" name="' . $k . '"[^>]* value="">~', $html, 'خانةٌ مملوءة');
+        $this->assertDoesNotMatchRegularExpression('~value="(?:45|باقة النمو)~u', $html);
+        $form = substr($html, (int) strpos($html, 'value="write"'));
+        $this->assertDoesNotMatchRegularExpression('~<(?:option|input)[^>]* (?:selected|checked)~', substr($form, 0, (int) strpos($form, '</form>')), 'اختيارٌ جاهز');
+        foreach (['accept', 'refuse'] as $do) $this->send($do, $p, ['fact' => (string) \Illuminate\Support\Str::uuid(), 'seen' => str_repeat('a', 64), 'name' => 'أ', 'why' => 'ب']);
+        $this->assertSame([0, 0, 0], [CompetitorPrice::count(), CompetitorItem::count(), PageFact::count()]);
 
-        $this->send('accept', $p, ['fact' => $f[0]['id'], 'seen' => str_repeat('a', 64), 'name' => 'باقة النمو'])->assertSessionHasErrors('fact');
-        // صنفٌ سعرُه في السجلّ شهريّ: لا يُكتب عليه ثمنُ الشيء كلِّه
-        $monthly = RivalDesk::add($this->rep, (string) $this->co->id, (string) $this->rival->id, ['name' => 'باقة', 'period' => 'month']);
-        $this->send('accept', $p, ['fact' => $f[0]['id'], 'seen' => $f[0]['seen'], 'item' => $monthly->id])->assertSessionHasErrors('item');
-        $this->send('accept', $p, ['fact' => $f[0]['id'], 'seen' => $f[0]['seen'], 'name' => 'باقة النمو'])->assertSessionHasNoErrors()->assertRedirect();
+        $in = $this->typed($p, ['line' => 'd0', 'name' => 'باقة النمو', 'amount' => '45.5', 'for' => 'once']);
+        foreach (['d1', 'd', 'x0', '-1', '99'] as $bad) $this->send('write', $p, ['line' => $bad] + $in)->assertSessionHasErrors('line');
+        $this->send('write', $p, $in)->assertSessionHasNoErrors()->assertRedirect();
         $price = CompetitorPrice::sole();
-        $this->assertSame(['45.000', 'KWD', '2027-03-01', self::PAGE, (string) $this->rep->id], [(string) $price->amount, $price->currency, $price->seen_on->toDateString(), $price->url, (string) $price->seen_by]);
-        $this->assertStringContainsString($said, $price->note);
-        $this->assertSame('once', CompetitorItem::where('name', 'باقة النمو')->sole()->period);
-        // ضغطتان: مرّةٌ واحدة
-        $this->send('accept', $p, ['fact' => $f[0]['id'], 'seen' => $f[0]['seen'], 'name' => 'باقة النمو'])->assertSessionHasErrors('fact');
-        $this->assertSame(1, CompetitorPrice::count());
-        $this->assertStringNotContainsString('45', (string) DB::table('audits')->where('action', PageFinds::AUDIT_ACTION)->value('name'));
+        $this->assertSame(['45.500', 'KWD', 'كتبه قارئٌ من بيان الصفحة: ' . $said], [(string) $price->amount, $price->currency, $price->note]);
+        $this->assertSame([$said, 'typed'], [PageFact::sole()->passage, PageFact::sole()->kind]);
+    }
+
+    /** ما ليس في الصفحة يُسأل عنه مرّة، والتأكيدُ للمبلغ الذي كُتب لا لغيره */
+    public function test_an_amount_the_page_does_not_say_is_asked_about_then_allowed(): void
+    {
+        $this->web[self::PAGE] = self::product('كرسي', '30', 'كرسي 20 د.ك');
+        $p = $this->watch(['facts' => '1']);
+        $this->actingAs($this->rep)->get(route('market.pages'))->assertOk()->assertSee('الصفحة تقول رقمين مختلفين')->assertDontSee('name="confirm"', false);
+        $in = $this->typed($p, ['line' => 1, 'name' => 'كرسي', 'amount' => '25', 'for' => 'once']);
+        $this->send('write', $p, ['confirm' => ''] + $in)->assertSessionHasErrors('confirm');
+        $this->get(route('market.pages'))->assertSee('ليس في بيان الصفحة ولا في ما عُرض من نصِّها')->assertSee('name="confirm" value="25"', false)->assertDontSee('name="confirm" value="25" checked', false);
+        $this->send('write', $p, ['amount' => '26', 'confirm' => '25'] + $in)->assertSessionHasErrors('confirm');
+        $this->assertSame([0, 0], [CompetitorPrice::count(), CompetitorItem::count()]);
+        $this->send('write', $p, ['confirm' => '25'] + $in)->assertSessionHasNoErrors();
+        $this->assertSame(['25.000', 'كتبه قارئٌ وأكّده، وليس في الصفحة كما قُرئت. ما اختاره من نصّ الصفحة: كرسي 20 د.ك'], [(string) CompetitorPrice::sole()->amount, CompetitorPrice::sole()->note]);
+        // ما في البيان أو في السطر لا يُسأل عنه
+        foreach (['30', '20.000'] as $n) $this->send('write', $p, ['amount' => $n, 'name' => "ص {$n}"] + $in)->assertSessionHasNoErrors();
+        $audits = DB::table('audits')->where('action', PageFinds::AUDIT_ACTION)->get();
+        $this->assertCount(3, $audits);
+        foreach ($audits as $a) $this->assertStringNotContainsString('25', $a->name);
+    }
+
+    /** تغيّر ما أعلنته ونصُّها كما هو: لا تُكتب كتابةٌ على بيانٍ لم يعد يقوله */
+    public function test_data_that_changed_under_the_same_words_is_read_again_first(): void
+    {
+        $this->web[self::PAGE] = self::product('كرسي', '30', 'كرسي 30 د.ك');
+        $p = $this->watch(['facts' => '1']);
+        $in = $this->typed($p, ['line' => 'd0', 'name' => 'كرسي', 'amount' => '30', 'for' => 'once']);
+        $this->travelTo('2027-03-03 10:00');
+        $this->web[self::PAGE] = self::product('كرسي', '35', 'كرسي 30 د.ك');
+        $this->artisan('hub:page-watch')->assertExitCode(0);
+        $this->assertSame([1, 2], [PageVersion::count(), $this->finds($p)['versions'][0]['apart']]);
+        $this->send('write', $p, $in)->assertSessionHasErrors('line');
+        $this->send('write', $p, $this->typed($p) + $in)->assertSessionHasNoErrors();
+    }
+
+    public function test_when_data_and_words_differ(): void
+    {
+        foreach ([['30', '20 د.ك', 2], ['30', '30.000 د.ك', 0], ['30', '٣٠ د.ك', 0], ['1200', '1,200 ر.س', 0], ['18.500', 'عطر 100 مل 18.500 د.ك', 0], ['30', 'كان 40 د.ك وصار 30 د.ك', 2], ['30', 'من 40 إلى 60 د.ك', 2], ['30', '10 د.ك أو 20 د.ك', 3], ['30', 'بلا سعر', 0]] as $i => [$data, $words, $n]) {
+            $this->web[self::PAGE . $i] = self::product('كرسي', $data, $words);
+            $p = $this->watch(['facts' => '1', 'url' => self::PAGE . $i, 'name' => "ص{$i}"]);
+            $this->assertSame($n, $this->finds($p)['versions'][0]['apart'], "{$data} | {$words}");
+            $this->travel(10)->minutes();
+        }
     }
 
     /** الكلامُ لا يُقرأ منه سعر: سطرُه بما حوله، وخاناتٌ فارغةٌ يملؤها إنسان، ويُحفظ أنه كتبها */
@@ -75,13 +118,15 @@ class PageFindsTest extends TestCase
         $p = $this->watch(['facts' => '1']);
         $f = $this->finds($p);
         $v = PageVersion::sole();
-        $this->assertSame([[], 2], [$f['waiting'], $f['unsure']]);
+        $this->assertSame([[], 2], [$f['versions'][0]['stated'], $f['unsure']]);
         $this->assertSame([['line' => 'باقة البداية 20 د.ك شهرياً', 'before' => ['باقات متاجر الخليج'], 'after' => ['باقة النمو 45 د.ك شهرياً', 'دعمٌ على مدار الساعة لكل الباقات']], 'باقة النمو 45 د.ك شهرياً'], [$f['versions'][0]['lines'][1], $f['versions'][0]['lines'][2]['line']]);
         $html = $this->actingAs($this->rep)->get(route('market.pages'))->assertOk()->assertSee('اقرأها واكتب السعر بنفسك')->assertSee('باقة النمو 45 د.ك شهرياً')->getContent();
         foreach (['amount', 'name'] as $k) $this->assertMatchesRegularExpression('~<input class="inp[^"]*" name="' . $k . '"[^>]* value="">~', $html, 'خانةٌ مملوءة');
         $this->assertDoesNotMatchRegularExpression('~value="(?:20|45)(?:\.0+)?"~', $html);
 
-        $in = ['version' => $v->id, 'line' => 2, 'name' => 'النمو', 'amount' => '45', 'currency' => 'KWD', 'for' => 'month'];
+        $in = $this->typed($p, ['line' => 2, 'name' => 'النمو']);
+        $this->send('write', $p, ['seen' => str_repeat('a', 64)] + $in)->assertSessionHasErrors('line');
+        $this->assertSame($v->id, $in['version']);
         foreach (['line' => 3, 'amount' => '', 'currency' => 'XXX', 'for' => '', 'name' => ''] as $k => $bad) $this->send('write', $p, [$k => $bad] + $in)->assertSessionHasErrors($k === 'name' ? 'item' : $k);
         $this->send('write', $p, ['for' => 'unit'] + $in)->assertSessionHasErrors('unit');
         // ما كتبه يبقى في خاناته وحدَها، ولا يدخل اسمَ الصفحة
@@ -90,7 +135,7 @@ class PageFindsTest extends TestCase
         $this->send('write', $p, $in)->assertSessionHasNoErrors()->assertRedirect();
         $price = CompetitorPrice::sole();
         $item = CompetitorItem::sole();
-        $this->assertSame(['45.000', 'KWD', '2027-03-01', self::PAGE, (string) $this->rep->id, 'كتبه قارئٌ من سطر الصفحة: باقة النمو 45 د.ك شهرياً', 'month'], [(string) $price->amount, $price->currency, $price->seen_on->toDateString(), $price->url, (string) $price->seen_by, $price->note, $item->period]);
+        $this->assertSame(['45.000', 'KWD', '2027-03-01', self::PAGE, (string) $this->rep->id, 'كتبه قارئٌ من نصّ الصفحة: باقة النمو 45 د.ك شهرياً', 'month'], [(string) $price->amount, $price->currency, $price->seen_on->toDateString(), $price->url, (string) $price->seen_by, $price->note, $item->period]);
         $t = PageFact::where('kind', 'typed')->sole();
         $this->assertSame(['accepted', (string) $this->rep->id, "competitor_prices:{$price->id}", '2027-03-01'], [$t->state, (string) $t->decided_by, $t->became, $t->read_at?->toDateString()]);
         $this->assertSame("باقات متاجر الخليج\nباقة البداية 20 د.ك شهرياً\nباقة النمو 45 د.ك شهرياً\nدعمٌ على مدار الساعة لكل الباقات", $t->passage);
@@ -110,10 +155,18 @@ class PageFindsTest extends TestCase
         $other = RivalDesk::add($this->rep, (string) $this->co->id, (string) $this->secondRival()->id, ['name' => 'غيره', 'period' => 'month']);
         $this->send('write', $p, ['item' => $other->id] + $in)->assertSessionHasErrors('item');
         $this->next('2027-03-03', ['باقة النمو 49 د.ك شهرياً', 'دعمٌ على مدار الساعة لكل الباقات']);
-        $this->send('write', $p, ['line' => 1, 'name' => 'ب'] + $in)->assertSessionHasErrors('line');
+        $this->send('write', $p, ['line' => 1, 'name' => 'ب', 'amount' => '49'] + $in)->assertSessionHasErrors('line');
         PageDesk::edit($this->rep, $p->refresh(), ['name' => $p->name, 'rival' => $this->rival->id, 'facts' => '0']);
         $this->send('write', $p, ['version' => PageVersion::max('id'), 'line' => 1, 'name' => 'ج'] + $in)->assertSessionHasErrors('line');
         $this->assertSame(2, CompetitorPrice::count());
+    }
+
+    /** ما يرسله النموذجُ كما عُرض الآن @param array<string, mixed> $x @return array<string, mixed> */
+    private function typed(WatchedPage $p, array $x = []): array
+    {
+        $v = $this->finds($p)['versions'][0];
+
+        return $x + ['version' => $v['id'], 'seen' => $v['seen']] + ($x === [] ? [] : ['amount' => '45', 'currency' => 'KWD', 'for' => 'month']);
     }
 
     private function secondRival(): \App\Models\Competitor
@@ -140,34 +193,22 @@ class PageFindsTest extends TestCase
         $this->artisan('hub:page-watch')->assertExitCode(0);
     }
 
-    public function test_what_changed_after_it_was_shown_is_not_accepted(): void
+    public function test_what_changed_after_it_was_shown_is_not_written(): void
     {
         $p = $this->shop('باقة النمو', '45');
-        $f = $this->finds($p)['waiting'][0];
+        $in = $this->typed($p, ['line' => 'd0', 'name' => 'باقة النمو']);
         $this->nextProduct('2027-03-03', 'باقة النمو', '49');
-        $this->send('accept', $p, ['fact' => $f['id'], 'seen' => $f['seen'], 'name' => 'باقة النمو'])->assertSessionHasErrors('fact');
-        $this->assertSame(0, CompetitorPrice::count());
+        $this->send('write', $p, $in)->assertSessionHasErrors('line');
         $now = $this->finds($p);
-        $this->assertSame(['49'], array_column($now['waiting'], 'amount'));
+        $this->assertStringContainsString('price: 49', $now['versions'][0]['stated'][0]);
         $this->assertSame([['باقة النمو 45 د.ك'], ['باقة النمو 49 د.ك'], '2027-03-01'], [$now['versions'][0]['gone'], $now['versions'][0]['added'], $now['versions'][0]['before']]);
         $this->assertSame(2, PageVersion::count());
-        // أُوقف الاستخراج: لا يُقبل ما بقي، ولا يُعرض
+        // أُوقف الاستخراج: لا يُكتب مما بقي، ولا يُعرض
+        $in = $this->typed($p, ['line' => 'd0', 'name' => 'أ', 'amount' => '49']);
         PageDesk::edit($this->rep, $p->refresh(), ['name' => $p->name, 'rival' => $this->rival->id, 'facts' => '0']);
-        $x = $now['waiting'][0];
-        $this->send('accept', $p, ['fact' => $x['id'], 'seen' => $x['seen'], 'name' => 'أ'])->assertSessionHasErrors('fact');
-        $this->get(route('market.pages'))->assertDontSee('احسم أمرَه')->assertDontSee('اقرأها واكتب السعر بنفسك');
-    }
-
-    public function test_one_refused_does_not_come_back_while_the_page_says_the_same(): void
-    {
-        $p = $this->shop('باقة البداية', '20');
-        $f = $this->finds($p)['waiting'][0];
-        $this->send('refuse', $p, ['fact' => $f['id'], 'seen' => $f['seen'], 'why' => ''])->assertSessionHasErrors('why');
-        $this->send('refuse', $p, ['fact' => $f['id'], 'seen' => $f['seen'], 'why' => 'لا نبيع مثلها'])->assertSessionHasNoErrors();
-        $this->nextProduct('2027-03-03', 'باقة البداية', '20', '. سطرٌ جديدٌ لا سعرَ فيه');
-        $this->assertSame([[], 1, 2], [$this->finds($p)['waiting'], $this->finds($p)['refused'], PageVersion::count()]);
-        $this->nextProduct('2027-03-05', 'باقة البداية', '22');
-        $this->assertSame(['22'], array_column($this->finds($p)['waiting'], 'amount'));
+        $this->send('write', $p, $in)->assertSessionHasErrors('line');
+        $this->assertSame(0, CompetitorPrice::count());
+        $this->get(route('market.pages'))->assertDontSee('بيان الصفحة')->assertDontSee('اقرأها واكتب السعر بنفسك');
     }
 
     public function test_other_pages_of_the_same_site_only_and_only_in_the_round(): void
@@ -182,8 +223,8 @@ class PageFindsTest extends TestCase
         $this->artisan('hub:page-watch')->assertExitCode(0);
         $this->assertContains('https://rival.example.test/products/1', $this->asked);
         foreach (['https://else.example.test/price', 'https://rival.example.test/private/price'] as $no) $this->assertNotContains($no, $this->asked);
-        $f = $this->finds($p)['waiting'];
-        $this->assertSame([['عطر العود 100 مل', '18.5', 'https://rival.example.test/products/1']], array_map(fn ($x) => [$x['name'], $x['amount'], $x['url']], $f));
+        $f = array_column($this->finds($p)['versions'], 'stated', 'url');
+        $this->assertSame([[], ['name: عطر العود 100 مل · @type: Offer · price: 18.500 · priceCurrency: KWD']], [$f[self::PAGE], $f['https://rival.example.test/products/1']]);
 
         // المفتاحُ في وسط الموقع: الصفحةُ التاليةُ لا تُطلب
         $this->travel(2)->days();
@@ -218,8 +259,8 @@ class PageFindsTest extends TestCase
     {
         $p = $this->shop('باقة النمو', '45');
         $v = PageVersion::sole();
-        $f = $this->finds($p)['waiting'][0];
-        $typed = ['version' => $v->id, 'line' => 1, 'name' => 'أ', 'amount' => '45', 'currency' => 'KWD', 'for' => 'once'];
+        $typed = $this->typed($p, ['line' => 1, 'name' => 'أ']);
+        $unsaid = ['amount' => '7'] + $typed;   // رقمٌ ليس فيها: من لا يكتب لا يُقال له إنه ليس فيها
         $other = $this->company('شركة باء');
         $this->feature(SectionAccess::MARKET, $other);
         $far = $this->reader([$other->id], self::marketMatrix());
@@ -229,85 +270,61 @@ class PageFindsTest extends TestCase
         foreach ([[$far, 404, 404], [$none, 403, 403], [$eyes, 200, 403], [$masked, 404, 403]] as $i => [$u, $read, $write]) {
             $u = User::find($u->id);
             $this->actingAs($u)->get(route('market.pages.text', ['id' => $p->id, 'version' => $v->id]))->assertStatus($read);
-            foreach (['accept' => ['name' => 'أ'], 'refuse' => ['why' => 'لا'], 'write' => $typed] as $do => $x) {
-                $s = $this->send($do, $p, $x + ['fact' => $f['id'], 'seen' => $f['seen']], $u)->getStatusCode();
-                $this->assertContains($s, [$write, 404], "{$i} {$do}");
-            }
+            foreach ([$typed, $unsaid] as $x) $this->assertContains($this->send('write', $p, $x, $u)->getStatusCode(), [$write, 404], (string) $i);
         }
-        // يرى الأسعارَ وهي له للقراءة: لا يقبل ولا يردّ
+        // يرى الأسعارَ وهي له للقراءة: لا يكتب
         $reads = $this->reader([$this->co->id], self::marketMatrix(), ['field_rules' => ['competitors' => ['priceFrom' => 'ro']]]);
-        $this->assertCount(1, $this->finds($p, $reads)['waiting']);
-        foreach (['accept' => ['name' => 'أ'], 'refuse' => ['why' => 'لا'], 'write' => $typed] as $do => $x) $this->send($do, $p, $x + ['fact' => $f['id'], 'seen' => $f['seen']], $reads)->assertForbidden();
-        $this->actingAs($reads)->get(route('market.pages'))->assertOk()->assertSee('اقرأها واكتب السعر بنفسك')->assertDontSee('اكتب السعر</button>', false)->assertDontSee('احسم أمرَه');
+        $this->assertCount(1, $this->finds($p, $reads)['versions'][0]['stated']);
+        foreach ([$typed, $unsaid] as $x) $this->send('write', $p, $x, $reads)->assertForbidden();
+        $this->actingAs($reads)->get(route('market.pages'))->assertOk()->assertSee('اقرأها واكتب السعر بنفسك')->assertDontSee('اكتب السعر</button>', false)->assertDontSee('name="line"', false);
         $u = User::find($masked->id);
         $this->assertSame([], PageFinds::of($u, [$p->id]));
-        $this->actingAs($u)->get(route('market.pages'))->assertOk()->assertDontSee('باقة النمو 45')->assertDontSee('أسعارٌ أعلنتها')->assertDontSee('فيها سعر');
+        $this->actingAs($u)->get(route('market.pages'))->assertOk()->assertDontSee('باقة النمو 45')->assertDontSee('price: 45')->assertDontSee('بيان الصفحة')->assertDontSee('ما تقوله عن الأسعار');
         $this->assertSame(0, CompetitorPrice::count());
         $this->feature(SectionAccess::MARKET, null, false);
-        $this->send('accept', $p, ['fact' => $f['id'], 'seen' => $f['seen'], 'name' => 'أ'])->assertStatus(404);
         $this->send('write', $p, $typed)->assertStatus(404);
         $this->assertSame(0, CompetitorPrice::count());
     }
 
-    /** كلُّ ما يجعل المُعلَن غيرَ ثمن الشيء كلِّه، أو غيرَ واحد: لا يُعرض، ويُقال لماذا */
-    public function test_only_one_whole_stated_price_is_offered(): void
+    /** ما أعلنته كلُّه وما حوله، كما كُتب: المدّةُ والكميّةُ والمدى والصنفُ الآخر تُرى ولا يُحكم عليها */
+    public function test_stated_data_is_shown_as_it_is_written(): void
     {
         $of = ['@type' => 'Offer', 'price' => '30', 'priceCurrency' => 'KWD'];
         $item = fn (array $o, array $x = []) => $x + ['@context' => 'https://schema.org/', '@type' => 'Product', 'name' => 'عطر العود', 'offers' => $o];
-        $read = function (array $data, string $shown = 'السعر 30 د.ك'): string {
-            $got = PriceLines::in($h = '<html><body><h1>عطر العود</h1><p>' . $shown . '</p><script type="application/ld+json">' . json_encode($data, JSON_UNESCAPED_UNICODE) . '</script></body></html>', PriceLines::text($h));
-
-            return $got['prices'] === [] ? (string) array_key_first($got['why']) : "{$got['prices'][0]['name']}={$got['prices'][0]['amount']} {$got['prices'][0]['currency']}";
-        };
-        $yes = 'عطر العود=30.000 KWD';
-        foreach ([$item($of), $item([$of]), $item(['price' => 30] + $of), $item(['price' => '30.0000'] + $of), $item(['priceCurrency' => 'kwd'] + $of), $item($of + ['availability' => 'https://schema.org/InStock', 'priceValidUntil' => '2027-12-31', 'seller' => ['@type' => 'Organization', 'name' => 'متجر']]),
-            $item([$of, $of + ['url' => 'https://a.test/2']]), $item(['@type' => 'Offer', 'priceSpecification' => [['@type' => 'UnitPriceSpecification', 'price' => '30', 'priceCurrency' => 'KWD', 'valueAddedTaxIncluded' => false]]]),
-            ['@context' => 'https://schema.org', '@graph' => [['@type' => 'WebPage', 'name' => 'صفحة'], ['@type' => 'https://schema.org/Product', 'name' => 'عطر العود', 'offers' => ['@id' => '#o']], ['@id' => '#o'] + $of]]] as $d) $this->assertSame($yes, $read($d), json_encode($d, JSON_UNESCAPED_UNICODE));
+        $o = 'name: عطر العود · @type: Offer · price: 30 · priceCurrency: KWD';
         $spec = ['@type' => 'UnitPriceSpecification', 'price' => '30', 'priceCurrency' => 'KWD'];
         foreach ([
-            'range' => [$item(['@type' => 'AggregateOffer', 'lowPrice' => '30', 'priceCurrency' => 'KWD']), $item($of + ['lowPrice' => '20']), $item($of + ['highPrice' => '40']), $item(['@type' => ['Offer', 'AggregateOffer']] + $of)],
-            'unit' => [$item($of + ['priceSpecification' => $spec + ['billingDuration' => 1, 'unitCode' => 'MON']]), $item($of + ['priceSpecification' => $spec + ['referenceQuantity' => ['@type' => 'QuantitativeValue', 'value' => '1', 'unitCode' => 'KGM']]]), $item($of + ['priceSpecification' => $spec + ['priceType' => 'https://schema.org/ListPrice']]),
-                $item($of + ['eligibleQuantity' => 12]), $item($of + ['eligibleDuration' => 'P1M']), $item($of + ['unitText' => 'شهر']), $item($of + ['description' => 'الدفع شهرياً'])],
-            'two' => [$item([$of, ['price' => '40'] + $of]), $item([$of, ['priceCurrency' => 'USD'] + $of]), $item($of + ['priceSpecification' => ['price' => '40'] + $spec])],
-            'many' => [[$item($of), $item($of, ['name' => 'قهوة'])], $item($of, ['isRelatedTo' => ['@type' => 'Product', 'name' => 'قهوة']]), [$item($of), ['@context' => 'https://schema.org', '@type' => 'Service', 'offers' => $of]]],
-            'currency' => [$item(array_diff_key($of, ['priceCurrency' => 1])), $item(['priceCurrency' => 'د.ك'] + $of), $item(['priceCurrency' => 'CAD'] + $of)],
-            'amount' => [$item(['price' => '12,500'] + $of), $item(['price' => '30 د.ك'] + $of), $item(['price' => '0'] + $of), $item(['price' => '30.000', 'priceCurrency' => 'SAR'] + $of), $item(['price' => ['30', '40']] + $of), $item(['price' => -30] + $of)],
-            'late' => [$item($of + ['priceValidUntil' => '2027-02-28']), $item($of + ['validFrom' => '2027-03-02']), $item($of + ['priceValidUntil' => 'قريباً'])],
-            'name' => [$item($of, ['name' => '']), $item($of + ['name' => 'حجم كبير']), ['@context' => 'https://schema.org', '@type' => 'Service', 'name' => 'صيانة', 'offers' => $of]],
-        ] as $why => $all) foreach ($all as $d) $this->assertSame($why, $read($d), json_encode($d, JSON_UNESCAPED_UNICODE));
-        // بياناتٌ لا تُقرأ: لا يُعرف ما فيها
-        $h = '<body><p>30 د.ك</p><script type="application/ld+json">{"@type":"Product","price":30,}</script></body>';
-        $this->assertSame([[], ['broken' => 1]], [PriceLines::in($h, '')['prices'], PriceLines::in($h, '')['why']]);
-        // النصُّ يقول غيرَها
-        foreach (['25 د.ك', '<del>30 د.ك</del>', '<del>30 د.ك</del></p><p>25 د.ك', '30 د.ك</p><p>25 <i class="kwd"></i>', '30 د.ك شهرياً', '30 د.ك</p><p>شهرياً', '30 USD', 'يبدأ من 30 د.ك', 'من</p><p>30 د.ك', 'Price from 30 KD', '30 د.ك</p><p>أو 4 دفعات 7.5 د.ك', '30 د.ك / كيلو', '30 – 40 د.ك'] as $shown) $this->assertSame('apart', $read($item($of), $shown), $shown);
-        // ويبقى ما يوافقها، وما لا سعرَ في نصِّه
-        foreach (['30.000 د.ك', '٣٠٫٠٠٠ د.ك', '<del>40 د.ك</del></p><p>30 د.ك', 'صورةُ الصنف وحدَها', '30 دينار', '30 د.ك</p><p>أ</p><p>ب</p><p>ج</p><p>قد يعجبك: قهوة 5 د.ك'] as $shown) $this->assertSame($yes, $read($item($of), $shown), $shown);
-        $this->assertSame('عطر العود=1200.000 SAR', $read($item(['price' => '1200.00', 'priceCurrency' => 'SAR'] + $of), '1,200 ر.س'));
+            [$item($of), [$o]], [$item([$of, $of]), [$o]],
+            [$item([$of, ['price' => '40'] + $of]), [$o, 'name: عطر العود · price: 40 · @type: Offer · priceCurrency: KWD']],
+            [$item($of, ['category' => 'Subscription', 'description' => 'اشتراك يُجدَّد']), ['name: عطر العود · category: Subscription · description: اشتراك يُجدَّد · @type: Offer · price: 30 · priceCurrency: KWD']],
+            [$item(['@type' => 'AggregateOffer', 'lowPrice' => '30', 'highPrice' => '60', 'priceCurrency' => 'KWD', 'offers' => [$of]]), ['name: عطر العود · @type: AggregateOffer · lowPrice: 30 · highPrice: 60 · priceCurrency: KWD', $o]],
+            [$item(['@type' => 'Offer', 'priceSpecification' => $spec + ['billingDuration' => 1, 'unitCode' => 'MON', 'priceType' => 'https://schema.org/ListPrice']]), ['name: عطر العود · @type: Offer · @type: UnitPriceSpecification · price: 30 · priceCurrency: KWD · billingDuration: 1 · unitCode: MON · priceType: https://schema.org/ListPrice']],
+            [$item($of + ['eligibleQuantity' => 12, 'priceValidUntil' => '2020-01-01', 'seller' => ['name' => 'متجر'], 'url' => 'https://a.test', 'shippingDetails' => ['shippingRate' => ['value' => 2]]]), ["{$o} · eligibleQuantity: 12 · priceValidUntil: 2020-01-01"]],
+            [[$item($of), $item(['price' => '5'] + $of, ['name' => 'قهوة'])], [$o, 'name: قهوة · price: 5 · @type: Offer · priceCurrency: KWD']],
+            [['@graph' => [['@type' => 'WebPage', 'name' => 'صفحة'], $item($of)]], [$o]],
+            [['@type' => 'WebPage', 'name' => 'بلا سعر'], []],
+        ] as [$data, $want]) $this->assertSame($want, $this->said('<script type="application/ld+json">' . json_encode($data, JSON_UNESCAPED_UNICODE) . '</script>'), json_encode($data, JSON_UNESCAPED_UNICODE));
+        // رقمٌ بلا علامتَي تنصيص يبقى بأصفاره، ووسمٌ في اسمٍ يُنزع
+        $this->assertSame(['name: أ b · price: 12.500'], $this->said('<script type="application/ld+json">{"name":"أ <i>b</i>","price": 12.500 }</script>'));
+        $this->assertSame([[], ['broken' => 1]], [$this->said($h = '<script type="application/ld+json">{"@type":"Product","price":30,}</script>'), PriceLines::in($h, '')['why']]);
+        $many = PriceLines::in('<script type="application/ld+json">' . json_encode(array_map(fn ($i) => ['name' => "ص{$i}", 'price' => $i], range(1, 25))) . '</script>', '');
+        $this->assertSame([20, ['more' => 5]], [count($many['stated']), $many['why']]);
     }
 
-    /** المواصفةُ نفسُها مكتوبةً في وسوم الصفحة، ووسما السعر في رأسها */
-    public function test_microdata_and_price_tags_are_held_to_the_same(): void
+    /** @return list<string> */
+    private function said(string $h): array
     {
-        $read = function (string $h): array {
-            $got = PriceLines::in($h = "<html>{$h}</html>", PriceLines::text($h));
+        $got = PriceLines::in("<html><body><p>30 د.ك</p>{$h}</body></html>", '');
+        $this->assertSame([], $got['prices']);
 
-            return $got['prices'] === [] ? [(string) array_key_first($got['why'])] : [$got['prices'][0]['name'], $got['prices'][0]['amount'], $got['prices'][0]['currency'], $got['prices'][0]['passage']];
-        };
-        $micro = fn (string $o, string $x = '') => '<body><div itemscope itemtype="https://schema.org/Product"><h1 itemprop="name">عطر العود</h1><div itemprop="offers" itemscope itemtype="https://schema.org/Offer">' . $o . "</div>{$x}</div></body>";
-        $ok = '<span itemprop="price" content="30.000">30</span> <span itemprop="priceCurrency" content="KWD">د.ك</span>';
-        $this->assertSame(['عطر العود', '30.000', 'KWD', '{"@type":"Product","name":"عطر العود","offers":{"@type":"Offer","price":"30.000","priceCurrency":"KWD"}}'], $read($micro($ok)));
-        $this->assertSame(['amount'], $read($micro('<span itemprop="price">30 د.ك</span><meta itemprop="priceCurrency" content="KWD">')));
-        $this->assertSame(['amount'], $read($micro($ok . '<meta itemprop="price" content="40">')));
-        $this->assertSame(['unit'], $read($micro($ok . '<meta itemprop="eligibleQuantity" content="12">')));
-        $this->assertSame(['range'], $read(str_replace('/Offer"', '/AggregateOffer"', $micro($ok))));
-        $this->assertSame(['many'], $read($micro($ok) . '<div itemscope itemtype="https://schema.org/Product"><b itemprop="name">قهوة</b></div>'));
-        $meta = fn (string $x) => "<head><meta property=\"og:title\" content=\"عطر العود\">{$x}</head><body><p>30 د.ك</p></body>";
-        $tags = '<meta property="product:price:amount" content="30"><meta property="product:price:currency" content="KWD">';
-        $this->assertSame(['عطر العود', '30.000', 'KWD', '<meta property="og:title" content="عطر العود"> <meta property="product:price:amount" content="30"> <meta property="product:price:currency" content="KWD">'], $read($meta($tags)));
-        foreach (['two' => $tags . '<meta property="product:sale_price:amount" content="25">', 'currency' => '<meta property="product:price:amount" content="30">', 'name' => $tags . '<meta property="og:title" content="قهوة">'] as $why => $x) $this->assertSame([$why], $read($meta($x)));
-        $this->assertSame(['name'], $read($meta($tags . '<meta property="og:type" content="website">')));
-        // الوسمان والبياناتُ يختلفان
-        $this->assertSame(['two'], $read(str_replace('"30"', '"31"', "<head><meta property=\"og:title\" content=\"عطر العود\">{$tags}</head>") . $micro($ok)));
+        return array_column($got['stated'], 'text');
+    }
+
+    public function test_microdata_and_price_tags_are_shown_too(): void
+    {
+        $this->assertSame(['name: عطر العود · @type: Offer · price: 30.000 · price: 40 · priceCurrency: KWD'], $this->said('<div itemscope itemtype="https://schema.org/Product"><h1 itemprop="name">عطر العود</h1><div itemprop="offers" itemscope itemtype="https://schema.org/Offer"><span itemprop="price" content="30.000">30</span> <span itemprop="priceCurrency" content="KWD">د.ك</span><meta itemprop="price" content="40"></div></div>'));
+        $got = PriceLines::in('<html><head><meta property="og:title" content="عطر العود"><meta property="og:type" content="product"><meta property="product:price:amount" content="30"><meta property="product:price:currency" content="KWD"><meta property="product:sale_price:amount" content="25"></head><body></body></html>', '')['stated'];
+        $this->assertSame([['text' => 'og:title: عطر العود · product:price:amount: 30 · product:price:currency: KWD · product:sale_price:amount: 25', 'numbers' => ['30', '25']]], $got);
     }
 
     public function test_price_lines_are_the_words_of_the_page_with_their_neighbours(): void
@@ -318,18 +335,20 @@ class PageFindsTest extends TestCase
         $this->assertSame([1 => ['line' => '9 د.ك', 'before' => ['أ'], 'after' => ['ب', 'ج']]], PriceLines::lines("أ\n9 د.ك\nب\nج\nد"));
     }
 
-
-
-    public function test_the_page_says_why_a_stated_price_was_left(): void
+    public function test_data_that_is_not_read_is_said_and_old_columns_still_work(): void
     {
-        $this->web[self::PAGE] = self::product('باقة النمو', '45', 'باقة النمو 40 د.ك');
+        $this->web[self::PAGE] = self::html(['باقة النمو 40 د.ك', 'دعمٌ على مدار الساعة لكل الباقات في كل الأيام']) . '<script type="application/ld+json">{"price":30,}</script>';
         $p = $this->watch(['facts' => '1']);
-        $this->assertSame([[], 1, ['apart' => 1]], [$this->finds($p)['waiting'], $this->finds($p)['unsure'], $this->finds($p)['why']]);
-        $this->actingAs($this->rep)->get(route('market.pages'))->assertOk()->assertSee(StatedPrice::WHY['apart']);
-        Schema::table('page_versions', fn ($t) => $t->dropColumn('unsure_why'));
+        $this->actingAs($this->rep)->get(route('market.pages'))->assertOk()->assertSee(StatedPrice::WHY['broken'])->assertSee('لا سعرَ في بياناتها');
+        // قبل الهجرة: السطورُ تُعرض ويُكتب منها
+        foreach (['unsure_why', 'stated', 'left_at'] as $c) Schema::table('page_versions', fn ($t) => $t->dropColumn($c));
         \App\Support\Platform\SchemaCache::flush();
-        $this->next('2027-03-03', ['باقة النمو من 45 إلى 65 د.ك', 'دعمٌ على مدار الساعة لكل الباقات']);
-        $this->assertSame(1, $this->finds($p)['unsure']);
+        $this->web[self::PAGE] = self::product('كرسي', '45', 'كرسي 45 د.ك');
+        $this->travelTo('2027-03-03 10:00');
+        $this->artisan('hub:page-watch')->assertExitCode(0);
+        $this->assertSame([1, []], [$this->finds($p)['unsure'], $this->finds($p)['versions'][0]['stated']]);
+        $this->send('write', $p, $this->typed($p, ['line' => 1, 'name' => 'كرسي']))->assertSessionHasNoErrors();
+        $this->assertSame(1, CompetitorPrice::count());
     }
 
     /** ما لم نعد نقرؤه لا يبقى سعرُه القديمُ معروضاً */
@@ -340,24 +359,30 @@ class PageFindsTest extends TestCase
         $this->web[self::PAGE] = $with('<a href="/products/1">منتج</a>');
         $this->web['https://rival.example.test/products/1'] = self::product('عطر العود', '18.500', '18.500 د.ك');
         $p = $this->watch(['facts' => '1', 'within' => '1']);
+        $n = fn () => count(array_merge(...array_column($this->finds($p)['versions'], 'stated')));
         $round = function () { $this->travel(2)->days(); $this->artisan('hub:page-watch')->assertExitCode(0); };
         $round();
-        $this->assertCount(1, $this->finds($p)['waiting']);
+        $this->assertSame(1, $n());
         // تعطّل الموقعُ يوماً: السعرُ يبقى بيومه
         $this->web['https://rival.example.test/products/1'] = [503, '', []];
         $round();
-        $this->assertCount(1, $this->finds($p)['waiting']);
+        $this->assertSame(1, $n());
+        $old = collect($this->finds($p)['versions'])->firstWhere('url', 'https://rival.example.test/products/1');
         // خرجت الصفحةُ من روابط الموقع
         $this->web[self::PAGE] = $shop;
         $round();
-        $this->assertSame([], $this->finds($p)['waiting']);
+        $this->assertSame([0, 0], [$n(), $this->finds($p)['unsure']]);
+        // ولا يُكتب مما كان معروضاً، ويبقى نصُّها بيومه
+        $this->send('write', $p, ['version' => $old['id'], 'seen' => $old['seen'], 'line' => array_key_first($old['lines']), 'name' => 'عطر', 'amount' => '18.5', 'currency' => 'KWD', 'for' => 'once'])->assertSessionHasErrors('line');
+        $this->assertSame(0, CompetitorPrice::count());
+        $this->actingAs($this->rep)->get(route('market.pages'))->assertSee('لم نعد نقرؤها منذ');
         // والصفحةُ نفسُها صارت تُحوِّل إلى موقعٍ آخر
         $this->web[self::PAGE] = self::product('باقة النمو', '45', 'باقة النمو 45 د.ك');
         $round();
-        $this->assertCount(1, $this->finds($p)['waiting']);
+        $this->assertSame(1, $n());
         $this->web[self::PAGE] = [302, '', ['Location' => 'https://else.example.test/']];
         $round();
-        $this->assertSame([], $this->finds($p)['waiting']);
+        $this->assertSame([0, 0], [$n(), $this->finds($p)['unsure']]);
     }
 
     public function test_two_companies_follow_the_same_page_each_on_its_own(): void
@@ -369,15 +394,14 @@ class PageFindsTest extends TestCase
         $this->travel(6)->minutes();
         $theirs = PageDesk::add($far, (string) $other->id, ['url' => self::PAGE, 'name' => 'منافسُنا', 'facts' => '1']);
         \App\Support\Insights\Strategy\Market\PageWatch::look($theirs->id);
-        [$a, $b] = [$this->finds($mine)['waiting'], PageFinds::of($far, [$theirs->id])[$theirs->id]['waiting']];
-        $this->assertSame([1, 1, []], [count($a), count($b), array_intersect(array_column($a, 'id'), array_column($b, 'id'))]);
-        // تردُّ واحدةٌ ما تراه، ولا يتغيّر عند الأخرى. ولا تحسم سعرَ غيرها برقمه
-        $this->send('refuse', $mine, ['fact' => $a[0]['id'], 'seen' => $a[0]['seen'], 'why' => 'لا نبيع مثلها'])->assertSessionHasNoErrors();
-        $this->assertCount(1, PageFinds::of($far, [$theirs->id])[$theirs->id]['waiting']);
-        $this->send('refuse', $mine, ['fact' => $b[0]['id'], 'seen' => $b[0]['seen'], 'why' => 'لا'])->assertNotFound();
-        $this->send('refuse', $theirs, ['fact' => $b[0]['id'], 'seen' => $b[0]['seen'], 'why' => 'لا'])->assertNotFound();
+        $b = PageFinds::of($far, [$theirs->id])[$theirs->id]['versions'][0];
+        $this->assertSame([1, 1], [count($this->finds($mine)['versions'][0]['stated']), count($b['stated'])]);
+        // لا تكتب واحدةٌ من نسخةِ غيرها برقمها
+        $x = ['version' => $b['id'], 'seen' => $b['seen'], 'line' => 'd0', 'name' => 'أ', 'amount' => '20', 'currency' => 'KWD', 'for' => 'once'];
+        $this->send('write', $mine, $x)->assertNotFound();
+        $this->send('write', $theirs, $x)->assertNotFound();
         $this->nextProduct('2027-03-03', 'باقة البداية', '21');
-        $this->assertSame([['21'], ['21']], [array_column($this->finds($mine)['waiting'], 'amount'), array_column(PageFinds::of($far, [$theirs->id])[$theirs->id]['waiting'], 'amount')]);
+        foreach ([$this->finds($mine), PageFinds::of($far, [$theirs->id])[$theirs->id]] as $f) $this->assertStringContainsString('price: 21', $f['versions'][0]['stated'][0]);
         $this->assertSame(2, PageVersion::where('company_id', $other->id)->count());
     }
 

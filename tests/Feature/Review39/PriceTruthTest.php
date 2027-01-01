@@ -62,11 +62,12 @@ class PriceTruthTest extends TestCase
         $this->travelTo('2027-03-01 10:00:00');
         $this->web[self::PAGE] = self::product('باقة النمو', '45', 'باقة النمو 45 د.ك');
         $p = $this->watch(['facts' => '1']);
-        $this->assertCount(1, PageFinds::of($this->rep, [$p->id])[$p->id]['waiting']);
+        $shown = fn () => array_merge(...array_map(fn ($v) => [...$v['stated'], ...array_column($v['lines'], 'line')], PageFinds::of($this->rep, [$p->id])[$p->id]['versions']));
+        $this->assertCount(2, $shown());
         $this->web[self::PAGE] = [302, '', ['Location' => '/home']];
         $this->web['https://rival.example.test/home'] = self::html(['أهلاً بكم في متجرنا الجديد، أغلقنا صفحة الباقات القديمة']);
         $this->travelTo('2027-03-03 10:00');
         $this->artisan('hub:page-watch')->assertExitCode(0);
-        $this->assertSame([], PageFinds::of($this->rep, [$p->id])[$p->id]['waiting'], 'أسعارٌ لم تعد الصفحةُ تقولها ما زالت تُعرض للقبول');
+        $this->assertSame([], $shown(), 'أسعارٌ لم تعد الصفحةُ تقولها ما زالت تُعرض');
     }
 }

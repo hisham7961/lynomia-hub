@@ -367,16 +367,17 @@ final class GovernedCompletion
     }
 
     /**
-     * **تسجيلٌ يصير نصّاً بالحوكمة نفسِها** (C-027). ثمنُه بالثانية لا بالرمز: يُحجز لـ`$seconds` ويُسوّى بما قاسه المزوّد.
+     * **تسجيلٌ يصير نصّاً بالحوكمة نفسِها** (C-027). ثمنُه بالثانية لا بالرمز: يُحجز لـ`$seconds`، أطولِ ما قد يكونه، ويُسوّى بما قاسه المزوّد.
+     * فإن لم يُعرف ما كلّف (انقطع بعد الإرسال) حُسب `$heard`، ما قسناه نحن، مرفوعاً إلى الدقيقة.
      * ولا يُخفى في صوتٍ اسمٌ ولا رقم، فمن يناديه يعلن أعلى درجة (`carrying`)، ومن لم يعلن فهو «مقيد».
      *
      * @return array{ok: true, data: array, model: string}|array{ok: false, code: string}
      */
-    public function transcribe(#[\SensitiveParameter] string $sound, string $name, int $seconds, string $language): array
+    public function transcribe(#[\SensitiveParameter] string $sound, string $name, int $seconds, string $language, ?float $heard = null): array
     {
         $this->grade([]);
 
-        return $this->loop(['sound' => $sound, 'name' => $name, 'seconds' => $seconds, 'language' => $language], 0, 'sound');
+        return $this->loop(['sound' => $sound, 'name' => $name, 'seconds' => $seconds, 'heard' => $heard === null ? $seconds : min($seconds, 60 * (int) ceil($heard / 60)), 'language' => $language], 0, 'sound');
     }
 
     /** @param  'chat'|'embed'|'sound'  $how */
@@ -428,7 +429,7 @@ final class GovernedCompletion
 
             // ② الحوكمةُ تسبق كلَّ محاولة — إعادةً كانت أم احتياطاً
             $this->attempts++;
-            $admit = $this->admit($model, $outCap, $inputChars, $how === 'sound' ? (int) $payload['seconds'] : null);
+            $admit = $this->admit($model, $outCap, $inputChars, $how === 'sound' ? (int) $payload['seconds'] : null, $how === 'sound' ? (int) $payload['heard'] : null);
 
             if (! $admit['ok']) {
                 AiBreaker::release($pass['trial']);
@@ -565,7 +566,7 @@ final class GovernedCompletion
      * **قبولُ محاولةٍ واحدة** — أو رفضُها بتصنيفٍ يُقال للمستخدم.
      * وبلا سياقِ حوكمةٍ يمرّ (اختباراتُ عقدٍ بلا مستخدمٍ ولا قاعدة).
      */
-    private function admit(AiModel $model, int $outCap, int $inputChars, ?int $seconds = null): array
+    private function admit(AiModel $model, int $outCap, int $inputChars, ?int $seconds = null, ?int $heard = null): array
     {
         if ($this->gov === []) {
             return ['ok' => true, 'code' => null, 'holds' => [], 'event' => null];
@@ -586,6 +587,7 @@ final class GovernedCompletion
             'relation'  => $this->attempts === 1 ? 'initial'
                 : ($this->run->depth() > 0 ? 'fallback' : 'retry'),
             'parent_id' => $this->lastEventId,
+            'likely'    => $heard === null ? $est : AiCost::ofSeconds((array) ($model->pricing ?? []), $heard),
             // لماذا هذا النموذجُ لا الذي قبله (C-009): ما تُخطّي أو أخفق منذ آخرِ صفّ
             'route'     => array_map(fn (array $h) => ['model' => $h['model'], 'cause' => $h['cause'], 'why' => $h['why']], array_slice($trail, $this->told, 10)),
         ]);
