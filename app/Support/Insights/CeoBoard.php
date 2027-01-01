@@ -254,7 +254,7 @@ class CeoBoard
      */
     public static function concentration(): array
     {
-        return hub_screen('ceo:conc', self::TTL, fn () => self::concentrationCalc(), ['fin_documents', 'clients']);
+        return hub_screen('ceo:conc2', self::TTL, fn () => self::concentrationCalc(), ['fin_documents', 'clients']);
     }
 
     protected static function concentrationCalc(): array
@@ -310,6 +310,7 @@ class CeoBoard
         $names = $cq ? $cq->whereIn('id', $rows->pluck('client_id'))->pluck('name', 'id') : collect();
 
         $top = $rows->take(5)->map(fn ($r) => [
+            'id' => isset($names[$r->client_id]) ? (string) $r->client_id : null,
             'name' => $names[$r->client_id] ?? 'عميل محذوف',
             'amount' => (float) $r->t, 'pct' => (int) round($r->t / $total * 100),
         ])->all();

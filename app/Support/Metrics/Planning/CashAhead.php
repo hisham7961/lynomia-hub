@@ -7,6 +7,7 @@ use App\Models\User;
 use App\Support\Metrics\Books\Aging;
 use App\Support\Metrics\Books\Books;
 use App\Support\Metrics\Books\Cash;
+use App\Support\Metrics\Books\HeldCash;
 use App\Support\Metrics\Books\Ledger;
 use App\Support\Metrics\Unavailable;
 use App\Support\Money\Money;
@@ -49,6 +50,7 @@ final class CashAhead
         'receivable' => ['تحصيل ما على العملاء', true, 'فواتيرُ قائمةٌ في الدفاتر، في الموعد الذي اعتاد كلُّ عميلٍ السدادَ فيه'],
         'payable' => ['سداد ما علينا', true, 'فواتيرُ المورّدين القائمةُ في الدفاتر، في استحقاقها'],
         'transit' => ['في الطريق إلى البنك', true, 'شيكاتٌ ودفعاتٌ سُجّلت في آخر ' . InTransit::DAYS . ' يوماً ولم يظهر صرفُها في دفتر البنك، داخلةً وخارجة، في أوّل يوم'],
+        'held' => ['نقد محجوز', true, 'ما حُجز في «دفاتر الشركة»: يخرج من المتاح في أوّل يومٍ لحجزه، ويعود بعد آخره'],
         'payroll' => ['الرواتب', true, 'مسيّراتُ Hub، والشهرُ الذي لا مسيّرَ له مثلُ آخرِ مسيّر'],
         'subs' => ['الاشتراكات', true, 'اشتراكاتُ Hub النشطةُ في مواعيد تجديدها'],
         'recur' => ['المصروفات المتكررة', true, 'مصروفاتُ Hub المتكرّرةُ في مواعيدها'],
@@ -133,7 +135,7 @@ final class CashAhead
             ...($day < Track::yesterday() ? ["المستوردُ كاملاً حتى {$day}، فالبدايةُ من نقد ذلك اليوم."] : [])];
         $this->facts = ['opening' => BigDecimal::of($cash['total']), 'past' => $cash['weeks'], 'in' => $in, 'out' => $out, 'items' => $items, 'collect' => $collect, 'pay' => $pay,
             'same' => $same, 'twice' => $known['twice'], 'gaps' => $gaps, 'notes' => $notes, 'whole' => $held === 0 && $behind === null, 'credit' => $credit,
-            'floor' => $fits ? BigDecimal::of($floor->amount) : null, 'other' => $this->undated($day), 'transit' => InTransit::of($b, $day), 'ahead' => $ahead];
+            'floor' => $fits ? BigDecimal::of($floor->amount) : null, 'other' => $this->undated($day), 'transit' => InTransit::of($b, $day), 'held' => HeldCash::ahead($b, $day), 'locked' => HeldCash::locked($b, $day), 'ahead' => $ahead];
     }
 
     /**
@@ -323,7 +325,7 @@ final class CashAhead
             $end = 7 * $i;
             $parts = [];
             foreach ($flows['base']['by'] as $part => $days) {
-                if (($part === 'trial' && $x->expense->isZero()) || (! $second && ! self::PARTS[$part][1])) continue;
+                if (($part === 'trial' && $x->expense->isZero()) || ($part === 'held' && $f['held'] === []) || (! $second && ! self::PARTS[$part][1])) continue;
                 $v = BigDecimal::zero();
                 for ($d = $end - 6; $d <= $end; $d++) $v = $v->plus($days[$d] ?? 0);
                 $parts[$part] = $text($v);
@@ -375,6 +377,7 @@ final class CashAhead
         }
         foreach ($f['out'] as $l) $put('payable', Settling::days($today, $l['due']), $l['rest']->negated());
         foreach ($f['transit']['lines'] as $l) $put('transit', Settling::days($today, $l['day']), $l['amount']);
+        foreach ($f['held'] as $l) $put('held', Settling::days($today, $l['day']), $l['amount']);
         foreach ($f['items'] as $i) $put($i['kind'], Settling::days($today, $i['day']), $i['amount']->negated());
         $tomorrow = CarbonImmutable::parse($today, 'UTC')->addDay();
         if ($x->expense->isPositive()) for ($m = 0; $m <= ($x->monthly ? 3 : 0); $m++) $put('trial', Settling::days($today, $tomorrow->addMonthsNoOverflow($m)->toDateString()), $x->expense->negated());
@@ -415,6 +418,7 @@ final class CashAhead
         $f = $this->facts;
         $said = fn (BigDecimal $v) => $this->b->said($v);
         $n = $f['notes'];
+        if ($f['locked'] !== null) $n[] = 'من نقد الدفاتر ' . $said($f['locked']) . ' محجوزٌ لا يُصرف، فالأيامُ القادمةُ على ما بقي منه.';
         $measured = $f['collect']->isMeasured();
         if (! $measured) $n[] = 'فواتيرُ العملاء المسدَّدةُ في آخر سنتين ' . $f['collect']->settled() . '، ولا تكفي لمعرفة عادة السداد: ما لم يستحقّ حُسب في استحقاقه، والمتأخّرُ لم يُحسب.';
         if (! $flow['stuck']->isZero()) $n[] = 'على العملاء ' . $said($flow['stuck']) . ' لا يُقدَّر موعدُها' . ($measured ? ': تأخّرت أكثرَ من كلِّ ما سُدّد من قبل، فلم تُحسب داخلاً.' : '.');

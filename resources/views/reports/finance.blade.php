@@ -19,8 +19,13 @@
     <div class="net {{ $net < 0 ? 'neg' : '' }}"><span>صافي الشهر</span><b>{{ $mf($net) }}</b><small>{{ $currency }}</small>
         <p>صافي السنة <b class="{{ $netY < 0 ? 'txt-bad' : '' }}">{{ $mf($netY) }}</b></p></div>
     <dl><div><dt>دخل هذا الشهر ({{ $currency }})</dt><dd>{{ $mf($cards['inc']) }}</dd><i class="in" style="--w:{{ round($cards['inc'] / $fMax * 100) }}%"></i></div>
-        <div><dt>مصروف هذا الشهر</dt><dd>{{ $mf($cards['exp']) }}</dd><i class="out" style="--w:{{ round($cards['exp'] / $fMax * 100) }}%"></i></div></dl>
+        <div><dt>مصروف هذا الشهر</dt><dd>{{ $mf($cards['exp']) }}</dd><i class="out" style="--w:{{ round($cards['exp'] / $fMax * 100) }}%"></i></div>
+        {{-- مساحةُ عميلٍ تضيّق القائمةَ ولا تضيّق هذا التقرير: لا رابطَ لا يطابق رقمَه --}}
+        @php $opens = ! session('hub.client') && ! FieldMask::hidden('fin', \App\Support\Finance\MonthCards::READS); @endphp
+        @foreach (\App\Support\Finance\MonthCards::PARTS as $part => [$name])<div><dt>{{ $name }}</dt><dd>@if ($opens && $cards[$part])<a href="{{ route('m.index', ['fin', 'month' => $part]) }}" title="المستندات خلف هذا الرقم">{{ $mf($cards[$part]) }}</a>@else{{ $mf($cards[$part]) }}@endif</dd></div>
+        @endforeach</dl>
 </section>
+@if (($cards['billed'] && $cards['got']) || ($cards['owed'] && $cards['sent']))<p class="sub">الدخل والمصروف يجمعان الفواتير والدفعات. دفعة سُجّلت مستنداً مستقلاً عن فاتورة هنا تُحسب فيهما مرتين.</p>@endif
 @else
 <section class="pe-state"><div class="net"><span>صافي الشهر والسنة، ودخلُه ومصروفُه</span><b>•••</b><p>{{ FieldMask::TEXT }}</p></div></section>
 @endif

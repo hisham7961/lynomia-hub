@@ -34,10 +34,17 @@
   "pre": [
    "cb",
    "lw",
+   "mk",
    "sl",
    "wq"
   ],
-  "names": []
+  "names": [
+   "tr-in",
+   "tr-l",
+   "tr-q",
+   "tr-t",
+   "tr-w"
+  ]
  },
  "people": {
   "pre": [

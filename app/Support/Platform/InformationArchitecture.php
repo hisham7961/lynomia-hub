@@ -124,6 +124,10 @@ class InformationArchitecture
 
             // sources.quality → SourceQualityController@index: للمالك كلُّ مربوطة، ولغيره ما يقرأ أرقامَه
             'period_closing'     => fn ($u) => $u instanceof \App\Models\User && (hub_is_owner($u) || \App\Support\Finance\Closing\Closings::companies($u) !== []),
+            // terms.* → ContractTermsController@index: `TermScope::companies`، والمالكُ يفعّلها من هنا
+            'contract_terms'     => fn ($u) => $u instanceof \App\Models\User && (hub_is_owner($u) || \App\Support\Law\Terms\TermScope::companies($u) !== []),
+            // marketing.* → MarketingController@index: `MarketScope::companies`، والمالكُ يفعّلها من هنا
+            'marketing'          => fn ($u) => $u instanceof \App\Models\User && (hub_is_owner($u) || \App\Support\Marketing\MarketScope::companies($u) !== []),
             'source_quality'     => fn ($u) => $u instanceof \App\Models\User && \App\Support\Sources\MirrorScope::denied($u) === null
                 && (hub_is_owner($u) || \App\Support\Sources\SourceQuality::companies($u) !== []),
 

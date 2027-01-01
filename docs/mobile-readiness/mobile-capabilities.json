@@ -3,7 +3,7 @@
     "_note": "بيانٌ آليّ — لا يُحرَّر يدويّاً؛ يُعاد توليدُه من المسارات فلا يصف قدرةً غيرَ مبنيّة",
     "namespace": "/api/mobile/v1",
     "mobile_api_version": "1",
-    "schema_version": "f3b1cb2779da",
+    "schema_version": "2df213091675",
     "openapi": {
         "live": "/api/mobile/v1/openapi.json",
         "generator": "App\\Support\\Mobile\\MobileOpenApi::spec()"
@@ -1002,9 +1002,21 @@
                     "auth": "mobile.session"
                 },
                 {
+                    "method": "GET",
+                    "path": "/api/mobile/v1/purchases/{id}/abilities",
+                    "name": "mobile.purchases.abilities",
+                    "auth": "mobile.session"
+                },
+                {
                     "method": "POST",
                     "path": "/api/mobile/v1/purchases/{id}/receive",
                     "name": "mobile.purchases.receive",
+                    "auth": "mobile.session"
+                },
+                {
+                    "method": "GET",
+                    "path": "/api/mobile/v1/quotes/{id}/abilities",
+                    "name": "mobile.quotes.abilities",
                     "auth": "mobile.session"
                 },
                 {
@@ -1020,7 +1032,7 @@
                     "auth": "mobile.session"
                 }
             ],
-            "count": 5
+            "count": 7
         },
         "health": {
             "endpoints": [
@@ -1379,6 +1391,24 @@
                 },
                 {
                     "method": "GET",
+                    "path": "/api/mobile/v1/ops/contract-terms",
+                    "name": "mobile.ops.contract_terms",
+                    "auth": "mobile.session"
+                },
+                {
+                    "method": "GET",
+                    "path": "/api/mobile/v1/ops/contract-terms/{id}",
+                    "name": "mobile.ops.contract_terms.show",
+                    "auth": "mobile.session"
+                },
+                {
+                    "method": "POST",
+                    "path": "/api/mobile/v1/ops/contract-terms/{id}",
+                    "name": "mobile.ops.contract_terms.act",
+                    "auth": "mobile.session"
+                },
+                {
+                    "method": "GET",
                     "path": "/api/mobile/v1/ops/customers",
                     "name": "mobile.ops.customers",
                     "auth": "mobile.session"
@@ -1567,6 +1597,30 @@
                     "method": "GET",
                     "path": "/api/mobile/v1/ops/law/{of}/{id}/log",
                     "name": "mobile.ops.law.log",
+                    "auth": "mobile.session"
+                },
+                {
+                    "method": "GET",
+                    "path": "/api/mobile/v1/ops/marketing",
+                    "name": "mobile.ops.marketing",
+                    "auth": "mobile.session"
+                },
+                {
+                    "method": "POST",
+                    "path": "/api/mobile/v1/ops/marketing",
+                    "name": "mobile.ops.marketing.write",
+                    "auth": "mobile.session"
+                },
+                {
+                    "method": "GET",
+                    "path": "/api/mobile/v1/ops/marketing/campaigns/{id}",
+                    "name": "mobile.ops.marketing.campaign",
+                    "auth": "mobile.session"
+                },
+                {
+                    "method": "GET",
+                    "path": "/api/mobile/v1/ops/marketing/experiments/{id}",
+                    "name": "mobile.ops.marketing.experiment",
                     "auth": "mobile.session"
                 },
                 {
@@ -2002,7 +2056,7 @@
                     "auth": "mobile.session"
                 }
             ],
-            "count": 137
+            "count": 144
         },
         "portal": {
             "endpoints": [

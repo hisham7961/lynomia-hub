@@ -36,8 +36,12 @@ final class PlanDesk
 
     public const PLACES = [
         'swot' => ['strength' => 'قوة', 'weakness' => 'ضعف', 'opportunity' => 'فرصة', 'threat' => 'تهديد'],
+        'forces' => ['rivalry' => 'المنافسة القائمة', 'buyers' => 'قوة العملاء', 'suppliers' => 'قوة المورّدين', 'entrants' => 'داخلون جدد', 'substitutes' => 'بدائل'],
         'pestle' => ['political' => 'سياسي', 'economic' => 'اقتصادي', 'social' => 'اجتماعي', 'technological' => 'تقني', 'legal' => 'قانوني', 'environmental' => 'بيئي'],
     ];
+
+    /** اسمُ كلِّ تحليل. وليس للنقاط كلِّها عنوانٌ في الصفحة */
+    public const KINDS = ['swot' => 'داخل الشركة وحولها', 'forces' => 'قوى السوق الخمس', 'pestle' => 'ما حولنا'];
 
     /** عملاتُ المبادرة وأسماؤها في سجل المشاريع */
     public const CURRENCIES = ['KWD' => 'د.ك', 'USD' => 'دولار', 'SAR' => 'ريال', 'AED' => 'درهم', 'EUR' => 'يورو'];

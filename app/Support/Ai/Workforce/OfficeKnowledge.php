@@ -65,9 +65,15 @@ final class OfficeKnowledge
             $a === null => 'حُذف المقال',
             (string) $a->company_id !== $k->company_id => 'نُقل المقال إلى شركة أخرى',
             $a->status !== self::PUBLISHED || $a->archived => 'لم يعد المقال منشوراً',
+            self::isEnded($a) => 'فات آخر يوم للعمل بالمقال',
             ! hash_equals($k->digest, self::digest($a)) => 'تغيّر نص المقال بعد اعتماده',
             default => null,
         };
+    }
+
+    private static function isEnded(KbArticle $a): bool
+    {
+        return $a->ends_on !== null && $a->ends_on->toDateString() < BusinessDate::today();
     }
 
     /**
@@ -140,6 +146,7 @@ final class OfficeKnowledge
         return match (true) {
             (string) $a->company_id !== $companyId => 'المقال ليس لهذه الشركة',
             $a->status !== self::PUBLISHED || $a->archived => 'انشر المقال أولاً',
+            self::isEnded($a) => 'فات آخر يوم للعمل بالمقال',
             blank($a->body) => 'المقال بلا نص',
             default => self::wrote($u, $by ?? self::hands([$a])[(string) $a->id], $people),
         };

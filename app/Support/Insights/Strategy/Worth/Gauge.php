@@ -5,6 +5,7 @@ namespace App\Support\Insights\Strategy\Worth;
 use App\Models\KeyResult;
 use App\Models\KpiDef;
 use App\Models\User;
+use App\Support\Insights\FigureKpi;
 use App\Support\Insights\KpiMath;
 use App\Support\Insights\KrSource;
 use App\Support\Insights\Strategy\PlanPrint;
@@ -182,7 +183,11 @@ final class Gauge
     private static function keyed(array $all): array
     {
         $out = [];
-        foreach ($all as $g) $out[$g->key()] = $g;
+        foreach ($all as $g) {
+            // رقمٌ «لهذا الشهر» يعدّ أياماً غيرَ أيامه يوم يُقاس ثانيةً: فرقُه تقويمٌ لا تحسّن. والأرقامُ نفسُها تُختار من الأرقام المالية بأيامٍ متساوية
+            if (FigureKpi::within((array) ($g->s['formula'] ?? []))) continue;
+            $out[$g->key()] = $g;
+        }
 
         return $out;
     }

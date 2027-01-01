@@ -55,9 +55,9 @@
     @elseif ($money['mixed'])@include('partials._mixedcur', ['currency' => $currency, 'what' => 'أرقامُ المال أدناه', 'missing' => $money['missing']])@endif
     <div class="dz-money">
         <dl class="dz-net">
-            <div class="big"><dt>صافي الشهر ({{ $currency }})</dt><dd class="{{ $kpi['netM'] >= 0 ? '' : 'txt-bad' }}">{{ number_format($kpi['netM'], 0) }}</dd></div>
-            <div><dt>صافي السنة</dt><dd class="{{ $kpi['netY'] >= 0 ? '' : 'txt-bad' }}">{{ number_format($kpi['netY'], 0) }}</dd></div>
-            <div class="owe"><dd><b>{{ number_format($kpi['unpaid'], 0) }}</b><span>مستحقات لم تُحصَّل</span></dd></div>
+            <div class="big"><dt>صافي الشهر ({{ $currency }})</dt><dd class="{{ $kpi['netM'] >= 0 ? '' : 'txt-bad' }}"><a href="{{ route('reports.finance') }}">{{ number_format($kpi['netM'], 0) }}</a></dd></div>
+            <div><dt>صافي السنة</dt><dd class="{{ $kpi['netY'] >= 0 ? '' : 'txt-bad' }}"><a href="{{ route('reports.finance') }}">{{ number_format($kpi['netY'], 0) }}</a></dd></div>
+            <div class="owe"><dd><a href="{{ route('reports.finance') }}"><b>{{ number_format($kpi['unpaid'], 0) }}</b><span>مستحقات لم تُحصَّل</span></a></dd></div>
         </dl>
         <div class="dz-chart">
             @include('lds.chart', ['type' => 'bar', 'title' => 'دخل مقابل مصروف — ٦ أشهر', 'labels' => collect($months)->pluck('l')->all(),
@@ -65,7 +65,7 @@
         </div>
     </div>
     @if ($trend)
-        <p class="dz-say {{ $trend['delta'] >= 0 ? 'up' : 'down' }}"><b>{{ $trend['delta'] >= 0 ? '+' : '−' }}{{ number_format(abs($trend['delta']), 0) }} {{ $currency }}</b> {{ $trend['verdict'] }}
+        <p class="dz-say {{ $trend['delta'] >= 0 ? 'up' : 'down' }}"><b><a href="{{ route('reports.finance') }}">{{ $trend['delta'] >= 0 ? '+' : '−' }}{{ number_format(abs($trend['delta']), 0) }} {{ $currency }}</a></b> {{ $trend['verdict'] }}
             @if ($trend['vsBase'] !== null)<span>ومقارنةً بمتوسط {{ $trend['sameDays'] ? 'الأيام نفسها من ' : '' }}الأشهر السابقة: <b class="{{ $trend['vsBase'] >= 0 ? '' : 'txt-bad' }}">{{ $trend['vsBase'] >= 0 ? '+' : '−' }}{{ number_format(abs($trend['vsBase']), 0) }}</b></span>@endif</p>
     @endif
 
@@ -134,7 +134,7 @@
             @if ($conc['converted'] ?? false)<span class="dz-ok">✓ محوَّلٌ إلى {{ $conc['cur'] }} بأسعارِ الصرف المسجَّلة.</span>@endif</p>
         {{-- شريطٌ واحدٌ هو الإيرادُ كلُّه: كلُّ عميلٍ بقدر حصّته، والباقي مُخطَّط --}}
         <div class="dz-share" aria-hidden="true">@foreach ($conc['top'] as $c)<i style="--w:{{ min(100, $c['pct']) }}%"></i>@endforeach</div>
-        <ol class="dz-top">@foreach ($conc['top'] as $c)<li><span>{{ $c['name'] }}</span><b>{{ $c['pct'] }}٪</b><small>{{ number_format($c['amount'], 0) }}</small></li>@endforeach</ol>
+        <ol class="dz-top">@foreach ($conc['top'] as $c)<li>@if ($c['id'] !== null)<a href="{{ route('m.show', ['clients', $c['id']]) }}">{{ $c['name'] }}</a>@else<span>{{ $c['name'] }}</span>@endif<b>{{ $c['pct'] }}٪</b><small>{{ number_format($c['amount'], 0) }}</small></li>@endforeach</ol>
         <p class="tk-hint">أكبر ثلاثة عملاء يشكّلون <b>{{ $conc['top3Pct'] }}٪</b> من إيراد اثني عشر شهراً — من أصل {{ $conc['n'] }} عميلاً دافعاً.</p>
     @endif
     {{-- `hub_mrr` يحسب الاختلاط ويسلّمه للواجهة؛ وكان العرضُ يُسقط صدقَه ويطبع رقماً واحداً --}}
@@ -160,18 +160,19 @@
     </div>
 @endif
     <dl class="dz-row">
-        <div><dt>MRR — إيراد شهري متكرر{{ ($mrr['mixed'] ?? false) ? '' : ' (' . ($mrr['byCurrency'][0]['currency'] ?? setting('app.currency', 'د.ك')) . ')' }} {!! $gnTag !!}</dt><dd>{{ number_format($mrr['mrr'], 0) }}</dd></div>
-        <div><dt>مسار المبيعات المفتوح</dt><dd>{{ number_format($pipe['pipeline'], 0) }}</dd></div>
-        <div><dt>المرجّح باحتمال الإغلاق</dt><dd>{{ number_format($pipe['weighted'], 0) }}</dd></div>
+        <div><dt>MRR — إيراد شهري متكرر{{ ($mrr['mixed'] ?? false) ? '' : ' (' . ($mrr['byCurrency'][0]['currency'] ?? setting('app.currency', 'د.ك')) . ')' }} {!! $gnTag !!}</dt><dd><a href="{{ route('sales.dashboard') }}">{{ number_format($mrr['mrr'], 0) }}</a></dd></div>
+        <div><dt>مسار المبيعات المفتوح</dt><dd><a href="{{ route('sales.dashboard') }}">{{ number_format($pipe['pipeline'], 0) }}</a></dd></div>
+        <div><dt>المرجّح باحتمال الإغلاق</dt><dd><a href="{{ route('sales.dashboard') }}">{{ number_format($pipe['weighted'], 0) }}</a></dd></div>
         @if ($pipe['winRate'] !== null)
-            <div><dt>نسبة الفوز من المحسوم</dt><dd class="{{ $pipe['winRate'] < 40 ? 'txt-bad' : '' }}">{{ $pipe['winRate'] }}٪</dd></div>
+            <div><dt>نسبة الفوز من المحسوم</dt><dd class="{{ $pipe['winRate'] < 40 ? 'txt-bad' : '' }}"><a href="{{ route('sales.dashboard') }}">{{ $pipe['winRate'] }}٪</a></dd></div>
         @endif
     </dl>
     @if ($pipe['lostReasons'] || $pipe['lostToCompetitors'])
         <div class="dz-two">
         @if ($pipe['lostReasons'])
+            @php $lostWords = (array) (collect(hub_mod('clients')['fields'])->firstWhere('key', 'lostReason')['options'] ?? []); @endphp
             <div><h4>لماذا نخسر</h4><ul class="dz-lost">
-                @foreach (array_slice($pipe['lostReasons'], 0, 6) as $l)<li><span>{{ $l['reason'] }}</span><small>{{ $l['count'] }}</small><b>{{ number_format($l['value'], 0) }}</b></li>@endforeach
+                @foreach (array_slice($pipe['lostReasons'], 0, 6) as $l)<li><a href="{{ $l['reason'] !== 'غير مسجَّل' && ! in_array($l['reason'], $lostWords, true) ? route('sales.dashboard') : route('m.index', ['clients', 'status' => 'خسارة', 'fl' => [$l['reason'] === 'غير مسجَّل' ? ['f' => 'lostReason', 'o' => 'empty'] : ['f' => 'lostReason', 'o' => 'eq', 'v' => $l['reason']]]]) }}">{{ $l['reason'] }}</a><small>{{ $l['count'] }}</small><b>{{ number_format($l['value'], 0) }}</b></li>@endforeach
             </ul></div>
         @endif
         @if ($pipe['lostToCompetitors'])
@@ -203,11 +204,11 @@
                 {{-- **بُعدٌ بلا بياناتٍ يُعلَن «لا بيانات» لا «١٠٠٪»** (مجلس الخبراء · PROD-10):
                      «الصفرُ من صفر» يعني «لم يُقَس» لا «ممتاز»، ودرجتُه تعود فورَ وجودِ أوّلِ سجلّ. --}}
                 @php $ms = (bool) ($h['measured'] ?? true); @endphp
-                <div class="{{ ! $ms ? 'none' : ($h['score'] >= 75 ? 'h-teal' : ($h['score'] >= 50 ? 'h-amber' : 'h-coral')) }}">
+                <a href="{{ route(...\App\Support\Insights\CompanyHealth::OPENS[$sec]) }}" class="{{ ! $ms ? 'none' : ($h['score'] >= 75 ? 'h-teal' : ($h['score'] >= 50 ? 'h-amber' : 'h-coral')) }}">
                     <i style="--w:{{ $ms ? $h['score'] : 0 }}%"></i>
                     @if ($ms)<b>{{ $h['score'] }}٪</b>@else<b title="لا سجلّاتٍ في هذا البُعد — لا يُقاس بعد">—</b>@endif
                     <span>{{ $sec }}</span><small>{{ $ms ? $h['note'] : 'لا سجلّاتٍ بعد — لا يُقاس' }}</small>
-                </div>
+                </a>
             @endforeach
         </div>
     @else
@@ -219,11 +220,11 @@
 <section class="dz h-aqua">
     <h3>العمل والناس</h3>
     <dl class="dz-row">
-        <div><dt>مشاريع جارية</dt><dd>{{ $kpi['projects'] }}</dd></div>
-        <div><dt>مهام مفتوحة</dt><dd>{{ $kpi['openTasks'] }}</dd></div>
-        <div><dt>مهام متأخرة</dt><dd class="{{ $kpi['lateTasks'] ? 'txt-bad' : '' }}">{{ $kpi['lateTasks'] }}</dd></div>
-        <div><dt>عملاء</dt><dd>{{ $kpi['clients'] }}</dd></div>
-        <div><dt>موظفون</dt><dd>{{ $kpi['emps'] }}</dd></div>
+        <div><dt>مشاريع جارية</dt><dd><a href="{{ route('m.index', ['projects', 'open' => 1]) }}">{{ $kpi['projects'] }}</a></dd></div>
+        <div><dt>مهام مفتوحة</dt><dd><a href="{{ route('m.index', ['tasks', 'open' => 1]) }}">{{ $kpi['openTasks'] }}</a></dd></div>
+        <div><dt>مهام متأخرة</dt><dd class="{{ $kpi['lateTasks'] ? 'txt-bad' : '' }}"><a href="{{ route('m.index', ['tasks', 'open' => 1, 'late' => 1]) }}">{{ $kpi['lateTasks'] }}</a></dd></div>
+        <div><dt>عملاء</dt><dd><a href="{{ route('m.index', 'clients') }}">{{ $kpi['clients'] }}</a></dd></div>
+        <div><dt>موظفون</dt><dd><a href="{{ route('m.index', 'hr') }}">{{ $kpi['emps'] }}</a></dd></div>
     </dl>
     <div class="dz-two">
         <div><h4>تقدم المشاريع الجارية</h4>
@@ -241,7 +242,7 @@
     </div>
     {{-- الفريق اليوم — يقرأ «نداءَ اليوم» نفسَه (الجولة ١ · F9): الحاضرُ من ختم فعلاً،
          والغائبُ بالفرق، ولا يُعلَن «مكتمل» فوق صفرِ بيانات --}}
-    <h4>الفريق اليوم <span class="bdg g">{{ $teamRoll['n']['in'] }} حاضر</span>
+    <h4><a href="{{ route('workforce.team') }}">الفريق اليوم</a> <span class="bdg g">{{ $teamRoll['n']['in'] }} حاضر</span>
         @if ($teamRoll['n']['late'])<span class="bdg wn">{{ $teamRoll['n']['late'] }} متأخر</span>@endif
         @if ($teamRoll['n']['absent'])<span class="bdg bad">{{ $teamRoll['n']['absent'] }} غائب</span>@endif
         @if ($teamRoll['n']['noreport'])<span class="bdg wn">{{ $teamRoll['n']['noreport'] }} بلا تقرير</span>@endif

@@ -2,9 +2,9 @@
     "openapi": "3.1.0",
     "info": {
         "title": "Lynomia Business Hub — REST API",
-        "version": "2.659.0",
+        "version": "2.660.0",
         "description": "واجهة `/api/v1`: كل وحدات النظام بنفس صلاحيات صاحب المفتاح ونطاقه.\nمفتاح Bearer من «حسابي ← مفاتيح API». حدّ المعدل ١٢٠/دقيقة لكل مفتاح و٣٠٠/دقيقة لكل عنوان.\nكل ردٍّ يحمل `X-Request-Id` و`X-API-Version`، وكل خطأٍ يحمل `code` آلياً و`request_id`.",
-        "x-hub-version": "2.659.0"
+        "x-hub-version": "2.660.0"
     },
     "servers": [
         {
@@ -51137,6 +51137,12 @@
                         ],
                         "title": "الحالة"
                     },
+                    "endsOn": {
+                        "nullable": true,
+                        "type": "string",
+                        "format": "date",
+                        "title": "آخر يوم للعمل بها"
+                    },
                     "body": {
                         "nullable": true,
                         "type": "string",
@@ -51228,6 +51234,12 @@
                             "مؤرشف"
                         ],
                         "title": "الحالة"
+                    },
+                    "endsOn": {
+                        "nullable": true,
+                        "type": "string",
+                        "format": "date",
+                        "title": "آخر يوم للعمل بها"
                     },
                     "body": {
                         "nullable": true,
@@ -56758,6 +56770,12 @@
                         "format": "date",
                         "title": "تاريخ المراجعة القادمة"
                     },
+                    "endsOn": {
+                        "nullable": true,
+                        "type": "string",
+                        "format": "date",
+                        "title": "آخر يوم للعمل بها"
+                    },
                     "ackRequired": {
                         "nullable": true,
                         "type": "boolean",
@@ -56871,6 +56889,12 @@
                         "type": "string",
                         "format": "date",
                         "title": "تاريخ المراجعة القادمة"
+                    },
+                    "endsOn": {
+                        "nullable": true,
+                        "type": "string",
+                        "format": "date",
+                        "title": "آخر يوم للعمل بها"
                     },
                     "ackRequired": {
                         "nullable": true,

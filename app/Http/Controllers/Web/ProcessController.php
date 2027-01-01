@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Web;
 
+use App\Support\Insights\Strategy\Flow\Collecting;
 use App\Support\Insights\Strategy\Flow\FlowBook;
 use App\Support\Insights\Strategy\Flow\FlowDesk;
 use App\Support\Insights\Strategy\Flow\Stages;
@@ -37,7 +38,7 @@ class ProcessController extends StrategySectionController
         [$companies, $company] = $this->companies($r, $u);
         $days = $this->days($r);
 
-        return view('processes.index', ['companies' => $companies, 'company' => $company, 'days' => $days, 'reads' => $company !== null && FlowBook::open($u, $company) !== [], 'processes' => $company === null ? [] : FlowBook::all($u, $company, $days)]);
+        return view('processes.index', ['companies' => $companies, 'company' => $company, 'days' => $days, 'collecting' => $company === null ? null : Collecting::of($u, $company), 'reads' => $company !== null && FlowBook::open($u, $company) !== [], 'processes' => $company === null ? [] : FlowBook::all($u, $company, $days)]);
     }
 
     public function show(Request $r, string $module)

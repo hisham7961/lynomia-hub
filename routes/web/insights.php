@@ -158,10 +158,24 @@ use Illuminate\Support\Facades\Route;
         Route::get('lines', 'lines')->name('lines');
         Route::get('receipts', 'receipts')->name('receipts');
         Route::get('export/{what}', 'export')->middleware('throttle:30,1')->name('export');
+        Route::post('holds', 'hold')->middleware('throttle:30,1,cash-holds')->name('hold');
     });
     // إقفالُ الفترات بتوقيع شخصين. الحارسُ `Closings::denied`، والقفلُ نفسُه على النموذج في `PeriodLock`
     Route::get('finance-closing', [\App\Http\Controllers\Web\ClosingController::class, 'index'])->name('closing.index');
     Route::post('finance-closing', [\App\Http\Controllers\Web\ClosingController::class, 'act'])->middleware('throttle:30,1')->name('closing.act');
+    // الحملاتُ بكلفتها وفواتيرها، والتجارب. الحارسُ `MarketScope`
+    Route::controller(\App\Http\Controllers\Web\MarketingController::class)->prefix('marketing')->name('marketing.')->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::post('/', 'act')->middleware('throttle:60,1,marketing')->name('act');
+        Route::get('campaigns/{id}', 'campaign')->whereUuid('id')->name('campaign');
+        Route::get('experiments/{id}', 'experiment')->whereUuid('id')->name('experiment');
+    });
+    // بنودُ العقود بمقاطعها، ومقابلتُها بفواتيرها. الحارسُ `TermScope`
+    Route::controller(\App\Http\Controllers\Web\ContractTermsController::class)->prefix('contract-terms')->name('terms.')->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::get('{id}', 'show')->whereUuid('id')->name('show');
+        Route::post('{id}', 'act')->whereUuid('id')->middleware('throttle:60,1,contract-terms')->name('act');
+    });
     // نوعُ كلِّ حساب إيرادٍ ومصروف: يقرؤه من يقرأ الدفاتر، ويقوله من يحرّر القيود
     Route::controller(\App\Http\Controllers\Web\AccountKindsController::class)->prefix('company-books/kinds')->name('companybooks.')->group(function () {
         Route::get('/', 'index')->name('kinds');

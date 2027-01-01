@@ -76,6 +76,7 @@ final class Exceptions
         'أسماءُ ملفّاتٍ مرفقة' => ['mobile.files.index', 'mobile.me.documents.index', 'dataroom.index', 'inboxdocs.index'],
         'نصُّ وثيقةٍ جُمِّد عند إنشائها' => ['esign.index', 'esign.doc', 'esign.pdf', 'esign.edit', 'esign.tpl.edit', 'sign.verify'],
         'ما يبني به القارئُ لوحتَه أو يستورد به ملفَّه' => ['boards.index', 'boards.edit', 'm.import'],
+        'خطّةُ تجربةٍ تسويقيّة وما عُدّ فيها: كُتبا في قسمها، ولا تقرأ سجلاً' => ['marketing.experiment', 'mobile.ops.marketing.experiment'],
         'إعدادُ الذكاء واستهلاكُه' => [
             'ai.index', 'ai.benchmark', 'ai.settings', 'ai.levels', 'ai.usage', 'ai.diagnostics', 'ai.auditor', 'ai.models.all', 'ai.providers.index', 'ai.profiles.index', 'ai.policies.index',
             'ai.budgets.index', 'ask.index', 'mobile.ask.threads.index',
@@ -198,6 +199,9 @@ final class Exceptions
             // ووجودُ الخطر في قسمه يقول نوعَه، والخطّةِ نوعَها وحالتَها
             + array_fill_keys(['mobile.ops.compliance.record', 'mobile.ops.compliance.risks'], ['issues.kind'])
             + array_fill_keys(['mobile.ops.continuity', 'mobile.ops.continuity.show'], ['policies.cat', 'policies.status'])
+            // مقطعُ البند يقول المبلغَ نفسَه، فلا تُفتح البنودُ لمن حُجب عنه
+            + array_fill_keys(['terms.index', 'terms.show', 'mobile.ops.contract_terms', 'mobile.ops.contract_terms.show'], ['contracts.value', 'contracts.currency'])
+            + array_fill_keys(['marketing.index', 'marketing.campaign', 'marketing.experiment', 'mobile.ops.marketing', 'mobile.ops.marketing.campaign', 'mobile.ops.marketing.experiment'], ['posts.spend'])
             // مراحلُ العمل من حالات سجلّاته، والتحسينُ من حال مهمّته ومن مالٍ قيس به
             + array_fill_keys(['processes.show', 'mobile.ops.strategy.process'], ['tickets.status', 'requests.status', 'purchases.status', 'approvals.status', 'tasks.status'])
             + array_fill_keys(['value.show', 'mobile.ops.strategy.improvement'], ['tasks.status']);

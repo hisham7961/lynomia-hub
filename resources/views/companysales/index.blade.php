@@ -3,9 +3,9 @@
 @section('content')
 @php
     $q = fn (array $x = []) => route('companysales.index', array_filter($x + ['company' => $f['company'], 'metric' => $f['metric'], 'period' => $f['period'], 'compare' => $f['compare'], 'by' => $f['by']]
-        + ($f['period'] === 'custom' ? ['from' => $f['from'], 'to' => $f['to'], 'span' => $f['span']] : [])));
-    $ev = fn (array $p, ?string $group = null) => route('companysales.evidence', array_filter(['company' => $f['company'], 'metric' => $f['metric'], 'from' => $p['from'], 'to' => $p['to'], 'by' => $group ? $f['by'] : null, 'group' => $group,
-        'view' => http_build_query(\Illuminate\Support\Arr::only($f, $f['period'] === 'custom' ? ['period', 'from', 'to', 'span', 'compare', 'by'] : ['period', 'compare', 'by']))]));
+        + ['within' => $within['key'] ?? null] + ($f['period'] === 'custom' ? ['from' => $f['from'], 'to' => $f['to'], 'span' => $f['span']] : [])));
+    $ev = fn (array $p, ?string $group = null) => route('companysales.evidence', array_filter(['company' => $f['company'], 'metric' => $f['metric'], 'from' => $p['from'], 'to' => $p['to'], 'by' => $group ? $f['by'] : null, 'group' => $group, 'within' => $within['key'] ?? null,
+        'view' => http_build_query(\Illuminate\Support\Arr::only($f, $f['period'] === 'custom' ? ['period', 'from', 'to', 'span', 'compare', 'by', 'within'] : ['period', 'compare', 'by', 'within']))]));
     $days = fn (array $p) => $p['from'] === $p['to'] ? $p['from'] : 'من ' . $p['from'] . ' إلى ' . $p['to'];
 @endphp
 <div class="lx-head" style="--mh:var(--azure)">
@@ -18,7 +18,7 @@
         : 'لم تُفعَّل أرقامُ المبيعات لأيٍّ من شركاتك بعد. التفعيلُ للمالك.'])
 @else
 <form method="GET" action="{{ route('companysales.index') }}" class="sl-ask" aria-label="اختيار الرقم والفترة">
-    <input type="hidden" name="metric" value="{{ $f['metric'] }}"><input type="hidden" name="by" value="{{ $f['by'] }}">
+    <input type="hidden" name="metric" value="{{ $f['metric'] }}"><input type="hidden" name="by" value="{{ $f['by'] }}">@if ($within)<input type="hidden" name="within" value="{{ $within['key'] }}">@endif
     <label>الشركة <select class="inp" name="company" data-submit-on-change>@foreach ($companies as $id => $n)<option value="{{ $id }}" @selected($id === $f['company'])>{{ $n }}</option>@endforeach</select></label>
     <label>الفترة <select class="inp" name="period" data-submit-on-change>@foreach (\App\Support\Insights\Sales\SalesScreen::PERIODS as $k => $n)<option value="{{ $k }}" @selected($k === $f['period'])>{{ $n }}</option>@endforeach</select></label>
     @if ($f['period'] === 'custom')
@@ -30,9 +30,11 @@
 </form>
 @if ($bad)<p class="sl-note bad" role="alert">تعذّرت قراءةُ الفترة: {{ $bad }}. المعروضُ الشهرُ حتى أمس؛ صحّح التاريخين وأعِد العرض.</p>@endif
 
+@if ($within)<p class="sl-note">المعروض قناة «{{ $within['name'] }}» وحدها. <a href="{{ $q(['within' => null, 'by' => 'channel']) }}">كل القنوات</a></p>@else
 <nav class="tabs" aria-label="أيُّ مبيعات">
     @foreach (\App\Support\Metrics\MetricRegistry::all() as $k => $m)<a class="tab {{ $k === $f['metric'] ? 'on' : '' }}" @if ($k === $f['metric']) aria-current="true" @endif href="{{ $q(['metric' => $k]) }}">{{ $m->label }}</a>@endforeach
 </nav>
+@endif
 
 {{-- ١: ما الذي تغيّر --}}
 <section class="sl-change" aria-labelledby="sl-h1">
@@ -86,7 +88,7 @@
         @foreach ($a['groups'] as $i => $g)
         @php $dn = str_starts_with($g['delta'], '-'); $open = in_array($g['kind'], ['group', 'none'], true); @endphp
         <li class="{{ $dn ? 'dn' : 'up' }} {{ $g['kind'] }}">
-            <div class="who"><b>{{ $g['label'] }}</b>
+            <div class="who"><b>@if ($f['by'] === 'channel' && $open)<a href="{{ $q(['within' => $g['key'], 'by' => 'product']) }}" title="ما بيع من هذه القناة">{{ $g['label'] }}</a>@else{{ $g['label'] }}@endif</b>
                 <small>@if ($stock && $g['kind'] === 'group')<a href="{{ route('companystock.item', ['company' => $f['company'], 'item' => $g['key']]) }}">مخزونُه</a>، @endif @if ($g['present_in'] === 'previous')<em>توقّف</em> @elseif ($g['present_in'] === 'current')<em>جديدٌ في هذه الفترة</em> @endif
                     @if ($open && $g['present_in'] !== 'current')<a href="{{ $ev($a['comparison'], $g['key']) }}" title="مستندات فترة المقارنة"><bdi dir="ltr">{{ $money($g['previous']) }}</bdi></a>@else<bdi dir="ltr">{{ $money($g['previous']) }}</bdi>@endif
                     <span class="vh">صارت</span><i class="to" aria-hidden="true">←</i>
@@ -113,8 +115,8 @@
     'money' => fn (?string $v) => $money(\App\Support\Money\Money::of($v, $byDay['currency'])->toString())])@endif
 
 {{-- ٤: ما العمل --}}
-@include('companysales._followup', ['action' => route('companysales.followup'), 'reject' => route('companysales.followup.reject'), 'company' => $f['company'], 'fresh' => 'تابِع هذا الانخفاض بمهمّة',
-    'why' => 'اقترحها راصدُ المبيعات عن الفترة ' . ($next['draft']['from'] ?? '') . ' إلى ' . ($next['draft']['to'] ?? '') . '. لا تُنشأ حتى تعتمدها.', 'extra' => 'metric'])
+@if (! $within)@include('companysales._followup', ['action' => route('companysales.followup'), 'reject' => route('companysales.followup.reject'), 'company' => $f['company'], 'fresh' => 'تابِع هذا الانخفاض بمهمّة',
+    'why' => 'اقترحها راصدُ المبيعات عن الفترة ' . ($next['draft']['from'] ?? '') . ' إلى ' . ($next['draft']['to'] ?? '') . '. لا تُنشأ حتى تعتمدها.', 'extra' => 'metric'])@endif
 
 {{-- ٥: من أين الرقم --}}
 <section class="sl-src" aria-labelledby="sl-h3"><h3 id="sl-h3">من أين هذا الرقم</h3>

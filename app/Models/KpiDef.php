@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\Insights\FigureKpi;
 use App\Support\Insights\KpiMath;
 use App\Traits\HasUuid;
 use Illuminate\Database\Eloquent\Model;
@@ -30,7 +31,8 @@ class KpiDef extends Model
 
             $v = (int) $k->getOriginal('rule_version') ?: 1;
             $k->rules_before = array_slice([...(array) $k->getOriginal('rules_before'),
-                ['v' => $v, 'words' => hub_kpi_explain($was), 'until' => now()->toDateTimeString(), 'by' => auth()->id()]], -self::RULES_KEPT);
+                // قاعدةٌ تسمّي شركةً تُقال لكلِّ قارئٍ بما يراه، فتُحفظ هي لا كلامُها
+                ['v' => $v] + (FigureKpi::within($was) ? ['was' => $was] : ['words' => hub_kpi_explain($was)]) + [ 'until' => now()->toDateTimeString(), 'by' => auth()->id()]], -self::RULES_KEPT);
             $k->rule_version = $v + 1;
             $k->rule_since = now();
         });

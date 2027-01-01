@@ -299,7 +299,7 @@ class CashAheadTest extends PlanningCase
             $this->assertSame([$w['to'], $w['expected'], $w['low'], $w['high'], $w['lowest']], [$d['day'], $d['value'], $d['low'], $d['high'], (string) BigDecimal::min(...array_column(array_slice($r['days'], $i * 7, 7), 'value'))]);
         }
         $this->assertSame($r['expected']['lowest']['amount'], (string) BigDecimal::min(...array_column($r['weeks'], 'lowest')), 'أدنى نقطةٍ في العنوان تُقرأ في الجدول');
-        foreach ($r['days'] as $d) $this->assertTrue(bccomp($d['low'], $d['value'], 3) <= 0 && bccomp($d['value'], $d['high'], 3) <= 0, $d['day']);
+        foreach ($r['days'] as $d) $this->assertTrue(BigDecimal::of($d['low'])->isLessThanOrEqualTo($d['value']) && BigDecimal::of($d['value'])->isLessThanOrEqualTo($d['high']), $d['day']);
         $this->assertSame($r['expected']['lowest']['amount'], (string) BigDecimal::min(...array_column($r['days'], 'value')));
     }
 }

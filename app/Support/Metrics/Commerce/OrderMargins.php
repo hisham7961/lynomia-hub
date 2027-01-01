@@ -57,11 +57,11 @@ final class OrderMargins
     }
 
     /**
-     * @return array{state: string, reason: ?string, period: ?array<string, mixed>, notes: list<string>, complete_through: ?string, currency: ?string, sums: list<array<string, mixed>>, rows: list<array<string, mixed>>, count: int}
+     * @return array{state: string, reason: ?string, period: ?array<string, mixed>, notes: list<string>, complete_through: ?string, currency: ?string, sums: list<array<string, mixed>>, refunds: ?list<array{currency: string, amount: string, documents: int}>, rows: list<array<string, mixed>>, count: int}
      */
     public static function read(User $u, string $companyId, DateRange $range, string $show = 'all', int $page = 1, int $per = 50, ?string $only = null): array
     {
-        $none = ['state' => Unavailable::NOT_PERMITTED, 'reason' => self::denied($u), 'period' => null, 'notes' => [], 'complete_through' => null, 'currency' => null, 'sums' => [], 'rows' => [], 'count' => 0];
+        $none = ['state' => Unavailable::NOT_PERMITTED, 'reason' => self::denied($u), 'period' => null, 'notes' => [], 'complete_through' => null, 'currency' => null, 'sums' => [], 'refunds' => null, 'rows' => [], 'count' => 0];
         if (self::companyIds($u, [$companyId]) === []) return ['reason' => $none['reason'] ?? 'هامشُ أوامر البيع غيرُ مفعَّلٍ لهذه الشركة'] + $none;
 
         // الفترةُ وحداثتُها من سؤال المبيعات نفسِه. وعملةٌ بلا سعر صرفٍ لا توقف هذا: لا تُحوَّل هنا عملة
@@ -88,7 +88,24 @@ final class OrderMargins
         $notes = array_values(array_filter($said['notes'], fn (string $n) => ! str_contains($n, 'فترةُ المقارنة') && ! str_contains($n, 'حُوّلت')));
         if ($sums->isNotEmpty() && (int) $sums->max('said') === 0) $notes[] = 'لا تكلفةَ على أيّ بندٍ في هذه الفترة: تطبيقُ «هامش المبيعات» غيرُ مثبّتٍ في أودو، أو لم يُعَد استيرادُ البنود منذ فُعّلت القراءة.';
 
-        return ['notes' => $notes, 'sums' => $sums->map(self::sum(...))->all(), 'count' => (clone $list)->count(), 'rows' => self::rows($u, $list->orderByDesc('o.day')->orderByDesc('o.odoo_id')->orderBy('o.id')->forPage($page, $per)->get()->all())] + $out;
+        return ['notes' => $notes, 'refunds' => self::refunds($facts, $sources, $period), 'sums' => $sums->map(self::sum(...))->all(), 'count' => (clone $list)->count(), 'rows' => self::rows($u, $list->orderByDesc('o.day')->orderByDesc('o.odoo_id')->orderBy('o.id')->forPage($page, $per)->get()->all())] + $out;
+    }
+
+    /**
+     * المرتجعُ المرحَّلُ في الأيام نفسِها بعملته. يُقال بجانب الهامش ولا يُطرح منه: أودو لا يقول هنا أيَّ أمرٍ رُدّ.
+     *
+     * @param  \Illuminate\Support\Collection<int, \App\Models\Mirror\OdooCompany>  $sources
+     * @return list<array{currency: string, amount: string, documents: int}>|null null = لا يُعرف: لم يُستورد من الفواتير ما يغطّي هذه الأيام
+     */
+    private static function refunds(SalesFacts $facts, \Illuminate\Support\Collection $sources, DateRange $period): ?array
+    {
+        $c = Coverage::of($sources, ['invoices']);
+        if (! $c->isOk() || $c->asOf < $period->to() || $c->since === null || $c->since > $period->from()) return null;
+        $docs = new SalesFacts(MetricRegistry::get(MetricRegistry::INVOICED), $sources, $facts->currency, new CurrencyConverter(new HubExchangeRates()));
+
+        return array_values($docs->documents($period)->where('d.move_type', 'out_refund')->groupBy('d.currency_code')->orderBy('d.currency_code')
+            ->selectRaw('d.currency_code as currency, count(*) as n, sum(' . SalesFacts::summable('d.amount_untaxed') . ') as amount')->get()
+            ->map(fn (\stdClass $r) => ['currency' => (string) $r->currency, 'amount' => self::text(SalesFacts::exact($r->amount), $r->currency), 'documents' => (int) $r->n])->all());
     }
 
     /** ما يُرسم من الأصناف: الأكثرُ مبيعاً، ومعها ما خسر من سواها فلا يُسكت عنه */

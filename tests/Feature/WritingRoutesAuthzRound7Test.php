@@ -112,7 +112,7 @@ class WritingRoutesAuthzRound7Test extends TestCase
     private function real(): array
     {
         $co = Company::create(['name_ar' => 'شركةُ الواحة', 'country' => 'الكويت', 'status' => 'نشطة'])->id;
-        foreach ([DutyBook::FEATURE, PlanBook::FEATURE, PlanAccess::FEATURE, FactScope::FEATURE, MirrorScope::FEATURE, EntityScope::FEATURE, RuleScope::FEATURE] as $f) CompanyFeatures::set($this->owner, $f, $co, true, 'تجربة');
+        foreach ([DutyBook::FEATURE, PlanBook::FEATURE, PlanAccess::FEATURE, FactScope::FEATURE, MirrorScope::FEATURE, EntityScope::FEATURE, RuleScope::FEATURE, \App\Support\Law\Terms\TermScope::FEATURE, MirrorScope::AREAS[\App\Support\Metrics\Books\Books::AREA]['feature']] as $f) CompanyFeatures::set($this->owner, $f, $co, true, 'تجربة');
         $at = fn (string $model, array $a) => $model::create($a + ['company_id' => $co]);
         $plan = PlanDesk::start($this->owner, $co, 'خطةُ النمو', '2026-01-01', '2026-12-31');
         $said = Comment::create(['module' => 'clients', 'record_id' => $c = Client::create(['name' => 'عميلُ الواحة'])->id, 'user_id' => $this->owner->id, 'body' => 'قولُ المالك', 'created_at' => now()]);
@@ -138,6 +138,8 @@ class WritingRoutesAuthzRound7Test extends TestCase
             'law.rules.ask' => [route('law.rules.ask', $entity->id), []],
             'law.paper' => [route('law.paper', ['document', $at(Document::class, ['name' => 'مذكرةُ المكتب', 'doc_status' => 'فعال'])->id]), ['do' => 'mark', 'reason' => 'رأيُ المحامي في النزاع']],
             'law.fact.save' => [route('law.fact.save', ['entity', $entity->id]), ['do' => 'new', 'key' => 'branch', 'value' => ['label' => 'فرعُ حولي'], 'from' => '2026-01-01']],
+            'terms.act' => [route('terms.act', $at(Contract::class, ['title' => 'عقدُ بنوده', 'type' => 'خدمات', 'status' => 'ساري'])->id), ['do' => 'drop']],
+            'companybooks.hold' => [route('companybooks.hold'), ['company' => $co, 'amount' => '5', 'reason' => array_key_first(\App\Support\Metrics\Books\HeldCash::REASONS), 'note' => 'لا يحقّ له', 'from' => '2026-01-01']],
             'compliance.proof' => [route('compliance.proof', ['compliance', $at(ComplianceItem::class, ['title' => 'رخصة', 'kind' => 'ضريبة', 'status' => 'مطلوب إجراء'])->id]), ['do' => 'link', 'link' => route('m.show', ['clients', $c])]],
             'compliance.written' => [route('compliance.written', $at(Policy::class, ['title' => 'خطّةُ المتجر', 'cat' => Written::PLAN, 'status' => 'مسودة'])->id), ['do' => 'write', 'body' => 'نصّ', 'covers' => 'المتجر']],
             'strategy.act' => [route('strategy.act', $plan->id), ['do' => 'cancel', 'why' => 'لا يحقّ له']],

@@ -296,7 +296,7 @@ class ExecBriefSectionsTest extends TestCase
             "باء: \u{2066}70.000\u{2069} د.ك، أقلُّ من الشهر الذي قبله بـ\u{2066}30.000\u{2069} د.ك. البياناتُ حتى 2026-12-31 11:30",
         ], $texts);
         $this->actingAs($this->owner)->get($s['profit']['lines'][0]['url'])->assertOk()->assertSee('900.000');
-        $this->assertSame(['مجالان بحاجةٍ إلى نظر', ['باء، أوامر البيع: توقّف التحديث، آخرُ ما وصل 2026-12-20 09:00', 'باء، الفواتير: توقّف التحديث، آخرُ ما وصل 2026-12-20 09:00']], [$s['data']['says'], array_column($s['data']['lines'], 'text')]);
+        $this->assertSame(['4 مجالات بحاجةٍ إلى نظر', array_map(fn (string $x) => "باء، {$x}: توقّف التحديث، آخرُ ما وصل 2026-12-20 09:00", ['أوامر البيع', 'الفواتير', 'الأصناف', 'العملاء'])], [$s['data']['says'], array_column($s['data']['lines'], 'text')]);
 
         // أُوقفت القدرة: ما حُفظ لا يبقى، والموجزُ الجديد لا يعدّه ناقصاً
         CompanyFeatures::set($this->owner, MirrorScope::AREAS['books']['feature'], (string) $b->id, false, 'إيقاف');

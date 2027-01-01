@@ -6,10 +6,14 @@ use App\Models\Company;
 use App\Models\User;
 use App\Support\Metrics\DateRange;
 use App\Support\Metrics\MetricRegistry;
+use App\Support\Metrics\SalesFacts;
 use App\Support\Metrics\SalesMetrics;
 use App\Support\Metrics\SalesQuestion;
+use App\Support\Money\CurrencyConverter;
+use App\Support\Money\HubExchangeRates;
 use App\Support\Sources\MirrorScope;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\DB;
 
 /** اختياراتُ شاشة المبيعات وقراءتُها — واحدةٌ للويب والجوال، فالرابطُ نفسُه يعطي الرقمَ نفسَه هنا وهناك */
 final class SalesScreen
@@ -62,7 +66,27 @@ final class SalesScreen
     /** @param array<string, string> $f */
     public static function answer(User $u, array $f): ?\App\Support\Metrics\SalesAnswer
     {
-        return $f['company'] === '' ? null : SalesMetrics::compare($u, new SalesQuestion($f['metric'], $f['company'], $f['from'], $f['to'], $f['compare'], $f['by'], 8, $f['span']));
+        return $f['company'] === '' ? null : SalesMetrics::compare($u, new SalesQuestion($f['metric'], $f['company'], $f['from'], $f['to'], $f['compare'], $f['by'], 8, $f['span'], $f['within'] ?? null));
+    }
+
+    /**
+     * القناةُ التي فُتحت (`?within=`): كلُّ الأرقام تصير لها. واسمُها ممّا كُتب في أوامر هذه الشركة.
+     *
+     * @param  array<string, mixed>  $in
+     * @param  array<string, string>  $f
+     * @return array{key: string, name: string}|null
+     */
+    public static function within(User $u, array $in, array $f): ?array
+    {
+        $key = self::word($in, 'within');
+        if (preg_match(SalesQuestion::CHANNEL, $key) !== 1 || ! in_array('channel', ($def = MetricRegistry::get($f['metric']))->dimensions, true)) return null;
+        $sources = MirrorScope::sources($u, [$f['company']]);
+        // مفتاحٌ بقي في الرابط من شركةٍ أخرى ليس قناةً لهذه: لا يُصفَّر به رقمُها
+        [$kind, $connection, $id] = explode(':', $key) + ['', '', ''];
+        if ($sources->isEmpty() || ($kind !== '' && ! DB::table('odoo_sales_orders')->whereIn('odoo_company_id', $sources->pluck('id')->all())->where('connection_id', $connection)
+            ->where($kind === 'w' ? 'website_odoo_id' : 'team_odoo_id', (int) $id)->exists())) return null;
+
+        return ['key' => $key, 'name' => (new SalesFacts($def, $sources, 'KWD', new CurrencyConverter(new HubExchangeRates())))->labels('channel', [$key])[$key]];
     }
 
     /** قيمةُ الرابط نصّاً: مصفوفةٌ محشورةٌ (`company[]=`) فراغٌ لا عطل @param array<string, mixed> $in */

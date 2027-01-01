@@ -8,6 +8,7 @@ use App\Support\Insights\Books\BooksScreen;
 use App\Support\Insights\Sales\SalesScreen;
 use App\Support\Metrics\Books\Aging;
 use App\Support\Metrics\Books\Books;
+use App\Support\Metrics\Books\HeldCash;
 use App\Support\Metrics\Books\Kinds\KindTotals;
 use App\Support\Metrics\Books\LedgerEvidence;
 use App\Support\Metrics\Books\Receipts;
@@ -33,6 +34,25 @@ class CompanyBooksController extends Controller
         $a = $p['books'] === null ? null : BooksScreen::overview($p['books'], $p['range'], $p['f']['compare']);
 
         return view('companybooks.index', $p + ['a' => $a, 'falls' => array_filter(MoneyCharts::of($a['profit'] ?? []), fn (array $c) => $c['key'] === 'falls')]);
+    }
+
+    /** حجزُ نقدٍ أو إنهاؤه */
+    public function hold(Request $r)
+    {
+        $company = SalesScreen::word($r->all(), 'company');
+        abort_unless(isset(BooksScreen::companies($r->user())[$company]), 404);
+        if (($id = SalesScreen::word($r->all(), 'end')) !== '') {
+            abort_unless(\Illuminate\Support\Str::isUuid($id), 404);
+            HeldCash::end($r->user(), $company, $id);
+        } else {
+            abort_unless(HeldCash::mayWrite($r->user()), 403);
+            $d = $r->validate(['amount' => ['required'], 'reason' => ['required', \Illuminate\Validation\Rule::in(array_keys(HeldCash::REASONS))], 'note' => ['required', 'string', 'max:300'],
+                'from' => ['required', 'date_format:Y-m-d', 'after:2000-01-01', 'before:2100-01-01'], 'until' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:from', 'before:2100-01-01']],
+                ['amount.required' => 'اكتب المبلغ', 'reason.*' => 'اختر السبب', 'note.*' => 'اكتب لماذا وأين، في 300 حرف', 'from.*' => 'اختر أوّلَ يوم', 'until.after_or_equal' => 'آخرُ يومٍ قبل أوّله', 'until.*' => 'آخرُ يومٍ غيرُ صحيح']);
+            HeldCash::hold($r->user(), $company, $d + ['until' => null]);
+        }
+
+        return redirect()->to(route('companybooks.index', ['company' => $company]) . '#dfr-cash')->with('ok', $id !== '' ? 'انتهى الحجز، وعاد المبلغُ إلى المتاح.' : 'حُجز المبلغ. لا يُعدّ متاحاً هنا ولا في النقد القادم.');
     }
 
     public function statement(Request $r, string $kind)

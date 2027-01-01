@@ -216,11 +216,14 @@ final class ApprovalLife
         if (! self::days() || ! SchemaCache::hasColumn('approvals', 'expires_at')) return 0;
         $n = 0;
         foreach (Approval::query()->pending()->whereBetween('expires_at', [now(), BusinessDate::now()->endOfDay()])->orderBy('id')->pluck('id') as $id) {
-            if (HubNotification::query()->where('kind', self::LAST_DAY)->where('record_id', $id)->exists()) continue;
             if (! $a = Approval::query()->find($id)) continue;
+            // لكلِّ شخصٍ مرّةً لكلِّ مهلة (ومن أُعيد طلبُه يوماً يُذكَّر بمهلته الجديدة): من انضمّ إلى المنتظَرين بعد أوّل تذكيرٍ، ومن انقطع التذكيرُ قبله، يصله
+            $told = HubNotification::query()->where('kind', self::LAST_DAY)->where('record_id', $id)->where('created_at', '>=', BusinessDate::now()->startOfDay())->pluck('user_id')->map(fn ($x) => (string) $x)->all();
+            $left = array_values(array_diff(self::waitedOn($a), $told));
+            if ($left === [] && $told !== []) continue;
             $n++;
-            foreach ($dry ? [] : self::waitedOn($a) as $uid) {
-                hub_notify($uid, self::LAST_DAY, 'طلبٌ ينتظر قرارك تنتهي مهلتُه اليوم: ' . $a->title, 'approvals', $a->id);
+            foreach ($dry ? [] : $left as $uid) {
+                hub_notify($uid, self::LAST_DAY, 'طلبٌ ينتظر قرارك تنتهي مهلتُه اليوم: ' . $a->title, 'approvals', $a->id, ['repeat_key' => self::LAST_DAY . ':' . $a->id . ':' . $a->expires_at?->toDateString()]);
             }
         }
 

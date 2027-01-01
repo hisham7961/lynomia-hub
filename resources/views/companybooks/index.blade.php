@@ -90,9 +90,11 @@
     <div class="dfr-weeks {{ $below ? 'below' : '' }}" aria-hidden="true">@foreach ($c['weeks'] as $w)<span class="{{ str_starts_with($w['amount'], '-') ? 'neg' : '' }}" title="{{ $w['day'] }}: {{ $money($w['amount']) }}"><i style="--h:{{ $pct($w['amount'], $max) }}%"></i></span>@endforeach</div>
     <p class="dfr-ends" aria-hidden="true"><span>{{ $c['weeks'][0]['day'] }}</span><span>{{ end($c['weeks'])['day'] }}</span></p>
     @endif
+    @if ($c['held'] !== null)<p class="dfr-was">المحجوز <bdi dir="ltr">{{ $money($c['held']) }}</bdi>، والمتاح <b><bdi dir="ltr">{{ $money($c['available']) }}</bdi></b></p>@endif
     <ul class="dfr-top">@foreach ($c['accounts'] as $x)<li><a href="{{ $url($x['open']) }}">{{ trim($x['code'] . ' ' . $x['name']) }}</a><bdi dir="ltr">{{ $money($x['amount']) }}</bdi></li>@endforeach</ul>
     <details class="sl-table"><summary>الرصيد آخرَ كلِّ أسبوع</summary><div class="tblwrap"><table class="tbl"><thead><tr><th scope="col">نهاية يوم</th><th scope="col">الرصيد ({{ $cur }})</th></tr></thead>
         <tbody>@foreach (array_reverse($c['weeks']) as $w)<tr><th scope="row">{{ $on($w['day']) }}</th><td class="mono"><bdi dir="ltr">{{ $money($w['amount']) }}</bdi></td></tr>@endforeach</tbody></table></div></details>
+    @include('companybooks._holds')
     @endif
 </section>
 <section class="sl-change" aria-labelledby="dfr-got">

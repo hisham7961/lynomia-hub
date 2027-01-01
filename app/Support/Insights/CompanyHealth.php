@@ -8,6 +8,10 @@ namespace App\Support\Insights;
  */
 final class CompanyHealth
 {
+    /** أين تُفتح سجلاتُ كلِّ بُعد @var array<string, list<string>> */
+    public const OPENS = ['المالية' => ['reports.finance'], 'المشاريع' => ['m.index', 'projects'], 'الأمن' => ['security.index'], 'الموارد البشرية' => ['m.index', 'hr'],
+        'الامتثال' => ['m.index', 'contracts'], 'البنية التحتية' => ['m.index', 'servers']];
+
     /**
      * تقرير صحة الشركة: نتيجة 0-100 لكل قسم بمعادلة شفافة تُذكر في note.
      * مخبأ 30 دقيقة — كل قسم محصّن بـ try/catch حتى لا يُسقط قسمٌ التقريرَ كله.

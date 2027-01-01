@@ -54,7 +54,7 @@ class AskDataQualityToolTest extends AskReadyCase
         $this->assertSame(['غيرُ مفعَّل', null], [$p['المخزون']['state'], $p['المخزون']['complete_through']]);
 
         $m = AskTools::run(self::TOOL, [], $this->asker)['measured'];
-        $this->assertSame(['2', '2'], array_column($m, 'value'));
+        $this->assertSame(['4', '2'], array_column($m, 'value'));
         $this->actingAs($this->asker)->get($m[0]['source'])->assertOk()->assertSee('توقّف التحديث')->assertSee('2026-12-29 09:00');
     }
 
@@ -77,7 +77,7 @@ class AskDataQualityToolTest extends AskReadyCase
         $this->assertSame(['شركةُ باء', '2026-12-24 09:00'], array_values(array_intersect_key($this->parts($this->scopedUser('beta@ask.local', [$this->beta->id]))['أوامر البيع'], ['company' => 1, 'complete_through' => 1])));
 
         // بلا القيود: لا دفترَ ولا دفعات. وبلا المالية: لا أداة
-        $this->assertSame(['أوامر البيع', 'الفواتير'], array_keys($this->parts($this->scopedUser('seller@ask.local', [$this->alpha->id], ['fin', 'projects']))));
+        $this->assertSame(['أوامر البيع', 'الفواتير', 'الأصناف', 'العملاء'], array_keys($this->parts($this->scopedUser('seller@ask.local', [$this->alpha->id], ['fin', 'projects']))));
         $none = $this->scopedUser('none@ask.local', [$this->alpha->id], ['projects', 'stock']);
         $this->assertFalse($this->offered($none));
         $this->assertFalse(AskTools::run(self::TOOL, [], $none)['ok']);
@@ -87,7 +87,7 @@ class AskDataQualityToolTest extends AskReadyCase
     {
         $r = AskTools::run(self::TOOL, [], $this->owner);
         $this->assertSame(['شركةُ ألِف', 'شركةُ باء'], array_values(array_unique(array_column($r['rows'], 'company'))));
-        $this->assertCount(12, $r['rows']);
+        $this->assertCount(16, $r['rows']);
     }
 
     public function test_وتختفي_بإطفاء_القدرة(): void

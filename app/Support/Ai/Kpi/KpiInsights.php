@@ -178,6 +178,7 @@ final class KpiInsights
             $m = is_array($formula[$side] ?? null) ? $formula[$side] : [];
             $module = hub_str($m['module'] ?? '');
             if (in_array(hub_str($m['agg'] ?? ''), ['sum', 'avg'], true)) $in[] = Sensitivity::field($module, hub_str($m['col'] ?? ''));
+            if (\App\Support\Insights\FigureKpi::is($m)) $in[] = Sensitivity::field('fin', 'total');
             if (trim(hub_str($m['st'] ?? '')) !== '') $in[] = Sensitivity::field($module, (string) (hub_mod($module)['status'] ?? ''));
         }
 

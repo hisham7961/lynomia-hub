@@ -228,8 +228,8 @@ class OdooMeasuresTest extends TestCase
         $this->artisan('hub:odoo-check')->assertSuccessful();
 
         $keys = fn (User $u) => array_keys(SourceMonths::figures($u, $hub->id));
-        $this->assertSame(['invoiced', 'sales_tax', 'orders'], $keys($seller));
-        $this->assertSame(['invoiced', 'sales_tax', 'orders', 'stock'], $keys($keeper));
+        $this->assertSame(['invoiced', 'sales_tax', 'orders', 'products', 'customers'], $keys($seller));
+        $this->assertSame(['invoiced', 'sales_tax', 'orders', 'stock', 'products', 'customers'], $keys($keeper));
         $this->assertContains('receivable', $keys($booker));
         $this->assertSame([], $keys($foreign));
         $this->assertNull(SourceMonths::of($seller, $hub->id, 'stock'));
@@ -269,7 +269,7 @@ class OdooMeasuresTest extends TestCase
         $get = fn (string $path): TestResponse => $this->getJson('/api/mobile/v1/' . $path);
         $as($this->owner);
         $all = $get('ops/sources?company=' . $hub->id)->assertOk()->json('data');
-        $this->assertSame(['orders', 'invoices', 'ledger', 'payments', 'stock', 'purchases'], array_column($all['parts'], 'key'));
+        $this->assertSame(['orders', 'invoices', 'ledger', 'payments', 'stock', 'purchases', 'products', 'customers'], array_column($all['parts'], 'key'));
         $this->assertSame([1, 'invoiced'], [$all['parts'][1]['check'][0]['differs'], $all['parts'][1]['open']]);
         $months = $get('ops/sources/months?figure=invoiced&company=' . $hub->id)->assertOk()->json('data');
         $this->assertSame(['80.125', '50.000', '-30.125', 'differs', ['source' => 4, 'mirror' => 3]], [$months['rows'][0]['source'], $months['rows'][0]['mirror'], $months['rows'][0]['diff'], $months['rows'][0]['state'], $months['rows'][0]['records']]);
@@ -277,5 +277,44 @@ class OdooMeasuresTest extends TestCase
         $get('ops/sources/months?figure=debit&company=' . $hub->id)->assertNotFound();
         $as($this->role('plain', ['projects']));
         $get('ops/sources')->assertForbidden();
+    }
+
+    /** A-030: صنفٌ أو عميلٌ ضاع من عندنا نقصٌ بواحد، وما أُضيف في أودو بعد آخر استيراد يلحقه التالي، وما حُذف هناك ليس زيادة */
+    public function test_a_product_or_a_customer_lost_here_is_one_missing(): void
+    {
+        $item = fn (int $id, string $at) => $this->odooPut(self::A, 'product.product', $id, ['name' => 'صنف ' . $id, 'default_code' => 'P' . $id, 'categ_id' => false, 'active' => true], $at);
+        $c = $this->odooBooks();
+        $item(40, '2026-01-01 00:00:00');
+        $item(41, '2026-01-01 00:00:00');
+        $this->odooPut(self::A, 'res.partner', 5, ['name' => 'عميل خمسة', 'country_id' => false, 'commercial_partner_id' => [5, 'x']]);
+        $hub = $this->openOdoo($c, areas: [self::BOOKS, self::SUPPLY]);
+        MirrorSync::run($c, 60);
+        SourceCheck::run($c, 60);
+        $this->assertSame([['agrees', 0, 0, 0], ['agrees', 0, 0, 0]], [$this->checkOf('products'), $this->checkOf('partners')]);
+        $n = (int) OdooCheck::where('measure', 'products')->sole()->source_count;
+        $this->assertGreaterThan(0, $n);
+
+        \App\Models\Mirror\OdooProduct::where('connection_id', $c->id)->where('odoo_id', 40)->delete();
+        \App\Models\Mirror\OdooPartner::where('connection_id', $c->id)->where('odoo_id', 5)->delete();
+        SourceCheck::run($c, 60, true);
+        $this->assertSame([['differs', 1, 0, 0], ['differs', 1, 0, 0]], [$this->checkOf('products'), $this->checkOf('partners')]);
+        $row = SourceMonths::of($this->owner, $hub->id, 'products');
+        $this->assertFalse($row['money']);
+        $this->assertSame([(string) $n, (string) ($n - 1), '-1', null], [$row['rows'][0]['source'], $row['rows'][0]['mirror'], $row['rows'][0]['diff'], $row['rows'][0]['currency']]);
+        $this->assertSame(1, SourceCheck::tell());
+        $this->assertStringContainsString('عدد الأصناف: 1 في أودو وليست عندنا', (string) DB::table('alert_instances')->where('dedup_key', SourceCheck::key('sales', $hub->id))->value('body'));
+        $this->actingAs($this->owner)->get(route('sources.quality', ['company' => $hub->id]))->assertOk()->assertSee('عدد الأصناف')->assertSee('عدد العملاء في الأوامر والفواتير');
+
+        $this->travel(1)->hours();
+        $item(40, '2026-03-10 09:50:00');
+        MirrorSync::run($c, 60);
+        SourceCheck::run($c, 60, true);
+        $this->assertSame(['agrees', 'agrees'], [$this->checkOf('products')[0], $this->checkOf('partners')[0]]);
+        $item(77, '2026-03-10 10:50:00');
+        SourceCheck::run($c, 60, true);
+        $this->assertSame(['moved', 0, 0, 0], $this->checkOf('products'));
+        unset($this->odoo[self::A]['product.product'][77], $this->odoo[self::A]['product.product'][40]);
+        SourceCheck::run($c, 60, true);
+        $this->assertSame(['agrees', 0, 0, 0], $this->checkOf('products'), 'محذوفٌ في أودو يبقى اسمُه هنا');
     }
 }

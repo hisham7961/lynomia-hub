@@ -91,6 +91,7 @@ class KpiCentre
     protected static function isMoney($metric): bool
     {
         if (! is_array($metric)) return false;
+        if (FigureKpi::is($metric)) return true;
         $def = hub_mod(hub_str($metric['module'] ?? ''));
         if (! $def) return false;
 
@@ -478,12 +479,12 @@ class KpiCentre
             // `org=1`: المؤشّرُ عدّ كلَّ ما يراه قارئه، فلا تُصفّيه شركةُ المبدّل ولا عرضُه المحفوظ
             $sources[] = ['module' => $mk, 'label' => $def ? (string) $def['label'] : 'وحدة غير معروفة',
                 'reads' => hub_kpi_explain(['a' => $m]),
-                'url' => $def && hub_can($user, $mk, 'v')
-                    ? route('m.index', ['module' => $mk, 'org' => 1] + ($st !== '' && ($def['status'] ?? null) ? ['status' => $st] : [])) : null];
+                'url' => FigureKpi::is($m) ? FigureKpi::url($m, $user ?? auth()->user()) : ($def && hub_can($user, $mk, 'v')
+                    ? route('m.index', ['module' => $mk, 'org' => 1] + ($st !== '' && ($def['status'] ?? null) ? ['status' => $st] : [])) : null)];
         }
 
         return ['words' => hub_kpi_explain($f), 'version' => (int) ($k->rule_version ?? 1) ?: 1,
-            'since' => $k->rule_since ?? null, 'before' => array_values((array) ($k->rules_before ?? [])), 'sources' => $sources];
+            'since' => $k->rule_since ?? null, 'before' => array_map(fn ($b) => is_array($b) && isset($b['was']) ? ['words' => hub_kpi_explain((array) $b['was'])] + $b : $b, array_values((array) ($k->rules_before ?? []))), 'sources' => $sources];
     }
 
     /**

@@ -465,6 +465,10 @@ return [
                 'social' => ['label' => 'السوشال والرقمنة', 'order' => 5, 'destinations' => [
                     ['type' => 'module', 'module' => 'social', 'importance' => 'secondary'],
                     ['type' => 'module', 'module' => 'posts', 'importance' => 'secondary'],
+                    ['type' => 'center', 'route' => 'marketing.index', 'guard' => 'marketing', 'importance' => 'secondary',
+                        'key' => 'marketing', 'label' => 'الحملات والتجارب', 'icon' => '📣',
+                        'route_prefix' => 'marketing', 'routes' => ['marketing.index', 'marketing.campaign', 'marketing.experiment'],
+                        'synonyms' => ['حملة', 'حملات', 'عائد الإعلان', 'كلفة الإعلان', 'تجربة', 'campaigns', 'roas', 'experiments']],
                     ['type' => 'center', 'center' => 'social', 'importance' => 'secondary', 'center_relation' => ['knowledge']],
                     ['type' => 'center', 'center' => 'dassets', 'importance' => 'secondary'],
                     ['type' => 'center', 'route' => 'presence.index', 'guard' => 'presence', 'importance' => 'secondary',
@@ -502,6 +506,10 @@ return [
                 'contracts' => ['label' => 'العقود والتوقيع', 'order' => 3, 'destinations' => [
                     ['type' => 'module', 'module' => 'contracts', 'importance' => 'primary'],
                     ['type' => 'module', 'module' => 'obligations', 'importance' => 'secondary'],
+                    ['type' => 'center', 'route' => 'terms.index', 'guard' => 'contract_terms', 'importance' => 'secondary',
+                        'key' => 'contractterms', 'label' => 'بنود العقود', 'icon' => '📑',
+                        'route_prefix' => 'terms', 'routes' => ['terms.index', 'terms.show'],
+                        'synonyms' => ['شروط العقد', 'دفعات العقد', 'دفعة لم تفوتر', 'سعر العقد', 'contract terms', 'instalments']],
                     ['type' => 'center', 'center' => 'legal', 'importance' => 'primary'],
                     ['type' => 'center', 'center' => 'esign', 'importance' => 'primary', 'route_prefix' => 'esign',
                         'routes' => ['esign.index', 'esign.edit', 'esign.tpl.edit', 'esign.doc', 'esign.pdf', 'esign.cert'],

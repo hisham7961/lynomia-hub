@@ -60,6 +60,19 @@ use Illuminate\Support\Facades\Route;
     Route::get('ops/exchange-rates', [Finance::class, 'exchangeRates'])->name('mobile.ops.exchange_rates');
     Route::get('ops/closing', [Finance::class, 'closing'])->name('mobile.ops.closing');
     Route::post('ops/closing', [Finance::class, 'actClosing'])->name('mobile.ops.closing.act');
+    // الحملاتُ والتجارب
+    Route::controller(\App\Http\Controllers\Api\MobileMarketingController::class)->group(function () {
+        Route::get('ops/marketing', 'campaigns')->name('mobile.ops.marketing');
+        Route::post('ops/marketing', 'write')->name('mobile.ops.marketing.write');
+        Route::get('ops/marketing/campaigns/{id}', 'campaign')->whereUuid('id')->name('mobile.ops.marketing.campaign');
+        Route::get('ops/marketing/experiments/{id}', 'experiment')->whereUuid('id')->name('mobile.ops.marketing.experiment');
+    });
+    // بنودُ العقود ومقابلتُها بفواتيرها
+    Route::controller(\App\Http\Controllers\Api\MobileContractTermsController::class)->group(function () {
+        Route::get('ops/contract-terms', 'contracts')->name('mobile.ops.contract_terms');
+        Route::get('ops/contract-terms/{id}', 'terms')->whereUuid('id')->name('mobile.ops.contract_terms.show');
+        Route::post('ops/contract-terms/{id}', 'actTerm')->whereUuid('id')->name('mobile.ops.contract_terms.act');
+    });
     Route::get('ops/books/kinds', [Finance::class, 'kinds'])->name('mobile.ops.books.kinds');
     Route::post('ops/books/kinds', [Finance::class, 'giveKind'])->name('mobile.ops.books.kinds.give');
     Route::get('ops/books/audit', [Finance::class, 'audit'])->name('mobile.ops.books.audit');

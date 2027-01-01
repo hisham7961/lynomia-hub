@@ -2167,6 +2167,36 @@
         ]
     },
     {
+        "methods": "GET|HEAD",
+        "uri": "api/mobile/v1/quotes/{id}/abilities",
+        "name": "mobile.quotes.abilities",
+        "action": "App\\Http\\Controllers\\Api\\MobileFinanceActionsController@quoteAbilities",
+        "middleware": [
+            "api",
+            "throttle:api",
+            "mobile.session",
+            "mobile.portal",
+            "mobile.context",
+            "one.company",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
+        "uri": "api/mobile/v1/purchases/{id}/abilities",
+        "name": "mobile.purchases.abilities",
+        "action": "App\\Http\\Controllers\\Api\\MobileFinanceActionsController@purchaseAbilities",
+        "middleware": [
+            "api",
+            "throttle:api",
+            "mobile.session",
+            "mobile.portal",
+            "mobile.context",
+            "one.company",
+            "files.scan"
+        ]
+    },
+    {
         "methods": "POST",
         "uri": "api/mobile/v1/fin/{id}/pay",
         "name": "mobile.fin.pay",
@@ -2567,6 +2597,111 @@
         "uri": "api/mobile/v1/ops/closing",
         "name": "mobile.ops.closing.act",
         "action": "App\\Http\\Controllers\\Api\\MobileFinanceController@actClosing",
+        "middleware": [
+            "api",
+            "throttle:api",
+            "mobile.session",
+            "mobile.portal",
+            "mobile.context",
+            "one.company",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
+        "uri": "api/mobile/v1/ops/marketing",
+        "name": "mobile.ops.marketing",
+        "action": "App\\Http\\Controllers\\Api\\MobileMarketingController@campaigns",
+        "middleware": [
+            "api",
+            "throttle:api",
+            "mobile.session",
+            "mobile.portal",
+            "mobile.context",
+            "one.company",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "api/mobile/v1/ops/marketing",
+        "name": "mobile.ops.marketing.write",
+        "action": "App\\Http\\Controllers\\Api\\MobileMarketingController@write",
+        "middleware": [
+            "api",
+            "throttle:api",
+            "mobile.session",
+            "mobile.portal",
+            "mobile.context",
+            "one.company",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
+        "uri": "api/mobile/v1/ops/marketing/campaigns/{id}",
+        "name": "mobile.ops.marketing.campaign",
+        "action": "App\\Http\\Controllers\\Api\\MobileMarketingController@campaign",
+        "middleware": [
+            "api",
+            "throttle:api",
+            "mobile.session",
+            "mobile.portal",
+            "mobile.context",
+            "one.company",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
+        "uri": "api/mobile/v1/ops/marketing/experiments/{id}",
+        "name": "mobile.ops.marketing.experiment",
+        "action": "App\\Http\\Controllers\\Api\\MobileMarketingController@experiment",
+        "middleware": [
+            "api",
+            "throttle:api",
+            "mobile.session",
+            "mobile.portal",
+            "mobile.context",
+            "one.company",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
+        "uri": "api/mobile/v1/ops/contract-terms",
+        "name": "mobile.ops.contract_terms",
+        "action": "App\\Http\\Controllers\\Api\\MobileContractTermsController@contracts",
+        "middleware": [
+            "api",
+            "throttle:api",
+            "mobile.session",
+            "mobile.portal",
+            "mobile.context",
+            "one.company",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
+        "uri": "api/mobile/v1/ops/contract-terms/{id}",
+        "name": "mobile.ops.contract_terms.show",
+        "action": "App\\Http\\Controllers\\Api\\MobileContractTermsController@terms",
+        "middleware": [
+            "api",
+            "throttle:api",
+            "mobile.session",
+            "mobile.portal",
+            "mobile.context",
+            "one.company",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "api/mobile/v1/ops/contract-terms/{id}",
+        "name": "mobile.ops.contract_terms.act",
+        "action": "App\\Http\\Controllers\\Api\\MobileContractTermsController@actTerm",
         "middleware": [
             "api",
             "throttle:api",
@@ -9139,6 +9274,18 @@
         ]
     },
     {
+        "methods": "POST",
+        "uri": "company-books/holds",
+        "name": "companybooks.hold",
+        "action": "App\\Http\\Controllers\\Web\\CompanyBooksController@hold",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan",
+            "throttle:30,1,cash-holds"
+        ]
+    },
+    {
         "methods": "GET|HEAD",
         "uri": "finance-closing",
         "name": "closing.index",
@@ -9159,6 +9306,85 @@
             "auth",
             "files.scan",
             "throttle:30,1"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
+        "uri": "marketing",
+        "name": "marketing.index",
+        "action": "App\\Http\\Controllers\\Web\\MarketingController@index",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "marketing",
+        "name": "marketing.act",
+        "action": "App\\Http\\Controllers\\Web\\MarketingController@act",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan",
+            "throttle:60,1,marketing"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
+        "uri": "marketing/campaigns/{id}",
+        "name": "marketing.campaign",
+        "action": "App\\Http\\Controllers\\Web\\MarketingController@campaign",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
+        "uri": "marketing/experiments/{id}",
+        "name": "marketing.experiment",
+        "action": "App\\Http\\Controllers\\Web\\MarketingController@experiment",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
+        "uri": "contract-terms",
+        "name": "terms.index",
+        "action": "App\\Http\\Controllers\\Web\\ContractTermsController@index",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
+        "uri": "contract-terms/{id}",
+        "name": "terms.show",
+        "action": "App\\Http\\Controllers\\Web\\ContractTermsController@show",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "contract-terms/{id}",
+        "name": "terms.act",
+        "action": "App\\Http\\Controllers\\Web\\ContractTermsController@act",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan",
+            "throttle:60,1,contract-terms"
         ]
     },
     {

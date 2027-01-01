@@ -164,4 +164,22 @@ class OrderMarginTest extends TestCase
         $this->assertNotSame('ok', $this->read()['state']);
         $this->actingAs($this->boss)->get('/pricing?view=orders')->assertOk();
     }
+
+    /** المرتجعُ يُقال بجانب الهامش ولا يُنقصه، وما لم يُستورد غيرُ معلومٍ لا صفر */
+    public function test_refunds_are_said_beside_the_margin_and_never_subtracted(): void
+    {
+        $this->order('2026-05-10', [$this->line(1, '100', '1', '60')]);
+        $this->invoice('2026-05-20', '30', [], ['move_type' => 'out_refund']);
+        $this->invoice('2026-05-21', '5', [], ['move_type' => 'out_refund', 'currency_code' => 'USD']);
+        $this->invoice('2026-04-20', '900', [], ['move_type' => 'out_refund']);
+        $this->invoice('2026-05-22', '800', [], ['move_type' => 'out_refund', 'state' => 'draft']);
+        $a = $this->read();
+        $this->assertSame('40.000', $a['sums'][0]['margin']);
+        $this->assertSame([['KWD', '30.000', 1], ['USD', '5.00', 1]], array_map(fn ($r) => [$r['currency'], $r['amount'], $r['documents']], $a['refunds']));
+        $url = route('pricing', ['view' => 'orders', 'company' => $this->co->id, 'period' => 'last_month']);
+        $this->actingAs($this->boss)->get($url)->assertOk()->assertSee('ولم يُطرح من الهامش');
+        DB::table('odoo_sync_cursors')->where('entity', 'like', 'invoices%')->update(['first_completed_at' => null]);
+        $this->assertNull($this->read()['refunds']);
+        $this->get($url)->assertOk()->assertSee('المرتجعُ في هذه الأيام غيرُ معلوم');
+    }
 }

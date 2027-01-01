@@ -49,7 +49,7 @@ class HubBackup extends Command
         // قرارُ المالك لا يُستورد من جديد: ربطُ شركات أودو وتفعيلُ القدرات لكلِّ شركة، وإذنُ الوجهة الخاصة لاتصالٍ بعينه
         'odoo_companies', 'company_features', 'odoo_private_routes',
         // الموازنةُ المعتمدةُ بنسخها وشهورها، وحدُّ النقد، والتجاربُ المحفوظة: كتبها إنسانٌ ولا تُشتَقّ
-        'budget_versions', 'budget_months', 'planning_cash_floors', 'planning_trials',
+        'budget_versions', 'budget_months', 'planning_cash_floors', 'planning_trials', 'cash_holds',
         // المصادرُ الخارجية: الحسابُ وسرُّه المختوم ولمن كلُّ مصدر، ومن وافق على مضيفٍ ومن أوقف وما أُكِّد من قراءة
         'connect_accounts', 'connect_sources', 'connect_secrets', 'connect_hosts', 'connect_storages', 'connect_changes', 'connect_evidence', 'connect_stops',
         // وما يُقرأ منها وإلى أين قُرئ كاملاً (بجانب الحقائق التي قُرئت)، وما رُدّ وينتظر شخصاً، وما اعتُمد لكلفتها وصُرف
@@ -83,6 +83,10 @@ class HubBackup extends Command
         'legal_entities', 'legal_entity_companies', 'legal_entity_facts', 'legal_entity_grants', 'legal_case_costs', 'legal_dividend_payments',
         // قواعدُ الدول ومصادرُها ومن وقّعها واعتمدها، والمؤهَّلون بتراخيصهم
         'outward_decisions', 'law_packs', 'law_sources', 'law_rules', 'law_rule_versions', 'law_qualified', 'law_source_watches', 'law_source_changes', 'law_source_moves', 'law_source_texts',
+        // بنودُ العقود بمقاطعها ومن تحقّق منها، وما رُبط بها من فواتير
+        'contract_terms', 'contract_invoices',
+        // الحملاتُ وكلفتُها وروابطُها، والتجاربُ وما عُدّ فيها
+        'marketing_campaigns', 'marketing_costs', 'marketing_links', 'marketing_experiments',
         'webauthn_credentials', 'sso_identities', 'user_devices', 'asset_custody', 'record_identifiers', 'identity_lookups',
         // (الطور F · WP-F.1) المحطاتُ وتاريخُ إسنادها — `stations` وحدةُ سجلٍّ فتُغطَّى
         // ضمناً، لكنها هنا صراحةً؛ و`station_assignments` سجلُّ حركاتٍ ليس وحدةً فيلزم

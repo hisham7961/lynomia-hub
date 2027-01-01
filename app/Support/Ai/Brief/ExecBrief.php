@@ -105,7 +105,7 @@ final class ExecBrief
             if (! $only && ! $told) {
                 $says = $r['count'] > 0 ? Counted::of($r['count'], 'matter') . ' بانتظار قرارك' : $r['says'];
                 hub_notify((string) $u->id, self::KIND, '🗓️ موجزُ الأسبوع جاهز' . ($says === null ? '' : ': ' . $says)
-                    . ($r['missing'] === [] ? '' : '. وتعذّرت قراءةُ: ' . implode('، ', $r['missing'])) . '. افتحه من «موجز الأسبوع».');
+                    . ($r['missing'] === [] ? '' : '. وتعذّرت قراءةُ: ' . implode('، ', $r['missing'])) . '. افتحه من «موجز الأسبوع».', null, null, ['repeat_key' => self::KIND . ':' . self::week()]);
                 $out['notified']++;
             }
         }

@@ -8,6 +8,7 @@ use App\Support\Money\CurrencyConverter;
 use App\Support\Money\HubExchangeRates;
 use App\Support\Money\Money;
 use App\Support\Sources\MirrorScope;
+use Carbon\CarbonImmutable;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
 
@@ -20,21 +21,22 @@ final class SalesEvidence
     public const PER_PAGE = 50;
 
     /**
-     * @return array{rows: LengthAwarePaginator, label: ?string, total: ?string, currency: string, customers: bool}|null null = لا مصدرَ ضمن ما يراه
+     * @return array{rows: LengthAwarePaginator, label: ?string, within: ?string, total: ?string, currency: string, customers: bool, through: ?string}|null null = لا مصدرَ ضمن ما يراه
      *
      * @throws \InvalidArgumentException لمفتاحِ مجموعةٍ غيرِ صحيح
      */
-    public static function page(?User $u, string $metric, string $companyId, DateRange $range, ?string $by = null, ?string $group = null, int $page = 1): ?array
+    public static function page(?User $u, string $metric, string $companyId, DateRange $range, ?string $by = null, ?string $group = null, int $page = 1, ?string $within = null): ?array
     {
         $def = MetricRegistry::get($metric);
         if ($group !== null && ($by === null || ! in_array($by, $def->dimensions, true))) throw new \InvalidArgumentException('تفصيلٌ غيرُ متاح');
+        if ($within !== null && (preg_match(SalesQuestion::CHANNEL, $within) !== 1 || ! in_array('channel', $def->dimensions, true))) throw new \InvalidArgumentException('قناةٌ غيرُ معروفة');
         $sources = MirrorScope::sources($u, [$companyId]);
         if ($sources->isEmpty() || ! hub_can($u, $def->permission, 'v')) return null;
         $customers = MirrorScope::seesCustomers($u);
         if ($group !== null && $by === 'customer' && ! $customers) return null;   // المفتاحُ وحدَه يقول مَن اشترى
 
         if (($currency = SalesMetrics::currencyOf($sources)) === null) return null;
-        $facts = new SalesFacts($def, $sources, $currency, new CurrencyConverter(new HubExchangeRates()));
+        $facts = new SalesFacts($def, $sources, $currency, new CurrencyConverter(new HubExchangeRates()), $within);
         $invoiced = $metric === MetricRegistry::INVOICED;
         $byLines = $facts->fromLines($group === null ? null : $by);
         $day = $invoiced ? 'd.invoice_day' : 'd.order_day';
@@ -80,8 +82,19 @@ final class SalesEvidence
             'rows' => new LengthAwarePaginator($items, $count, self::PER_PAGE, $page),
             'label' => $group === null ? null : ($by === 'customer' && $count === 0 ? 'عميل' : $facts->labels((string) $by, [$group])[$group]),
             'total' => $sum === null ? Money::zero($currency)->forHumans() : ($sum->isComplete() ? $sum->total()->forHumans() : null),
+            'within' => $within === null ? null : $facts->labels('channel', [$within])[$within],
             'currency' => CurrencyCode::label($currency),
             'customers' => $customers,
+            'through' => self::through($sources, $def),
         ];
+    }
+
+    /** إلى متى قُرئت هذه المستنداتُ من أودو: الأسبقُ بين ما تحتاجه، و`null` إن لم تكتمل قراءةُ أحدها @param \Illuminate\Support\Collection<int, \App\Models\Mirror\OdooCompany> $sources */
+    private static function through($sources, MetricDefinition $def): ?string
+    {
+        $at = array_map(fn (string $group) => app(SourceFreshness::class)->for($sources, $group)['complete_through'] ?? null, $def->entityGroups);
+        if ($at === [] || in_array(null, $at, true)) return null;
+
+        return min(array_map(fn ($t) => CarbonImmutable::parse($t, 'UTC')->setTimezone((string) config('app.timezone'))->format('Y-m-d H:i'), $at));
     }
 }
