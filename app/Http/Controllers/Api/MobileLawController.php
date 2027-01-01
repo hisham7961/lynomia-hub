@@ -33,7 +33,7 @@ class MobileLawController extends MobileWorkflowController
     /** أيُعلَن القسمُ في `ops/overview`؟ @return array{law: bool} */
     public static function access(User $u): array
     {
-        return ['law' => EntityScope::denied($u) === null || self::readsDates($u)];
+        return ['law' => EntityScope::denied($u) === null || self::readsDates($u), 'law_rules' => RuleScope::judgesAny($u), 'law_changes' => RuleScope::reads($u)];
     }
 
     /** من يقرأ القضايا أو المراسلاتِ في شركةٍ مفعَّلة يرى مواعيدَها، ولو لم يقرأ الملفَّ نفسَه */

@@ -248,4 +248,16 @@ class VoicesTest extends DigitalCase
         $this->assertSame(1, Decision::query()->count());
         $this->getJson($u . 'decisions/' . $m->id)->assertNotFound();
     }
+
+    /** مهاراتُهم ومعرفتُهم تُكتب على الويب: الهاتفُ يأخذ مسارَ كلٍّ منهما بالشركة نفسِها */
+    public function test_المهاراتُ_تدلّ_على_صفحتَي_الويب(): void
+    {
+        $this->voice();
+        $r = $this->assertMatchesSpec('mobile.ops.workforce.learning', $this->withHeaders($this->bearer($this->mobileLogin($this->lead->fresh())['access_token']))->getJson('/api/mobile/v1/ops/workforce/learning'));
+        $co = (string) $r->json('data.company');
+        $this->assertSame($this->alpha->id, $co);
+        $this->assertSame(['/ai/workforce/skills?company=' . $co, '/ai/workforce/knowledge?company=' . $co], [$r->json('data.web_url'), $r->json('data.knowledge_web_url')]);
+        $this->flushHeaders()->actingAs($this->lead);
+        foreach (['web_url', 'knowledge_web_url'] as $k) $this->get((string) $r->json('data.' . $k))->assertOk();
+    }
 }

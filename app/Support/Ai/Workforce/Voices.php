@@ -50,10 +50,16 @@ final class Voices
         return SchemaCache::hasColumn('ai_voices', 'question');
     }
 
+    /** أيقرأ الآراءَ في هذه الوحدة؟ والسجلُّ بعينه يُسأل عنه `record` */
+    public static function opens(User $u, string $module): bool
+    {
+        return isset(self::SKILLS[$module]) && ! hub_is_client($u) && hub_can($u, $module, 'v');
+    }
+
     /** السجلُّ ممّا يراه القارئ @return Decision|Meeting|null */
     public static function record(User $u, string $module, string $id): ?Model
     {
-        if (! isset(self::SKILLS[$module]) || hub_is_client($u) || ! hub_can($u, $module, 'v')) return null;
+        if (! self::opens($u, $module)) return null;
 
         return $module === 'decisions' ? hub_scope(Decision::query(), 'decisions', $u)->where('id', $id)->first() : hub_scope(Meeting::query(), 'meetings', $u)->where('id', $id)->first();
     }

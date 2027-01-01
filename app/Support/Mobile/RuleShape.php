@@ -40,9 +40,9 @@ final class RuleShape
         $rules = LawRuleVersion::with('rule.pack')->where(fn ($q) => $q->whereIn('id', $rows->pluck('rules')->flatten()->filter()->unique()->values()->all()))->oldest('id')->get()->keyBy('id');
         $line = fn (array $l) => ['line' => $l[0], 'text' => $l[1]];
 
-        return ['waiting' => $waiting, 'items' => $rows->map(fn ($c) => ['id' => (string) $c->id, 'source_id' => (string) $c->source_id, 'title' => (string) $sources->get($c->source_id)?->title, 'country' => $sources->get($c->source_id)?->pack?->country, 'site' => self::site($sources->get($c->source_id)),
+        return ['waiting' => $waiting, 'disclaimer' => RuleWords::DISCLAIMER, 'items' => $rows->map(fn ($c) => ['id' => (string) $c->id, 'source_id' => (string) $c->source_id, 'title' => (string) $sources->get($c->source_id)?->title, 'country' => $sources->get($c->source_id)?->pack?->country, 'site' => self::site($sources->get($c->source_id)),
             'kind' => $c->kind, 'kind_label' => LawSourceChange::KINDS[$c->kind] ?? '', 'seen_at' => $c->seen_at->toIso8601String(), 'since' => $c->since?->toIso8601String(), 'added' => array_map($line, $c->added ?? []), 'added_count' => $c->added_count, 'removed' => array_map($line, $c->removed ?? []), 'removed_count' => $c->removed_count,
-            'rules' => array_values(array_filter(array_map(fn ($id) => ($v = $rules->get($id)) === null ? null : ['version_id' => (string) $id, 'rule' => (string) $v->rule?->ref(), 'title' => $v->title, 'waits' => $v->review_at !== null], $c->rules ?? [])))])->values()->all()];
+            'rules' => array_values(array_filter(array_map(fn ($id) => ($v = $rules->get($id)) === null ? null : ['version_id' => (string) $id, 'version' => (int) $v->no, 'rule' => (string) $v->rule?->ref(), 'title' => $v->title, 'waits' => $v->review_at !== null], $c->rules ?? [])))])->values()->all()];
     }
 
     /** الموقعُ وحدَه: الهاتفُ لا يُعطى رابطاً */

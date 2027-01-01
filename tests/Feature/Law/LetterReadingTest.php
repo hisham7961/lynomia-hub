@@ -8,7 +8,6 @@ use App\Models\LegalLetter;
 use App\Models\User;
 use App\Support\Law\LetterReading;
 use App\Support\Platform\CompanyFeatures;
-use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
 /**
@@ -131,9 +130,10 @@ class LetterReadingTest extends TestCase
         $this->assertSame([(string) $a->id], array_map(fn (Attachment $x) => (string) $x->id, LetterReading::papers($this->reader(), $this->l)));
         $this->assertSame([], LetterReading::papers($this->person(self::READ, null, ['matrix' => ['letters' => ['v' => 1, 'e' => 1]]]), $this->l), 'من لا يرى الملفات');
         $this->assertSame([], LetterReading::papers($this->reader(role: ['field_rules' => ['letters' => ['documentId' => 'hide']]]), $this->l));
-        DB::table('documents')->where('id', $d->id)->update(['privileged_at' => now()]);
-        $this->app->forgetScopedInstances();
-        $this->assertSame([], LetterReading::papers($this->owner, $this->l->fresh()));
+        // وورقةٌ على المراسلة وُسمت سرّيّةً مهنياً: لا يقرؤها أحدٌ من هنا ولو حمل إذنَها
+        $held = $this->privileged($this->paper('letters', (string) $this->l->id, 'مشورة.txt', self::TEXT));
+        $this->assertSame([(string) $a->id], array_map(fn (Attachment $x) => (string) $x->id, LetterReading::papers($this->owner, $this->l->fresh())));
+        $this->assertNull(LetterReading::of($this->owner, $this->l, (string) $held->id));
     }
 
     public function test_an_unreadable_file_says_so(): void

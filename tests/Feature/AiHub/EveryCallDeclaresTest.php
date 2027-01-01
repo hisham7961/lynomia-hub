@@ -37,6 +37,7 @@ use App\Support\Ai\Kpi\KpiInsights;
 use App\Support\Ai\Privacy\Classification as C;
 use App\Support\Ai\Reports\EmployeePerformance;
 use App\Support\Ai\Reports\ProjectReportDigest;
+use App\Support\Ai\Research\Law\LawDrafting;
 use App\Support\Ai\Routing\AiProfiles;
 use App\Support\Ai\Understanding\ProjectUnderstanding;
 use App\Support\Ai\Voice\VoiceQuestion;
@@ -51,6 +52,8 @@ use App\Support\Insights\Duties\DutyBook;
 use App\Support\Insights\Strategy\AnalysisDraft;
 use App\Support\Insights\Strategy\PlanAccess;
 use App\Support\Insights\Strategy\PlanDesk;
+use App\Support\Law\EntityScope;
+use App\Support\Law\Rules\RuleScope;
 use App\Support\Platform\CompanyFeatures;
 use App\Support\Platform\Settings;
 use Illuminate\Http\UploadedFile;
@@ -95,6 +98,7 @@ class EveryCallDeclaresTest extends AiGuardCase
         CustodyInsights::class => ['custody', C::CONFIDENTIAL, true],
         ContractDuties::class => ['duties', C::CONFIDENTIAL, false],
         AnalysisDraft::class => ['strategy', C::CONFIDENTIAL, false],
+        LawDrafting::class => ['rules', C::CONFIDENTIAL, false],
     ];
 
     /** يرسل صوتاً لا نصّاً، فلا مشهدَ نصٍّ له: درجتُه «مقيد» دائماً، ويُثبتها `VoiceQuestionTest` */
@@ -400,6 +404,12 @@ class EveryCallDeclaresTest extends AiGuardCase
         $this->actingAs($u);
         [$a] = AttachmentService::attach('contracts', (string) $c->id, [UploadedFile::fake()->createWithContent('العقد.txt', $text . "\nيلتزم الطرف الثاني بتقديم شهادة الصيانة قبل 15 مايو 2027.\n")]);
         ContractDuties::draft($u, $c, (string) $a->id);
+    }
+
+    private function rules(string $text): void
+    {
+        foreach ([EntityScope::FEATURE, RuleScope::FEATURE, LawDrafting::FEATURE] as $f) CompanyFeatures::set($this->owner, $f, (string) $this->co->id, true, 'تجربة');
+        LawDrafting::ask($this->owner, 'اكتب بنداً.', ['request' => $text], 500, 'clause');
     }
 
     private function strategy(string $text): void

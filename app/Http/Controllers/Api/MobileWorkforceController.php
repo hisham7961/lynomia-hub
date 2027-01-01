@@ -389,7 +389,8 @@ class MobileWorkforceController extends MobileWorkflowController
         $all = SkillBook::companies($u, $seen);
         $co = is_string($r->query('company')) && isset($all[$r->query('company')]) ? $r->query('company') : (string) array_key_first($all);
 
-        return $this->ok(['companies' => self::pairs($all), 'company' => $co === '' ? null : $co, 'skills' => $co === '' ? [] : SkillBook::of($u, $co, $seen), 'knowledge' => $co === '' ? [] : OfficeKnowledge::of($u, $co)]);
+        return $this->ok(['companies' => self::pairs($all), 'company' => $co === '' ? null : $co, 'skills' => $co === '' ? [] : SkillBook::of($u, $co, $seen), 'knowledge' => $co === '' ? [] : OfficeKnowledge::of($u, $co),
+            'web_url' => route('ai.workforce.skills', $co === '' ? [] : ['company' => $co], false), 'knowledge_web_url' => route('ai.workforce.knowledge', $co === '' ? [] : ['company' => $co], false)]);
     }
 
     /** `POST ops/workforce/runs/{run}/again` — ما توقّف يعود إلى الصفّ */

@@ -38,6 +38,7 @@ class PaperReadersTest extends TestCase
         'app/Support/Mobile/MobilePlatform.php' => [1, 'عددُ ما لم يُفحص بعد'],
         'app/Support/Platform/Approvals/ApprovalContent.php' => [1, 'أرقامُ مرفقات الطلب وبصماتُها تُجمع في بصمته، ولا يخرج منها اسم'],
         'app/Support/Platform/Approvals/ApprovalLife.php' => [1, 'أفيه مرفقٌ بعد القرار؟ نعم أو لا'],
+        'app/Support/Platform/Outward/PortalDoor.php' => [1, 'جمهورُ الوثيقة وعميلُها ليُسجَّل ظهورُها له، ولا يخرج منها اسمٌ ولا محتوى'],
         'app/Support/Security/Scanning/FileScans.php' => [3, 'فحصُ الفيروسات: أعدادٌ وبايتاتٌ لا تخرج'],
         'app/Support/Workforce/Staff.php' => [1, 'داخل `hub_scope(files)`'],
     ];

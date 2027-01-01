@@ -7,6 +7,7 @@ use App\Models\LawSourceChange;
 use App\Models\LawSourceWatch;
 use App\Support\Law\Rules\RuleDesk;
 use App\Support\Law\Rules\RuleScope;
+use App\Support\Law\Rules\RuleWords;
 use App\Support\Law\Sources\LawText;
 use App\Support\Law\Sources\SourceWatch;
 use App\Support\Platform\CompanyFeatures;
@@ -282,6 +283,7 @@ class SourceWatchTest extends TestCase
         $this->assertStringContainsString('نصٌّ تجريبيّ', $this->words($r));
         $r = $this->getJson('/api/mobile/v1/ops/law/changes')->assertOk();
         $this->assertSame([$this->text->id, 2], [$r->json('data.items.0.source_id'), $r->json('data.items.0.removed_count')]);
+        $this->assertSame([(string) $rule->id, 1, RuleWords::DISCLAIMER], [$r->json('data.items.0.rules.0.version_id'), $r->json('data.items.0.rules.0.version'), $r->json('data.disclaimer')]);
 
         $this->phone($this->person(self::READ, [$this->sister->id]))->getJson("/api/mobile/v1/ops/law/entities/{$e->id}/rules")->assertNotFound();
         $this->getJson('/api/mobile/v1/ops/law/changes')->assertForbidden();

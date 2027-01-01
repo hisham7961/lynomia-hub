@@ -57,6 +57,15 @@ final class RuleScope
         return $u === null || ! self::reads($u) ? null : LawQualified::standing()->where('country', $country)->where('user_id', $u->id)->orderBy('id')->get()->get(0);
     }
 
+    /** أله كيانٌ يقرأ حكمَ القواعد عليه؟ من شركته، أو بمنحةٍ على كيانٍ بعينه */
+    public static function judgesAny(User $u): bool
+    {
+        if (! self::isOn() || EntityScope::denied($u) !== null) return false;
+        foreach (EntityScope::query($u)->orderBy('id')->lazy(50) as $e) if (self::judges($u, $e)) return true;
+
+        return false;
+    }
+
     /** أيقرأ حكمَ القواعد على هذا الكيان؟ يُسأل بعد `EntityScope::find` */
     public static function judges(User $u, LegalEntity $e): bool
     {

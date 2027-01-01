@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Models\Flow;
 use App\Models\FlowRun;
+use App\Support\Ai\Workforce\Voices;
 use App\Support\Collaboration\Inbox;
 use App\Support\Insights\ActivityFeed;
 use App\Support\Insights\KpiCentre;
@@ -58,6 +59,8 @@ class MobileOperationsController extends MobileWorkflowController
             'books'        => MirrorScope::areaCompanies('books', $u) !== [],
             'outlook'      => \App\Support\Insights\Planning\Outlook::companies($u) !== [],
             'workforce'    => \App\Support\Ai\Workforce\Door::open($u),
+            'voices_decisions' => Voices::opens($u, 'decisions'),
+            'voices_meetings' => Voices::opens($u, 'meetings'),
         ] + MobileCommerceController::access($u) + MobileStrategyController::access($u) + MobileDutiesController::access($u) + MobileFinanceController::access($u) + MobileBriefController::access($u) + MobileConnectController::access($u) + MobileSourcesController::access($u) + MobileSectionController::access($u) + MobileLawController::access($u) + MobileDecisionsController::access($u) + MobileContractTermsController::access($u) + MobileMarketingController::access($u) + MobileGroupController::access($u);
     }
 

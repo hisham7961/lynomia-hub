@@ -87,7 +87,7 @@ final class MobileLawSpec
                 'verdicts' => $arr($obj(['rule' => $s, 'version_id' => $s, 'version' => $i, 'title' => $s, 'statement' => $s, 'answer' => $of(array_keys(RuleWords::ANSWERS)), 'answer_label' => $s, 'says' => $told, 'missing' => $told, 'unverified' => $b + ['description' => 'بُني على ما لم يُتحقَّق منه'], 'from' => $sN, 'until' => $sN,
                     'review' => $sN + ['description' => 'تحتاج نظراً، ولماذا'], 'sources' => $arr($obj(['title' => $s, 'article' => $s, 'site' => $sN]))])), 'questions' => $arr($obj(['rule' => $s, 'label' => $s])) + ['description' => 'ما ليس في الملف، ويُجاب عنه من الويب'], 'disclaimer' => $s]),
             'OpsLawChange' => $obj(['id' => $s, 'source_id' => $s, 'title' => $s, 'country' => $sN, 'site' => $sN, 'kind' => $of(array_keys(LawSourceChange::KINDS)), 'kind_label' => $s, 'seen_at' => $s, 'since' => $sN, 'added' => $lines, 'added_count' => $i, 'removed' => $lines, 'removed_count' => $i + ['description' => 'العددُ كلُّه، وقد يزيد على ما حُفظ من السطور'],
-                'rules' => $arr($obj(['version_id' => $s, 'rule' => $s, 'title' => $s, 'waits' => $b]))]),
+                'rules' => $arr($obj(['version_id' => $s, 'version' => $i, 'rule' => $s, 'title' => $s, 'waits' => $b]))]),
             'OpsLawPaper' => $obj(['id' => $s, 'name' => $s, 'module' => $s, 'record_id' => $s, 'privileged' => $b, 'with_document' => $b + ['description' => 'سريتُه من الوثيقة التي هو ملفُّها، فتُرفع عنها'], 'may' => $obj(['mark' => $b, 'lift' => $b]), 'cases' => $titled,
                 'note' => $obj(['by' => $sN, 'on' => $sN, 'why' => $sN, 'case' => $obj(['id' => $s, 'title' => $s]) + ['nullable' => true], 'same' => $arr($obj(['module' => $s, 'id' => $s, 'name' => $s])) + ['description' => 'الملفُّ نفسُه في مكانٍ آخر بلا وسم'], 'same_unseen' => $i]) + ['nullable' => true]]),
         ];
@@ -112,7 +112,7 @@ final class MobileLawSpec
                     'without' => $arr($obj(['id' => $s, 'name' => $s, 'may_start' => $b])) + ['description' => 'شركاتٌ لا كيانَ لها بعد']]), ['403', '404']),
             'mobile.ops.law.entity' => $op("ملفُّ الكيان: من هو، ومن يملكه، وما يقترب موعدُه، وما لا نعرفه عنه. لكلِّ حقيقةٍ درجتُها وتاريخُها ومصدرُها", $ref('OpsLawEntity'), ['403', '404'], ['params' => [$on]]),
             'mobile.ops.law.rules' => $op('ما تقوله القواعدُ المعتمدةُ عن الكيان: لكلِّ حكمٍ قاعدتُه ونسختُها ومصدرُها. وحيث لا قواعدَ معتمدةً يقول `unknown` ولا حكمَ', $ref('OpsLawVerdicts'), ['403', '404'], ['params' => [$on]]),
-            'mobile.ops.law.changes' => $op('نصوصٌ رسميةٌ تغيّرت ولم يُنظر فيها، الأقدمُ أولاً، والقواعدُ التي تستند إليها. لا تتغيّر قاعدةٌ بها', $obj(['waiting' => $i, 'items' => $arr($ref('OpsLawChange'))]), ['403', '404']),
+            'mobile.ops.law.changes' => $op('نصوصٌ رسميةٌ تغيّرت ولم يُنظر فيها، الأقدمُ أولاً، والقواعدُ التي تستند إليها. لا تتغيّر قاعدةٌ بها', $obj(['waiting' => $i, 'disclaimer' => $s, 'items' => $arr($ref('OpsLawChange'))]), ['403', '404']),
             'mobile.ops.law.new' => $op('نموذجُ ملفٍّ جديد، ومن بيانات الشركة إن سُمّيت', $ref('OpsLawForm'), ['403', '404'], ['params' => [$qp('company', 'معرّفُ الشركة')]]),
             'mobile.ops.law.edit' => $op('نموذجُ تعديل الهويّة. وما غاب عن الطلب يبقى كما هو', $ref('OpsLawForm'), ['403', '404']),
             'mobile.ops.law.start' => $op('بدءُ ملفِّ كيان بحقول نموذجه (Idempotency). و`company` يقترح ربطَه بها', $said, ['403', '404', '422'], $writes(['company' => $sN, 'another' => $b + ['description' => 'بعد أن يُقال إن مثلَه مكتوب']], [], ['created' => true])),
