@@ -101,6 +101,7 @@ class MarketGapsTest extends TestCase
             $this->assertStringNotContainsString('لم يعد سببُها', $text);
         }
         $this->act(['do' => 'gap', 'kind' => 'service', 'said' => 'س', 'source' => 'س', 'seen_on' => '2026-07-01'], $this->reader([$this->co->id], ['competitors' => ['v' => 1]]))->assertForbidden();
+        $this->act($this->partnerIn(), $this->reader([$this->co->id], ['competitors' => ['v' => 1]]))->assertForbidden();
         $other = $this->company('شركة باء');
         $this->feature(SectionAccess::MARKET, $other);
         $far = $this->reader([$other->id], self::marketMatrix());
@@ -166,6 +167,7 @@ class MarketGapsTest extends TestCase
         $new = fn (?User $u = null) => Places::of($u ?? $sales, (string) $this->co->id)['new'];
         $this->assertSame([['QA', 'اشترى منا منه عميلان في آخر سنة', 'أوامر البيع في أودو', '2026-06-12']], array_map(fn ($p) => [$p['country'], $p['reasons'][0]['said'], $p['reasons'][0]['source'], $p['reasons'][0]['on']], $new()));
         $this->assertSame([], $new($this->rep));     // لا يقرأ عملاءَ أودو
+        $this->assertSame([], $new($this->reader([$this->co->id], self::marketMatrix() + ['fin' => ['v' => 1]])), 'يرى المبيعات ولا يرى العملاء');
         $this->actingAs($this->rep)->get('/markets?company=' . $this->co->id)->assertOk()->assertDontSee('بلادٌ قد تُدرس');
         $no = fn (string $why) => $this->act(['do' => 'unfit', 'country_code' => 'QA', 'seen' => $new()[0]['print'] ?? str_repeat('0', 40), 'why' => $why], $sales);
         $stale = $new()[0]['print'];

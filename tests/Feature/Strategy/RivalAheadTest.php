@@ -103,7 +103,7 @@ class RivalAheadTest extends TestCase
     /** @param array<string, mixed> $x @return array<string, mixed> */
     private function in(CompetitorItem $i, array $x = []): array
     {
-        return $x + ['do' => 'answer', 'item' => $i->id, 'answer' => 'differ', 'why' => 'عملاؤنا يسألون عن الضمان', 'look_on' => '2026-08-05', 'seen' => RivalAnswers::print($this->row($i))];
+        return $x + ['do' => 'answer', 'item' => $i->id, 'answer' => 'differ', 'why' => 'عملاؤنا يسألون عن الضمان', 'look_on' => '2026-08-05', 'read' => RivalAnswers::print($this->row($i))];
     }
 
     public function test_an_answer_is_to_what_was_read_and_is_looked_at_later(): void

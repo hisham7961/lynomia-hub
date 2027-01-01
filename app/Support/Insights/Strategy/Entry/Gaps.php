@@ -42,7 +42,8 @@ final class Gaps
     {
         if (! self::areReady()) return ['found' => [], 'kept' => [], 'past' => []];
         $q = MarketGap::query()->where('market_id', $m->id);
-        $all = $q->orderByDesc('seen_on')->orderByDesc('created_at')->orderBy('id')->get();
+        $q->orderByDesc('seen_on')->orderByDesc('created_at')->orderBy('id');
+        $all = $q->get();
         $found = self::found($u, $m);
         $out = ['found' => array_values(array_diff_key($found, $all->whereNotNull('found_key')->keyBy('found_key')->all())), 'kept' => [], 'past' => []];
         $people = User::withTrashed()->whereIn('id', $all->flatMap(fn (MarketGap $g) => [$g->made_by, $g->closed_by])->filter()->unique()->all())->pluck('name', 'id')->all();

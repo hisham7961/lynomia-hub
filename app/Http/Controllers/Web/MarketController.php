@@ -34,7 +34,7 @@ class MarketController extends StrategySectionController
             'item' => $item,
             'item_with_price' => $item + $price('required_with:amount'),
             'link' => ['ours' => ['required', 'string', 'max:60'], 'our_qty' => ['nullable', 'string', StrategyController::NUMBER, 'gt:0'], 'their_qty' => ['nullable', 'string', StrategyController::NUMBER, 'gt:0'], 'unit' => ['nullable', 'string', 'max:30'], 'link_note' => ['nullable', 'string', 'max:300'], 'seen' => ['required', 'string', 'size:40']],
-            'answer' => ['answer' => ['required', Rule::in(array_keys(RivalAnswers::ALL))], 'why' => ['required', 'string', 'max:500'], 'look_on' => ['required', 'date_format:Y-m-d', 'after:today', 'before:' . today()->addYear()->toDateString()], 'seen' => ['required', 'string', 'size:40']],
+            'answer' => ['answer' => ['required', Rule::in(array_keys(RivalAnswers::ALL))], 'why' => ['required', 'string', 'max:500'], 'look_on' => ['required', 'date_format:Y-m-d', 'after:today', 'before:' . today()->addYear()->toDateString()], 'read' => ['required', 'string', 'size:40']],
             default => throw new \InvalidArgumentException($of),
         };
     }

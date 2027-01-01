@@ -38,6 +38,7 @@ final class NameBook
         'assets' => ['vendor' => 'N'],
         'asset_maintenance' => ['vendor' => 'N'],
         'legal_cases' => ['opponent' => 'N'],
+        'market_partners' => ['name' => 'N'],
         'fabric_supplies' => ['supplier_name' => 'N'],   // كما كتبه نظامُ المشتريات
     ];
 

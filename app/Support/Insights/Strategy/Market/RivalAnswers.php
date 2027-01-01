@@ -77,8 +77,9 @@ final class RivalAnswers
     {
         $by = array_column($rows, null, 'id');
         if ($by === [] || ! self::areReady() || ! RivalBook::seesPrices($u)) return [];
-        $q = RivalAnswer::query()->whereIn('item_id', array_keys($by));
-        $all = $q->orderByDesc('created_at')->orderByDesc('id')->get();
+        $q = RivalAnswer::query();
+        $q->whereIn('item_id', array_keys($by))->orderByDesc('created_at')->orderByDesc('id');
+        $all = $q->get();
         $people = User::withTrashed()->whereIn('id', $all->flatMap(fn (RivalAnswer $a) => [$a->chosen_by, $a->closed_by])->filter()->unique()->all())->pluck('name', 'id')->all();
         $out = [];
         foreach ($all as $a) $out[$a->item_id][] = self::row($a, $by[$a->item_id], $people);
@@ -86,7 +87,7 @@ final class RivalAnswers
         return $out;
     }
 
-    /** @param array{answer: string, why: string, look_on: string, seen: string} $in */
+    /** @param array{answer: string, why: string, look_on: string, read: string} $in */
     public static function choose(User $u, CompetitorItem $i, array $in): RivalAnswer
     {
         self::demand($u, $i);
@@ -95,7 +96,7 @@ final class RivalAnswers
             $i = self::held($i->id);
             self::refuse(RivalAnswer::query()->where('item_id', $i->id)->whereIn('state', RivalAnswer::OPEN)->exists(), 'لهذا الصنف ردٌّ قائم. أغلقه ثم اختر غيرَه.', 'answer');
             $row = RivalBook::items($u, $i->company_id, $i->competitor_id, $i->id)['rows'][0] ?? abort(404);
-            self::refuse(! hash_equals(self::print($row), $in['seen']), 'تغيّر السعرُ أو ما يُتوقَّع منه بعد أن فتحت الصفحة. اقرأه ثم اختر.', 'answer');
+            self::refuse(! hash_equals(self::print($row), $in['read']), 'تغيّر السعرُ أو ما يُتوقَّع منه بعد أن فتحت الصفحة. اقرأه ثم اختر.', 'answer');
             self::refuse(! in_array($in['answer'], self::open($row), true), 'لا توقعَ لهذا السعر ولا تحرّكَ قريباً يُردّ عليه بهذا.', 'answer');
             $a = RivalAnswer::query()->create(['company_id' => $i->company_id, 'item_id' => $i->id, 'answer' => $in['answer'], 'why' => $in['why'], 'look_on' => $in['look_on'], 'chosen_by' => $u->id,
                 'stood' => ['price' => $row['price']['money']->toString(), 'currency' => $row['price']['money']->currency, 'kind' => $row['price']['kind'], 'seen_on' => $row['price']['seen_on'], 'said' => $row['ahead']['said'] ?? null, 'basis' => $row['ahead']['basis'] ?? null,
@@ -195,7 +196,10 @@ final class RivalAnswers
 
     private static function held(string $id): CompetitorItem
     {
-        return CompetitorItem::query()->whereKey($id)->lockForUpdate()->firstOrFail();
+        $q = CompetitorItem::query()->whereKey($id);
+        $q->lockForUpdate();
+
+        return $q->firstOrFail();
     }
 
     private static function log(RivalAnswer $a, CompetitorItem $i, string $what): void

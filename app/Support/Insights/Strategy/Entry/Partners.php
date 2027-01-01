@@ -46,7 +46,9 @@ final class Partners
     public static function of(Market $m): array
     {
         if (! self::areReady()) return [];
-        $all = MarketPartner::query()->where('market_id', $m->id)->orderByRaw("case state when 'agreed' then 0 when 'found' then 1 else 2 end")->orderBy('name')->orderBy('id')->get();
+        $q = MarketPartner::query()->where('market_id', $m->id);
+        $q->orderByRaw("case state when 'agreed' then 0 when 'found' then 1 else 2 end")->orderBy('name')->orderBy('id');
+        $all = $q->get();
         $people = User::withTrashed()->whereIn('id', $all->map(fn (MarketPartner $p) => $p->changed_by ?? $p->made_by)->unique()->all())->pluck('name', 'id')->all();
         $out = [];
         foreach ($all as $p) {
@@ -77,7 +79,9 @@ final class Partners
     public static function change(User $u, Market $m, string $id, array $in, int $on): void
     {
         self::locked($u, $m, function (Market $m) use ($u, $id, $in, $on) {
-            $p = MarketPartner::query()->where('market_id', $m->id)->whereKey($id)->lockForUpdate()->first() ?? abort(404);
+            $q = MarketPartner::query()->where('market_id', $m->id)->whereKey($id);
+            $q->orderBy('id')->lockForUpdate();
+            $p = $q->first() ?? abort(404);
             self::refuse($p->version !== $on, 'غيّر غيرُك ما عنه بعد أن فتحت الصفحة. اقرأه ثم اكتب.', 'state');
             $checks = self::checks((array) ($in['checks'] ?? []));
             $state = (string) $in['state'];

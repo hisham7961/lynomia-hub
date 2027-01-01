@@ -100,7 +100,9 @@ final class CapitalTies
     /** صلاتُ ما كُتب بدلَه تنتقل إليه، ولا يُقال لمن كتبه عمّا لا يراه منها */
     public static function move(string $from, string $to, User $u): void
     {
-        foreach (CapitalTie::query()->whereNull('ended_at')->where(fn ($q) => $q->where('first_id', $from)->orWhere('second_id', $from))->orderBy('id')->get() as $t) {
+        $q = CapitalTie::query()->where(fn ($q) => $q->where('first_id', $from)->orWhere('second_id', $from));
+        $q->whereNull('ended_at')->orderBy('id');
+        foreach ($q->get() as $t) {
             $new = $t->replicate();
             $t->update(['ended_by' => $u->id, 'ended_at' => now()]);
             $new->fill($t->first_id === $from ? ['first_id' => $to] : ['second_id' => $to])->save();

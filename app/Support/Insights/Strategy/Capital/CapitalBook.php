@@ -22,7 +22,9 @@ final class CapitalBook
     {
         $on = SectionAccess::companyIds(SectionAccess::GROUP, $u);
         $money = PlanAccess::seesMoney($u);
-        $all = new Collection(CapitalOption::query()->whereIn('company_id', $on)->orderByDesc('created_at')->orderBy('id')->limit(300)->get()->all());
+        $q = CapitalOption::query();
+        $q->whereIn('company_id', $on)->orderByDesc('created_at')->orderBy('id')->limit(300);
+        $all = new Collection($q->get()->all());
         $open = $all->filter(fn (CapitalOption $o) => $o->state === CapitalOption::OPEN)->values();
         $currency = CurrencyCode::iso($currency) ?? CurrencyCode::iso((string) $open->countBy('currency')->sortKeys()->sortDesc()->keys()->first()) ?? 'KWD';
         $has = $money && $available !== '' ? Entries::amount($available, CurrencyCode::decimals($currency), 'available') : null;
