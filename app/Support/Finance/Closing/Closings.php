@@ -9,6 +9,7 @@ use App\Support\Platform\Approvals\ApprovalWords;
 use App\Support\Platform\CompanyFeatures;
 use App\Support\Platform\SchemaCache;
 use App\Support\Platform\TwoPeople;
+use App\Support\Sources\MirrorScope;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 
@@ -84,7 +85,8 @@ final class Closings
         $rows = DB::table(PeriodLock::TABLE)->where('company_id', $companyId)->orderByDesc('asked_at')->orderByDesc('id')->limit(60)->get();
         $who = User::withTrashed()->whereIn('id', $rows->flatMap(fn ($r) => [$r->asked_by, $r->decided_by, $r->reopened_by])->filter()->unique()->all())->pluck('name', 'id');
         $kept = ClosingBalances::of($companyId, $rows->whereNotNull('decided_at')->pluck('id')->map('strval')->values()->all());
-        $say = fn (object $r) => ['version' => isset($kept[$r->id]) ? (int) $kept[$r->id]->number : null, 'id' => (string) $r->id, 'through' => substr((string) $r->through, 0, 10), 'state' => (string) $r->state, 'label' => self::STATES[$r->state] ?? (string) $r->state, 'note' => $r->note,
+        $reads = MirrorScope::deniedArea('books', $u) === null;
+        $say = fn (object $r) => ['version' => isset($kept[$r->id]) ? (int) $kept[$r->id]->number : null, 'balanced' => $reads && isset($kept[$r->id]) ? ClosingBalances::balanced($kept[$r->id]) : null, 'id' => (string) $r->id, 'through' => substr((string) $r->through, 0, 10), 'state' => (string) $r->state, 'label' => self::STATES[$r->state] ?? (string) $r->state, 'note' => $r->note,
             'asked_by' => (string) ($who[$r->asked_by] ?? 'حسابٌ حُذف'), 'asked_at' => (string) $r->asked_at, 'decided_by' => $r->decided_by === null ? null : (string) ($who[$r->decided_by] ?? 'حسابٌ حُذف'), 'decided_at' => $r->decided_at,
             'decision_reason' => $r->decision_reason, 'reopened_by' => $r->reopened_by === null ? null : (string) ($who[$r->reopened_by] ?? 'حسابٌ حُذف'), 'reopened_at' => $r->reopened_at, 'reopen_reason' => $r->reopen_reason];
         $open = $rows->firstWhere('state', 'asked');

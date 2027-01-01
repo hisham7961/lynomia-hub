@@ -31,6 +31,8 @@ final class LedgerEvidence
         [$account, $section] = [$open['account'] ?? null, $open['section'] ?? null];
         if (($account === null) === ($section === null)) throw new \InvalidArgumentException('حدّد حساباً أو قسماً');
         if ($account !== null && preg_match('/^([0-9a-f-]{36}):(\d{1,18})$/', $account, $m) !== 1) throw new \InvalidArgumentException('حسابٌ غيرُ معروف');
+        // حسابٌ في شركةِ مصدرٍ ليست ضمن ما يراه أو لم تعد مربوطة: لا سطورَ له هنا، وليس صفراً
+        if ($account !== null && ! $b->sources->contains('id', $m[1])) return null;
         $tax = $section !== null && str_starts_with($section, Tax\RecordedTax::OPEN);
         if ($tax) {
             Tax\RecordedTax::opened($b, (string) $section);
@@ -46,13 +48,15 @@ final class LedgerEvidence
         if (! $tax && ! $b->cash && ! self::besideCash($b, $account, $section, $open)) $w = $b->withCash($w);
         // سطورٌ فيها ضريبةٌ محجوبة، أو من نوعٍ جُمع لأجلها
         if ($w->stop === null && ! $tax && ! str_starts_with((string) $section, 'role:') && Tax\HiddenTax::closes($b, $account, $section === null ? null : ($section === AccountKinds::UNPLACED ? [''] : self::kinds($section)))) $w = Tax\HiddenTax::stopped($w);
+        if ($w->stop === null && ($gone = self::gone($b, $account, (string) $section, $open, $w->day())) !== null) $w = new Window($gone[0], $gone[1], $w->range, $w->before, null, [], $w->through, $w->whole, $w->held);
         $out = ['state' => $w->stop ?? 'ok', 'reason' => $w->stop === null ? null : Unavailable::text($w->stop, $w->detail), 'notes' => $w->notes, 'complete_through' => $w->through,
             'label' => self::label($b, $account, $section), 'debit' => null, 'credit' => null, 'total' => null, 'rows' => new LengthAwarePaginator([], 0, $per, $page)];
         if ($w->stop !== null) return $out;
         $open['to'] = $w->day();   // يومٌ لم يصله الاستيرادُ كاملاً خارجَ المجموع هنا كما هو خارجَه في القائمة
 
+        if (str_starts_with((string) $section, 'role:') && Choices\AccountRoles::shown($b, substr((string) $section, 5))['some']) $out['notes'][] = 'ومنها حسابٌ لا يُفصل لك لأن في نوعه ضريبةً محجوبة، فالمجموعُ ينقصه.';
         $all = null;
-        $n = 0;
+        $n = $moved = 0;
         $debit = $credit = BigDecimal::zero();
         foreach ($b->sources as $s) {
             $q = Ledger::posted($s)->when($open['from'] ?? null, fn ($q, $d) => $q->where('l.entry_day', '>=', $d))->where('l.entry_day', '<', Ledger::after($open['to']));
@@ -64,7 +68,10 @@ final class LedgerEvidence
             } else {
                 self::section($b, $s, $q, (string) $section);
                 // وما فُصل في حركة النقد بدوره لا يُعدّ مع نوعه
-                if ((string) ($open['cash'] ?? '') === '1' && ! str_starts_with((string) $section, 'role:') && ($apart = self::withRole($b, $s)) !== []) $q->where(fn ($w) => $w->whereNull('l.account_odoo_id')->orWhereNotIn('l.account_odoo_id', $apart));
+                if ((string) ($open['cash'] ?? '') === '1' && ! str_starts_with((string) $section, 'role:') && ($apart = array_values(array_intersect(self::withRole($b, $s), $b->ledger->idsOf($s, $section === AccountKinds::UNPLACED ? [] : self::kinds((string) $section))))) !== []) {
+                    $moved += count($apart);
+                    $q->where(fn ($w) => $w->whereNull('l.account_odoo_id')->orWhereNotIn('l.account_odoo_id', $apart));
+                }
             }
             if ((string) ($open['cash'] ?? '') === '1') self::againstCash($b, $s, $q, $open['from'] ?? null, $open['to']);
 
@@ -75,6 +82,9 @@ final class LedgerEvidence
             $q->select(['l.odoo_company_id as source', 'l.odoo_id as line', 'l.move_name as move', 'l.move_type as type', 'l.entry_day as day', 'l.account_odoo_id as account', 'l.partner_odoo_id as partner', 'l.debit', 'l.credit']);
             $all = $all === null ? $q : $all->unionAll($q);
         }
+        // رابطٌ من قبل الاعتماد: ما كان هنا صار كلُّه أو بعضُه في سطر دوره
+        if ($moved > 0 && $n === 0) return ['state' => Unavailable::LINK_STALE, 'reason' => Unavailable::text(Unavailable::LINK_STALE, 'حساباتُ هذا النوع اعتُمد دورُها، فحركتُها في سطر دورها من «حركة النقد»')] + $out;
+        if ($moved > 0) $out['notes'][] = 'حساباتٌ من هذا النوع اعتُمد دورُها ليست هنا: حركتُها في سطر دورها من «حركة النقد».';
         $rows = $all === null ? collect() : DB::query()->fromSub($all, 'u')->orderByDesc('day')->orderByDesc('line')->orderBy('source')->forPage($page, $per)->get();
         $kind = fn (object $r) => $b->ledger->account((string) $r->source, $r->account === null ? null : (int) $r->account)['kind'];
         // اسمُ الطرف على سطر راتبٍ اسمُ موظّف: فمن حُجبت عنه الرواتبُ يرى الاسمَ على سطور الذمم وحدها
@@ -89,6 +99,27 @@ final class LedgerEvidence
                 return ['name' => (string) ($r->move ?: '—'), 'type' => (string) $r->type, 'day' => substr((string) $r->day, 0, 10), 'account' => trim(($a['code'] ?? '') . ' ' . $a['name']),
                     'debit' => $b->text(Ledger::decimal((string) $r->debit)), 'credit' => $b->text(Ledger::decimal((string) $r->credit)), 'party' => $may($r) ? $names["{$r->source}:{$r->partner}"] ?? null : null];
             })->all(), $n, $per, $page)] + $out;
+    }
+
+    /**
+     * ما كان وراء الرابط ولم يعد يُعرف هكذا: دورٌ أو مجموعةُ ضريبةٍ أو حسابٌ ليس عندنا. فمجموعُه مجهولٌ لا صفر.
+     *
+     * @param  array<string, mixed>  $open
+     * @return array{0: string, 1: ?string}|null
+     */
+    private static function gone(Books $b, ?string $account, string $section, array $open, string $to): ?array
+    {
+        if (str_starts_with($section, 'role:')) {
+            $x = Choices\AccountRoles::shown($b, substr($section, 5));
+
+            return $x['code'] === null ? null : [$x['code'], $x['why']];
+        }
+        if (str_starts_with($section, Tax\RecordedTax::OPEN)) return Tax\RecordedTax::gone($b, $section, (string) $open['from'], $to);
+        if ($account === null || isset($b->ledger->everyAccount()[$account])) return null;
+        [$source, $id] = explode(':', $account, 2);
+        $s = $b->sources->firstWhere('id', $source);
+
+        return (int) $id === 0 || ($s !== null && Ledger::posted($s)->where('l.account_odoo_id', (int) $id)->exists()) ? null : [Unavailable::LINK_STALE, 'هذا الحسابُ ليس في الدليل المستورد ولا سطرَ له'];
     }
 
     private static function section(Books $b, OdooCompany $s, Builder $q, string $section): void

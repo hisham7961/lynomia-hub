@@ -23,6 +23,8 @@ return new class extends Migration
                 $t->unsignedInteger('accounts')->nullable();      // null = لم تُحفظ، والسببُ بجانبها
                 $t->string('reason', 300)->nullable();
                 $t->string('note', 500)->nullable();
+                $t->decimal('off_by', 24, 6)->nullable();         // مجموعُ الأرصدة: غيرُ الصفر دفاترُ لا تتوازن
+                $t->text('sources')->nullable();                  // «الاتصال:رقمُ الشركة في أودو» لكلِّ ما قيس، ولو بلا رصيد
                 $t->char('digest', 64)->nullable();               // بصمةُ السطور: تُعرف بها إن مُسّت
                 $t->string('source_through', 40)->nullable();
                 $t->dateTime('taken_at');

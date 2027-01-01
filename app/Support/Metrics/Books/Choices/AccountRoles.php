@@ -5,6 +5,7 @@ namespace App\Support\Metrics\Books\Choices;
 use App\Support\Metrics\Books\AccountKinds;
 use App\Support\Metrics\Books\Books;
 use App\Support\Metrics\Books\Tax\HiddenTax;
+use App\Support\Metrics\Unavailable;
 
 /**
  * **حساباتُ المالك والقروض** — نوعُ الحساب في أودو لا يقول إن «التزاماً متداولاً» قرضٌ أو جاري شريك، فتدخل حركتُه التشغيلَ في
@@ -63,6 +64,25 @@ final class AccountRoles implements Subject
     public static function cashFlow(string $role): array
     {
         return [self::ROLES[$role][2], self::ROLES[$role][0]];
+    }
+
+    /**
+     * أتُعرض لهذا القارئ حساباتُ هذا الدور؟ رابطٌ أرسله غيرُه، أو فُتح بعد أن أُوقفت القدرةُ أو سقط الاعتماد، لا يُجاب بصفر.
+     *
+     * @return array{code: ?string, why: ?string, some: bool} `some` = منها ما حُجب عنه
+     */
+    public static function shown(Books $b, string $role): array
+    {
+        $is = fn (string $x) => $x === $role;
+        $sure = array_filter(array_map(fn (object $r) => (string) $r->choice, Confirmed::of($b, self::class)), $is);
+        $mine = array_filter(self::of($b), $is);
+
+        return ['some' => count($mine) < count($sure)] + match (true) {
+            ! Confirmed::on(self::class, $b->companyId) => ['code' => Unavailable::LINK_STALE, 'why' => 'أُوقف فصلُ حسابات المالك والقروض لهذه الشركة'],
+            $sure === [] => ['code' => Unavailable::LINK_STALE, 'why' => 'لا حسابَ معتمداً له هذا الدورُ اليوم: استُبدل، أو تبدّل نوعُه في أودو'],
+            $mine === [] => ['code' => Unavailable::TAX_HIDDEN, 'why' => null],
+            default => ['code' => null, 'why' => null],
+        };
     }
 
     /**

@@ -71,7 +71,7 @@ class BooksAccessTest extends BooksCase
         $this->assertSame(['700.250', []], array_values(array_intersect_key(Aging::summary($b, 'receivable', '2026-05-31'), ['total' => 1, 'gaps' => 1])));
         // مفتاحُ حساب الشركة الأخرى لا يفتح شيئاً هنا
         $p = LedgerEvidence::page($b, ['account' => $twin->id . ':40', 'to' => '2026-05-31']);
-        $this->assertSame([0, '0.000'], [$p['rows']->total(), $p['total']]);
+        $this->assertNull($p, 'ولا يُقال له صفر: لا يُفتح أصلاً');
         $this->assertStringNotContainsString('غيرُنا', json_encode($p, JSON_UNESCAPED_UNICODE));
         $this->assertSame(0, Aging::documents($b, 'receivable', '2026-05-31', $twin->id . ':7')->total());
     }

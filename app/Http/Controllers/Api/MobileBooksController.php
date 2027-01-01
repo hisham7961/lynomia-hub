@@ -48,7 +48,7 @@ class MobileBooksController extends MobileWorkflowController
             $side = $w('side') ?: 'receivable';
             $party = $w('party') ?: null;
             $bucket = $w('bucket') ?: null;
-            if (! isset(Aging::SIDES[$side]) || ($bucket !== null && ! isset(Aging::BUCKETS[$bucket])) || ($party !== null && (! $b->names || preg_match('/^[0-9a-f-]{36}:\d{1,18}$/', $party) !== 1))) return null;
+            if (! isset(Aging::SIDES[$side]) || ($bucket !== null && ! isset(Aging::BUCKETS[$bucket])) || ($party !== null && (! $b->names || preg_match('/^[0-9a-f-]{36}:\d{1,18}$/', $party) !== 1 || ! $b->sources->contains('id', explode(':', $party)[0])))) return null;
             $day = BooksScreen::day($r->query(), $p['range']);
             $by = $party !== null || $bucket !== null || ! $b->names || $w('by') === 'documents' ? 'documents' : 'parties';
             $rows = $by === 'parties' ? Aging::parties($b, $side, $day, self::page($r)) : Aging::documents($b, $side, $day, $party, $bucket, self::page($r));

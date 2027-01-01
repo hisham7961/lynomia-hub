@@ -172,6 +172,24 @@ final class RecordedTax
         $q->where(fn ($w) => $w->whereIn('l.tax_group_odoo_id', $of->filter(fn ($g) => $g !== null)->values()->all())->when($of->contains(null), fn ($n) => $n->orWhereNull('l.tax_group_odoo_id')));
     }
 
+    /**
+     * أوراء هذا الرابط ضريبةٌ تُعرف؟ قبل أن تُقرأ حقولُها، وبعد أن يتبدّل اسمُ المجموعة في أودو، مجموعُ سطوره مجهولٌ لا صفر.
+     *
+     * @return array{0: string, 1: string}|null
+     */
+    public static function gone(Books $b, string $section, string $from, string $to): ?array
+    {
+        if (! self::named($b)) return [Unavailable::NEVER_SYNCED, 'لم يُعَد استيرادُ الدفتر بأسماء الضرائب بعد'];
+        if (self::opened($b, $section)[1] === null) return null;
+        foreach ($b->ledger->sources as $s) {
+            $q = self::taxed($s)->where('l.entry_day', '>=', $from)->where('l.entry_day', '<', Ledger::after($to));
+            self::narrow($b, $s, $q, $section, $from, $to);
+            if ($q->exists()) return null;
+        }
+
+        return [Unavailable::LINK_STALE, 'لا مجموعةَ ضرائبَ بهذا الاسم في هذه الفترة اليوم'];
+    }
+
     /** @return array{0: string, 1: ?string} الجانبُ وعلامةُ المجموعة @throws \InvalidArgumentException */
     public static function opened(Books $b, string $section): array
     {

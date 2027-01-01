@@ -81,7 +81,7 @@ class CompanyBooksController extends Controller
         $day = BooksScreen::day($r->query(), $p['range']);
         $party = SalesScreen::word($r->query(), 'party') ?: null;
         $bucket = SalesScreen::word($r->query(), 'bucket') ?: null;
-        abort_if($party !== null && (! $p['books']->names || preg_match('/^[0-9a-f-]{36}:\d{1,18}$/', $party) !== 1), 404);
+        abort_if($party !== null && (! $p['books']->names || preg_match('/^[0-9a-f-]{36}:\d{1,18}$/', $party) !== 1 || ! $p['books']->sources->contains('id', explode(':', $party)[0])), 404);
         abort_if($bucket !== null && ! isset(Aging::BUCKETS[$bucket]), 404);
         // بالأطراف لمن يرى الأسماء، وبالمستندات لغيره ولمن فتح طرفاً أو شريحة
         $by = $party !== null || $bucket !== null || ! $p['books']->names || SalesScreen::word($r->query(), 'by') === 'documents' ? 'documents' : 'parties';

@@ -28,6 +28,7 @@ final class ChoiceDesk
     public const AUDIT_REFUSED = 'رفض تصنيف في الدفاتر';
     public const AUDIT_WITHDRAWN = 'سحب تصنيف في الدفاتر';
     public const NOTE_MAX = 300;
+    private const MOVED = 'تبدّل في أودو منذ اقتُرح. يُسحب أو يُرفض ثم يُقترح من جديد';
 
     /** @var array<string, class-string<Subject>> */
     public const SUBJECTS = ['tax' => TaxKinds::class, 'role' => AccountRoles::class];
@@ -81,8 +82,8 @@ final class ChoiceDesk
             $asked = self::first($rows, 'asked');
             $was = self::first($rows, 'confirmed');
             $sure = $inForce[$key] ?? null;
-            $why = $asked === null ? null : self::whyNot($u, $asked);
-            $out['rows'][] = ['key' => $key, 'code' => $x->code ?? null, 'name' => (string) $x->name, 'facts' => $of === 'tax' ? self::taxSaid($x) : \App\Support\Metrics\Books\AccountKinds::label($x->kind), 'allowed' => $may,
+            $why = $asked === null ? null : self::whyNot($u, $asked) ?? (self::moved($subject, $x, $asked) ? self::MOVED : null);
+            $out['rows'][] = ['key' => $key, 'code' => $x->code ?? null, 'name' => (string) $x->name, 'facts' => self::said($subject, $x), 'allowed' => $may,
                 'choice' => $sure === null || $sure->choice === Confirmed::NONE ? null : (string) $sure->choice, 'choice_label' => $sure === null ? null : self::name($subject, (string) $sure->choice), 'confirmed' => $sure === null ? null : self::told($sure, $who),
                 // اعتُمد ثم تبدّل ما يقوله أودو فيه: لا يسري حتى يُقال من جديد
                 'lapsed' => $sure === null && $was !== null && $was->choice !== Confirmed::NONE ? self::name($subject, (string) $was->choice) : null,
@@ -151,7 +152,7 @@ final class ChoiceDesk
             if (DB::table(Confirmed::TABLE)->where($at)->where('state', 'asked')->exists()) return $no('open', 'فيه اقتراحٌ ينتظر شخصاً ثانياً. يُعتمد أو يُرفض أو يسحبه صاحبُه أوّلاً');
             $was = DB::table(Confirmed::TABLE)->where($at)->where('state', 'confirmed')->orderByDesc('decided_at')->orderByDesc('id')->first();
             if (($was->choice ?? Confirmed::NONE) === $choice && ($was === null || $was->facts === $subject::facts($x))) return $no('same', $was === null ? 'لا تصنيفَ له ليُزال' : 'هذا هو المعتمدُ الآن');
-            DB::table(Confirmed::TABLE)->insert($at + ['id' => (string) Str::uuid(), 'choice' => $choice, 'facts' => $subject::facts($x), 'note' => $text, 'state' => 'asked', 'asked_by' => $u->id, 'asked_at' => now(), 'created_at' => now(), 'updated_at' => now()]);
+            DB::table(Confirmed::TABLE)->insert($at + ['id' => (string) Str::uuid(), 'choice' => $choice, 'facts' => $subject::facts($x), 'shown' => self::shown($subject, $x), 'note' => $text, 'state' => 'asked', 'asked_by' => $u->id, 'asked_at' => now(), 'created_at' => now(), 'updated_at' => now()]);
             self::write(self::AUDIT_ASKED, $at['company_id'], $x, $subject, $was->choice ?? Confirmed::NONE, $choice);
             foreach (hub_approvers() as $id) {
                 $a = (string) $id === (string) $u->id ? null : User::with('role')->find($id);
@@ -185,7 +186,7 @@ final class ChoiceDesk
             $was = DB::table(Confirmed::TABLE)->where($at)->where('state', 'confirmed')->orderByDesc('decided_at')->orderByDesc('id')->first();
             if ($do === 'confirm') {
                 if (($why = self::whyNot($u, $r)) !== null) return $no('second', $why);
-                if ($subject::facts($x) !== (string) $r->facts) return $no('moved', 'تبدّل في أودو منذ اقتُرح. يُسحب أو يُرفض ثم يُقترح من جديد');
+                if (self::moved($subject, $x, $r)) return $no('moved', self::MOVED);
                 DB::table(Confirmed::TABLE)->where($at)->where('state', 'confirmed')->update(['state' => 'replaced', 'updated_at' => now()]);
             }
             [$state, $action] = ['confirm' => ['confirmed', self::AUDIT_CONFIRMED], 'refuse' => ['refused', self::AUDIT_REFUSED], 'withdraw' => ['withdrawn', self::AUDIT_WITHDRAWN]][$do];
@@ -195,6 +196,24 @@ final class ChoiceDesk
 
             return ['ok' => true, 'code' => $state, 'why' => null];
         }, 3);
+    }
+
+    /** ما يظهر في صفِّه غيرَ اسمه @param class-string<Subject> $subject */
+    private static function said(string $subject, object $x): string
+    {
+        return $subject === TaxKinds::class ? self::taxSaid($x) : \App\Support\Metrics\Books\AccountKinds::label($x->kind);
+    }
+
+    /** ما رآه من اقترح: الرمزُ والاسمُ وما يقوله أودو فيه @param class-string<Subject> $subject */
+    private static function shown(string $subject, object $x): string
+    {
+        return mb_substr(implode(' | ', [(string) ($x->code ?? ''), (string) $x->name, self::said($subject, $x)]), 0, 500);
+    }
+
+    /** أتبدّل منذ اقتُرح؟ رقمُه في أودو هو هو، وقد صار شيئاً آخر @param class-string<Subject> $subject */
+    private static function moved(string $subject, object $x, object $r): bool
+    {
+        return $subject::facts($x) !== (string) $r->facts || self::shown($subject, $x) !== (string) $r->shown;
     }
 
     /** ما يمنعه من الاعتماد، والمالكُ غيرُ مستثنى: قولان من شخصين */

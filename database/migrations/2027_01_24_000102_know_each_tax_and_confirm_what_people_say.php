@@ -2,6 +2,7 @@
 
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 /**
@@ -36,7 +37,13 @@ return new class extends Migration
                 $t->index('odoo_company_id');
             });
         }
-        if (! Schema::hasColumn('odoo_ledger_lines', 'tax_base')) Schema::table('odoo_ledger_lines', fn (Blueprint $t) => $t->decimal('tax_base', 24, 6)->nullable());
+        if (! Schema::hasColumn('odoo_ledger_lines', 'tax_base')) {
+            // كما في ٠٠٠١٠١: عمودٌ فارغٌ لا يُقال إنه قُرئ
+            foreach (['transform_version', 'complete_version'] as $c) {
+                if (Schema::hasColumn('odoo_sync_cursors', $c)) DB::table('odoo_sync_cursors')->where(fn ($q) => $q->where('entity', 'ledger')->orWhere('entity', 'like', 'ledger@%'))->where($c, '>=', 3)->update([$c => 2]);
+            }
+            Schema::table('odoo_ledger_lines', fn (Blueprint $t) => $t->decimal('tax_base', 24, 6)->nullable());
+        }
         if (! Schema::hasColumn('odoo_ledger_lines', 'tax_share_odoo_id')) Schema::table('odoo_ledger_lines', fn (Blueprint $t) => $t->unsignedBigInteger('tax_share_odoo_id')->nullable());
         if (Schema::hasTable('books_confirmed_choices')) return;
         Schema::create('books_confirmed_choices', function (Blueprint $t) {
@@ -47,6 +54,7 @@ return new class extends Migration
             $t->unsignedBigInteger('subject_odoo_id');
             $t->string('choice', 40);                        // none = لا شيءَ ممّا في القائمة
             $t->string('facts', 80);                         // ما كان يقوله أودو فيه حين اختير: إن تبدّل سقط الاختيار
+            $t->string('shown', 500);                        // اسمُه ورمزُه وما قيل عنه حين اقتُرح: إن تبدّل قبل الاعتماد سُئل من جديد
             $t->string('note', 300)->nullable();
             $t->string('state', 12);                         // asked|confirmed|refused|withdrawn|replaced
             $t->uuid('asked_by')->nullable();

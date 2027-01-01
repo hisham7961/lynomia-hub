@@ -27,6 +27,8 @@ final class Unavailable
     public const TAX_HIDDEN = 'tax_hidden';
     public const CUSTOMERS_HIDDEN = 'customers_hidden';
     public const NO_SUPPLY = 'no_supply';
+    /** رابطُ سطورٍ كُتب حين كان الرقمُ يُفصل هكذا، ولم يعد */
+    public const LINK_STALE = 'link_stale';
     // أسبابُ حجب النسبة وحدها (الرقمان معلومان)
     public const NO_ACTIVITY = 'no_activity';
     public const NEW_ACTIVITY = 'new_activity';
@@ -50,6 +52,7 @@ final class Unavailable
         self::TAX_HIDDEN => 'محجوب: الضريبةُ لا تظهر لحسابك، ولا ما تُستخرج منه',
         self::CUSTOMERS_HIDDEN => 'أسماءُ العملاء محجوبةٌ عن حسابك، فلا تفصيلَ بها',
         self::NO_SUPPLY => 'لا مخزونَ مستورداً ومفعَّلاً لهذه الشركة ضمن ما تراه',
+        self::LINK_STALE => 'ما وراء هذا الرابط لا يُعرض الآن، فالرقمُ مجهولٌ لا صفر',
         self::NO_ACTIVITY => 'لا مبيعاتَ في الفترتين',
         self::NEW_ACTIVITY => 'لا مبيعاتَ في الفترة السابقة، فلا نسبة',
         self::NEGATIVE_BASE => 'رقمُ الفترة السابقة سالب، فالنسبةُ منه تضلّل',

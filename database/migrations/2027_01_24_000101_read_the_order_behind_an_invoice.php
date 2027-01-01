@@ -2,6 +2,7 @@
 
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 /**
@@ -14,6 +15,8 @@ return new class extends Migration
 {
     public function up(): void
     {
+        $this->unread('invoice_lines', 'odoo_invoice_lines', 'sale_line_odoo_ids', 2);
+        $this->unread('ledger', 'odoo_ledger_lines', 'purchase_line_odoo_id', 3);
         // null = لم يقله أودو، و'' = قال إنه بلا أمر، وإلا فأرقامٌ بفواصل
         $this->add('odoo_invoice_lines', 'sale_line_odoo_ids', fn (Blueprint $t) => $t->text('sale_line_odoo_ids')->nullable());
         // الرقمُ وحدَه حين يكون واحداً، وهو الغالب: يُضمّ به في القاعدة
@@ -32,6 +35,18 @@ return new class extends Migration
         foreach (['odoo_invoice_lines' => ['sale_line_odoo_ids', 'sale_line_odoo_id'], 'odoo_ledger_lines' => ['purchase_line_odoo_id'], 'odoo_sync_cursors' => ['complete_version', 'lacks']] as $table => $cols) {
             foreach ($cols as $c) if (Schema::hasColumn($table, $c)) Schema::table($table, fn (Blueprint $t) => $t->dropColumn($c));
         }
+    }
+
+    /**
+     * العمودُ يُضاف فارغاً: مؤشّرٌ يقول إنه قُرئ بنسخته (رُجع عن هذه الهجرة ثم أُعيدت) يُعاد إلى ما قبلها، فيُقرأ من جديد ويبقى مجهولاً
+     * حتى يُقرأ. وإلا قيل عن فاتورةٍ وراءها أمرٌ إنها بلا أمر. وقبل إضافة العمود: إن انقطعت الهجرةُ بينهما أُعيدت كاملة.
+     */
+    private function unread(string $entity, string $table, string $col, int $since): void
+    {
+        if (! Schema::hasTable('odoo_sync_cursors') || Schema::hasColumn($table, $col)) return;
+        $of = fn () => DB::table('odoo_sync_cursors')->where(fn ($q) => $q->where('entity', $entity)->orWhere('entity', 'like', $entity . '@%'));
+        $of()->where('transform_version', '>=', $since)->update(['transform_version' => $since - 1]);
+        if (Schema::hasColumn('odoo_sync_cursors', 'complete_version')) $of()->where('complete_version', '>=', $since)->update(['complete_version' => $since - 1]);
     }
 
     private function add(string $table, string $col, callable $shape): void

@@ -25,7 +25,7 @@ use Illuminate\Support\Facades\DB;
  *        (وهناك الرابطُ نصُّ `invoice_origin`، والتسليمُ خطوةٌ: ولا يُستورد هنا يومُه)
  *
  * @phpstan-type Step array{name: string, done: int, waiting: int, half: ?int, most: ?int}
- * @phpstan-type Flow array{key: string, name: string, state: string, reason: ?string, from: ?string, as_of: ?string, orders: int, billed: int, steps: list<Step>, documents: int, linked: int, unlinked: int, stray: int, notes: list<string>}
+ * @phpstan-type Flow array{key: string, name: string, state: string, reason: ?string, from: ?string, as_of: ?string, orders: int, billed: int, steps: list<Step>, documents: int, linked: int, unlinked: int, stray: int, cancelled: int, outside: int, notes: list<string>}
  */
 final class OrderFlows
 {
@@ -65,12 +65,12 @@ final class OrderFlows
     private static function one(string $key, \Illuminate\Support\Collection $sources): array
     {
         $way = self::WAYS[$key];
-        $none = ['key' => $key, 'name' => $way['name'], 'state' => 'unavailable', 'reason' => null, 'from' => null, 'as_of' => null, 'orders' => 0, 'billed' => 0, 'steps' => [], 'documents' => 0, 'linked' => 0, 'unlinked' => 0, 'stray' => 0, 'notes' => []];
+        $none = ['key' => $key, 'name' => $way['name'], 'state' => 'unavailable', 'reason' => null, 'from' => null, 'as_of' => null, 'orders' => 0, 'billed' => 0, 'steps' => [], 'documents' => 0, 'linked' => 0, 'unlinked' => 0, 'stray' => 0, 'cancelled' => 0, 'outside' => 0, 'notes' => []];
         [$why, $asOf, $notes] = self::ready($way, $sources);
         if ($why !== null) return ['reason' => $why] + $none;
 
         $from = CarbonImmutable::parse($asOf, 'UTC')->subDays(self::LOOK_BACK_DAYS)->toDateString();
-        $sum = ['orders' => 0, 'billed' => 0, 'documents' => 0, 'linked' => 0, 'stray' => 0, 'credited' => 0];
+        $sum = ['orders' => 0, 'billed' => 0, 'documents' => 0, 'linked' => 0, 'stray' => 0, 'cancelled' => 0, 'outside' => 0, 'credited' => 0];
         $days = [[[], []], [[], []]];
         foreach ($sources as $s) {
             $got = self::kept($key, $s, $from, $asOf);
@@ -82,10 +82,12 @@ final class OrderFlows
             $habit = new Settling(['' => $done, 'age' => $done], ['age' => $open]);
             $steps[] = ['name' => $way['steps'][$i], 'done' => array_sum($done), 'waiting' => array_sum($open), 'half' => $habit->lag(), 'most' => $habit->lag(80)];
         }
+        if ($sum['cancelled'] > 0) $notes[] = "فواتيرُ أُلغي أمرُها في أودو، عددُها {$sum['cancelled']}. لا تدخل الأيامَ أعلاه.";
+        if ($sum['outside'] > 0) $notes[] = "فواتيرُ أمرُها أقدمُ من سنة، أو لم يُؤكَّد، أو حُذف، عددُها {$sum['outside']}. لا تدخل الأيامَ أعلاه.";
         if ($sum['credited'] > 0) $notes[] = "فواتيرُ أُلغيت كلُّها بإشعارٍ دائن لم تُعدَّ مسدَّدة ولا منتظرة، عددُها {$sum['credited']}.";
 
         return ['state' => 'ok', 'from' => $from, 'as_of' => $asOf, 'orders' => $sum['orders'], 'billed' => $sum['billed'], 'steps' => $steps,
-            'documents' => $sum['documents'], 'linked' => $sum['linked'], 'unlinked' => $sum['documents'] - $sum['linked'], 'stray' => $sum['stray'], 'notes' => $notes] + $none;
+            'documents' => $sum['documents'], 'linked' => $sum['linked'], 'unlinked' => $sum['documents'] - $sum['linked'], 'stray' => $sum['stray'], 'cancelled' => $sum['cancelled'], 'outside' => $sum['outside'], 'notes' => $notes] + $none;
     }
 
     /**
@@ -121,7 +123,7 @@ final class OrderFlows
     {
         $through = OdooSyncCursor::query()->where('connection_id', $s->connection_id)->orderBy('entity')->pluck('complete_through_utc', 'entity')->all();
 
-        return Cache::remember('flows:orders:' . sha1(json_encode([$key, $s->id, $from, $asOf, $through])), now()->addMinutes(self::KEEP_MINUTES), fn () => self::counted($key, $s, $from, $asOf));
+        return Cache::remember('flows:orders:2:' . sha1(json_encode([$key, $s->id, $from, $asOf, $through])), now()->addMinutes(self::KEEP_MINUTES), fn () => self::counted($key, $s, $from, $asOf));
     }
 
     /** @return array{sum: array<string, int>, days: array<int, array<int, array<int, int>>>} */
@@ -132,10 +134,13 @@ final class OrderFlows
         foreach (DB::table($way['orders'])->where('odoo_company_id', $s->id)->whereIn('state', $way['states'])->whereNull('removed_at')->where('order_day', '>=', $from)->where('order_day', '<', Ledger::after($asOf))
             ->orderBy('odoo_id')->select(['odoo_id', 'order_day'])->cursor() as $o) $placed[(int) $o->odoo_id] = substr((string) $o->order_day, 0, 10);
 
-        $first = $bills = $reached = [];
+        $first = $bills = $reached = $other = [];
         foreach (self::pairs($key, $s, $from, $asOf) as [$order, $bill, $day]) {
             $reached[$bill] = true;
-            if (! isset($placed[$order])) continue;
+            if (! isset($placed[$order])) {
+                $other[$bill][$order] = true;
+                continue;
+            }
             $bills[$bill] = $day;
             if (! isset($first[$order]) || $day < $first[$order]) $first[$order] = $day;
         }
@@ -150,9 +155,29 @@ final class OrderFlows
             if ($paid === '') $credited++;
             else $paid === null ? $put(1, 1, $bills[$bill], $asOf) : $put(1, 0, $bills[$bill], $paid);
         }
+        $left = self::left($way, $s, array_diff_key($other, $bills));
         [$documents, $linked] = self::documents($key, $s, $from, $asOf);
 
-        return ['sum' => ['orders' => count($placed), 'billed' => count($first), 'documents' => $documents, 'linked' => $linked, 'stray' => max(0, $linked - count($reached)), 'credited' => $credited], 'days' => $days];
+        return ['sum' => ['orders' => count($placed), 'billed' => count($first), 'documents' => $documents, 'linked' => $linked, 'stray' => max(0, $linked - count($reached))] + $left + ['credited' => $credited], 'days' => $days];
+    }
+
+    /**
+     * فواتيرُ لها أمرٌ عندنا ليس ممّا يُعدّ: أُلغيت أوامرُها كلُّها، أو هي خارجَ المدّة أو لم تُؤكَّد.
+     *
+     * @param  array<string, mixed>  $way
+     * @param  array<int, array<int, true>>  $bills  الفاتورةُ ⇒ أوامرُها
+     * @return array{cancelled: int, outside: int}
+     */
+    private static function left(array $way, OdooCompany $s, array $bills): array
+    {
+        $gone = $orders = [];
+        foreach ($bills as $of) $orders += $of;
+        foreach (array_chunk(array_keys($orders), self::CHUNK) as $ids) {
+            foreach (DB::table($way['orders'])->where('odoo_company_id', $s->id)->whereIn('odoo_id', $ids)->where('state', 'cancel')->orderBy('odoo_id')->pluck('odoo_id') as $id) $gone[(int) $id] = true;
+        }
+        $cancelled = count(array_filter($bills, fn (array $of) => array_diff_key($of, $gone) === []));
+
+        return ['cancelled' => $cancelled, 'outside' => count($bills) - $cancelled];
     }
 
     /** الأمرُ وفاتورتُه ويومُها، بالرابط وحدَه. والأمرُ من هذه الشركة وحدَها @return iterable<array{0: int, 1: int, 2: string}> */

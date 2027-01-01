@@ -148,6 +148,66 @@ class OrderFlowsTest extends TestCase
         $this->assertSame([], $this->ways());
     }
 
+    /** سطرُ أمر الشراء وفاتورتُه: [سطرُ الذمّة في الدفتر] */
+    private function billed(int $line, string $day, string $amount, ?OdooCompany $s = null): int
+    {
+        return $this->entry($day, [[50, $amount, '0', ['purchase_line_odoo_id' => $line]], [21, '0', $amount]], ['move_type' => 'in_invoice'], $s)[1];
+    }
+
+    private function ordered(string $day, array $x = [], ?OdooCompany $s = null): int
+    {
+        return (int) DB::table('odoo_purchase_order_lines')->where('purchase_id', $this->purchase($day, null, [[40, '1', '1']], $x, $s))->value('odoo_id');
+    }
+
+    /**
+     * أمرٌ بفاتورتَي مورّد (بعد ٤ و٩ أيّام): سُدّدت الأولى بدفعتين آخرُهما بعد ٢٠ يوماً، والثانيةُ نصفُها. وأمرٌ أُغلقت فاتورتُه بإشعار المورّد.
+     * وأمرٌ أُلغي، وآخرُ أقدمُ من سنة: لكلٍّ فاتورةٌ تُقال ولا تدخل الأيّام. وشركةٌ ثانيةٌ في أودو بأرقام الأسطر نفسِها لا تختلط.
+     */
+    public function test_المشترياتُ_جزءاً_وإشعاراً_وإلغاءً_ووحدتين(): void
+    {
+        $a = $this->ordered('2026-03-01');
+        $one = $this->billed($a, '2026-03-05', '60');
+        $two = $this->billed($a, '2026-03-10', '40');
+        $pay = fn (int $bill, string $day, string $x, string $type = 'entry') => $this->reconcile($this->entry($day, [[21, $x, '0']], ['move_type' => $type])[0], $bill, $x, $day);
+        $pay($one, '2026-03-15', '20');
+        $pay($one, '2026-03-25', '40');
+        $pay($two, '2026-03-25', '20');
+        $pay($this->billed($this->ordered('2026-04-01'), '2026-04-03', '9'), '2026-04-05', '9', 'in_refund');
+        $this->billed($this->ordered('2026-04-01', ['state' => 'cancel']), '2026-04-03', '7');
+        $this->billed($this->ordered('2024-01-01'), '2026-04-03', '6');
+        $s = $this->ways()['buy'];
+        $this->assertSame([2, 2, 5, 5, 0, 0, 1, 1], [$s['orders'], $s['billed'], $s['documents'], $s['linked'], $s['unlinked'], $s['stray'], $s['cancelled'], $s['outside']]);
+        $this->assertSame([[2, 0], [1, 1]], array_map(fn ($x) => [$x['done'], $x['waiting']], $s['steps']));
+        $said = implode(' ', $s['notes']);
+        foreach (['أُلغي أمرُها', 'أقدمُ من سنة', 'بإشعارٍ دائن'] as $w) $this->assertStringContainsString($w, $said);
+
+        $unit = $this->source($this->co, 'KWD');
+        $this->open($unit);
+        $this->billed($a, '2026-03-05', '5', $unit);   // رقمُ سطرِ أمرٍ في الحساب الآخر
+        $this->billed($this->ordered('2026-03-01', [], $unit), '2026-03-02', '5', $unit);
+        $s = $this->ways()['buy'];
+        $this->assertSame([3, 3, 7, 7, 1], [$s['orders'], $s['billed'], $s['documents'], $s['linked'], $s['stray']]);
+        $this->actingAs($this->who(['purchases' => ['v' => 1]]))->get(route('processes.index', ['company' => $this->co->id]))->assertOk()->assertSee('أُلغي أمرُها في أودو، عددُها 1');
+    }
+
+    /** الهجرةُ نفسُها بعد أن رُجع عنها: مؤشّرا البيع والشراء يعودان إلى ما قبل الرابط، فيُقرأ من جديد. والضريبةُ المقروءةُ تبقى */
+    public function test_بعد_الرجوع_عن_الهجرة_يُقرأ_الرابطُ_من_جديد(): void
+    {
+        if (DB::connection()->getDriverName() !== 'sqlite') $this->markTestSkipped('تغييرُ الجداول يُنهي المعاملة هنا');
+        $this->sold('2026-03-01', '2026-03-04', null);
+        $this->bought('2026-02-01', '2026-02-11', null);
+        $m = require glob(database_path('migrations/2027_01_24_000101*'))[0];
+        $m->down();
+        $m->up();
+        $at = fn (string $e) => (int) DB::table('odoo_sync_cursors')->where('entity', $e)->value('transform_version');
+        $this->assertSame([1, 2, 1], [$at('invoice_lines'), $at('ledger@1'), $at('orders')]);
+        foreach ($this->ways() as $w) $this->assertSame(['unavailable', 0], [$w['state'], $w['unlinked']]);
+        $m->up();   // إعادتُها والأعمدةُ قائمةٌ لا تُعيد شيئاً
+        DB::table('odoo_sync_cursors')->where('entity', 'invoice_lines')->update(['transform_version' => 2, 'complete_version' => 2]);
+        $m->up();
+        $this->assertSame(2, $at('invoice_lines'));
+    }
+
     public function test_وعلى_الجوال_الجوابُ_نفسُه(): void
     {
         $this->sold('2026-03-01', '2026-03-04', null);

@@ -44,9 +44,11 @@ final class ClosingBalances
         };
         $id = (string) Str::uuid();
         $rows = $why !== null ? [] : array_map(fn (array $r) => ['id' => (string) Str::uuid(), 'version_id' => $id] + $r, array_values(self::now($b, $through)));
+        $off = array_reduce($rows, fn (BigDecimal $x, array $r) => $x->plus($r['balance']), BigDecimal::zero());
+        $sources = self::measured($b);
         DB::table(self::VERSIONS)->insert(['id' => $id, 'closing_id' => $closingId, 'company_id' => $companyId, 'through' => $through, 'number' => 1 + (int) DB::table(self::VERSIONS)->where('company_id', $companyId)->where('through', $through)->max('number'),
             'currency_code' => $why === null ? $b->currency : null, 'accounts' => $why === null ? count($rows) : null, 'reason' => $why === null ? null : mb_substr($why, 0, 300), 'note' => $w->notes === [] || $why !== null ? null : mb_substr(implode(' ', $w->notes), 0, 500),
-            'digest' => $why === null ? self::digest($rows) : null, 'source_through' => $w->through, 'taken_at' => now(), 'created_at' => now(), 'updated_at' => now()]);
+            'off_by' => $why === null ? self::plain($off) : null, 'sources' => $why === null ? json_encode($sources, JSON_THROW_ON_ERROR) : null, 'digest' => $why === null ? self::digest($rows, self::plain($off), $sources) : null, 'source_through' => $w->through, 'taken_at' => now(), 'created_at' => now(), 'updated_at' => now()]);
         foreach (array_chunk($rows, 400) as $part) DB::table(self::LINES)->insert($part);
     }
 
@@ -56,17 +58,23 @@ final class ClosingBalances
         return $closings === [] || ! self::on($companyId) ? [] : DB::table(self::VERSIONS)->where('company_id', $companyId)->whereIn('closing_id', $closings)->orderBy('id')->get()->keyBy('closing_id')->all();
     }
 
+    /** أتوازنت الدفاترُ يومَها؟ null = لم تُحفظ أرصدة */
+    public static function balanced(object $v): ?bool
+    {
+        return $v->off_by === null ? null : BigDecimal::of((string) $v->off_by)->isZero();
+    }
+
     /**
      * نسخةُ إقفالٍ مقابلَ أودو الآن ومقابلَ النسخة التي قبلها. null = لا نسخةَ له ضمن ما يراه.
      *
-     * @return array{through: string, number: int, taken_at: string, currency: ?string, stop: ?string, intact: ?bool, note: ?string, accounts: ?int, now: ?string, differs: list<array<string, mixed>>|null, before: ?array{number: int, count: int}, kept: list<array<string, mixed>>}|null
+     * @return array{through: string, number: int, taken_at: string, currency: ?string, stop: ?string, intact: ?bool, note: ?string, accounts: ?int, off_by: ?string, now: ?string, unmeasured: list<string>, differs: list<array<string, mixed>>|null, before: ?array{number: int, count: int}, before_partial: bool, kept: list<array<string, mixed>>}|null
      */
     public static function page(User $u, string $companyId, string $closingId): ?array
     {
         $v = isset(Closings::companies($u)[$companyId]) ? self::of($companyId, [$closingId])[$closingId] ?? null : null;
         if ($v === null) return null;
         $day = substr((string) $v->through, 0, 10);
-        $out = ['through' => $day, 'number' => (int) $v->number, 'taken_at' => (string) $v->taken_at, 'currency' => $v->currency_code, 'stop' => null, 'intact' => null, 'note' => $v->note, 'accounts' => null, 'now' => null, 'differs' => null, 'before' => null, 'kept' => []];
+        $out = ['through' => $day, 'number' => (int) $v->number, 'taken_at' => (string) $v->taken_at, 'currency' => $v->currency_code, 'stop' => null, 'intact' => null, 'note' => $v->note, 'accounts' => null, 'off_by' => null, 'now' => null, 'unmeasured' => [], 'differs' => null, 'before' => null, 'before_partial' => false, 'kept' => []];
         if ($v->accounts === null) return ['stop' => 'لم تُحفظ أرصدةٌ مع هذا الإقفال: ' . $v->reason] + $out;
         $b = Books::for($u, $companyId);
         $w = $b->withCash($b->at('books', $day));
@@ -80,13 +88,21 @@ final class ClosingBalances
 
         $kept = self::lines((string) $v->id);
         $text = fn (BigDecimal $x) => \App\Support\Money\Money::of($x, (string) $v->currency_code)->toString();
-        $out = ['intact' => count($kept) === (int) $v->accounts && self::digest(array_values($kept)) === $v->digest, 'accounts' => (int) $v->accounts,
+        $off = BigDecimal::of((string) $v->off_by);
+        $of = self::sources($v);
+        $told = $off->isZero() ? null : 'الدفاترُ لم تتوازن يومَ الإقفال: مجموعُ أرصدتها ' . \App\Support\Money\Money::of($off, (string) $v->currency_code)->forHumans() . ' ' . \App\Support\Money\CurrencyCode::label((string) $v->currency_code) . ' وكان يجب أن يكون صفراً';
+        $out = ['intact' => count($kept) === (int) $v->accounts && self::digest(array_values($kept), self::plain($off), $of) === $v->digest, 'accounts' => (int) $v->accounts, 'off_by' => $text($off),
+            'note' => trim(($told === null ? '' : $told . '. ') . $v->note) ?: null,
             'kept' => array_map(fn (array $r) => ['code' => $r['code'], 'name' => $r['name'], 'kind' => AccountKinds::label($r['kind']), 'amount' => $text(BigDecimal::of($r['balance']))], array_values($kept))] + $out;
         $was = DB::table(self::VERSIONS)->where('company_id', $companyId)->where('through', $v->through)->where('number', '<', $v->number)->whereNotNull('accounts')->orderByDesc('number')->first();
-        if ($was !== null && $was->currency_code === $v->currency_code) $out['before'] = ['number' => (int) $was->number, 'count' => count(self::differences(self::lines((string) $was->id), $kept, $text))];
+        if ($was !== null && $was->currency_code === $v->currency_code) {
+            // شركةٌ قيست في إحداهما وحدَها لا تُقابَل: لم يكن رصيدُها صفراً في الأخرى
+            $both = array_values(array_intersect($of, self::sources($was)));
+            $out['before'] = ['number' => (int) $was->number, 'count' => count(self::differences(self::from(self::lines((string) $was->id), $both), self::from($kept, $both), $text))];
+            $out['before_partial'] = count($both) < max(count($of), count(self::sources($was)));
+        }
 
-        $known = $b->sources->map(fn ($s) => "{$s->connection_id}:{$s->odoo_id}")->all();
-        $away = array_filter($kept, fn (array $r) => ! in_array("{$r['connection_id']}:{$r['source_odoo_id']}", $known, true));
+        $away = array_diff($of, self::measured($b));
         $no = match (true) {
             $w->stop !== null => Unavailable::text($w->stop, $w->detail),
             $away !== [] => 'الشركةُ في أودو التي أُخذت منها لم تعد مربوطةً بهذه الشركة',
@@ -96,9 +112,34 @@ final class ClosingBalances
         };
         if ($no !== null) return ['now' => $no] + $out;
         $source = [];
-        foreach ($b->sources as $s) $source["{$s->connection_id}:{$s->odoo_id}"] = (string) $s->id;
+        foreach ($b->sources as $s) {
+            $source["{$s->connection_id}:{$s->odoo_id}"] = (string) $s->id;
+            if (! in_array("{$s->connection_id}:{$s->odoo_id}", $of, true)) $out['unmeasured'][] = (string) $s->name;
+        }
 
-        return ['differs' => array_map(fn (array $d) => ['open' => ['account' => $source[$d['from']] . ':' . $d['account'], 'to' => $day]] + array_diff_key($d, ['from' => 1, 'account' => 1]), self::differences($kept, self::now($b, $day), $text))] + $out;
+        return ['differs' => array_map(fn (array $d) => ['open' => ['account' => $source[$d['from']] . ':' . $d['account'], 'to' => $day]] + array_diff_key($d, ['from' => 1, 'account' => 1]), self::differences($kept, self::from(self::now($b, $day), $of), $text))] + $out;
+    }
+
+    /** شركاتُ المصدر المربوطةُ الآن @return list<string> */
+    private static function measured(Books $b): array
+    {
+        $out = [];
+        foreach ($b->sources as $s) $out[] = "{$s->connection_id}:{$s->odoo_id}";
+        sort($out, SORT_STRING);
+
+        return $out;
+    }
+
+    /** ما قيس في هذه النسخة @return list<string> */
+    private static function sources(object $v): array
+    {
+        return array_values(array_map('strval', (array) json_decode((string) $v->sources, true)));
+    }
+
+    /** @param array<string, array<string, mixed>> $rows @param list<string> $of @return array<string, array<string, mixed>> */
+    private static function from(array $rows, array $of): array
+    {
+        return array_filter($rows, fn (array $r) => in_array("{$r['connection_id']}:{$r['source_odoo_id']}", $of, true));
     }
 
     /**
@@ -150,12 +191,12 @@ final class ClosingBalances
         return (string) $v->toScale(6, \Brick\Math\RoundingMode::HALF_UP);
     }
 
-    /** @param list<array<string, mixed>> $rows */
-    private static function digest(array $rows): string
+    /** @param list<array<string, mixed>> $rows @param list<string> $sources */
+    private static function digest(array $rows, string $off, array $sources): string
     {
         $lines = array_map(fn (array $r) => json_encode([(string) $r['connection_id'], (int) $r['source_odoo_id'], (int) $r['account_odoo_id'], $r['code'], $r['name'], $r['kind'], $r['balance']], JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR), $rows);
         sort($lines, SORT_STRING);
 
-        return hash('sha256', implode("\n", $lines));
+        return hash('sha256', implode("\n", [...$lines, $off, ...$sources]));
     }
 }
