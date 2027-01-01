@@ -3,6 +3,7 @@
 namespace App\Providers;
 
 use App\Support\Connect\Adapters\Known;
+use App\Support\Connect\Build\WrittenManifests;
 use App\Support\Connect\Contracts\AsksAProvider;
 use App\Support\Connect\Contracts\FetchesWhatWasMade;
 use App\Support\Connect\Contracts\KnowsTheNumbers;
@@ -42,7 +43,7 @@ class ConnectServiceProvider extends ServiceProvider
         $this->app->bind(SaysWhetherItMayCost::class, Spending::class);
         $this->app->scoped(TellsHowFarASourceGoes::class, Coverage::class);
         $this->app->bind(ShippedManifests::class, static fn (): ShippedManifests => new ShippedManifests(resource_path('connect')));
-        $this->app->tag(ShippedManifests::class, Manifests::TAG);
+        $this->app->tag([ShippedManifests::class, WrittenManifests::class], Manifests::TAG);
         $this->app->scoped(Manifests::class, static fn (Application $app): Manifests => new Manifests($app->tagged(Manifests::TAG)));
 
         Known::bind($this->app);

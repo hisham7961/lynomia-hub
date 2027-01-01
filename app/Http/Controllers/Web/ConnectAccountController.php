@@ -14,6 +14,7 @@ use App\Support\Connect\Life\Keepers;
 use App\Support\Connect\Life\Moves;
 use App\Support\Connect\Life\Proof;
 use App\Support\Connect\Life\StorageDesk;
+use App\Support\Connect\Manifest\Manifests;
 use App\Support\Connect\Said;
 use App\Support\Connect\Shown\AccountPage;
 use App\Support\Connect\Shown\TriedPage;
@@ -32,14 +33,16 @@ class ConnectAccountController extends Controller
 
     public function __construct(private readonly AccountDesk $desk, private readonly Moves $moves, private readonly Proof $proof) {}
 
-    public function store(Request $r)
+    public function store(Request $r, Manifests $manifests)
     {
         $user = $this->keeper($r);
         $company = hub_str($r->input('company'));
         abort_unless(Keepers::holds($user, $company), 404);
 
-        return $this->tell(function () use ($r, $user, $company) {
-            $account = $this->desk->draft($company, hub_str($r->input('provider')), hub_str($r->input('name')), (array) $r->input('settings', []), $user);
+        return $this->tell(function () use ($r, $user, $company, $manifests) {
+            $provider = hub_str($r->input('provider'));
+            // موصلٌ كُتب هنا له مضيفٌ لم يسمّه Hub، فيُعرف من أين جاء قبل أن يُبدأ به
+            $account = $this->desk->draft($company, $provider, hub_str($r->input('name')), (array) $r->input('settings', []), $user, $manifests->originOf($provider, $company) ?? ConnectAccount::SHIPPED);
 
             return redirect()->route('connect.account', $account->id)->with('ok', 'بدأ الحساب. لم يُسأل المزود عن شيء بعد.');
         });

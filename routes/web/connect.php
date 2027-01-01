@@ -9,6 +9,7 @@
 */
 
 use App\Http\Controllers\Web\ConnectAccountController as Account;
+use App\Http\Controllers\Web\ConnectBuildController as Build;
 use App\Http\Controllers\Web\ConnectController as Connect;
 use App\Http\Controllers\Web\ConnectDoorController as Door;
 use App\Http\Controllers\Web\ConnectSourceController as Source;
@@ -67,5 +68,20 @@ use Illuminate\Support\Facades\Route;
             Route::post('stops/{id}/lift', [Stop::class, 'lift'])->name('stop.lift');
             Route::post('hosts', [Stop::class, 'askForAHost'])->name('host.ask');
             Route::post('hosts/{id}', [Stop::class, 'host'])->name('host');
+        });
+    });
+
+    // كتابةُ موصلٍ لنظامٍ ليس في الدليل: مسودّةٌ يكتبها واحد، ونسخةٌ يعتمدها آخر. وقدرتُها `connect.build` لكلِّ شركة
+    Route::prefix('admin/connect/build')->name('connectbuild.')->group(function () {
+        Route::get('/', [Build::class, 'index'])->name('index');
+        Route::get('drafts/{id}', [Build::class, 'draft'])->name('draft');
+        Route::get('versions/{id}', [Build::class, 'version'])->name('version');
+        Route::middleware('throttle:60,1')->group(function () {
+            Route::post('/', [Build::class, 'store'])->name('store');
+            Route::post('drafts/{id}/steps/{step}', [Build::class, 'step'])->where('step', '[a-z_]{1,20}')->name('step');
+            Route::post('drafts/{id}/hand-in', [Build::class, 'handIn'])->name('hand_in');
+            Route::post('drafts/{id}/drop', [Build::class, 'drop'])->name('drop');
+            Route::post('versions/{id}/decision', [Build::class, 'decide'])->name('decide');
+            Route::post('versions/{id}', [Build::class, 'act'])->name('act');
         });
     });

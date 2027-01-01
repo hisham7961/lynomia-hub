@@ -3,6 +3,7 @@
 namespace App\Support\Connect\Manifest;
 
 use App\Models\Connect\ConnectAccount;
+use App\Support\Connect\Build\WrittenManifests;
 use App\Support\Connect\Contracts\GivesManifests;
 use App\Support\Connect\Contracts\Refused;
 use InvalidArgumentException;
@@ -70,15 +71,18 @@ final class Manifests
         return null;
     }
 
-    /** @return list<array{origin: string, manifest: Manifest}> */
-    public function all(?string $company = null): array
+    /**
+     * @param  list<string>|string|null  $company  شركةٌ أو شركاتٌ تُسأل معاً. وnull = كلُّ ما هنا
+     * @return list<array{origin: string, manifest: Manifest}>
+     */
+    public function all(array|string|null $company = null): array
     {
         $all = [];
-
-        foreach ($this->from as $one) {
-            foreach ($one->all($company) as $told) {
+        $one = is_string($company) ? $company : null;
+        foreach ($this->from as $from) {
+            foreach ($from instanceof WrittenManifests ? $from->ofAll($one === null ? $company : [$one]) : $from->all($one) as $told) {
                 if (ManifestCheck::problems($told) === []) {
-                    $all[] = ['origin' => $one->origin(), 'manifest' => Manifest::of($told)];
+                    $all[] = ['origin' => $from->origin(), 'manifest' => Manifest::of($told)];
                 }
             }
         }

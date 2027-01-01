@@ -471,6 +471,9 @@ return [
                         'route_prefix' => 'connect', 'routes' => ['connect.index', 'connect.catalogue', 'connect.provider', 'connect.account', 'connect.source', 'connect.back',
                             'connect.account.test', 'connect.source.door', 'connect.source.door.secret'],
                         'synonyms' => ['موصل', 'موصلات', 'ربط متجر', 'مصادر الشركة', 'connect', 'connectors', 'shopify', 'متجر', 'بوابة دفع', 'حساب إعلاني']],
+                    ['type' => 'center', 'route' => 'connectbuild.index', 'guard' => 'connect_build', 'importance' => 'secondary',
+                        'key' => 'connectbuild', 'label' => 'كتابة الموصلات', 'icon' => '🧩', 'route_prefix' => 'connectbuild', 'routes' => ['connectbuild.index', 'connectbuild.draft', 'connectbuild.version'],
+                        'synonyms' => ['موصل جديد', 'كتابة موصل', 'openapi', 'swagger', 'connector builder']],
                     // incidents بيتُه الأساسيّ هنا؛ يظهر منظوراً ثانويّاً في كتالوج الإدارة (center_relation)
                     ['type' => 'module', 'module' => 'incidents', 'importance' => 'secondary', 'center_relation' => ['administration']],
                 ]],

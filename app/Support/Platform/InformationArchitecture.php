@@ -138,6 +138,8 @@ class InformationArchitecture
             // connect.* → ConnectController: وحدةُ `apis`، ومن لا شركةَ مفعَّلةً له لا تُعرض عليه. والمالكُ يفعّلها من هنا
             'connect'            => fn ($u) => $u instanceof \App\Models\User && \App\Support\Connect\Life\Keepers::sees($u)
                 && (hub_is_owner($u) || \App\Support\Connect\Life\Keepers::readers($u) !== []),
+            'connect_build'      => fn ($u) => $u instanceof \App\Models\User && \App\Support\Connect\Build\Writers::denied($u) === null
+                && \App\Support\Connect\Build\Writers::readers($u) !== [],
 
             // sources.files.* → ConnectFilesController@index: المفتاحُ الدقيق `connect` في شركةٍ مفعَّلة
             'source_files'       => fn ($u) => $u instanceof \App\Models\User && \App\Support\Connect\Files\FileSources::areReady() && \App\Support\Connect\Life\Keepers::companies($u) !== [],

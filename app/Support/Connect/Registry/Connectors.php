@@ -33,7 +33,7 @@ final readonly class Connectors
         $accounts = self::of(ConnectAccount::query(), $companies)->where('state', ConnectAccount::ACTIVE)->oldest('id')->get(['id', 'provider', 'answered_at', 'failing_since', 'failing_why'])->groupBy('provider');
         $all = [];
 
-        foreach ($this->manifests->all() as ['origin' => $origin, 'manifest' => $manifest]) {
+        foreach ($this->manifests->all($companies) as ['origin' => $origin, 'manifest' => $manifest]) {
             [$state, $why] = $this->stateOf($manifest, $evidence->get($manifest->key, collect()), $accounts->get($manifest->key, collect()));
             $retired = $manifest->told['retired'] ?? null;
             $all[$manifest->key] = new Connector($manifest->key, $manifest->names, $manifest->area, $origin, $state, $why, $manifest, is_array($retired) ? array_intersect_key($retired, ['en' => 1, 'ar' => 1]) : null);
