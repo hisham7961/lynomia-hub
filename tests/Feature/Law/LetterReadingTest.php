@@ -6,6 +6,7 @@ use App\Models\Attachment;
 use App\Models\Document;
 use App\Models\LegalLetter;
 use App\Models\User;
+use App\Support\Documents\Privilege;
 use App\Support\Law\LetterReading;
 use App\Support\Platform\CompanyFeatures;
 use Tests\TestCase;
@@ -131,7 +132,10 @@ class LetterReadingTest extends TestCase
         $this->assertSame([], LetterReading::papers($this->person(self::READ, null, ['matrix' => ['letters' => ['v' => 1, 'e' => 1]]]), $this->l), 'من لا يرى الملفات');
         $this->assertSame([], LetterReading::papers($this->reader(role: ['field_rules' => ['letters' => ['documentId' => 'hide']]]), $this->l));
         // وورقةٌ على المراسلة وُسمت سرّيّةً مهنياً: لا يقرؤها أحدٌ من هنا ولو حمل إذنَها
-        $held = $this->privileged($this->paper('letters', (string) $this->l->id, 'مشورة.txt', self::TEXT));
+        $held = $this->paper('letters', (string) $this->l->id, 'مشورة.txt', self::TEXT);
+        $this->assertCount(2, LetterReading::papers($this->owner, $this->l->fresh()));
+        $this->actingAs($this->owner);
+        Privilege::mark($this->owner, $held, 'مشورةُ المكتب في نزاع التوريد');
         $this->assertSame([(string) $a->id], array_map(fn (Attachment $x) => (string) $x->id, LetterReading::papers($this->owner, $this->l->fresh())));
         $this->assertNull(LetterReading::of($this->owner, $this->l, (string) $held->id));
     }
