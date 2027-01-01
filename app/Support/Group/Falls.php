@@ -3,6 +3,7 @@
 namespace App\Support\Group;
 
 use Brick\Math\BigDecimal;
+use Brick\Math\BigInteger;
 
 /**
  * الأصل: premier-dash bcbd06372 backend/app/Domain/Consolidation/Working/GroupEntries.php (about)
@@ -19,34 +20,68 @@ use Brick\Math\BigDecimal;
  */
 final class Falls
 {
-    /** أكثرُ ما يُفكّ من السطور. وما زاد تُجمع سطورُ كلِّ شركةٍ فيه */
-    private const MOST = 12;
+    /** أكثرُ ما يُفكّ من السطور. وما زاد يُردّ عند كتابته (`isTooLong`) ويوقف القوائم، ولا يُجمع بعضُه إلى بعض: الجمعُ يُخفي ما يتوازن مع ماذا */
+    public const MOST = 18;
 
-    /** @var array<int, BigDecimal> */
-    private array $sums = [];
+    /** أكثرُ ما يُجرَّب من الوجوه. وما زاد لا يُعرف */
+    private const TRIES = 300000;
 
-    /** @var list<int> أصغرُ ما يتوازن */
+    /** @var array<int, list<int>> أصغرُ ما يتوازن، بأوّل سطرٍ فيه */
     private array $least = [];
 
     /** @var array<int, array<string, array{worth: BigDecimal, result: BigDecimal}>|null> */
     private array $known = [];
 
-    /** @param list<array{company: string, family: 'balance'|'equity'|'result', v: BigDecimal}> $lines و`v` مدينٌ ناقص دائن. والشركةُ فراغٌ لما لم يُسمَّ */
-    private function __construct(private readonly array $lines, private readonly ?string $subject)
+    private int $tries = 0;
+
+    /**
+     * @param  list<array{company: string, family: 'balance'|'equity'|'result', v: BigDecimal}>  $lines  و`v` مدينٌ ناقص دائن. والشركةُ فراغٌ لما لم يُسمَّ
+     * @param  list<int>  $whole  مبالغُها بأصغر منازلها
+     */
+    private function __construct(private readonly array $lines, array $whole, private readonly ?string $subject)
     {
-        $n = count($lines);
-        $this->sums[0] = BigDecimal::zero();
-        $zero = [];
-        for ($m = 1; $m < (1 << $n); $m++) {
-            $top = strlen(decbin($m)) - 1;
-            $this->sums[$m] = $this->sums[$m ^ (1 << $top)]->plus($lines[$top]['v']);
-            if ($this->sums[$m]->isZero()) $zero[$m] = substr_count(decbin($m), '1');
+        $sums = [0];
+        $has = [false];
+        foreach ($whole as $top => $v) {
+            $bit = 1 << $top;
+            for ($m = $bit; $m < 2 * $bit; $m++) {
+                $sums[$m] = $sums[$m ^ $bit] + $v;
+                $in = false;
+                for ($left = $m; $left !== 0 && ! $in; $left &= $left - 1) $in = $has[$m ^ ($left & -$left)];
+                if (! $in && $sums[$m] === 0) {
+                    $this->least[$m & -$m][] = $m;
+                    $in = true;
+                }
+                $has[$m] = $in;
+            }
         }
-        asort($zero);
-        foreach (array_keys($zero) as $m) {
-            foreach ($this->least as $x) if (($m & $x) === $x) continue 2;
-            $this->least[] = $m;
+    }
+
+    /** أطولُ من أن يُعرف على من يقع؟ وبلا ملكيّةٍ الدخلُ وحدَه يقول، فلا حدّ @param array<string, mixed> $e */
+    public static function isTooLong(array $e, GroupLines $of): bool
+    {
+        $lines = self::read($e, $of);
+
+        return count($lines) > self::MOST && self::isMixed($e, $lines);
+    }
+
+    /** @param array<string, mixed> $e @return list<array{company: string, family: 'balance'|'equity'|'result', v: BigDecimal}> */
+    private static function read(array $e, GroupLines $of): array
+    {
+        $lines = [];
+        foreach ($e['lines'] as $l) {
+            $v = BigDecimal::of($l['debit'])->minus($l['credit']);
+            $place = $of->place($l['line']);
+            if (! $v->isZero()) $lines[] = ['company' => (string) $l['company'], 'family' => GroupLines::isBalance($place) ? 'balance' : (GroupLines::isResult($place) ? 'result' : 'equity'), 'v' => $v];
         }
+
+        return $lines;
+    }
+
+    /** @param array<string, mixed> $e @param list<array{company: string, family: 'balance'|'equity'|'result', v: BigDecimal}> $lines */
+    private static function isMixed(array $e, array $lines): bool
+    {
+        return $e['kind'] === Entries::INVESTMENT || in_array('equity', array_column($lines, 'family'), true);
     }
 
     /**
@@ -56,25 +91,32 @@ final class Falls
     public static function of(array $e, GroupLines $of): ?array
     {
         $subject = $e['kind'] === Entries::INVESTMENT ? (string) $e['subject'] : null;
-        $lines = [];
-        foreach ($e['lines'] as $l) {
-            $v = BigDecimal::of($l['debit'])->minus($l['credit']);
-            $place = $of->place($l['line']);
-            if (! $v->isZero()) $lines[] = ['company' => (string) $l['company'], 'family' => GroupLines::isBalance($place) ? 'balance' : (GroupLines::isResult($place) ? 'result' : 'equity'), 'v' => $v];
-        }
-        // بلا ملكيّةٍ الدخلُ وحدَه يقول، أيّاً كان التفكيك
-        if ($subject === null && ! in_array('equity', array_column($lines, 'family'), true)) return self::ruled($lines, null);
-        if (count($lines) > self::MOST) {
-            $some = [];
-            foreach ($lines as $l) {
-                $k = $l['company'] . $l['family'] . $l['v']->getSign();
-                $some[$k] = ['v' => ($some[$k]['v'] ?? BigDecimal::zero())->plus($l['v'])] + $l;
-            }
-            $lines = array_values($some);
-        }
-        if (count($lines) > self::MOST || ! BigDecimal::sum(BigDecimal::zero(), ...array_column($lines, 'v'))->isZero()) return null;
+        $lines = self::read($e, $of);
+        if (! self::isMixed($e, $lines)) return self::ruled($lines, null);
+        $all = array_column($lines, 'v');
+        if (count($lines) > self::MOST || ! BigDecimal::sum(BigDecimal::zero(), ...$all)->isZero()) return null;
+        $scale = max(0, ...array_map(fn (BigDecimal $v) => $v->strippedOfTrailingZeros()->getScale(), $all));
+        $whole = array_map(fn (BigDecimal $v) => $v->toScale($scale)->getUnscaledValue(), $all);
+        if (BigDecimal::sum(BigDecimal::zero(), ...array_map(fn (BigInteger $v) => $v->abs(), $whole))->isGreaterThan(PHP_INT_MAX)) return null;
 
-        return (new self($lines, $subject))->split((1 << count($lines)) - 1);
+        return (new self($lines, array_map(fn (BigInteger $v) => $v->toInt(), $whole), $subject))->split((1 << count($lines)) - 1);
+    }
+
+    /**
+     * ما يُجمَّد مع القيد ويُعرض على المعتمد، بلا ما لا أثرَ له. وربحُ ما حُمل من فترةٍ سابقة ليس من ربح هذه.
+     *
+     * @param  array<string, array{worth: BigDecimal, result: BigDecimal}>  $falls
+     * @return list<array{company: ?string, worth: string, result: string}>
+     */
+    public static function told(array $falls, bool $carried): array
+    {
+        $out = [];
+        foreach ($falls as $c => $x) {
+            [$worth, $result] = [$x['worth']->isZero() ? '0' : (string) $x['worth'], $carried || $x['result']->isZero() ? '0' : (string) $x['result']];
+            if ($worth !== '0' || $result !== '0') $out[] = ['company' => (string) $c === '' ? null : (string) $c, 'worth' => $worth, 'result' => $result];
+        }
+
+        return $out;
     }
 
     /** @return array<string, array{worth: BigDecimal, result: BigDecimal}>|null */
@@ -82,10 +124,10 @@ final class Falls
     {
         if ($left === 0) return [];
         if (array_key_exists($left, $this->known)) return $this->known[$left];
-        $first = $left & -$left;
         $out = null;
-        foreach ($this->least as $m) {
-            if (($m & $first) === 0 || ($m & $left) !== $m) continue;
+        foreach ($this->least[$left & -$left] ?? [] as $m) {
+            if (($m & $left) !== $m) continue;
+            if (++$this->tries > self::TRIES) return $this->known[$left] = null;
             $one = self::ruled(array_values(array_filter($this->lines, fn (int $n) => ($m >> $n & 1) === 1, ARRAY_FILTER_USE_KEY)), $this->subject);
             $rest = $one === null ? null : $this->split($left ^ $m);
             if ($one === null || $rest === null) return $this->known[$left] = null;

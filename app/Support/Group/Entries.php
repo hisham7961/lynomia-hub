@@ -60,6 +60,7 @@ final class Entries
         GroupDesk::must($note !== '' || $document !== '', 'note', 'اكتب الدليلَ أو اختر مستندَه.');
         GroupDesk::must($document === '' || isset(Papers::options($u, $companies)[$document]), 'document', 'اختر المستندَ من القائمة.');
         $lines = self::lines((array) ($in['lines'] ?? []), new GroupLines($setup->lines, $setup->accounts), $companies, CurrencyCode::decimals($setup->currency), $standing);
+        GroupDesk::must(! Falls::isTooLong(['kind' => $kind, 'lines' => $lines], new GroupLines($setup->lines, $setup->accounts)), 'lines', self::tooLong() . '.');
 
         return DB::transaction(function () use ($u, $g, $kind, $title, $period, $standing, $setup, $lines, $subject, $note, $document) {
             self::locked($g);
@@ -73,6 +74,12 @@ final class Entries
 
             return $e;
         });
+    }
+
+    /** لا يُعرف على من يقع كلُّ سطرٍ في قيدٍ طويلٍ فيه ملكيّة: يُردّ هنا، ويوقف القوائمَ إن كان فيها (`Consolidator`) */
+    public static function tooLong(): string
+    {
+        return 'في القيد أكثرُ من ' . Falls::MOST . ' سطراً وفيه حقوقُ ملكيّة أو شراءُ شركة، فلا يُعرف على أيِّ شركةٍ يقع كلُّ مبلغ. اقسم القيد: كلُّ أمرٍ في قيد';
     }
 
     public static function withdraw(User $u, CompanyGroup $g, string $id, mixed $reason): void

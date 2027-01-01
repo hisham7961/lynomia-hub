@@ -1,5 +1,10 @@
-{{-- قيدُ مجموعةٍ واحد. $e $names $labels $title --}}
+{{-- قيدُ مجموعةٍ واحد. $e $names $labels $title. وما غيّره في الشركات (`falls`) حيث بُنيت القوائمُ وحدَها --}}
 @php use App\Support\Group\{Entries, Statement}; @endphp
 <div class="tblwrap sl-docs"><table class="tbl cg-t"><caption>{{ $e['title'] }} <small class="sub">{{ Entries::KINDS[$e['kind']] ?? $e['kind'] }}@if ($e['subject']): {{ $names[$e['subject']] ?? '' }}@endif · {{ $e['standing'] ? 'قائمٌ في كلِّ فترة' : ($e['carried'] ? 'أثرٌ باقٍ من ' : 'لفترة ') . Statement::said($e['from'], $e['to']) }}</small></caption><thead><tr><th scope="col">البند</th><th scope="col">مدين</th><th scope="col">دائن</th></tr></thead><tbody>
     @foreach ($e['lines'] as $l)<tr><th scope="row">{{ $labels[$l['line']] ?? $l['line'] }}@if ($l['company'])<small class="sub cb-l">{{ $names[$l['company']] ?? '' }}</small>@endif</th>@foreach (['debit', 'credit'] as $k)<td><bdi dir="ltr">{{ \Brick\Math\BigDecimal::of($l[$k])->isZero() ? '' : Statement::money($l[$k]) }}</bdi></td>@endforeach</tr>@endforeach</tbody></table></div>
 <p class="sub">الدليل: {{ $e['note'] }}@if ($e['document']) @if ($title)<a href="{{ route('m.show', ['files', $e['document']]) }}">{{ $title }}</a>@else مستندٌ لا يظهر لحسابك@endif @endif</p>
+@if (array_key_exists('falls', $e))@if ($e['falls'] === null)<p class="sl-note">لا يُعرف من سطوره ما يغيّره في كلِّ شركة.</p>
+@elseif ($e['falls'] === [])<p class="sub">لا يغيّر صافيَ أصولِ شركةٍ ولا ربحَها في هذه الفترة.</p>
+@else<div class="tblwrap sl-docs"><table class="tbl cg-t"><caption>ما غيّره في كلِّ شركة</caption><thead><tr><th scope="col">الشركة</th><th scope="col">صافي أصولها</th><th scope="col">ربحُها</th></tr></thead><tbody>
+    @foreach ($e['falls'] as $f)<tr><th scope="row">{{ $f['company'] === null ? 'لم تُسمَّ' : ($names[$f['company']] ?? '') }}</th>@foreach (['worth', 'result'] as $k)<td><bdi dir="ltr">{{ $f[$k] === '0' ? '—' : Statement::money($f[$k]) }}</bdi></td>@endforeach</tr>@endforeach</tbody></table></div>@endif
+@if ($e['kind'] === Entries::INVESTMENT)<p class="sub">وما في القيد على {{ $names[$e['subject']] ?? 'الشركة المستثمَر فيها' }}، ومنه الشهرة، لملّاك الأمّ وحدَهم.</p>@endif @endif

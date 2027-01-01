@@ -385,7 +385,9 @@ final class Consolidator
             // قبل أن يُنقل سطرُ الدخل المحمول إلى الملكيّة
             $falls = Falls::of(['lines' => $e->lines] + $row, $this->lines);
             $this->falls[$row['id']] = $falls ?? [];
-            if ($shared && ($nobody || ($falls === null && in_array(null, array_column($e->lines, 'company'), true)))) $this->stop(null, 'قيدٌ من قيود المجموعة لا يقول لأيِّ شركةٍ سطرُه، ونصيبُ غير المسيطرين يتبع ذلك. اسحبه واكتبه بشركاته', $said);
+            $row['falls'] = $falls === null ? null : Falls::told($falls, $carried);
+            if (Falls::isTooLong(['lines' => $e->lines] + $row, $this->lines)) $this->stop(null, 'قيدٌ من قيود المجموعة لا تُبنى عليه: ' . Entries::tooLong(), $said);
+            elseif ($shared && ($nobody || ($falls === null && in_array(null, array_column($e->lines, 'company'), true)))) $this->stop(null, 'قيدٌ من قيود المجموعة لا يقول لأيِّ شركةٍ سطرُه، ونصيبُ غير المسيطرين يتبع ذلك. اسحبه واكتبه بشركاته', $said);
             elseif ($shared && $falls === null) $this->stop(null, 'قيدٌ من قيود المجموعة يجمع أكثرَ من أمر، ولا يُعرف من سطوره على أيِّ شركةٍ يقع كلٌّ منها. اسحبه واكتب كلَّ أمرٍ في قيد', $said);
             $out[] = $row;
             if ($e->kind === Entries::INVESTMENT) $eliminated[(string) $e->subject_id] = true;
