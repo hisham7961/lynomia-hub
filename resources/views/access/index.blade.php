@@ -13,7 +13,7 @@
         <select class="inp" id="user" name="user" data-submit-on-change>
             <option value="">— اختر —</option>
             @foreach ($users as $u)
-                <option value="{{ $u->id }}" @selected($selected && (string) $selected->id === (string) $u->id)>{{ $u->name }}{{ $u->account_type === 'client' ? '، عميل' : '' }}</option>
+                <option value="{{ $u->id }}" @selected($selected && (string) $selected->id === (string) $u->id)>{{ $u->name }}{{ ['client' => '، عميل', 'adviser' => '، مستشار من الخارج'][$u->account_type] ?? '' }}</option>
             @endforeach
         </select>
     </form>

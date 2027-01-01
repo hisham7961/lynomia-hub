@@ -16,6 +16,8 @@
 @extends('layouts.portal')
 @section('title', 'حسابي')
 @section('content')
+@php $adviser = $u->isAdviser(); @endphp
+@if ($adviser && ! $u->totp_enabled)<p class="sl-note wn">فعّل التحقق بخطوتين أولاً، ثم تُفتح لك الأوراق.</p>@endif
 
 <div class="hero">
     <div><h2>⚙️ حسابي</h2>
@@ -23,7 +25,7 @@
             {{ $u->email }}
             @if ($u->last_login_at) · آخر دخول {{ $u->last_login_at->format('Y-m-d H:i') }} @endif
         </div></div>
-    <a class="btn ghost sm" href="{{ route('portal.home') }}">← مساحتي</a>
+    <a class="btn ghost sm" href="{{ route($adviser ? 'adviser.home' : 'portal.home') }}">{{ $adviser ? '← أعمالي' : '← مساحتي' }}</a>
 </div>
 
 <div class="pf-body">
@@ -33,7 +35,7 @@
             <label><span>الاسم <b class="req">*</b></span><input class="inp @error('name') err @enderror" name="name" value="{{ old('name', $u->name) }}" required maxlength="160">@error('name')<span class="ferr">{{ $message }}</span>@enderror</label>
             <label><span>المسمى الوظيفي</span><input class="inp @error('job_title') err @enderror" name="job_title" value="{{ old('job_title', $u->job_title) }}" maxlength="160">@error('job_title')<span class="ferr">{{ $message }}</span>@enderror</label>
             <label><span>الهاتف</span><input class="inp ltr @error('phone') err @enderror" name="phone" value="{{ old('phone', $u->phone) }}" maxlength="40">@error('phone')<span class="ferr">{{ $message }}</span>@enderror</label>
-            <label><span>البريد الإلكتروني</span><input class="inp ltr" value="{{ $u->email }}" disabled><small>لتغيير بريدك راسِل فريقَنا من «المحادثات».</small></label>
+            <label><span>البريد الإلكتروني</span><input class="inp ltr" value="{{ $u->email }}" disabled><small>{{ $adviser ? 'لتغيير بريدك راسِل من سلّمك الأوراق.' : 'لتغيير بريدك راسِل فريقَنا من «المحادثات».' }}</small></label>
             <button class="btn p" type="submit">حفظ البيانات</button>
         </form>
 </section>
@@ -86,6 +88,7 @@
     <p class="se-foot">تغييرُ كلمةِ المرور يُنهي جلساتِك على الأجهزة الأخرى تلقائياً.</p>
 </section>
 
+@unless ($adviser)
 {{-- جلساتي: حقُّ صاحبِ الحساب أن يرى أين حسابُه مفتوحٌ ويُنهي ما لا يعرفه —
      على سكّةِ `Sessions` الواحدة، وعلى صفوفه هو حصراً. --}}
 <section class="pf-all"><h3>جلساتي وأجهزتي</h3>
@@ -110,6 +113,7 @@
         @csrf<button class="btn ghost" type="submit" data-confirm="إنهاء جلساتك على كل الأجهزة الأخرى، ومنها التطبيق؟">🔌 إنهاء بقيّة الجلسات</button>
     </form>
 </section>
+@endunless
 </div>
 
 @endsection

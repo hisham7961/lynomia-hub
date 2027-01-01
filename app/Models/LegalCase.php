@@ -40,6 +40,7 @@ class LegalCase extends Model
         static::saving(function (self $c) {
             CaseRules::check($c);
         });
+        static::updated(fn (self $c) => $c->wasChanged('company_id') && \App\Support\Law\Advisers\AdviserDesk::left('cases', (string) $c->id, (string) $c->getOriginal('company_id')));
         static::deleting(function (self $c) {
             if (! $c->isForceDeleting()) CaseRules::mayDelete($c);
         });

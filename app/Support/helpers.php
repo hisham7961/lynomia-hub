@@ -122,7 +122,7 @@ if (! function_exists('hub_company_ids')) {
     function hub_company_ids($user = null): ?array
     {
         $user = $user ?? auth()->user();
-        if (! $user || $user->role?->is_owner) return null;
+        if (! $user || $user->role?->is_owner) return null; if ($user->isAdviser()) return [];
         $ids = is_array($user->companies) ? $user->companies : (json_decode($user->companies ?? '[]', true) ?: []);
         $ids = array_values(array_filter(array_map('strval', $ids)));
 
@@ -184,7 +184,7 @@ if (! function_exists('hub_scope')) {
      */
     function hub_scope($q, string $module, $user = null)
     {
-        $user = $user ?? auth()->user();
+        $user = $user ?? auth()->user(); if ($user instanceof \App\Models\User && $user->isAdviser()) return $q->whereRaw('1 = 0');   // المستشارُ لا يقرأ وحدة
 
         if (hub_scoped($user)) {
             $ids = $user->visibleProjectIds();
@@ -791,7 +791,7 @@ if (! function_exists('hub_ref_options')) {
          * (`$ensure`) تبقى تُسترجَع كي لا يَعمى نموذجُ تحريرِ سجلٍّ قديم.
          */
         if ($ref === 'users' && hub_has_col('users', 'account_type')) {
-            $q->where(fn ($w) => $w->whereNull('account_type')->orWhere('account_type', '!=', 'client'));
+            \App\Models\User::inside($q);
         }
 
         /*
@@ -5083,7 +5083,7 @@ if (! function_exists('hub_ack_targets')) {
      */
     function hub_ack_targets(string $module, $row): array
     {
-        $q = \App\Models\User::where('status', 'نشط');
+        $q = \App\Models\User::notAdvisers()->where('status', 'نشط');
 
         $pid = $row->project_id ?? null;
         $cid = $row->company_id ?? null;
@@ -5715,7 +5715,7 @@ if (! function_exists('hub_is_client')) {
     {
         $user = $user ?? auth()->user();
 
-        return $user instanceof \App\Models\User && $user->isClientAccount();
+        return $user instanceof \App\Models\User && ($user->isClientAccount() || $user->isAdviser());   // «من خارج المنشأة»: ما يُغلق على العميل يُغلق على المستشار، وما يُفتح للعميل يُسأل عنه `isClientAccount`
     }
 }
 

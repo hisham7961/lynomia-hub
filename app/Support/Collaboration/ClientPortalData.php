@@ -502,8 +502,7 @@ class ClientPortalData
     /** المستخدمون الداخليّون الأحياءُ النشطون — حساباتُ العملاءِ خارجَهم دائماً */
     protected static function internalUsers()
     {
-        return User::whereNull('deleted_at')->where('status', 'نشط')
-            ->where(fn ($w) => $w->whereNull('account_type')->orWhere('account_type', '!=', 'client'));
+        return User::whereNull('deleted_at')->where('status', 'نشط')->team();
     }
 
     /**
@@ -563,7 +562,7 @@ class ClientPortalData
             ->where('status', 'active')->orderBy('user_id')->pluck('user_id')->all();
         if (! $ids) return [];
 
-        return User::whereIn('id', $ids)->where('account_type', 'client')
+        return User::whereIn('id', $ids)->clientAccounts()
             ->where('status', 'نشط')->orderBy('id')->pluck('id')
             ->map(fn ($v) => (string) $v)->all();
     }

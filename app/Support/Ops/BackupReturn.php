@@ -61,6 +61,7 @@ final class BackupReturn
         'outward_decisions',   // سجلٌّ يُضاف إليه ولا يُكتب فوقه
         'client_memberships', 'user_company_grants', 'user_company_permissions',   // عضويّةٌ أُوقفت، وشركةٌ أو صلاحيةٌ فيها سُحبت
         'legal_entity_grants',   // ووصولٌ إلى ملفٍّ قانونيٍّ سُحب، أو أُعطي بعدها
+        'adviser_engagements', 'adviser_shares', 'adviser_questions', 'adviser_openings',   // وورقةٌ سُحبت من مستشارٍ أو ارتباطٌ أُنهي
         'law_qualified',   // وتأهيلُ مراجعٍ سُحب
         // وما قُرّر في القواعد بعدها: توقيعٌ أو اعتمادٌ أو نهايةٌ أو نظرٌ. ومصدرُها معها، فبصمتُها عليه
         'law_sources', 'law_rule_versions', 'law_source_watches', 'law_source_changes', 'law_source_moves', 'law_source_texts',
@@ -88,6 +89,9 @@ final class BackupReturn
 
     private readonly FactsReturn $facts;
 
+    /** @var array{engagements: list<string>, shares: list<string>} ما أُغلق عن المستشارين قبل أن يُكتب شيء */
+    private readonly array $shut;
+
     /** @var array<string, int>|null معرّفاتُ حسابات النسخة */
     private ?array $people = null;
 
@@ -100,6 +104,7 @@ final class BackupReturn
         $this->sameChain = $sealed === [] || $known;
         $this->stopped = new BackupStopped($db, $known);
         $this->facts = new FactsReturn((array) ($db['_tables'] ?? []), $known);
+        $this->shut = \App\Support\Law\Advisers\AdviserDesk::shut();
     }
 
     /**
@@ -241,6 +246,7 @@ final class BackupReturn
         $this->oneInForce();
         $this->oneOfEachSeed();
         $this->facts->settle();
+        if (($n = \App\Support\Law\Advisers\AdviserDesk::keepShut($this->shut)) > 0) $this->notes[] = "بقي مغلقاً عن المستشارين ما أُغلق بعد هذه النسخة ({$n})، ولو عادت ورقتُه أو قضيتُه. يُسلَّم من جديد إن لزم";
         Cache::forget('webhooks:active');
         \App\Support\Platform\Outward\Outward::restored((array) ($this->db['_tables'] ?? []));
         array_push($this->notes, ...$this->stopped->said(), ...$this->facts->notes);

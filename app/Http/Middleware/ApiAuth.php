@@ -11,6 +11,9 @@ use Illuminate\Support\Facades\Auth;
 /** مصادقة API: Authorization: Bearer <token> — مطابقة sha256، انتهاء، آخر استخدام */
 class ApiAuth
 {
+    /** المستشارُ من خارج المنشأة: لا مفتاحَ ولا تطبيق */
+    public const ADVISER_SAYS = 'هذا الحساب يعمل من المتصفح وحدَه';
+
     public function handle(Request $request, Closure $next)
     {
         // ردود الـ API دائماً JSON — حتى بلا ترويسة Accept (أخطاء التحقق 422 لا تحويلات)
@@ -49,6 +52,7 @@ class ApiAuth
         // العناوين المسموحة كانا يُفحصان عند تسجيل الدخول فقط — فحسابُ متعاقدٍ
         // انتهى عقده، أو حسابٌ محصورٌ بشبكة المكتب، يحتفظ بوصولٍ كاملٍ عبر
         // مفتاحه من أي مكان في العالم إلى الأبد.
+        if ($user->isAdviser()) return Api::error(Api::ACCOUNT_RESTRICTED, 403, self::ADVISER_SAYS, ['reason' => 'account_browser_only']);
         if ($user->expires_at && now()->toDateString() > substr((string) $user->expires_at, 0, 10)) {
             return Api::error(Api::ACCOUNT_RESTRICTED, 403, 'انتهت صلاحية هذا الحساب', ['reason' => 'account_expired']);
         }

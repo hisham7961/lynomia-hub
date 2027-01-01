@@ -248,7 +248,7 @@ final class PremierWorld
     {
         $deal = Contract::query()->whereIn('id', $ids['contracts'])->where('company_id', $this->co->id)->orderBy('id')->firstOrFail();
         $sum = hash('sha256', 'عقد');
-        $file = Attachment::create(['module' => 'contracts', 'record_id' => $deal->id, 'disk' => 'local', 'path' => 'hub/att/deal.txt', 'original_name' => 'عقد.txt', 'size' => 6, 'checksum' => $sum, 'av_status' => 'clean']);
+        $file = Attachment::create(['module' => 'contracts', 'record_id' => $deal->id, 'disk' => 'local', 'path' => 'hub/att/deal.txt', 'original_name' => 'ورقة العقد', 'size' => 6, 'checksum' => $sum, 'av_status' => 'clean']);
         $its = ['contract_id' => $deal->id, 'attachment_id' => $file->id, 'file_sum' => $sum, 'currency' => 'KWD', 'is_matched' => true, 'state' => 'verified', 'written_by' => $this->owner->id, 'decided_by' => $this->owner->id];
         ContractTerm::create($its + ['kind' => 'price', 'label' => 'سعر العقد', 'amount' => '7', 'tax' => 'in', 'quote' => 'قيمة العقد سبعة دنانير', 'quote_sum' => $sum]);
         $part = ContractTerm::create($its + ['kind' => 'instalment', 'label' => 'دفعة التوقيع', 'amount' => '7', 'tax' => 'in', 'due_on' => '2026-01-05', 'quote' => 'تدفع سبعة دنانير عند التوقيع', 'quote_sum' => $sum]);
@@ -276,6 +276,13 @@ final class PremierWorld
             'law.rules.entity' => ["/law/entities/$e/rules"], 'mobile.ops.law.rules' => ["/api/mobile/v1/ops/law/entities/$e/rules"], 'mobile.ops.law.changes' => ['/api/mobile/v1/ops/law/changes']];
     }
 
+    /** ارتباطُ مستشارٍ قائمٌ بقضيةٍ من الشركة المفعَّلة */
+    private static function adviser(string $co, string $case): string
+    {
+        return (string) \App\Models\AdviserEngagement::create(['company_id' => $co, 'name' => 'مستشارُ الاختبار', 'email' => 'adviser@firm.test', 'discipline' => 'lawyer', 'subject_type' => 'cases', 'subject_id' => $case, 'title' => 'عنوانٌ كُتب له', 'purpose' => 'للاختبار',
+            'starts_on' => today()->toDateString(), 'ends_on' => today()->addMonth()->toDateString(), 'state' => 'standing'])->id;
+    }
+
     /** @return array<string, list<string>> */
     private static function lawUrls(string $co, string $e, array $ids): array
     {
@@ -283,6 +290,7 @@ final class PremierWorld
         $of = fn (string $u, string $module) => array_map(fn ($id) => $u . $id, $ids[$module]);
 
         return [
+            'law.advisers.index' => ['/law/advisers'], 'law.advisers.create' => ["/law/advisers/new?of=cases&id={$ids['cases'][0]}"], 'law.advisers.show' => ['/law/advisers/' . self::adviser($co, $ids['cases'][0])],
             'law.index' => ['/law'], 'law.create' => ["/law/new?company={$ids['companies'][1]}"], 'law.edit' => ["/law/entities/$e/edit"],
             'law.entity' => array_map(fn ($t) => "/law/entities/$e?tab=$t", ['file', 'log', 'access']), 'law.company' => ["/law/companies/$co", "/law/companies/$co?log=1"],
             'law.fact' => ["/law/entity/$e/fact?key=branch", "/law/entity/$e/fact?key=director", "/law/company/$co/fact"],

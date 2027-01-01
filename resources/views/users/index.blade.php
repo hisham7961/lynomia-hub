@@ -55,7 +55,7 @@
             <div class="us-who"><b>{{ $u->name }}</b>
                 @if ($u->job_title && ! isset($hid['job_title']))<span>{{ $u->job_title }}</span>@endif
                 @if (isset($hid['email']))<span>البريد محجوب عن دورك</span>@else<bdi class="mono ltr">{{ $u->email }}</bdi>@endif</div>
-            <p class="us-role">{{ isset($hid['role_id']) ? 'الدور محجوب عن دورك' : ($u->role->name ?? 'بلا دور') }}
+            <p class="us-role">{{ isset($hid['role_id']) ? 'الدور محجوب عن دورك' : ($u->isAdviser() ? 'مستشار من خارج المنشأة' : ($u->role->name ?? 'بلا دور')) }}
                 @if (isset($hid['role_id']))
                 @elseif ($u->role?->is_owner)<em>مالك</em>
                 @elseif (count($risky))<em class="wn" title="رايات واسعة: {{ implode('، ', array_map(fn ($f) => \App\Http\Controllers\Web\RoleController::FLAGS[$f] ?? $f, $risky)) }}">⚠️ {{ count($risky) }}<span class="vh"> رايات واسعة</span></em>@endif</p>
@@ -72,7 +72,7 @@
                 @elseif ($inTrash)
                     <form method="POST" action="{{ route('users.restore', $u->id) }}" data-confirm="استعادة «{{ $u->name }}»؟">@csrf<button class="btn ghost xs">♻️ استعادة</button></form>
                 @else
-                    <a class="btn ghost xs" href="{{ route('users.edit', $u) }}" aria-label="تعديل {{ $u->name }}">تعديل</a>
+                    @unless ($u->isAdviser())<a class="btn ghost xs" href="{{ route('users.edit', $u) }}" aria-label="تعديل {{ $u->name }}">تعديل</a>@endunless
                     @if ($u->id !== auth()->id())
                         <form method="POST" action="{{ route('users.destroy', $u) }}" data-confirm="حذف المستخدم؟ يمكن استعادته من السلّة.">@csrf @method('DELETE')<button class="btn ghost xs dn" aria-label="حذف {{ $u->name }}">حذف</button></form>
                     @endif

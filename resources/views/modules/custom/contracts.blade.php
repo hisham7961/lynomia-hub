@@ -77,3 +77,4 @@
 </section>
 @include('compliance._contract')
 @include('terms._contract')
+@include('law.advisers._on', ['a' => $row->trashed() ? null : \App\Support\Law\Advisers\AdviserPage::on(auth()->user(), 'contracts', (string) $row->id)])

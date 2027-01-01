@@ -74,6 +74,7 @@ class MobileSessionAuth
 
             return Api::error(Api::SESSION_REVOKED, 401, 'تغيّرت كلمةُ المرور — سجّل الدخول من جديد');
         }
+        if ($user->isAdviser()) return Api::error(Api::ACCOUNT_RESTRICTED, 403, ApiAuth::ADVISER_SAYS, ['reason' => 'account_browser_only']);
         if ($user->expires_at && now()->toDateString() > substr((string) $user->expires_at, 0, 10)) {
             return Api::error(Api::ACCOUNT_RESTRICTED, 403, 'انتهت صلاحية هذا الحساب', ['reason' => 'account_expired']);
         }

@@ -10263,6 +10263,63 @@
     },
     {
         "methods": "GET|HEAD",
+        "uri": "law/advisers",
+        "name": "law.advisers.index",
+        "action": "App\\Http\\Controllers\\Web\\LawAdviserController@index",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
+        "uri": "law/advisers/new",
+        "name": "law.advisers.create",
+        "action": "App\\Http\\Controllers\\Web\\LawAdviserController@create",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "law/advisers",
+        "name": "law.advisers.store",
+        "action": "App\\Http\\Controllers\\Web\\LawAdviserController@store",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan",
+            "throttle:60,1,law"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
+        "uri": "law/advisers/{id}",
+        "name": "law.advisers.show",
+        "action": "App\\Http\\Controllers\\Web\\LawAdviserController@show",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "law/advisers/{id}",
+        "name": "law.advisers.act",
+        "action": "App\\Http\\Controllers\\Web\\LawAdviserController@act",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan",
+            "throttle:60,1,law"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
         "uri": "law/entities/{id}/rules",
         "name": "law.rules.entity",
         "action": "App\\Http\\Controllers\\Web\\LawRuleController@ask",
@@ -11381,6 +11438,76 @@
             "web",
             "auth",
             "files.scan"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
+        "uri": "adviser",
+        "name": "adviser.home",
+        "action": "App\\Http\\Controllers\\Web\\AdviserController@home",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
+        "uri": "adviser/{id}",
+        "name": "adviser.show",
+        "action": "App\\Http\\Controllers\\Web\\AdviserController@show",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
+        "uri": "adviser/{id}/papers/{share}",
+        "name": "adviser.paper",
+        "action": "App\\Http\\Controllers\\Web\\AdviserController@read",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan",
+            "throttle:60,1,adviser"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
+        "uri": "adviser/{id}/papers/{share}/download",
+        "name": "adviser.download",
+        "action": "App\\Http\\Controllers\\Web\\AdviserController@download",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan",
+            "throttle:60,1,adviser"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "adviser/{id}/questions/{question}",
+        "name": "adviser.answer",
+        "action": "App\\Http\\Controllers\\Web\\AdviserController@answer",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan",
+            "throttle:30,1,adviser-write"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "adviser/{id}/opinion",
+        "name": "adviser.opinion",
+        "action": "App\\Http\\Controllers\\Web\\AdviserController@opinion",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan",
+            "throttle:10,1,adviser-write"
         ]
     },
     {

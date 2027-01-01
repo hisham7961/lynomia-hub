@@ -4,15 +4,17 @@
     ليست `layouts.app`: لا شريطَ جانبيّ (`partials.sidebar`)، ولا `hub_nav`، ولا
     `hub_top_links`، ولا شريطَ إدارة — العميلُ لا يرى بنيةَ النظام الداخليّة قط.
     ستُّ وجهاتٍ فحسب، وحسابُه وخروجُه. عربيٌّ RTL، واعٍ بالوضع الليليّ كأخواته.
+    ويلبسها المستشارُ من خارج المنشأة أيضاً، بوجهةٍ واحدة: ما سُلِّم إليه.
 --}}
+@php $adviser = (bool) auth()->user()?->isAdviser(); @endphp
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>@yield('title', 'مساحة العميل') — {{ setting('app.name', config('app.name')) }}</title>
+<title>@yield('title', $adviser ? 'أعمالي' : 'مساحة العميل') — {{ setting('app.name', config('app.name')) }}</title>
 @include('partials.standalone_head')
-<link rel="manifest" href="{{ route('pwa.manifest') }}">
+@unless ($adviser)<link rel="manifest" href="{{ route('pwa.manifest') }}">@endunless
 <link rel="icon" href="{{ route('pwa.icon') }}" type="image/svg+xml">
 <meta name="theme-color" content="{{ setting('app.color', '#6d28d9') }}">
 @if ($brand = hub_brand_css())<style>{!! $brand !!}</style>@endif
@@ -43,8 +45,9 @@
             @else<span>🏢</span>@endif
             <span>{{ setting('app.name', config('app.name')) }}</span>
         </div>
-        <nav aria-label="مساحة العميل">
+        <nav aria-label="{{ $adviser ? 'أعمالي' : 'مساحة العميل' }}">
             <ul class="cportal-nav">
+                @if ($adviser)<li><a class="{{ request()->routeIs('adviser.*') ? 'on' : '' }}" href="{{ route('adviser.home') }}">أعمالي</a></li>@else
                 <li><a class="{{ request()->routeIs('portal.home') ? 'on' : '' }}" href="{{ route('portal.home') }}">🏠 الرئيسية</a></li>
                 <li><a class="{{ request()->routeIs('portal.engagements') ? 'on' : '' }}" href="{{ route('portal.engagements') }}">🤝 الارتباطات</a></li>
                 <li><a class="{{ request()->routeIs('portal.project*') ? 'on' : '' }}" href="{{ route('portal.projects') }}">📁 المشاريع</a></li>
@@ -54,6 +57,7 @@
                      وجهاتٍ بلا قناةِ بلاغٍ، فيتوقّف نظامُ العميلِ ويبلّغ هاتفيّاً. --}}
                 <li><a class="{{ request()->routeIs('portal.ticket*') ? 'on' : '' }}" href="{{ route('portal.tickets') }}">🎫 تذاكري</a></li>
                 <li><a class="{{ request()->routeIs('portal.conversation*') ? 'on' : '' }}" href="{{ route('portal.conversations') }}">💬 المحادثات</a></li>
+                @endif
             </ul>
         </nav>
         <div class="cportal-me">

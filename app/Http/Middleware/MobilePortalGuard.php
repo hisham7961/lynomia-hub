@@ -102,6 +102,9 @@ class MobilePortalGuard
     {
         $user = $request->user() ?? auth()->user();
 
+        // الدخولُ مرفوضٌ له أصلاً (`MobileSessionAuth`)، وهذا لما يُنسى
+        if ($user?->isAdviser()) return Api::error(Api::RESOURCE_NOT_FOUND, 404, 'غير موجود');
+
         if (! hub_is_client($user)) {
             // الداخليُّ لا يبلغ سطحَ بوّابة العميل — تكافؤُ تحويلةِ الويب، بردٍّ آليّ
             if ($request->routeIs(...self::CLIENT_ONLY)) {

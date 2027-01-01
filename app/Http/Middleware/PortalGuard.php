@@ -67,8 +67,31 @@ class PortalGuard
         'fin',           // فواتيرُه (fin_documents) — منطَّقةٌ بعميله في hub_scope
     ];
 
+    /** صفحاتُ المستشار من خارج المنشأة: له وحدَه */
+    private const ADVISER_ONLY = ['adviser.*'];
+
+    /** حسابُه: اسمُه وكلمتُه وتحقّقُه بخطوتين. والافتراضُ منع: لا مفاتيحَ API ولا وجهاتِ تنبيهٍ ولا بوّابةَ عميل */
+    private const ADVISER_SELF = ['logout', 'profile.edit', 'profile.update', 'profile.password', 'profile.2fa.*'];
+
+    /** لا يُفتح له شيءٌ قبل أن يفعّل التحقق بخطوتين */
+    private function adviser(Request $request, Closure $next): Response
+    {
+        if ($request->routeIs(...self::ADVISER_SELF)) return $next($request);
+        if ($request->routeIs(...self::ADVISER_ONLY)) {
+            if ($request->user()->totp_enabled) return $next($request);
+            abort_unless($request->isMethodSafe() && ! $request->expectsJson(), 404);
+
+            return redirect()->route('profile.edit')->with('warn', 'فعّل التحقّقَ بخطوتين أوّلاً، ثم تُفتح لك الأوراق.');
+        }
+        if ($request->isMethodSafe() && ! $request->expectsJson() && $this->isHumanShell($request)) return redirect()->route('adviser.home');
+        abort(404);
+    }
+
     public function handle(Request $request, Closure $next): Response
     {
+        if ($request->user()?->isAdviser()) return $this->adviser($request, $next);
+        if ($request->user() !== null && $request->routeIs(...self::ADVISER_ONLY)) abort(403, 'هذه الصفحةُ للمستشارين من خارج المنشأة');   // والضيفُ يُحوَّل إلى الدخول
+
         // الحارسُ لا يعمل إلا على حساب عميلٍ مُصادَق؛ الداخليُّ والضيفُ يمرّان دون مساس
         if (! hub_is_client($request->user())) {
             return $next($request);

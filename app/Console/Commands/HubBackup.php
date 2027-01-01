@@ -80,7 +80,7 @@ class HubBackup extends Command
         // تقويمُ العطل والنسخُ المعتمدة والتمارين: كتبها إنسان ولا تُشتَقّ
         'work_calendars', 'work_days_off', 'work_years', 'written_versions', 'continuity_exercises',
         // الكيانُ القانونيّ: ربطُه وحقائقُه بتاريخها ومن أُعطي الوصولَ إليه. كتبها إنسانٌ وتحقّق منها آخر
-        'legal_entities', 'legal_entity_companies', 'legal_entity_facts', 'legal_entity_grants', 'legal_case_costs', 'legal_dividend_payments',
+        'legal_entities', 'legal_entity_companies', 'legal_entity_facts', 'legal_entity_grants', 'adviser_engagements', 'adviser_shares', 'adviser_questions', 'adviser_openings', 'legal_case_costs', 'legal_dividend_payments',
         // بنودُ العقود بمقاطعها ومن تحقّق منها، وما رُبط بها من فواتير
         'contract_terms', 'contract_invoices',
         // الحملاتُ وكلفتُها وروابطُها، والتجاربُ وما عُدّ فيها

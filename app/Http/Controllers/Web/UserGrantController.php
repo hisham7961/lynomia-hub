@@ -17,7 +17,7 @@ use Illuminate\Support\Carbon;
 class UserGrantController extends Controller
 {
     /** ما لا يُجاب بخطأ حقل: لا حقَّ لصاحب المحاولة أصلاً */
-    private const DOORS = ['not_yours', 'own_account', 'owner_account', 'client_account', 'only_unlimited'];
+    private const DOORS = ['not_yours', 'own_account', 'owner_account', 'adviser_account', 'client_account', 'only_unlimited'];
 
     public function store(Request $r, User $user): RedirectResponse
     {

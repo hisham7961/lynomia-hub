@@ -88,7 +88,7 @@ class FlowController extends Controller
      */
     protected static function notifyTargets()
     {
-        return \App\Models\User::whereNull('deleted_at')
+        return \App\Models\User::notAdvisers()->whereNull('deleted_at')
             ->orderBy('name')->orderBy('id')      // ترتيبٌ حاسمٌ بين المحرّكين
             ->get(['id', 'name', 'account_type'])
             ->mapWithKeys(fn ($u) => [(string) $u->id =>

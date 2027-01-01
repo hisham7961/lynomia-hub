@@ -190,7 +190,7 @@ class AuthController extends Controller
         if (hub_is_client($u)) {
             $r->session()->forget('url.intended');
 
-            return redirect()->route('portal.home');
+            return redirect()->route($u->isAdviser() ? 'adviser.home' : 'portal.home');
         }
 
         // شاشة البداية من تفضيل المستخدم — والرابط المقصود قبل الدخول يفوز عليها

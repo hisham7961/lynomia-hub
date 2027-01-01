@@ -62,6 +62,7 @@ class DmController extends Controller
     public static function dmReachable(User $other, ?User $me = null): bool
     {
         $me = $me ?? auth()->user();
+        if ($other->isAdviser() || $me?->isAdviser()) return false;   // له من يسأله، ولا يُراسَل ولا يراسل
         $mine = hub_company_ids($me);
         if ($mine === null) return true;                 // غيرُ مقيَّد يراسل الجميع
         $their = hub_company_ids($other);

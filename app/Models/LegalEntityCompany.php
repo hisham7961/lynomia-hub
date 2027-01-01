@@ -46,6 +46,7 @@ class LegalEntityCompany extends Model
         static::saving(function (self $l): void {
             $l->live_key = in_array($l->state, ['proposed', 'verified'], true) ? $l->company_id : null;
         });
+        static::updated(fn (self $l) => $l->wasChanged('state') && $l->getOriginal('state') === 'verified' && \App\Support\Law\Advisers\AdviserDesk::left('entity', (string) $l->legal_entity_id, (string) $l->company_id));
         static::deleting(fn () => throw new \LogicException('الربطُ لا يُحذف، بل يُنهى بسببه'));
     }
 

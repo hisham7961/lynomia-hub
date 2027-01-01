@@ -65,6 +65,11 @@ class PermissionInspector
         }
 
         // 2) نوعُ الحساب (العميل) — حدٌّ يعلو على المصفوفة
+        if ($user->isAdviser()) {
+            $add('نوعُ الحساب', false, 'مستشارٌ من خارج المنشأة: لا وحدةَ له، وله ما سُلِّم إليه بعينه');
+
+            return self::verdict(false, 'DENIED_ADVISER', 'حسابُ المستشار لا يفتح وحدةً مهما كان دورُه', $module, $op, $chain);
+        }
         if (hub_is_client($user)) {
             $allowedForClient = in_array($module, PortalGuard::MODULE_ALLOW, true);
             $add('نوعُ الحساب', $allowedForClient,
@@ -366,7 +371,7 @@ class PermissionInspector
     public static function moduleCoverage(): array
     {
         // العدُّ لمن يعمل فعلاً: الموقوفُ لا يكتب، وحسابُ العميلِ ليس من الفريق
-        $users = User::with(['role', 'memberships'])->where('account_type', '!=', 'client')
+        $users = User::with(['role', 'memberships'])->team()
             ->where('deleted_at', null)->get()
             ->filter(fn (User $u) => $u->isActive())->values();
 

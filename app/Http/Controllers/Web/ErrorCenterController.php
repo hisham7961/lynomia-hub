@@ -159,7 +159,7 @@ class ErrorCenterController extends Controller
         return view('ops.error_show', [
             'e' => $e, 'snippet' => $snippet, 'siblings' => $siblings,
             'users' => \App\Models\User::whereIn('id', $nameIds)->pluck('name', 'id'),
-            'assignees' => \App\Models\User::where('status', 'نشط')
+            'assignees' => \App\Models\User::notAdvisers()->where('status', 'نشط')
                 ->orderBy('name')->orderBy('id')->pluck('name', 'id'),
             'occ' => $occ, 'oSort' => $oSort, 'oDir' => $oDir,
             'crashes' => $e->kind === 'app' ? \App\Support\Ops\AppCrash::of((string) $e->id) : collect(),

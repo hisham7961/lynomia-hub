@@ -42,7 +42,7 @@ final class CustodyHandover
     public static function handoverRules(): array
     {
         return [
-            'userId' => ['required', 'string', Rule::exists('users', 'id')->whereNull('deleted_at')],
+            'userId' => ['required', 'string', Rule::exists('users', 'id')->whereNull('deleted_at')->where(fn ($q) => \App\Models\User::notAdviser($q))],
             'at'     => 'required|date',
             'note'   => 'nullable|string|max:500',
             'projectId' => ['nullable', 'string', Rule::exists('projects', 'id')->whereNull('deleted_at')],

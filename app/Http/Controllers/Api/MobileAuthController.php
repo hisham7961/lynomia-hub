@@ -603,6 +603,7 @@ class MobileAuthController extends Controller
             return Api::error(Api::ACCOUNT_RESTRICTED, 403, $user->isRecovering() ? 'حسابك مغلق حتى يكتمل استرداده. افتح الرابط الذي وصل بريدك.' : 'الحساب موقوف — راجع مالك النظام',
                 ['reason' => 'account_suspended']);
         }
+        if ($user->isAdviser()) return Api::error(Api::ACCOUNT_RESTRICTED, 403, \App\Http\Middleware\ApiAuth::ADVISER_SAYS, ['reason' => 'account_browser_only']);
         if ($user->expires_at && now()->toDateString() > substr((string) $user->expires_at, 0, 10)) {
             return Api::error(Api::ACCOUNT_RESTRICTED, 403, 'انتهت صلاحية الحساب — راجع مالك النظام',
                 ['reason' => 'account_expired']);

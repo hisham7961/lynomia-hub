@@ -53,6 +53,9 @@ class HubNotification extends Model
      */
     protected static function booted(): void
     {
+        // المستشارُ من خارج المنشأة لا يصله خبرٌ من داخلها، من أيِّ موضعٍ كُتب. وما يخصّه يُرسله `Law\Advisers\AdviserPost`
+        static::creating(fn (self $n) => $n->user_id && \App\Support\Collaboration\NotificationChannels::person($n->user_id)?->isAdviser() ? false : null);
+
         // قصُّ النصّ إلى عرض عموده مركزيّاً: نصٌّ أطولُ من `notifications_hub.text`
         // يسقط على MySQL (‏22001) ويُقصّ صامتاً على SQLite — فقاعدةُ تنبيهٍ أو
         // رفضُ توقيعٍ بسببٍ طويل كان يردّ ٥٠٠ على مسارٍ علنيّ ولا يُبلَّغ أحد.

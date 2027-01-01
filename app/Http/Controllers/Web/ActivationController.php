@@ -113,7 +113,7 @@ class ActivationController extends Controller
             abort_if($fresh === null || $fresh->consumed_at !== null, 404);
 
             $user = User::find($fresh->user_id);
-            abort_if($user === null || ! $user->isClientAccount(), 404);
+            abort_if($user === null || ! hub_is_client($user), 404);
 
             // كلمةُ السرّ التي وضعها العميلُ — تُكتب على users.password وحدَها، وختمُها يعني «مُفعَّل»
             $user->choosePassword($data['password'])->forceFill([
@@ -137,11 +137,12 @@ class ActivationController extends Controller
 
         // حدثٌ دلاليّ (يُطلق التدفّقاتِ كأيّ حدث) + أثرُ تدقيقٍ للتفعيل
         try {
-            \App\Support\Platform\FlowRunner::fire('account_activated', 'users', $user);
+            // «فعّل عميلٌ حسابَه»: والمستشارُ ليس عميلاً
+            if (! $user->isAdviser()) \App\Support\Platform\FlowRunner::fire('account_activated', 'users', $user);
         } catch (\Throwable $e) {
             report($e);
         }
-        hub_audit('تفعيلُ حساب عميل', 'users', $user->id, $user->name, ['user_id' => $user->id]);
+        hub_audit($user->isAdviser() ? 'تفعيلُ حساب مستشار' : 'تفعيلُ حساب عميل', 'users', $user->id, $user->name, ['user_id' => $user->id]);
 
         // سلسلةُ تدقيقِ الدخول نفسُها (SessionLog + «دخول ناجح» المختوم) — لا سكّةَ ثانية
         Auth::login($user, remember: false);

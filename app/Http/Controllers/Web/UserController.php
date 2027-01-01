@@ -229,9 +229,16 @@ class UserController extends Controller
         return redirect()->route('users.index')->with('ok', $msg);
     }
 
+    /** حسابُ المستشار لا دورَ له ولا شركات: يُفتح ويُغلق من صفحة ارتباطه */
+    private static function notAdviser(User $user): void
+    {
+        abort_if($user->isAdviser(), 422, 'هذا مستشارٌ من خارج المنشأة. ما يصله ومتى ينتهي يُدار من «المستشارون» في الشؤون القانونية.');
+    }
+
     public function edit(User $user)
     {
         $this->gate();
+        self::notAdviser($user);
         $this->guardEscalation(null, $user);
         $me = auth()->user();
 
@@ -305,6 +312,7 @@ class UserController extends Controller
     public function update(Request $r, User $user)
     {
         $this->gate();
+        self::notAdviser($user);
         // ما حُجب عن المحرّر لم يُعرض له فلا يُقرأ منه: تبقى قيمتُه المحفوظة كما هي
         $r->merge(array_intersect_key($user->only(['email', 'phone', 'job_title', 'role_id', 'status', 'expires_at', 'allowed_ips']), self::hiddenColumns()));
         $this->guardEscalation(hub_str($r->input('role_id')), $user);

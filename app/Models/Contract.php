@@ -43,6 +43,7 @@ class Contract extends Model
             $c->kind = $c->kind ?: 'أصلي';
             if (! $c->doc_no) $c->doc_no = self::nextDocNo();
         });
+        static::updated(fn (self $c) => $c->wasChanged('company_id') && \App\Support\Law\Advisers\AdviserDesk::left('contracts', (string) $c->id, (string) $c->getOriginal('company_id')));
 
         // حذف العقد يُغلق التزاماته المفتوحة: كانت تبقى «قائمة» بمرجعٍ لسجل
         // محذوف فتُنذر للأبد في رادار المركز القانوني والموجز اليومي ولوحة CEO —

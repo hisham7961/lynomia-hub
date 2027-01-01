@@ -252,6 +252,11 @@ class DocumentPolicy
     public static function decide(?User $user, Attachment $a, string $action = 'download'): array
     {
         if (! $user) return ['allowed' => false, 'state' => 'DENIED_NO_USER', 'reason' => 'لا مستخدم'];
+        // المستشارُ من خارج المنشأة: ما سُلِّم إليه بعينه وحدَه. لا قاعدةَ ولا رفعَ يفتح له غيرَه
+        if ($user->isAdviser()) {
+            return \App\Support\Law\Advisers\AdviserRoom::opens($user, $a, $action) ? ['allowed' => true, 'state' => 'ALLOWED_ADVISER_SHARE', 'reason' => 'سُلِّمت إليه هذه الورقةُ بعينها']
+                : ['allowed' => false, 'state' => 'DENIED_ADVISER', 'reason' => 'لم تُسلَّم إليه هذه الورقة'];
+        }
         // قبل كلِّ قاعدةٍ وكلِّ استثناء: لا يفتحها سماحٌ صريحٌ ولا أنه رافعُها
         if (! self::opensPrivileged($user) && self::privileged($a)) {
             return ['allowed' => false, 'state' => self::HELD, 'reason' => 'ورقةٌ سريةٌ مهنياً، ولا يحمل المستخدمُ إذنَها'];

@@ -33,6 +33,12 @@ class User extends Authenticatable
     public const STATUS_SUSPENDED = 'موقوف';
     public const STATUSES = [self::STATUS_ACTIVE, self::STATUS_SUSPENDED];
 
+    /** محامٍ أو محاسبٌ من خارج المنشأة: لا دورَ له ولا وحدة، وله ما سُلِّم إليه بعينه (`App\Support\Law\Advisers`) */
+    public const ADVISER = 'adviser';
+
+    /** من خارج المنشأة: لا يُختار مسؤولاً ولا موافقاً ولا يُعدّ من الفريق */
+    public const OUTSIDE = ['client', self::ADVISER];
+
     /**
      * أعمدةٌ لا تُكتب قيمتُها في سجل التدقيق أبداً — تُستبدَل ببصمة (Auditable::auditRedact).
      * كان تجزيءُ كلمة المرور ورمزُ «تذكّرني» يُختمان في `audits.after` إلى الأبد (v2.399).
@@ -86,6 +92,7 @@ class User extends Authenticatable
         static::saving(AccountHands::mark(...));
         static::saving(\App\Support\Access\CompanyReach::mark(...));
         static::saving(\App\Support\Access\Recovery\RecoveryTerms::guard(...));
+        static::saving(\App\Support\Law\Advisers\AdviserAccount::guard(...));
 
         // سجلُّ كلمات المرور (بندُ الدَّين #15 · AUTH-08): كلُّ كتابةٍ على `password`
         // — من أيِّ مسار — تُدوَّن تجزيئاً هنا لا في كلِّ متحكّمٍ على حدة، فلا مسارَ ينساه.
@@ -237,6 +244,44 @@ class User extends Authenticatable
     public function isClientAccount(): bool
     {
         return $this->account_type === 'client';
+    }
+
+    /** من يعمل داخل المنشأة وحدَهم: لا عميلَ ولا مستشار. ولا يُقارَن نوعُ الحساب بيدٍ في غير هذا الملفّ (`AccountKindsTest`) */
+    public static function inside($q)
+    {
+        return hub_has_col('users', 'account_type') ? $q->where(fn ($w) => $w->whereNull('users.account_type')->orWhereNotIn('users.account_type', self::OUTSIDE)) : $q;
+    }
+
+    public function scopeTeam($q)
+    {
+        return self::inside($q);
+    }
+
+    public function scopeClientAccounts($q)
+    {
+        return $q->where('users.account_type', 'client');
+    }
+
+    /** لقوائمَ تعرض العملاءَ مع الفريق: المستشارُ لا يُختار ولا يُذكر فيها */
+    public static function notAdviser($q)
+    {
+        return hub_has_col('users', 'account_type') ? $q->where(fn ($w) => $w->whereNull('users.account_type')->orWhere('users.account_type', '!=', self::ADVISER)) : $q;
+    }
+
+    public function scopeNotAdvisers($q)
+    {
+        return self::notAdviser($q);
+    }
+
+    public function isAdviser(): bool
+    {
+        return $this->account_type === self::ADVISER;
+    }
+
+    /** دورُ المستشار لا يُقرأ ولو كُتب على صفِّه: لا مصفوفةَ ولا رايةَ ولا ملكية */
+    public function getRoleAttribute(): ?Role
+    {
+        return $this->isAdviser() ? null : $this->getRelationValue('role');
     }
 
     /** صلاحية على وحدة: v=عرض a=إضافة e=تعديل d=حذف */

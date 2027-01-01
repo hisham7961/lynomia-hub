@@ -23,7 +23,7 @@ final class SealBroken extends RuntimeException
         // خرج أوّلُ الملفّ ثم تغيّر على القرص وهو يُرسل: ينقطع، ولا تُكتب صفحةٌ في ذيله
         if (PHP_SAPI !== 'cli' && headers_sent()) return new Response('', 423);
         $u = $r->user();
-        $e = new HttpException(423, $u instanceof User && ! $u->isClientAccount() ? self::SAYS : self::SAYS_OUTSIDE, $this);
+        $e = new HttpException(423, $u instanceof User && ! hub_is_client($u) ? self::SAYS : self::SAYS_OUTSIDE, $this);
 
         return Api::render($e, $r) ?? response()->view('errors.423', ['exception' => $e], 423);
     }

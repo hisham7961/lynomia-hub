@@ -205,7 +205,7 @@ class Staff
         if ($email === '') return null;
 
         $u = User::whereNull('deleted_at')->where('email', $email)->orderBy('id')->first();   // بترتيبٍ حتمي: البريد غير فريد
-        if (! $u) return null;
+        if (! $u || $u->isAdviser()) return null;   // المستشارُ ليس موظفاً
 
         return self::accountTaken($u->id, $exceptEmp) ? null : $u;
     }
@@ -230,7 +230,7 @@ class Staff
     /** والعكس: حسابٌ جديد يجد ملفَّه الذي ينتظره */
     public static function linkWaitingFile(User $u): ?Employee
     {
-        if (blank($u->email)) return null;
+        if (blank($u->email) || $u->isAdviser()) return null;
 
         $emp = self::waitingFile((string) $u->email);
 

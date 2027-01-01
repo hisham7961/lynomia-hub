@@ -9,6 +9,7 @@
 */
 
 use App\Http\Controllers\Web\LawActController;
+use App\Http\Controllers\Web\LawAdviserController;
 use App\Http\Controllers\Web\LawCaseController;
 use App\Http\Controllers\Web\LawController;
 use App\Http\Controllers\Web\LawFactController;
@@ -33,6 +34,14 @@ use Illuminate\Support\Facades\Route;
         Route::post('papers/{of}/{id}', [LawPaperController::class, 'act'])->whereIn('of', ['document', 'attachment'])->whereUuid('id')->middleware('throttle:60,1,law')->name('paper');
         // اعتمادُ المحضر وإلغاؤه ودفعاتُ أرباحه من صفحة سجلِّه
         Route::post('acts/{id}', [LawActController::class, 'act'])->whereUuid('id')->middleware('throttle:60,1,law')->name('minute');
+        // أوراقٌ تُسلَّم إلى مستشارٍ من خارج المنشأة. البابُ `App\Support\Law\Advisers\AdviserScope`
+        Route::prefix('advisers')->name('advisers.')->group(function () {
+            Route::get('/', [LawAdviserController::class, 'index'])->name('index');
+            Route::get('new', [LawAdviserController::class, 'create'])->name('create');
+            Route::post('/', [LawAdviserController::class, 'store'])->middleware('throttle:60,1,law')->name('store');
+            Route::get('{id}', [LawAdviserController::class, 'show'])->whereUuid('id')->name('show');
+            Route::post('{id}', [LawAdviserController::class, 'act'])->whereUuid('id')->middleware('throttle:60,1,law')->name('act');
+        });
         // قواعدُ كلِّ دولة، ومن يوقّعها ويعتمدها، وما تقوله عن كيان. البابُ `App\Support\Law\Rules\RuleScope`
         Route::get('entities/{id}/rules', [LawRuleController::class, 'ask'])->whereUuid('id')->name('rules.entity');
         Route::post('entities/{id}/rules', [LawRuleController::class, 'ask'])->whereUuid('id')->middleware('throttle:60,1,law')->name('rules.ask');

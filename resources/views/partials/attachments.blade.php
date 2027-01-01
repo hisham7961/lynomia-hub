@@ -17,7 +17,7 @@
     $aRoles = $aCanAcl ? \App\Models\Role::where('is_owner', false)->orderBy('name')->get(['id', 'name']) : collect();
     // الأشخاصُ الداخليّون (لا عملاء) — لسماحِ/منعِ أفرادٍ بأعيانهم
     $aPeople = $aCanAcl ? \App\Models\User::where('status', 'نشط')
-        ->where(fn ($q) => $q->whereNull('account_type')->orWhere('account_type', '!=', 'client'))
+        ->team()
         ->orderBy('name')->limit(500)->get(['id', 'name']) : collect();
     // خرائطُ الأسماءِ لعرضِ القواعدِ بالاسمِ لا بالمعرِّف
     $aRoleNames = $aRoles->pluck('name', 'id');

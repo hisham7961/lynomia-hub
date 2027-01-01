@@ -102,7 +102,7 @@ class AccessController extends Controller
         $cl = hub_client_ids($u);
 
         return [
-            'account_type' => $u->isClientAccount() ? 'عميل (client)' : 'داخليّ (internal)',
+            'account_type' => $u->isAdviser() ? 'مستشار من خارج المنشأة (adviser)' : ($u->isClientAccount() ? 'عميل (client)' : 'داخليّ (internal)'),
             'role'         => $u->role?->name ?? '— بلا دور —',
             'is_owner'     => (bool) $u->role?->is_owner,
             'companies'    => $co === null ? 'كلُّ الشركات (لا قيد)' : ($co === [] ? 'لا شركة الآن: انتهت منحُه أو لم تبدأ' : count($co) . ' شركةً محدَّدة'),

@@ -270,7 +270,7 @@ class CommentController extends Controller
     /** أسماء المستخدمين للمنشن [id => name] */
     public static function userNames(): array
     {
-        return User::whereNull('deleted_at')->orderBy('name')->pluck('name', 'id')->all();
+        return User::notAdvisers()->whereNull('deleted_at')->orderBy('name')->pluck('name', 'id')->all();
     }
 
     /* ────────── داخلي ────────── */

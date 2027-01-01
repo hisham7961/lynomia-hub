@@ -48,6 +48,7 @@ final class ModuleValidation
                 $r = empty($f['multi'])
                     ? [$r[0], "exists:$t,id"]
                     : [$r[0], 'array'];
+                if ($t === 'users') $r[] = self::ours();
                 if ($limits !== null) $r[] = self::reached($limits, $def, $f['ref'], $f['col'], say: $f['col'] === $own ? ModuleTenancy::PICK : null);
             }
             if (in_array($f['type'], ['file', 'img'], true)) {
@@ -128,11 +129,22 @@ final class ModuleValidation
                 'date' => 'date',
                 default => 'string',
             };
-            if (($cf['type'] ?? '') === 'ref' && ($t = hub_ref_table($cf['ref'] ?? ''))) array_push($r, "exists:$t,id", ...$limits === null ? [] : [self::reached($limits, $def, $cf['ref'], 'custom', $cf['key'])]);
+            if (($cf['type'] ?? '') === 'ref' && ($t = hub_ref_table($cf['ref'] ?? ''))) array_push($r, "exists:$t,id", ...$t === 'users' ? [self::ours()] : [], ...$limits === null ? [] : [self::reached($limits, $def, $cf['ref'], 'custom', $cf['key'])]);
             $rules['custom.' . $cf['key']] = $r;
         }
 
         return $rules;
+    }
+
+    /** مستشارٌ من خارج المنشأة لا يُسند إليه عملٌ ولا يُسمّى في سجلّ، ولو كُتب معرّفُه في الطلب */
+    private static function ours(): \Closure
+    {
+        return function (string $attr, mixed $value, \Closure $fail): void {
+            $ids = array_filter((array) $value, fn ($id) => is_string($id) && $id !== '');
+            $named = \App\Models\User::withTrashed();
+            $named->whereIn('id', $ids)->orderBy('id');
+            if ($ids !== [] && $named->get(['id', 'account_type'])->contains(fn (\App\Models\User $u) => $u->isAdviser())) $fail(trans('validation.exists'));
+        };
     }
 
     /**

@@ -77,7 +77,7 @@ final class NotificationChannels
         $t = now()->getTimestamp();
         $had = $memo->people[$id] ?? null;
         if ($had === null || $t < $had[1] || $t - $had[1] >= self::KEEP) {
-            $memo->people[$id] = $had = [User::select('id', 'prefs', 'notify_prefs', 'status', 'expires_at', 'deleted_at')->find($id), $t];
+            $memo->people[$id] = $had = [User::select('id', 'prefs', 'notify_prefs', 'status', 'expires_at', 'deleted_at', ...(hub_has_col('users', 'account_type') ? ['account_type'] : []))->find($id), $t];
         }
 
         return $had[0];

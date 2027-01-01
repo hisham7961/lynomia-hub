@@ -44,7 +44,7 @@ class StaffController extends Controller
         $emp = hub_scope(Employee::query(), 'hr')->findOrFail($id);
         $uid = hub_str($r->input('user_id'));
 
-        $u = User::whereNull('deleted_at')->find($uid);
+        $u = User::notAdvisers()->whereNull('deleted_at')->find($uid);
         if (! $u) return back()->withErrors(['user_id' => 'حسابٌ غير معروف']);
         // حارس التصعيد: ربطُ الملف يجعل حالتَه تتحكم بالحساب (الإغلاق الآلي) —
         // فحسابُ مالكٍ أو إداريٍّ لا يُربط إلا بمن يملك المساسَ به
@@ -114,7 +114,7 @@ class StaffController extends Controller
     public function file(string $userId)
     {
         $this->gate('a');
-        $u = User::whereNull('deleted_at')->findOrFail($userId);
+        $u = User::notAdvisers()->whereNull('deleted_at')->findOrFail($userId);
         $emp = Staff::makeFile($u);
 
         return $emp

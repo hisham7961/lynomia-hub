@@ -175,6 +175,15 @@ final class Privilege
         self::sumLinks();
     }
 
+    /** ورقةٌ وُلدت سرية: رأيٌ كتبه مستشارٌ للشركة. في المعاملة التي رفعتها، فلا يقرؤها أحدٌ بلا وسم */
+    public static function born(Attachment $a, User $by, string $reason, ?string $caseId = null): void
+    {
+        $a->forceFill(['privileged_at' => now(), 'privileged_by' => $by->id, 'privilege_reason' => hub_fit($reason, 500), 'privileged_for_case_id' => $caseId]);
+        DocumentPolicy::forget();
+        self::write($a, self::MARKED);
+        DB::afterCommit(self::settle(...));
+    }
+
     public static function lift(User $by, Document|Attachment $paper, string $reason): void
     {
         [$module, $record] = self::on($paper);

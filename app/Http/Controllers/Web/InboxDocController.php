@@ -51,7 +51,7 @@ class InboxDocController extends Controller
             'st'      => $st,
             'counts'  => $this->scoped()
                              ->selectRaw("status, COUNT(*) c")->groupBy('status')->pluck('c', 'status'),
-            'users'   => \App\Models\User::pluck('name', 'id'),
+            'users'   => \App\Models\User::notAdvisers()->pluck('name', 'id'),
             'modules' => collect(config('hub.modules'))->map(fn ($d) => $d['label']),
             // **وقائمةُ الشركات منطَّقة**: `hub_ref_options` تقرأ الجدولَ خاماً،
             // فكانت الشاشةُ تبثّ أسماءَ كلِّ الشركات لمن لا يرى إلا واحدة.

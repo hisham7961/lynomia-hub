@@ -25,7 +25,7 @@
 @if ($users->count())
     <div class="ax-h"><h3>من يحمل هذا الدور</h3><small>{{ $users->total() }}</small></div>
     <ul class="ax-pp">
-        @foreach ($users as $u)<li><a href="{{ route('access.index', ['user' => $u->id]) }}"><i aria-hidden="true">{{ mb_substr(preg_replace('/[^\p{L}]+/u', '', $u->name) ?: '؟', 0, 1) }}</i><b>{{ $u->name }}</b><small>{{ $u->account_type === 'client' ? 'عميل' : 'داخليّ' }}، {{ $u->status }}، شخّص وصوله</small></a></li>@endforeach
+        @foreach ($users as $u)<li><a href="{{ route('access.index', ['user' => $u->id]) }}"><i aria-hidden="true">{{ mb_substr(preg_replace('/[^\p{L}]+/u', '', $u->name) ?: '؟', 0, 1) }}</i><b>{{ $u->name }}</b><small>{{ ['client' => 'عميل', 'adviser' => 'مستشار من الخارج'][$u->account_type] ?? 'داخليّ' }}، {{ $u->status }}، شخّص وصوله</small></a></li>@endforeach
     </ul>
     {{ $users->links('partials.pagination') }}
 @endif
