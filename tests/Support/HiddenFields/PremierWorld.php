@@ -31,6 +31,7 @@ use App\Models\LawSourceChange;
 use App\Models\LegalEntity;
 use App\Models\LegalEntityCompany;
 use App\Models\Policy;
+use App\Models\Strategy\PageVersion;
 use App\Models\Task;
 use App\Models\User;
 use App\Support\Ai\Workforce\Judge;
@@ -197,7 +198,8 @@ final class PremierWorld
         [$c, $m, $rival] = ["company=$co", '/api/mobile/v1/ops/strategy', $ids['competitors'][0]];
         $item = RivalDesk::add($reader, $co, $rival, ['name' => 'باقة النمو', 'period' => 'month', 'amount' => '45', 'currency' => 'KWD', 'seen_on' => '2026-08-20', 'price_url' => 'https://rival.example.test/plans']);
         RivalDesk::link($reader, $item->refresh(), "services:{$ids['services'][0]}", [], PriceBeside::theirPrint($item->refresh()));
-        PageDesk::add($reader, $co, ['url' => 'https://rival.example.test/plans', 'name' => 'أسعار باقاتهم', 'rival' => $rival]);
+        $page = PageDesk::add($reader, $co, ['url' => 'https://rival.example.test/plans', 'name' => 'أسعار باقاتهم', 'rival' => $rival]);
+        $read = PageVersion::query()->create(['page_id' => $page->id, 'company_id' => $co, 'url' => $page->url, 'url_key' => hash('sha256', $page->url), 'title' => 'الباقات', 'print' => hash('sha256', 'نص'), 'text' => 'باقة النمو 45 د.ك شهرياً', 'first_read_at' => now(), 'last_read_at' => now()]);
 
         $market = EntryDesk::add($reader, $co, ['name' => 'متاجر جدة', 'country' => 'السعودية', 'buyers' => 'firms']);
         EntryDesk::fact($reader, $market, ['question' => 'sales', 'kind' => 'assumed', 'source' => 'تقرير الغرفة', 'seen_on' => '2026-08-20', 'number' => '100', 'counts' => 'المتاجر الصغيرة', 'currency' => 'SAR', 'year' => 2025]);
@@ -208,7 +210,7 @@ final class PremierWorld
         $flows = array_keys(Stages::ALL);
 
         return [
-            'market.index' => ["/market?$c"], 'market.pages' => ["/market/pages?$c"], 'market.rival' => ["/market/rivals/$rival?$c"],
+            'market.index' => ["/market?$c"], 'market.pages' => ["/market/pages?$c"], 'market.pages.text' => ["/market/pages/{$page->id}/text/{$read->id}"], 'market.rival' => ["/market/rivals/$rival?$c"],
             'markets.index' => ["/markets?$c"], 'markets.show' => ["/markets/{$market->id}"], 'presence.index' => ["/presence?$c"],
             'processes.index' => ["/processes?$c"], 'processes.show' => array_map(fn ($f) => "/processes/$f?$c", $flows),
             'value.index' => ["/value?$c"], 'value.show' => ["/value/{$gain->id}?$c"],

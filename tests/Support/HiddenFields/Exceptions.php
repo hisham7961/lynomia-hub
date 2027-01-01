@@ -21,7 +21,7 @@ final class Exceptions
     /** لا يُفتح لقارئٍ موظّفٍ بيده كلُّ صلاحيةٍ وكلُّ راية */
     public const CLOSED = [
         'للمالك وحدَه، والمالكُ لا يُحجَب عنه حقل' => [
-            'ceo', 'ai.brief', 'mobile.ops.brief', 'mobile.ops.companies', 'quoteflow', 'activity.index', 'activity.show', 'audit.coverage', 'currency.rates', 'mobile.ops.exchange_rates', 'fields.index',
+            'ceo', 'ai.brief', 'mobile.ops.brief', 'mobile.ops.companies', 'quoteflow', 'activity.index', 'activity.show', 'audit.coverage', 'currency.rates', 'mobile.ops.exchange_rates', 'outside.index', 'fields.index',
             'roles.index', 'roles.create', 'roles.edit', 'access.index', 'access.role', 'settings.edit', 'settings.export', 'features.index', 'features.show',
             'flows.index', 'flows.edit', 'flows.runs', 'flows.sandbox', 'errors.index', 'errors.show', 'errors.logs', 'ops.index', 'ops.health', 'ops.runbooks',
             'security.index', 'security.tokens', 'security.secrets', 'security.blocks', 'integrations.index', 'integrations.guide', 'integrations.odoo', 'integrations.n8n',
@@ -60,6 +60,7 @@ final class Exceptions
         'حسابُ القارئ وجلستُه وتفضيلاتُه' => [
             'api/v1/me', 'mobile.auth.sessions.index', 'mobile.context', 'mobile.bootstrap', 'mobile.prefs.index', 'mobile.saved.index', 'mobile.notifications.unread',
             'mobile.notifications.target', 'mobile.custody.abilities', 'prefs.edit', 'saved.index', 'stepup.show', 'mysec.index', 'notifications.count',
+            'mobile.ask.voice.show',   // أيسأل بصوته وما بقي له من الشهر
         ],
         'وصفُ النظام لا بياناتُه' => [
             'api/v1/modules', 'api.openapi', 'mobile.app_config', 'mobile.health', 'mobile.openapi', 'mobile.schema', 'mobile.schema.modules', 'mobile.navigation',
@@ -99,7 +100,7 @@ final class Exceptions
         ],
         'أسئلةُ الربط من جداول الحقائق، وبابُها حقُّ المبالغ (`FactScope`)' => ['mobile.ops.source_review.questions'],
         'ما كُتب في موازنة الدفاتر والخطّة نفسِهما، وعناوينُ الأهداف' => ['companyoutlook.budget', 'strategy.index', 'strategy.edit', 'mobile.ops.plans.index'],
-        'ما كُتب في متابعة السوق وتحسين القيمة نفسِهما، وعناوينُ السجلّات' => ['market.pages', 'markets.index', 'mobile.ops.strategy.markets', 'value.show', 'capital.index', 'mobile.ops.strategy.value', 'mobile.ops.strategy.improvement'],
+        'ما كُتب في متابعة السوق وتحسين القيمة نفسِهما، وعناوينُ السجلّات' => ['market.pages', 'market.pages.text', 'markets.index', 'mobile.ops.strategy.markets', 'value.show', 'capital.index', 'mobile.ops.strategy.value', 'mobile.ops.strategy.improvement'],
         'الموظفُ الرقميّ: شروطُه ومهامُّه وما كتبه' => ['ai.workforce', 'ai.workforce.show', 'ai.workforce.plans.show', 'mobile.ops.workforce', 'mobile.ops.workforce.day', 'mobile.ops.workforce.show', 'mobile.ops.workforce.plans.show', 'mobile.ops.workforce.task'],
         'مقالاتٌ يعتمدها إنسان، ولا مقالَ معتمداً في العالَم؛ ومن حُجب عنه عنوانُ المقال أو نصُّه لا يرى منها شيئاً (`FixesTest`)' => ['ai.workforce.knowledge', 'mobile.ops.workforce.learning'],
         'أسماءُ المهارات ومن أوقفها؛ وما كتبه موظفٌ رقميٌّ في قرارٍ أو اجتماع (وحجبُ أصله في `VoicesTest`)' => ['ai.workforce.skills', 'mobile.ops.workforce.voices'],
@@ -212,6 +213,8 @@ final class Exceptions
             // مقطعُ البند يقول المبلغَ نفسَه، فلا تُفتح البنودُ لمن حُجب عنه
             + array_fill_keys(['terms.index', 'terms.show', 'mobile.ops.contract_terms', 'mobile.ops.contract_terms.show'], ['contracts.value', 'contracts.currency'])
             + array_fill_keys(['marketing.index', 'marketing.campaign', 'marketing.experiment', 'mobile.ops.marketing', 'mobile.ops.marketing.campaign', 'mobile.ops.marketing.experiment'], ['posts.spend'])
+            // نصُّ الصفحة يقول سعرَ المنافس
+            + array_fill_keys(['market.pages.text'], ['competitors.pricing', 'competitors.priceFrom', 'competitors.priceTo', 'competitors.currency'])
             // مراحلُ العمل من حالات سجلّاته، والتحسينُ من حال مهمّته ومن مالٍ قيس به
             + array_fill_keys(['processes.show', 'mobile.ops.strategy.process'], ['tickets.status', 'requests.status', 'purchases.status', 'approvals.status', 'tasks.status'])
             + array_fill_keys(['value.show', 'mobile.ops.strategy.improvement'], ['tasks.status']);
