@@ -128,7 +128,7 @@ final class OrderMargins
         $losing = self::losingProducts($all(), $currency)->limit(self::PRODUCTS + self::LOSERS)->get()
             ->reject(fn (\stdClass $r) => $have->has($id($r)))->take(self::LOSERS);
         $rows = $rows->concat($losing)->values();
-        $n = $all()->selectRaw('count(*) as products, coalesce(sum(case when p.missing = 0 and p.cost > p.revenue then 1 else 0 end), 0) as losing')->sole();
+        $n = $all()->selectRaw('count(*) as products, coalesce(sum(case when p.missing = 0 and p.cost > p.revenue and p.sold_goods > 0 and p.sold_cost > p.sold_for then 1 else 0 end), 0) as losing')->sole();
         $items = self::items($rows);
 
         return ['currency' => $currency, 'more' => max(0, (int) $n->products - count($items)), 'losing' => max(0, (int) $n->losing - count(array_filter($items, fn (array $x) => $x['loss']))), 'items' => $items,
@@ -175,7 +175,8 @@ final class OrderMargins
 
     private static function losingProducts(Builder $products, string $first): Builder
     {
-        return $products->where('p.missing', 0)->whereColumn('p.cost', '>', 'p.revenue')->orderByRaw('case when p.currency = ? then 0 else 1 end', [$first])->orderBy('p.currency')->orderByRaw('p.cost - p.revenue desc')->orderBy('p.connection_id')->orderBy('p.product_odoo_id');
+        // وصنفٌ لم يكن منه إلا ردٌّ مبلغُه وتكلفتُه سالبان: ليس بيعاً بخسارة
+        return $products->where('p.missing', 0)->whereColumn('p.cost', '>', 'p.revenue')->where('p.sold_goods', '>', 0)->whereColumn('p.sold_cost', '>', 'p.sold_for')->orderByRaw('case when p.currency = ? then 0 else 1 end', [$first])->orderBy('p.currency')->orderByRaw('p.cost - p.revenue desc')->orderBy('p.connection_id')->orderBy('p.product_odoo_id');
     }
 
     /** @param Collection<int, \stdClass> $rows @return list<array{key: string, name: string, revenue: string, missing: int, cost: ?string, margin: ?string, pct: ?string, loss: bool, currency: string}> */
@@ -187,7 +188,7 @@ final class OrderMargins
 
         return array_values($rows->map(fn (\stdClass $r) => ['key' => $id($r), 'name' => $names[$id($r)] ?? 'صنفٌ رقمُه ' . $r->product_odoo_id,
             'currency' => (string) $r->currency, 'revenue' => self::text(SalesFacts::exact($r->revenue), $r->currency), 'missing' => (int) $r->missing]
-            + self::margin(SalesFacts::exact($r->revenue), SalesFacts::exact($r->cost), $r->currency, (int) $r->missing === 0))->all());
+            + self::margin(SalesFacts::exact($r->revenue), SalesFacts::exact($r->cost), $r->currency, (int) $r->missing === 0, self::soldBelow($r)))->all());
     }
 
     /**
@@ -244,16 +245,22 @@ final class OrderMargins
 
         return array_map(fn (\stdClass $r) => ['id' => (string) $r->id, 'name' => (string) ($r->name ?: '—'), 'day' => substr((string) $r->day, 0, 10), 'customer' => $names["{$r->connection_id}:{$r->partner_odoo_id}"] ?? null,
             'currency' => (string) $r->currency, 'revenue' => self::text(SalesFacts::exact($r->revenue), $r->currency), 'lines' => (int) $r->line_count, 'missing' => (int) $r->missing]
-            + self::margin(SalesFacts::exact($r->revenue), SalesFacts::exact($r->cost), $r->currency, (int) $r->missing === 0), $rows);
+            + self::margin(SalesFacts::exact($r->revenue), SalesFacts::exact($r->cost), $r->currency, (int) $r->missing === 0, self::soldBelow($r)), $rows);
+    }
+
+    /** أما خرج منه بيع بأقلَّ من تكلفته؟ والردُّ وحدَه ليس بيعاً */
+    private static function soldBelow(\stdClass $r): bool
+    {
+        return (int) $r->sold_goods > 0 && SalesFacts::exact($r->sold_cost)->isGreaterThan(SalesFacts::exact($r->sold_for));
     }
 
     /** `loss` من المبلغين كما هما لا من مقرَّبهما @return array{cost: ?string, margin: ?string, pct: ?string, loss: bool} مجهولةٌ حين تنقص التكلفة. و`pct` وحدَها `null`: لا مبيعَ تُنسب إليه */
-    private static function margin(BigDecimal $revenue, BigDecimal $cost, ?string $currency, bool $known): array
+    private static function margin(BigDecimal $revenue, BigDecimal $cost, ?string $currency, bool $known, bool $below = true): array
     {
         if (! $known) return ['cost' => null, 'margin' => null, 'pct' => null, 'loss' => false];
         $left = $revenue->minus($cost);
 
-        return ['cost' => self::text($cost, $currency), 'margin' => self::text($left, $currency), 'pct' => $revenue->isPositive() ? Percent::of($left, $revenue) : null, 'loss' => $left->isNegative()];
+        return ['cost' => self::text($cost, $currency), 'margin' => self::text($left, $currency), 'pct' => $revenue->isPositive() ? Percent::of($left, $revenue) : null, 'loss' => $below && $left->isNegative()];
     }
 
     /** بمنازل العملة. وعملةٌ لا تُعرف منازلُها تُكتب كما وردت */
