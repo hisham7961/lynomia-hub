@@ -15,6 +15,7 @@
 
 <form method="POST" action="{{ $post }}" class="sl-next">@csrf<input type="hidden" name="do" value="{{ $do }}">@if ($row)<input type="hidden" name="fact" value="{{ $row->id }}">@endif <input type="hidden" name="key" value="{{ $key }}">
     <p>{{ $does[$do][1] }}</p>
+    @if ($key === 'shareholder' && $do !== 'verify' && \App\Support\Group\Hands::isTold())<p class="sl-note">{{ \App\Support\Group\Hands::BEFORE }}</p>@endif
     <div class="sl-task">
 @if ($writes)
         @foreach ($kind['fields'] as $f => $spec)@php [$type, $label] = $spec; $must = $spec[2] ?? false; $n = "value[$f]"; @endphp

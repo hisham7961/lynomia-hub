@@ -22,7 +22,7 @@
         <fieldset class="wide cg-f cg-p"><legend>الشركاتُ التي تسيطر عليها</legend>@foreach ($companies as $id => $n)<label><input type="checkbox" name="members[]" value="{{ $id }}" @checked(in_array($id, (array) old('members', []), true))> {{ $n }}</label>@endforeach @error('members')<small class="err">{{ $message }}</small>@enderror</fieldset>
         <label class="wide">كيف تسيطر عليها؟ <textarea class="inp" name="basis" rows="2" maxlength="300" required placeholder="مثلاً: تملك أغلبَ أصواتها وتعيّن مديرها">{{ old('basis') }}</textarea>@error('basis')<small class="err">{{ $message }}</small>@enderror</label>
         <button class="btn p">أنشئ المجموعة</button></form>
-    <p class="sub">نِسبُ الملكية تُقرأ من سجلِّ الملّاك في الملفّ القانونيّ، فلا تُكتب هنا. وشركةٌ تملكون فيها ولا تسيطرون عليها لا تُضمّ. ومن أنشأ المجموعةَ لا يعتمد قوائمَها ولو كان المالك، فليُنشئها من يُعدّها.</p></section>
+    <p class="sub">نِسبُ الملكية تُقرأ من سجلِّ الملّاك في الملفّ القانونيّ، فلا تُكتب هنا. وشركةٌ تملكون فيها ولا تسيطرون عليها لا تُضمّ. {{ \App\Support\Group\Hands::BEFORE }}</p></section>
 @endif
 @if ($archived->isNotEmpty())<details class="sl-no"><summary class="btn ghost">المؤرشفة</summary><ul class="wq-acted">@foreach ($archived as $g)<li><a href="{{ route('companygroups.show', $g->id) }}">{{ $g->name }}</a></li>@endforeach</ul></details>@endif
 @endif

@@ -40,23 +40,25 @@ final class Setups
     /**
      * من كتب شيئاً ما زال قائماً في إعدادها: سياسةً أو بنداً أو موضعَ حساب، ومن حفظ آخرَ نسخة. لهم يدٌ في كلِّ قوائمَ تُبنى عليه.
      *
+     * @param  ?string  $since  أوّلُ يومٍ في الفترة: ما كُتب قبله لا يُعدّ
      * @return list<string>
      */
-    public static function hands(CompanyGroup $g): array
+    public static function hands(CompanyGroup $g, ?string $since = null): array
     {
         $by = $was = [];
         $last = null;
         /** @var GroupSetup $s */
         foreach (GroupSetup::query()->where('group_id', $g->id)->orderBy('version')->get() as $s) {
+            $counts = $since === null || substr((string) $s->getAttribute('created_at'), 0, 10) >= $since;
             $now = ['currency' => $s->currency, 'flow' => $s->flow_rate, 'equity' => $s->equity_rate, 'basis' => $s->basis];
             foreach ($s->investments as $c => $v) $now["investment:{$c}"] = $v;
             foreach ($s->lines as $l) $now["line:{$l['key']}"] = $l['label'] . '|' . $l['place'];
             foreach ($s->accounts as $key => $line) $now["account:{$key}"] = $line;
             // حسابٌ أُعيد إلى نوعه في أودو قرارٌ أيضاً
             foreach (array_keys(array_diff_key($was, $now)) as $gone) $now[$gone] = null;
-            foreach ($now as $k => $v) if (! array_key_exists($k, $was) || $was[$k] !== $v) $by[$k] = (string) $s->made_by;
+            foreach ($now as $k => $v) if (! array_key_exists($k, $was) || $was[$k] !== $v) $by[$k] = $counts ? (string) $s->made_by : null;
             $was = $now;
-            $last = (string) $s->made_by;
+            $last = $counts ? (string) $s->made_by : null;
         }
 
         return array_values(array_unique(array_filter([...array_values($by), $last])));

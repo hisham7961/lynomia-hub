@@ -8,12 +8,13 @@ use App\Models\User;
 use App\Support\Group\Contacts;
 use App\Support\Group\Entries;
 use App\Support\Group\GroupDesk;
+use App\Support\Group\Hands;
 use App\Support\Group\Runs;
 use App\Support\Law\Facts\FactBook;
 use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
-/** من كتب شيئاً بُنيت عليه القوائم لا يكون معتمدَها: جهةَ اتصال، أو عضويّة، أو حصّة، أو قيداً، أو سعراً، في الفترة نفسِها */
+/** من كتب شيئاً بُنيت عليه القوائم لا يكون معتمدَها، إن كان يومُه من أيّامها أو كُتب من أوّلها فصاعداً. واليومُ في العالم ١٥ يوليو، والفترةُ يونيو */
 class HandsTest extends TestCase
 {
     use ConsolidationFixture;
@@ -57,6 +58,33 @@ class HandsTest extends TestCase
         $this->blocked('جهةَ اتصال');
     }
 
+    /** كلُّ ما كُتب قبل الأوّل من يونيو بيومٍ سابق: من أنشأ المجموعةَ قديماً يعتمد */
+    public function test_what_was_written_and_in_force_before_the_period_is_no_hand(): void
+    {
+        $this->boot('USD');
+        foreach (['2026-01-01', '2026-05-20', '2026-06-10'] as $day) $this->rate('USD', 'KWD', '0.300', $day);
+        $this->ready($this->one);
+        DB::table('company_group_entries')->update(['made_by' => $this->maker->id]);
+        DB::table('company_group_members')->update(['added_by' => $this->one->id]);
+        DB::table('legal_entity_facts')->update(['created_by' => $this->one->id]);
+        DB::table('currency_rates')->whereDate('as_of', '<', '2026-06-01')->update(['created_by' => $this->one->id]);
+        $tables = ['company_group_members', 'company_group_setups', 'intercompany_contacts', 'legal_entity_facts', 'currency_rates'];
+        foreach ($tables as $t) DB::table($t)->update(['created_at' => '2026-05-31 23:00:00', 'updated_at' => '2026-05-31 23:00:00']);
+        $this->free();
+        $r = \App\Models\Group\GroupRun::query()->sole();
+        Runs::decide($this->maker, (string) $r->id, 'withdraw', $r->hash, null);
+        // وكلُّ واحدٍ منها وحدَه يكفي متى كُتب في أوّل يومٍ فيها
+        foreach (['عضويّةَ شركة', 'كتبتَ إعدادَ', 'جهةَ اتصال', 'حصّةً', 'سعرَ صرف'] as $n => $why) {
+            DB::table($tables[$n])->update(['created_at' => '2026-06-01 00:00:00']);
+            $r = $this->submitted($this->maker);
+            $said = (string) Runs::whyNotApprove($this->one, $r, Runs::companiesOf($r));
+            $this->assertStringContainsString($why, $said);
+            $this->assertStringNotContainsString('، و', $said);
+            Runs::decide($this->maker, (string) $r->id, 'withdraw', $r->hash, null);
+            DB::table($tables[$n])->update(['created_at' => '2026-05-31 23:00:00']);
+        }
+    }
+
     public function test_a_contact_in_books_outside_the_group_is_no_hand(): void
     {
         $this->boot();
@@ -75,7 +103,8 @@ class HandsTest extends TestCase
         $this->blocked('عضويّةَ شركة');
     }
 
-    public function test_who_ended_a_member_before_the_period_or_on_its_eve(): void
+    /** خرجت قبل الفترة وقيل ذلك بعد أوّلها: أُخرجت من قوائمَ كانت تدخلها */
+    public function test_who_ended_a_member_late(): void
     {
         $this->boot();
         $m = $this->joined($this->group, $this->stranger, '2026-01-01');
@@ -90,6 +119,8 @@ class HandsTest extends TestCase
         $m = $this->joined($this->group, $this->stranger, '2026-01-01');
         $this->ready($this->maker);
         $m->update(['to_day' => '2026-03-31', 'ended_at' => now(), 'ended_by' => $this->one->id, 'end_reason' => 'بيعت']);
+        $this->blocked('عضويّةَ شركة');
+        DB::table('company_group_members')->where('id', $m->id)->update(['ended_at' => '2026-04-02 10:00:00']);
         $this->free();
     }
 
@@ -144,6 +175,21 @@ class HandsTest extends TestCase
         $this->free();
     }
 
+    /** من لا يرى الملّاكَ لا يُسمّى له من كتبهم، ومن لا يصل إلى شركةٍ خرجت لا يُقال له إنها خرجت */
+    public function test_the_page_names_no_cause_its_reader_may_not_see(): void
+    {
+        $this->boot();
+        $m = $this->joined($this->group, $this->stranger, '2026-01-01');
+        $this->ready($this->maker);
+        $m->update(['to_day' => '2026-04-30', 'ended_at' => now(), 'ended_by' => $this->one->id, 'end_reason' => 'بيعت']);
+        $r = $this->submitted($this->maker);
+        $at = '/company-groups/runs/' . $r->id;
+        $this->actingAs($this->owner)->get($at)->assertOk()->assertSee('أنهى عضويّةَ شركة')->assertSee('كتب حصّةً');
+        $this->actingAs($this->member())->get($at)->assertOk()->assertDontSee('أنهى عضويّةَ شركة')->assertSee('كتب حصّةً')->assertSee('لا يراه حسابُك');
+        $blind = ['companies' => ['lawPrivate' => 0] + self::groupMatrix()['companies']];
+        $this->actingAs($this->member(null, $blind))->get($at)->assertOk()->assertDontSee('كتب حصّةً')->assertSee('لا يراه حسابُك');
+    }
+
     public function test_who_set_or_corrected_or_deleted_a_rate_of_the_period(): void
     {
         $this->boot('USD');
@@ -156,9 +202,7 @@ class HandsTest extends TestCase
         $this->blocked('سعرَ صرف');
         $by('2026-05-20', null);
         $this->one = $this->signer();
-        // عملةٌ ليست في القوائم، وسعرٌ لا يحكم يوماً من الفترة
-        $by('2026-06-10', $this->one, 'EUR');
-        $by('2026-01-01', $this->one);
+        $by('2026-06-10', $this->one, 'EUR');   // عملةٌ ليست في القوائم
         $this->free();
         Runs::decide($this->maker, (string) \App\Models\Group\GroupRun::query()->where('state', 'waiting')->sole()->id, 'withdraw', \App\Models\Group\GroupRun::query()->where('state', 'waiting')->sole()->hash, null);
         // ومن صحّحه لا يُكتب في صفِّه، بل في التدقيق
@@ -186,7 +230,17 @@ class HandsTest extends TestCase
         $this->free();
     }
 
-    /** المالكُ أنشأ المجموعة وضمّ شركاتِها: ليس الثاني. ويُقال له قبل أن يكتب */
+    /** سعرُ يوم الدخول يدخل حقوقَ الملكيّة: من بدّله الآن غيّر القوائم */
+    public function test_an_old_rate_rewritten_now_is_a_hand(): void
+    {
+        $this->boot('USD');
+        foreach (['2026-01-01' => '0.300', '2026-05-20' => '0.310', '2026-06-10' => '0.320'] as $day => $rate) $this->rate('USD', 'KWD', $rate, $day);
+        $this->ready($this->maker);
+        DB::table('currency_rates')->whereDate('as_of', '2026-01-01')->update(['created_by' => $this->one->id]);
+        $this->blocked('سعرَ صرف');
+    }
+
+    /** المالكُ ضمّ الشركاتِ في يوليو: ليس الثاني في يونيو. ويُقال له قبل أن يكتب، ويُسمّى */
     public function test_the_owner_who_built_the_group_is_told_and_the_screens_say_it_first(): void
     {
         $this->boot();
@@ -194,12 +248,17 @@ class HandsTest extends TestCase
         $r = $this->submitted($this->maker);
         $this->assertStringContainsString('عضويّةَ شركة', (string) Runs::whyNotApprove($this->owner, $r, Runs::companiesOf($r)));
         $g = '/company-groups/' . $this->group->id;
-        $this->actingAs($this->owner)->get($g)->assertOk()->assertSee('لا يعتمد قوائمَ');
-        $this->get('/company-groups')->assertOk()->assertSee('لا يعتمد قوائمَ');
+        $this->actingAs($this->owner)->get($g)->assertOk()->assertSee(Hands::BEFORE);
+        $this->get('/company-groups')->assertOk()->assertSee(Hands::BEFORE);
+        $this->get(route('law.fact', ['of' => 'entity', 'id' => $this->entity['sub']->id, 'key' => 'shareholder']))->assertOk()->assertSee(Hands::BEFORE);
+        $this->get(route('law.fact', ['of' => 'entity', 'id' => $this->entity['sub']->id, 'key' => 'share_capital']))->assertOk()->assertDontSee(Hands::BEFORE);
+        $this->get(route('currency.rates'))->assertOk()->assertSee(Hands::BEFORE);
+        $page = $this->get('/company-groups/runs/' . $r->id)->assertOk()->assertSee('لا يعتمدها، ولا حسابٌ ثانٍ لأحدهم');
+        $page->assertSeeInOrder([$this->owner->name, 'كتب عضويّةَ شركةٍ فيها، وكتب حصّةً'])->assertSee($this->maker->name)->assertSee('أعدّها');
         $this->get($g . '/setup')->assertOk()->assertSee('ومن قالها لا يعتمد');
         $this->get($g . '/entries')->assertOk()->assertSee('أو سحبه');
         Runs::decide($this->maker, (string) $r->id, 'withdraw', $r->hash, null);
-        $this->actingAs($this->maker)->get($g . '/statement?from=2026-06&to=2026-06')->assertOk()->assertSee('ولا سعراً');
+        $this->actingAs($this->maker)->get($g . '/statement?from=2026-06&to=2026-06')->assertOk()->assertSee('أو سعراً من أيّامها');
     }
 
     public function test_the_desk_itself_leaves_the_name_that_blocks(): void

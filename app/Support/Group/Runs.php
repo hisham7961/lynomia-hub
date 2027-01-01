@@ -48,7 +48,7 @@ final class Runs
     {
         if (! self::mayDecide($u, $companies)) return 'الاعتمادُ للمالك ولمن له الاعتمادُ وتحريرُ القيود، ويرى كلَّ ما في القوائم';
         if ((string) $r->prepared_by === (string) $u->id) return 'من أعدّ القوائمَ لا يعتمدها، ولو كان المالك. يعتمدها شخصٌ ثانٍ';
-        if (isset($r->hands[(string) $u->id])) return (Hands::WHY[$r->hands[(string) $u->id]] ?? 'لك يدٌ في هذه القوائم') . '، فيعتمدها غيرُك';
+        if (isset($r->hands[(string) $u->id])) return implode('، و', array_map(fn (string $k) => Hands::WHY[$k][0], $r->hands[(string) $u->id])) . '، فيعتمدها غيرُك';
 
         return ($one = TwoPeople::samePerson($u, array_keys($r->hands))) === null ? null : ApprovalWords::of($one);
     }
@@ -104,7 +104,8 @@ final class Runs
             GroupDesk::must(mb_strlen($note) <= self::TEXT_MAX, 'note', 'النصُّ أطولُ من ' . self::TEXT_MAX . ' حرف.');
             GroupDesk::must($note !== '' || ! self::hasUnmatched($live['content']), 'note', 'بين الشركات أرصدةٌ لم تتطابق وتبقى في القوائم. اكتب لماذا.');
             GroupDesk::must(! GroupRun::query()->where('group_id', $g->id)->whereDate('from_day', $from)->whereDate('to_day', $to)->where('state', 'waiting')->exists(), 'seen', 'لهذه الفترة قوائمُ تنتظر الاعتماد.');
-            $hands = [(string) $u->id => 'prepared'] + Hands::of($g, $live['content']);
+            $hands = Hands::of($g, $live['content']);
+            $hands[(string) $u->id] = ['prepared', ...$hands[(string) $u->id] ?? []];
             $r = GroupRun::query()->create(['group_id' => $g->id, 'from_day' => $from, 'to_day' => $to, 'state' => 'waiting', 'content' => $live['text'], 'hash' => $live['hash'], 'hands' => $hands, 'note' => $note ?: null, 'prepared_by' => $u->id, 'prepared_at' => now()]);
             self::log($r, 'أُرسلت للاعتماد');
             foreach (hub_approvers() as $id) {

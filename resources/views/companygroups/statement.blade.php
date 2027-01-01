@@ -11,7 +11,7 @@
 @if ($c['problems'])<section class="sl-next" aria-labelledby="cg-p"><h3 id="cg-p">القوائمُ ناقصة</h3><p>لا مجموعَ حتى يكتمل هذا:</p>
     <ul class="wq-acted">@foreach ($c['problems'] as $p)<li><span>@if ($p['company'])<b>{{ $names[$p['company']] }}:</b> @endif{{ $p['text'] }}@if ($whole && $p['private']). {{ $p['private'] }}@endif.</span></li>@endforeach</ul></section>
 @elseif ($waiting)<p class="sl-note">لهذه الفترة <a href="{{ route('companygroups.run', $waiting->id) }}">قوائمُ تنتظر الاعتماد</a>. وما هنا دفاترُ الآن.</p>
-@elseif ($mayPrepare)<section class="sl-next" aria-labelledby="cg-w"><h3 id="cg-w">أرسلها للاعتماد</h3><p>يعتمدها شخصٌ لم يُعدّها ولم يكتب شيئاً بُنيت عليه: لا إعدادَها ولا قيداً ولا جهةَ اتصالٍ ولا عضويّةً ولا حصّةً ولا سعراً في فترتها. وتُحفظ كما هي أمامك.</p>
+@elseif ($mayPrepare)<section class="sl-next" aria-labelledby="cg-w"><h3 id="cg-w">أرسلها للاعتماد</h3><p>يعتمدها شخصٌ لم يُعدّها ولم يكتب شيئاً بُنيت عليه: لا قيداً فيها، ولا إعداداً أو جهةَ اتصالٍ أو عضويّةً أو حصّةً أو سعراً من أيّامها أو كُتب بعد أوّلها. وتُحفظ كما هي أمامك.</p>
     @foreach ($errors->all() as $why)<p class="sl-note bad">{{ $why }}</p>@endforeach
     <form method="POST" action="{{ route('companygroups.submit', $g->id) }}" class="sl-task">@csrf<input type="hidden" name="from" value="{{ $a }}"><input type="hidden" name="to" value="{{ $b }}"><input type="hidden" name="seen" value="{{ $hash }}">
         <label class="wide">{{ Runs::hasUnmatched($c) ? 'لماذا لم يتطابق ما بين الشركات؟' : 'ملاحظة، إن شئت' }} <textarea class="inp" name="note" rows="2" maxlength="{{ Runs::TEXT_MAX }}" @required(Runs::hasUnmatched($c))>{{ old('note') }}</textarea></label><button class="btn p">أرسلها</button></form></section>

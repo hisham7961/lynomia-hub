@@ -40,6 +40,7 @@
 @if ($mayEdit)
 <section class="tc-form">
     <h3>سعرٌ جديد <small>أو تصحيحُ سعرِ تاريخٍ قائم</small></h3>
+    @if (\App\Support\Group\Hands::isTold())<p class="sub">{{ \App\Support\Group\Hands::BEFORE }}</p>@endif
     <form method="POST" action="{{ route('currency.rates.store') }}">
         @csrf
         <label>من عملة <input class="inp" name="from_cur" required maxlength="12" value="{{ old('from_cur') }}" placeholder="USD"></label>

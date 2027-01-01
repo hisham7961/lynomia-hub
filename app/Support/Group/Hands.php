@@ -12,140 +12,193 @@ use App\Models\LegalEntityFact;
 use App\Models\Mirror\OdooCompany;
 use App\Support\Money\CurrencyCode;
 use App\Support\Money\CurrencyConverter;
+use App\Support\Platform\CompanyFeatures;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 
 /**
  * الأصل: premier-dash bcbd06372 backend/app/Domain/Consolidation/RunDesk.php
  *
- * **من له يدٌ في قوائم**، فلا يكون معتمدَها: من كتب شيئاً يقوم في يومٍ من أيّامها، أو أزاله عنها. ولكلٍّ سببُه بكلامه.
+ * **من له يدٌ في قوائم**، فلا يكون معتمدَها. القيدُ يُعدّ متى مسّ أرقامَها. وما سواه يُعدّ إن مسّها وكان يومُه (دخولٌ أو خروجٌ أو
+ * سعر) من أيّامها، أو كُتب من أوّل يومٍ فيها فصاعداً ولو بتاريخٍ أقدم. وما كُتب وسرى قبلها لا يُعدّ: من أنشأ المجموعةَ قديماً يعتمد.
  */
 final class Hands
 {
+    /** المفتاحُ ⇒ ما يُقال له، وما يُقال عنه */
     public const WHY = [
-        'entry' => 'كتبتَ قيداً من قيود هذه القوائم',
-        'setup' => 'كتبتَ إعدادَ هذه القوائم أو وضعتَ حساباتٍ في بنودها',
-        'withdrawn' => 'سحبتَ قيداً كان يدخل هذه القوائم',
-        'contact' => 'ربطتَ جهةَ اتصالٍ في دفاترها بشركةٍ منها أو نفيتَها',
-        'member' => 'كتبتَ عضويّةَ شركةٍ في هذه الفترة أو أنهيتَها',
-        'share' => 'كتبتَ حصّةً من حصص شركاتها في هذه الفترة أو أنهيتَها',
-        'rate' => 'سجّلتَ سعرَ صرفٍ تُرجمت به هذه الفترةُ أو صحّحتَه أو حذفتَه',
+        'prepared' => ['أعددتَ هذه القوائم', 'أعدّها'],
+        'entry' => ['كتبتَ قيداً من قيود هذه القوائم', 'كتب قيداً من قيودها'],
+        'setup' => ['كتبتَ إعدادَ هذه القوائم أو وضعتَ حساباتٍ في بنودها', 'كتب إعدادَها أو وضع حساباتٍ في بنودها'],
+        'withdrawn' => ['سحبتَ قيداً كان يدخل هذه القوائم', 'سحب قيداً كان يدخلها'],
+        'contact' => ['ربطتَ جهةَ اتصالٍ في دفاترها بشركةٍ منها أو نفيتَها', 'ربط جهةَ اتصالٍ في دفاترها بشركةٍ منها أو نفاها'],
+        'member' => ['كتبتَ عضويّةَ شركةٍ فيها', 'كتب عضويّةَ شركةٍ فيها'],
+        'left' => ['أنهيتَ عضويّةَ شركةٍ كانت تدخلها أو سحبتَها', 'أنهى عضويّةَ شركةٍ كانت تدخلها أو سحبها'],
+        'share' => ['كتبتَ حصّةً من حصص شركاتها أو أنهيتَها', 'كتب حصّةً من حصص شركاتها أو أنهاها'],
+        'rate' => ['سجّلتَ سعرَ صرفٍ تُرجمت به أو صحّحتَه أو حذفتَه', 'سجّل سعرَ صرفٍ تُرجمت به أو صحّحه أو حذفه'],
     ];
+
+    /** ما يُقال على شاشات الحصص والعضويّة والأسعار قبل الكتابة */
+    public const BEFORE = 'من يغيّر هذا لا يعتمد قوائمَ المجموعة للفترات التي يمسّها.';
 
     /** ما يبدّل سعراً ولا يُكتب صاحبُه في صفِّه (`CurrencyRateController`) */
     private const CORRECTED = 'تصحيح سعر صرف';
 
     private const DELETED = 'حذف سعر صرف';
 
+    private readonly string $from;
+
+    private readonly string $to;
+
+    /** @param array<string, mixed> $content القوائمُ كما بُنيت */
+    private function __construct(private readonly CompanyGroup $group, private readonly array $content)
+    {
+        ['from' => $this->from, 'to' => $this->to] = $content['period'];
+    }
+
     /**
-     * @param  array<string, mixed>  $content  القوائمُ كما بُنيت
-     * @return array<string, string> الشخصُ ⇒ أوّلُ ما وُجد له من `WHY`
+     * @param  array<string, mixed>  $content
+     * @return array<string, list<string>> الشخصُ ⇒ كلُّ ما له فيها من `WHY`
      */
     public static function of(CompanyGroup $g, array $content): array
     {
-        ['from' => $from, 'to' => $to] = $content['period'];
+        $me = new self($g, $content);
         $starts = array_column($content['members'], 'from', 'company');
         $heads = array_column(array_filter($content['members'], fn (array $m) => $m['head']), 'company');
+        [$wrote, $left] = $me->members();
         $out = [];
         foreach ([
             'entry' => array_column($content['entries'], 'made_by'),
-            'setup' => Setups::hands($g),
-            'withdrawn' => self::withdrawn($g, array_keys($starts), $to),
-            'contact' => self::contacts(array_keys($starts)),
-            'member' => self::members($g, $from, $to),
-            'share' => self::shares(array_diff_key($starts, array_flip($heads)), $to),
-            'rate' => self::rates($content, $to),
-        ] as $why => $who) foreach (array_filter($who) as $id) $out[(string) $id] ??= $why;
+            'setup' => Setups::hands($g, $me->from),
+            'withdrawn' => $me->withdrawn(array_keys($starts)),
+            'contact' => $me->contacts(array_keys($starts)),
+            'member' => $wrote,
+            'left' => $left,
+            'share' => $me->shares(array_diff_key($starts, array_flip($heads))),
+            'rate' => $me->rates(),
+        ] as $why => $who) foreach (array_unique(array_filter($who)) as $id) $out[(string) $id][] = $why;
 
         return $out;
     }
 
-    /** قيدٌ سُحب كان له أثرٌ فيها @param list<string> $companies @return list<?string> */
-    private static function withdrawn(CompanyGroup $g, array $companies, string $to): array
+    /** أتُقال `BEFORE`؟ حيث فُعِّلت المجموعاتُ لشركة */
+    public static function isTold(): bool
     {
-        $rows = GroupEntry::query()->where('group_id', $g->id)->whereNotNull('withdrawn_at')->whereDate('from_day', '<=', $to)->orderBy('id')->get()->toBase();
+        return Groups::areReady() && CompanyFeatures::onlyEnabled(Groups::FEATURE) !== [];
+    }
+
+    /** أيومُه من أيّامها، أو كُتب من أوّلها فصاعداً؟ */
+    private function counts(?string $day, mixed $written): bool
+    {
+        return ($day !== null && $day >= $this->from && $day <= $this->to) || ($written !== null && substr((string) $written, 0, 10) >= $this->from);
+    }
+
+    /** قيدٌ سُحب كان له أثرٌ فيها @param list<string> $companies @return list<?string> */
+    private function withdrawn(array $companies): array
+    {
+        $rows = GroupEntry::query()->where('group_id', $this->group->id)->whereNotNull('withdrawn_at')->whereDate('from_day', '<=', $this->to)->orderBy('id')->get()->toBase();
 
         return array_values($rows->filter(fn (object $e) => $e instanceof GroupEntry && array_intersect(Entries::about($e), $companies) !== [])->pluck('withdrawn_by')->all());
     }
 
-    /** ما قيل في جهات دفاترها عن شركاتها، هي أو ليست هي @param list<string> $companies @return list<?string> */
-    private static function contacts(array $companies): array
+    /** ما قيل في جهات دفاترها عن شركاتها، هي أو ليست هي. ولا يومَ له غيرُ يومِ قيل @param list<string> $companies @return list<?string> */
+    private function contacts(array $companies): array
     {
         $books = OdooCompany::query()->whereIn('company_id', $companies)->whereNull('removed_at')->orderBy('id')->pluck('connection_id')->unique()->all();
+        $rows = IntercompanyContact::query()->whereNull('ended_at')->whereIn('company_id', $companies)->whereIn('connection_id', $books)->orderBy('id')->get()->toBase();
 
-        return array_values(IntercompanyContact::query()->whereNull('ended_at')->whereIn('company_id', $companies)->whereIn('connection_id', $books)->orderBy('id')->pluck('said_by')->all());
+        return array_values($rows->filter(fn (object $c) => $c instanceof IntercompanyContact && $this->counts(null, $c->getAttribute('created_at')))->pluck('said_by')->all());
     }
 
-    /** @return list<?string> */
-    private static function members(CompanyGroup $g, string $from, string $to): array
+    /** @return array{0: list<?string>, 1: list<?string>} من كتب عضويّةً، ومن أنهاها أو سحبها */
+    private function members(): array
     {
-        $out = [];
-        // وما انتهى ليلةَ أوّلها أخرجها منها
-        foreach (CompanyGroupMember::query()->where('group_id', $g->id)->during(self::eve($from), $to)->orderBy('id')->get() as $m) {
-            $in = $m->to() === null || $m->to() >= $from;
-            if ($m->withdrawn_at !== null) $out[] = $in ? $m->getAttribute('withdrawn_by') : null;
-            else array_push($out, $in ? $m->added_by : null, $m->to() !== null && $m->to() <= $to ? $m->getAttribute('ended_by') : null);
+        $wrote = $left = [];
+        foreach (CompanyGroupMember::query()->where('group_id', $this->group->id)->whereDate('from_day', '<=', $this->to)->orderBy('id')->get() as $m) {
+            $in = $m->to() === null || $m->to() >= $this->from;
+            if ($m->withdrawn_at !== null) {
+                if ($in && $this->counts($m->from(), $m->withdrawn_at)) $left[] = $m->getAttribute('withdrawn_by');
+                continue;
+            }
+            if ($in && $this->counts($m->from(), $m->getAttribute('created_at'))) $wrote[] = $m->added_by;
+            if ($m->to() !== null && $m->to() <= $this->to && $this->counts($m->to(), $m->getAttribute('ended_at'))) $left[] = $m->getAttribute('ended_by');
         }
 
-        return $out;
+        return [$wrote, $left];
     }
 
     /** حصصُ شركاتها من أوّل يومٍ لكلٍّ منها. وملّاكُ الأمِّ لا يدخلون نسبةً @param array<string, string> $starts @return list<?string> */
-    private static function shares(array $starts, string $to): array
+    private function shares(array $starts): array
     {
         $links = LegalEntityCompany::query()->whereIn('company_id', array_keys($starts))->where('state', 'verified')->orderBy('id')->pluck('company_id', 'legal_entity_id')->all();
         $out = [];
         /** @var LegalEntityFact $f */
-        foreach (LegalEntityFact::query()->whereIn('legal_entity_id', array_keys($links))->where('fact_key', 'shareholder')->where('provenance', '!=', LegalEntityFact::PROPOSED)->whereDate('effective_from', '<=', $to)->orderBy('id')->get() as $f) {
-            $from = $starts[$links[$f->legal_entity_id]];
-            $in = $f->to() === null || $f->to() >= $from;
-            if ($f->withdrawn_at !== null) $out[] = $in ? $f->closed_by : null;
-            else array_push($out, $in ? $f->created_by : null, $f->to() !== null && $f->to() >= self::eve($from) && $f->to() <= $to ? $f->closed_by : null);
+        foreach (LegalEntityFact::query()->whereIn('legal_entity_id', array_keys($links))->where('fact_key', 'shareholder')->where('provenance', '!=', LegalEntityFact::PROPOSED)->whereDate('effective_from', '<=', $this->to)->orderBy('id')->get() as $f) {
+            $in = $f->to() === null || $f->to() >= $starts[$links[$f->legal_entity_id]];
+            if ($f->withdrawn_at !== null) {
+                if ($in && $this->counts($f->from(), $f->withdrawn_at)) $out[] = $f->closed_by;
+                continue;
+            }
+            if ($in && $this->counts($f->from(), $f->getAttribute('created_at'))) $out[] = $f->created_by;
+            // يومُ الإنهاء لا يُحفظ، فيُؤخذ آخرُ ما كُتب على الصفّ. وما تلته حصّةٌ يُعدّ بها
+            if ($f->to() !== null && $f->to() <= $this->to && $this->counts($f->to(), $f->superseded_by_id === null && (string) $f->getAttribute('updated_at') !== (string) $f->getAttribute('created_at') ? $f->getAttribute('updated_at') : null)) $out[] = $f->closed_by;
         }
 
         return $out;
     }
 
-    /** من سجّل سعراً حكم يوماً تُرجم به شيءٌ من الفترة، أو صحّحه، أو حذف سعراً من أيّامها @param array<string, mixed> $content @return list<?string> */
-    private static function rates(array $content, string $to): array
+    /** من سجّل سعراً تُرجمت به أو صحّحه، أو حذف سعراً كانت تُترجم به @return list<?string> */
+    private function rates(): array
     {
-        $into = $content['currency'];
-        $need = [];
-        foreach ($content['members'] as $m) if (($m['currency'] ?? $into) !== $into) $need[$m['currency']] = min($need[$m['currency']] ?? $m['from'], $m['from']);
-        if ($need === []) return [];
-        $rows = DB::table('currency_rates')->whereDate('as_of', '>=', CarbonImmutable::parse(min($need), 'UTC')->subDays(CurrencyConverter::TOLERANCE_DAYS)->toDateString())->whereDate('as_of', '<=', $to)->orderBy('as_of')->orderBy('id')->get(['id', 'from_cur', 'to_cur', 'as_of', 'created_by', 'created_at', 'deleted_at']);
+        $into = (string) $this->content['currency'];
+        $days = [];
+        foreach ($this->content['members'] as $m) if (($m['currency'] ?? $into) !== $into) $days[$m['currency']] = ($days[$m['currency']] ?? []) + $this->days($m);
+        if ($days === []) return [];
+        $first = min(array_map(fn (array $d) => (string) min(array_keys($d)), $days));
+        $rows = DB::table('currency_rates')->whereDate('as_of', '>=', CarbonImmutable::parse($first, 'UTC')->subDays(CurrencyConverter::TOLERANCE_DAYS)->toDateString())->whereDate('as_of', '<=', $this->to)->orderBy('as_of')->orderBy('id')->get(['id', 'from_cur', 'to_cur', 'as_of', 'created_by', 'created_at', 'deleted_at']);
         $live = $gone = [];
         foreach ($rows as $r) {
             [$f, $t, $day] = [CurrencyCode::iso($r->from_cur), CurrencyCode::iso($r->to_cur), substr((string) $r->as_of, 0, 10)];
-            if ($r->deleted_at === null) {
-                // يومٌ سُجّل باسمين يحكمه المكتوبُ بالرمز (`HubExchangeRates`)
-                if (! isset($live["$f>$t"][$day]) || ($r->from_cur === $f && $r->to_cur === $t)) $live["$f>$t"][$day] = $r;
-            } elseif (($f === $into && $day >= ($need[$t] ?? '9')) || ($t === $into && $day >= ($need[$f] ?? '9'))) {
-                $gone[(string) $r->id] = $r;
-            }
+            if ($r->deleted_at !== null) $gone[$f === $into ? (string) $t : ($t === $into ? (string) $f : '')][$day] = $r;
+            // يومٌ سُجّل باسمين يحكمه المكتوبُ بالرمز (`HubExchangeRates`)
+            elseif (! isset($live["$f>$t"][$day]) || ($r->from_cur === $f && $r->to_cur === $t)) $live["$f>$t"][$day] = $r;
         }
-        $used = [];
-        foreach ($need as $currency => $from) foreach (self::days($from, $to, $content['setup']['flow_rate'] === Setups::AVERAGE) as $day) {
+        $used = $lost = [];
+        foreach ($days as $currency => $some) foreach (array_keys($some) as $day) {
             $r = self::ruling($live["{$currency}>{$into}"] ?? [], $day) ?? self::ruling($live["{$into}>{$currency}"] ?? [], $day);
             if ($r !== null) $used[(string) $r->id] = $r;
+            $x = self::ruling($gone[$currency] ?? [], $day);
+            if ($x !== null && ($r === null || (string) $x->as_of >= (string) $r->as_of)) $lost[(string) $x->id] = $x;   // كان يحكم ذلك اليوم
         }
-        $out = array_column($used, 'created_by');
-        foreach (array_chunk(array_keys($used + $gone), 500) as $ids) {
+        $out = [];
+        foreach ($used as $r) if ($this->counts(substr((string) $r->as_of, 0, 10), $r->created_at)) $out[] = $r->created_by;
+        foreach (array_chunk(array_keys($used + $lost), 500) as $ids) {
             foreach (AuditEntry::query()->where('module', 'fin')->whereIn('record_id', $ids)->whereIn('action', [self::CORRECTED, self::DELETED])->orderBy('id')->get(['id', 'user_id', 'action', 'record_id', 'created_at']) as $a) {
-                $id = (string) $a->record_id;
+                $r = $used[$id = (string) $a->record_id] ?? $lost[$id];
                 // سعرٌ حُذف ثم كُتب ثانيةً: ما قبل كتابته ليس له
-                if (isset($gone[$id]) ? $a->action === self::DELETED : ($a->action === self::CORRECTED && (string) $a->created_at >= (string) $used[$id]->created_at)) $out[] = $a->user_id;
+                $its = isset($used[$id]) ? $a->action === self::CORRECTED && (string) $a->created_at >= (string) $r->created_at : $a->action === self::DELETED;
+                if ($its && $this->counts(substr((string) $r->as_of, 0, 10), $a->created_at)) $out[] = $a->user_id;
             }
         }
 
         return array_values($out);
     }
 
-    /** الأيّامُ التي يُسأل عن سعرها: كلُّها للمتوسّط، وإلا فآخرُ كلِّ شهر @return list<string> */
-    private static function days(string $from, string $to, bool $every): array
+    /**
+     * الأيّامُ التي قُرئ سعرُها لشركة: أشهرُ الفترة وما كُسب قبلها منذ دخولها، ويومُ الدخول إن اختير لحقوق الملكيّة، وآخرُ يوم.
+     *
+     * @param  array<string, mixed>  $m
+     * @return array<string, true>
+     */
+    private function days(array $m): array
     {
-        $out = [];
-        for ($d = CarbonImmutable::parse($from, 'UTC'); $d->toDateString() <= $to; $d = $d->addDay()) if ($every || $d->isLastOfMonth() || $d->toDateString() === $to) $out[] = $d->toDateString();
+        $joined = (string) (collect($this->content['inputs']['members'])->last(fn (array $x) => $x[0] === $m['company'] && $x[2] <= $this->to)[2] ?? $m['from']);
+        $every = $this->content['setup']['flow_rate'] === Setups::AVERAGE;
+        $out = [$this->to => true] + ($this->content['setup']['equity_rate'] === Setups::JOINED ? [$joined => true] : []);
+        foreach (array_keys($m['rates']['months'] ?? []) as $month) {
+            $first = CarbonImmutable::parse($month . '-01', 'UTC');
+            $last = min($first->endOfMonth()->toDateString(), $this->to);
+            for ($d = CarbonImmutable::parse($every ? max($first->toDateString(), $joined) : $last, 'UTC'); $d->toDateString() <= $last; $d = $d->addDay()) $out[$d->toDateString()] = true;
+        }
 
         return $out;
     }
@@ -160,10 +213,5 @@ final class Hands
         }
 
         return $on === null || CarbonImmutable::parse($on, 'UTC')->addDays(CurrencyConverter::TOLERANCE_DAYS)->toDateString() < $day ? null : $series[$on];
-    }
-
-    private static function eve(string $day): string
-    {
-        return CarbonImmutable::parse($day, 'UTC')->subDay()->toDateString();
     }
 }

@@ -8,7 +8,7 @@
 @if (! $mayWrite)<p class="sub">يكتب الإعدادَ من يحرّر القيود، ويرى الملّاكَ والأرصدةَ في شركاتها كلِّها.</p>@endif
 <form method="POST" action="{{ $act }}">@csrf<input type="hidden" name="seen" value="{{ $s->version ?? 0 }}"><input type="hidden" name="company" value="{{ $company }}"><fieldset @disabled(! $mayWrite) class="cg-f">
 <section class="sl-next" aria-labelledby="cs-p"><h3 id="cs-p">ما تختارونه</h3><p>هذه سياساتٌ محاسبية لا يختارها النظام.@if ($s) آخرُ من كتبها {{ $by }}.@endif</p>
-    @if ($mayWrite)<p class="sl-note">من يكتب هذا الإعدادَ أو يضع حساباً في بندٍ لا يعتمد القوائمَ التي تُبنى عليه، ولو كان المالك. فليبقَ من يعتمدها.</p>@endif<div class="sl-task">
+    @if ($mayWrite)<p class="sl-note">من يكتب هذا الإعدادَ أو يضع حساباً في بندٍ لا يعتمد القوائمَ التي تُبنى عليه لفترةٍ بدأت قبل أن يكتبه، ولو كان المالك. فليبقَ من يعتمدها.</p>@endif<div class="sl-task">
     <label>عملةُ القوائم <input class="inp" name="currency" maxlength="10" required dir="ltr" placeholder="KWD" value="{{ old('currency', $s?->currency) }}"></label>
     <label>الإيراداتُ والمصروفاتُ تُترجم بـ <select class="inp" name="flow_rate" required><option value="">اختر</option>@foreach (Setups::FLOW as $k => $n)<option value="{{ $k }}" @selected(old('flow_rate', $s?->flow_rate) === $k)>{{ $n }}</option>@endforeach</select></label>
     <label>وحقوقُ الملكيّة بـ <select class="inp" name="equity_rate" required><option value="">اختر</option>@foreach (Setups::EQUITY as $k => $n)<option value="{{ $k }}" @selected(old('equity_rate', $s?->equity_rate) === $k)>{{ $n }}</option>@endforeach</select></label>
