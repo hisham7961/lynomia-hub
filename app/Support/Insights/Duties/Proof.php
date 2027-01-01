@@ -47,13 +47,19 @@ final class Proof
     public const UNDATED = 'بلا تاريخ: لا تاريخَ وثيقةٍ ولا سريان';
 
     /**
-     * إيصالُ تقديمٍ عن شركةٍ كان لها السجلُّ لا يُثبت التزامَ من صار له.
+     * إيصالُ تقديمٍ عن شركةٍ كان لها السجلُّ ليس من أدلّة من صار له، ولا يُقال لهم إنّ له دليلاً.
      *
      * @param  list<string>  $ids
      * @param  ?string  $for  تُسأل عن أدلّةٍ أُسندت وهو لهذه الشركة، أيّاً كانت شركتُه الآن
      * @return array<string, list<array{id: string, key: string, stands: bool, until: ?string, on: ?string, why: ?string, added: string, own: bool}>>
      */
     public static function of(string $module, array $ids, ?string $for = null): array
+    {
+        return array_map(fn (array $of) => array_values(array_map(fn (array $p) => array_diff_key($p, ['foreign' => 1]), array_filter($of, fn (array $p) => ! $p['foreign']))), self::judged($module, $ids, $for));
+    }
+
+    /** @param list<string> $ids @return array<string, list<array{id: string, key: string, stands: bool, until: ?string, on: ?string, why: ?string, added: string, own: bool, foreign: bool}>> */
+    private static function judged(string $module, array $ids, ?string $for = null): array
     {
         $out = array_fill_keys($ids, []);
         foreach (array_chunk($ids, 500) as $some) {
@@ -81,11 +87,12 @@ final class Proof
                 $today = today()->toDateString();
                 $begins = (string) ($own ?? $on);
                 [$a, $b] = [$mine[(string) $e->record_id] ?? null, $theirs[$m][(string) $e->source_id] ?? null];
+                $foreign = $e->kind === Evidence::FILE && isset($filed[(string) $e->source_id]) && $filed[(string) $e->source_id] !== $a;
                 $why = match (true) {
                     $stale[$e->id] !== null => $stale[$e->id],
                     $e->kind === 'record' && ! self::fits($how, $row) => 'سجلٌّ لا يُثبت: ' . (hub_mod($m)['label'] ?? $m) . (filled($row->{$how['state'] ?? ''} ?? null) ? '، حالتُه «' . $row->{$how['state']} . '»' : ''),
                     $e->kind === Evidence::FILE && ($row->module !== $module || (string) $row->record_id !== (string) $e->record_id) => 'نُقل الملفُّ إلى سجلٍّ آخر',
-                    $e->kind === Evidence::FILE && isset($filed[(string) $e->source_id]) && $filed[(string) $e->source_id] !== $a => 'إيصالُ تقديمٍ عن شركةٍ كان لها السجلّ',
+                    $foreign => 'إيصالُ تقديمٍ عن شركةٍ كان لها السجلّ',
                     $a !== null && $b !== null && $a !== $b => 'صار لشركةٍ أخرى',
                     $e->file_found === false => 'الملفُّ غيرُ موجودٍ على القرص',
                     $begins > $today => 'لم يبدأ سريانُه بعد: ' . $begins,
@@ -93,7 +100,7 @@ final class Proof
                     isset(DutyBook::SOURCES[$module]) && $until === null && $on === null => self::UNDATED,
                     default => null,
                 };
-                $out[(string) $e->record_id][] = ['id' => (string) $e->id, 'key' => $m . ':' . $e->source_id, 'stands' => $why === null, 'until' => $until, 'on' => $on, 'why' => $why, 'added' => $e->created_at->toDateTimeString(), 'own' => $own !== null];
+                $out[(string) $e->record_id][] = ['id' => (string) $e->id, 'key' => $m . ':' . $e->source_id, 'stands' => $why === null, 'until' => $until, 'on' => $on, 'why' => $why, 'added' => $e->created_at->toDateTimeString(), 'own' => $own !== null, 'foreign' => $foreign];
             }
         }
 
@@ -311,7 +318,10 @@ final class Proof
     {
         $id = (string) $record->getKey();
         $all = Evidence::read($u, $module, $id);
-        $judged = array_column(self::of($module, [$id])[$id], null, 'id');
+        $judged = array_column(self::judged($module, [$id])[$id], null, 'id');
+        // ما حُجب لأنّه لشركةٍ أخرى لا يُقال إنه هنا
+        $here = array_diff_key($judged, $all['rows']->keyBy('id')->all());
+        $told = $here === [] || array_filter($here, fn (array $p) => ! $p['foreign']) !== [];
         $dark = self::hiddenFrom($u, array_column($judged, 'key'));
         $of = EvidenceLink::whereIn('id', $all['rows']->pluck('id'))->get(['id', 'added_by', 'source_module', 'source_id'])->keyBy('id');
         $may = $all['rows']->isNotEmpty() && self::mayAttach($u, $module, $record);
@@ -324,7 +334,7 @@ final class Proof
             $x = $of[$e['id']] ?? null;
 
             return ['stale' => $e['stale'] ?? $why, 'seen_on' => $on === null ? null : \Carbon\CarbonImmutable::parse($on), 'can_withdraw' => $may && self::undoes($u, $module, $x?->added_by), 'source' => $x === null || $e['link'] === null ? null : ['module' => (string) $x->source_module, 'id' => (string) $x->source_id]] + $e;
-        }), 'withheld' => $all['withheld']];
+        }), 'withheld' => $all['withheld'] && $told];
     }
 
     /** يسحبه من أسنده، أو من يملك تعديلَ السجلّ بلا موافقة */

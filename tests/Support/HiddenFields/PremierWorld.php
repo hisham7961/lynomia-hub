@@ -3,6 +3,7 @@
 namespace Tests\Support\HiddenFields;
 
 use App\Models\Company;
+use App\Models\ComplianceFiling;
 use App\Models\Connect\ConnectAccount;
 use App\Models\Connect\ConnectRefused;
 use App\Models\Connect\ConnectRun;
@@ -89,7 +90,7 @@ final class PremierWorld
         foreach ([MirrorScope::FEATURE, BooksAudit::FEATURE, ChangeCatalogue::FEATURE, GivenKinds::FEATURE, OrderMargins::FEATURE, Closings::FEATURE, RecordedTax::FEATURE, PlanAccess::FEATURE, Judge::FEATURE, DutyBook::FEATURE, PlanBook::FEATURE, SalesWatch::FEATURE, BooksWatch::FEATURE, FactScope::FEATURE, 'planning.budgets', 'planning.forecast', SectionAccess::MARKET, SectionAccess::PRESENCE, SectionAccess::VALUE] as $f) CompanyFeatures::set($owner, $f, $co, true, 'مسح');
 
         // الملفُّ القانوني لشركات العالَم كلِّها: قضاياها ومحاضرُها ومراسلاتُها وراءه
-        foreach ($ids['companies'] as $c) foreach ([EntityScope::FEATURE, RuleScope::FEATURE] as $f) CompanyFeatures::set($owner, $f, $c, true, 'مسح');
+        foreach ($ids['companies'] as $c) foreach ([EntityScope::FEATURE, RuleScope::FEATURE, 'law.drafting', 'law.simulation', 'law.filings'] as $f) CompanyFeatures::set($owner, $f, $c, true, 'مسح');
         $law = $w->law($co, $ids);
 
         // المرآة
@@ -214,6 +215,8 @@ final class PremierWorld
         foreach ([0, 1] as $r) LegalCaseCost::query()->create(['legal_case_id' => $ids['cases'][$r], 'kind' => 'رسم قضائي', 'fin_document_id' => $ids['fin'][$r], 'live_key' => $ids['fin'][$r], 'created_by' => $this->owner->id]);
         foreach ([1, 2] as $r) LegalDividendPayment::query()->create(['legal_act_id' => $ids['acts'][$r], 'holding_id' => $holding->id, 'fin_document_id' => $ids['fin'][$r + 1], 'live_key' => $ids['fin'][$r + 1], 'created_by' => $this->owner->id]);
 
+        ComplianceFiling::query()->create(['item_id' => $ids['compliance'][0], 'company_id' => $co, 'legal_entity_id' => $e->id, 'period_from' => '2026-07-01', 'period_to' => '2026-07-31', 'no' => 1, 'open_key' => $ids['compliance'][0] . ':' . $co, 'state' => 'draft', 'basis' => 'person', 'said_by' => 'محاسب', 'said_where' => 'رسالة', 'summary' => 'إقرار', 'created_by' => $this->owner->id]);
+
         return (string) $e->id;
     }
 
@@ -233,6 +236,7 @@ final class PremierWorld
         LawSourceChange::create(['source_id' => $s->id, 'pack_id' => $p->id, 'kind' => 'text', 'seen_at' => now(), 'added' => [[1, 'سطرٌ جديد']], 'removed' => [], 'added_count' => 1, 'rules' => [$at[1]]]);
 
         return ['law.rules.packs' => ['/law/rules'], 'law.rules.people' => ['/law/rules/people'], 'law.rules.pack' => ["/law/rules/packs/{$p->id}"], 'law.rules.version' => ["/law/rules/versions/{$at[1]}"], 'law.rules.edit' => ["/law/rules/versions/{$at[2]}/edit"],
+            'law.rules.entering' => ['/law/rules/entering?country=KW'], 'law.rules.compare' => ["/law/rules/version/{$at[2]}/compare"],
             'law.rules.entity' => ["/law/entities/$e/rules"], 'mobile.ops.law.rules' => ["/api/mobile/v1/ops/law/entities/$e/rules"], 'mobile.ops.law.changes' => ['/api/mobile/v1/ops/law/changes']];
     }
 
@@ -297,7 +301,7 @@ final class PremierWorld
             'mobile.ops.plans.version' => ["$m/plans/$plan/versions/1"], 'mobile.ops.plans.difference' => ["$m/plans/$plan/difference"],
             'mobile.ops.reports.run' => $say("$m/reports/run/%s?$c", $runs),
             'mobile.ops.workforce.show' => ["$m/workforce/$staff"], 'mobile.ops.workforce.task' => ["$m/workforce/tasks/$task"],
-            'mobile.ops.compliance' => ["$m/compliance?$c"], 'mobile.ops.compliance.risks' => ["$m/compliance/risks?$c"], 'mobile.ops.compliance.record' => $records,
+            'mobile.ops.compliance' => ["$m/compliance?$c"], 'mobile.ops.compliance.risks' => ["$m/compliance/risks?$c"], 'mobile.ops.compliance.filings' => ["$m/compliance/filings?$c"], 'mobile.ops.compliance.record' => $records,
             'mobile.ops.continuity' => ["$m/continuity?$c"], 'mobile.ops.continuity.show' => ["$m/continuity/$written"],
             'compliance.board' => $say("/compliance-board?$c&tab=%s", array_keys(\App\Support\Insights\Duties\DutyScreen::TABS)),
         ];

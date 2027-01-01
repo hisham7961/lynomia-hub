@@ -127,7 +127,10 @@ class FilingOwnedTest extends TestCase
         $this->assertSame(4, Attachment::where('record_id', $this->item->id)->count());
         $this->assertSame(1, DocumentPolicy::outward(Attachment::query(), 'attachments')->where('record_id', $this->item->id)->count(), 'ولا تخرج إلى نموذجٍ ولا فهرس');
 
-        // ولا يُسحب إيصالُها ولا يُعرف
+        // ولا يُسحب إيصالُها ولا يُعرف، ولا يُقال «له دليلٌ لا تراه»
+        $e = Proof::read($theirs, 'compliance', $this->item->fresh());
+        $this->assertSame([0, false], [$e['rows']->count(), $e['withheld']]);
+        $this->assertStringNotContainsString('له دليلٌ لا تسمح', $page);
         $phone = $this->phone($theirs);
         $phone->deleteJson("/api/mobile/v1/ops/compliance/compliance/{$this->item->id}/evidence/{$f->receipt_id}", [], ['Idempotency-Key' => 'ka-1'])->assertNotFound();
         $this->flushHeaders()->actingAs($theirs);
@@ -135,7 +138,7 @@ class FilingOwnedTest extends TestCase
         $this->assertNull(EvidenceLink::findOrFail($f->receipt_id)->withdrawn_at);
         // والملفُّ نفسُه يرفعه أهلُ الثانية فلا يُقال لهم إنه هنا
         Proof::upload($theirs, 'compliance', $this->item->fresh(), $this->pdf('ملفّنا.pdf', 'إيصالُ الجهة'), ['issued_at' => '2027-03-10']);
-        $this->assertEqualsCanonicalizing([false, true], array_column(Proof::of('compliance', [$this->item->id])[$this->item->id], 'stands'));
+        $this->assertSame([true], array_column(Proof::of('compliance', [$this->item->id])[$this->item->id], 'stands'));
         $this->assertTrue($this->row()['done']);
     }
 
@@ -195,9 +198,11 @@ class FilingOwnedTest extends TestCase
     {
         $f = $this->named();
         $this->toSister();
-        $p = Proof::of('compliance', [$this->item->id])[$this->item->id][0];
-        $this->assertSame([false, (string) $f->receipt_id], [$p['stands'], $p['id']]);
-        $this->assertStringContainsString('شركةٍ كان لها السجلّ', (string) $p['why']);
+        $this->assertSame([], Proof::of('compliance', [$this->item->id])[$this->item->id]);
+        $this->assertTrue(Proof::of('compliance', [$this->item->id], (string) $this->co->id)[$this->item->id][0]['stands']);
+        $e = Proof::read($this->owner, 'compliance', $this->item->fresh());
+        $this->assertSame([(string) $f->receipt_id, false], [$e['rows'][0]['id'], $e['withheld']]);
+        $this->assertStringContainsString('شركةٍ كان لها السجلّ', (string) $e['rows'][0]['stale']);
         $this->assertNotSame(DutyJudge::OK, collect(DutyBook::forReader($this->owner, (string) $this->sister->id))->firstWhere('id', $this->item->id)['state']);
     }
 
