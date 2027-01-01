@@ -2,6 +2,7 @@
 
 namespace App\Support\Mobile;
 
+use App\Support\Insights\Planning\SaidThen;
 use App\Support\Metrics\Planning\Basis;
 use App\Support\Metrics\Planning\CashAhead;
 use App\Support\Metrics\Planning\Levers;
@@ -56,6 +57,8 @@ final class MobileOutlookSpec
         return [
             'mobile.ops.outlook' => $op('إلى أين نتجه: هل نصل إلى الموازنة، ومتى يضيق النقد، وما يُفعل. وبالمقابض تجربةُ «ماذا لو»: `reach.trial` و`cash_trial` بجانب الأصل، ولا يتغيّر سجلّ. `verdict` جملةُ الجواب',
                 $obj(['companies' => $list, 'company' => $s, 'bases' => $list, 'basis' => $s, 'budgets_on' => $b, 'forecast_on' => $b, 'currency_label' => $sN, 'verdict' => $s, 'cash_verdict' => $sN, 'reach' => $ref('OpsOutlookReach'), 'cash' => $orRef('OpsOutlookCash'), 'cash_trial' => $orRef('OpsOutlookCashTrial'),
+                    'kept' => $arr($obj(['what' => $s + ['description' => 'الرقمُ نفسُه، أو `cash`'], 'label' => $s, 'tried' => $i, 'within' => $i + ['nullable' => true, 'description' => 'كم وقع داخل مداه. و`null` = ما قيس أقلُّ من ' . SaidThen::ENOUGH], 'mean_off' => $sN, 'said' => $s,
+                        'rows' => $arr($obj(['for' => $s, 'span' => ['type' => 'string', 'enum' => ['1m', '3m', '4w', '13w']], 'span_label' => $s, 'said_on' => $s, 'currency' => $s, 'currency_label' => $s, 'expected' => $s, 'low' => $sN, 'high' => $sN, 'state' => ['type' => 'string', 'enum' => ['waiting', 'checked', 'unknown']], 'actual' => $sN, 'off_percent' => $sN, 'within' => $b + ['nullable' => true]]))])) + ['description' => 'أوّلُ ما قيل في كلِّ شهرٍ كما قيل، وما كان حين مضت أيامُه'],
                     'levers' => $levers, 'lever_words' => $arr($s), 'lever_error' => $sN + ['description' => 'مقبضٌ لا يُقبل: لم تُحسب تجربة'], 'trials' => $arr($obj(['id' => $s, 'name' => $s, 'levers' => $levers, 'says' => $arr($s)])), 'can' => $obj(['floor' => $b, 'write' => $b]),
                     'todo' => $arr(['type' => 'object', 'additionalProperties' => true, 'description' => '`key`: short · stuck · no_floor · gaps · pace (كحقول `reach.left`) · no_budget، ومعه أرقامُه']), 'followup' => $obj(['cash' => $orRef('OpsCaseFollowUp'), 'budget' => $orRef('OpsCaseFollowUp')])]), ['403', '404'],
                 ['params' => [$qp('company', 'معرّفُ الشركة'), $qp('basis', implode(' · ', array_keys(Basis::ALL))), $qp('sales', 'نسبةُ الكميّة، من -' . Levers::MAX_PERCENT . ' إلى ' . Levers::MAX_PERCENT), $qp('price', 'نسبةُ السعر'), $qp('delay', 'أيّامُ تأخّر التحصيل، من 0 إلى ' . Levers::MAX_DELAY), $qp('expense', 'مصروفٌ جديدٌ كلَّ شهر'), $qp('once', '1 = مرّةً واحدة')]]),

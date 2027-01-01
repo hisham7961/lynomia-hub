@@ -4,8 +4,11 @@ namespace App\Console\Commands;
 
 use App\Support\Insights\Planning\BudgetWatch;
 use App\Support\Insights\Planning\CashWatch;
+use App\Support\Insights\Planning\Outlook;
+use App\Support\Insights\Planning\SaidThen;
 use App\Support\Ops\ErrorLog;
 use App\Support\Ops\Health;
+use App\Support\Platform\CompanyFeatures;
 use Illuminate\Console\Command;
 
 /** رصدُ النقد القادم وموازنةِ المصروف كلَّ صباح للشركات المفعَّل لها. وعطلُ شركةٍ لا يوقف البقيّة. */
@@ -37,6 +40,17 @@ class HubOutlookWatch extends Command
                     ErrorLog::capture('php', "رصد {$what}: " . class_basename($e), $e->getFile(), $e->getLine());
                     $this->error("{$what} {$id} — تعذّر الفحص");
                 }
+            }
+        }
+        foreach (CompanyFeatures::onlyEnabled(Outlook::FORECAST, $only === '' ? null : [$only]) as $id) {
+            try {
+                $r = SaidThen::work($id);
+                $this->line("ما قيل {$id} — حُفظ {$r['kept']}، وقيس {$r['checked']}، ولم يُعرف {$r['unknown']}");
+            } catch (\Throwable $e) {
+                $failed++;
+                report($e);
+                ErrorLog::capture('php', 'حفظُ التوقع: ' . class_basename($e), $e->getFile(), $e->getLine());
+                $this->error("ما قيل {$id} — تعذّر حفظُه");
             }
         }
         Health::beat('outlook-watch', (int) round((microtime(true) - $t0) * 1000), $failed ? 'fail' : 'ok',

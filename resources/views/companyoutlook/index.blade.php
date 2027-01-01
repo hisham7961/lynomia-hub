@@ -20,6 +20,7 @@
     @include('companysales._followup', ['action' => route('companyoutlook.followup', ['of' => $of]), 'reject' => route('companyoutlook.followup.reject', ['of' => $of]), 'fresh' => 'تابِع تدبيرَ النقد بمهمّة',
         'fuNo' => $loop->index, 'why' => $of === 'cash' ? 'اقترحها راصدُ النقد حين توقّع أن ينزل عن الحدّ. لا تُنشأ حتى تعتمدها.' : 'اقترحها راصدُ الموازنة حين تجاوزها المصروفُ أو توقّع تجاوزَها. لا تُنشأ حتى تعتمدها.'])
 @endforeach
+@include('companyoutlook._kept')
 <section class="sl-src" aria-labelledby="olk-h4"><h3 id="olk-h4">كيف تُحسب</h3>
     <dl><div><dt>{{ $o['reach']['label'] }}</dt><dd>{{ rtrim($o['reach']['definition'], '.') }}.</dd></div>
         <div><dt>آخرُ يومٍ مكتمل</dt><dd>{{ $o['reach']['as_of'] ?? 'غيرُ معلوم' }}@if (($o['cash']['as_of'] ?? null) && $o['cash']['as_of'] !== $o['reach']['as_of'])، والدفاتر {{ $o['cash']['as_of'] }}@endif. وما بعده توقعٌ لا قياس.</dd></div>
