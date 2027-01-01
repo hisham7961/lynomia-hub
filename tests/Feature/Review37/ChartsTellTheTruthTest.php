@@ -84,7 +84,7 @@ class ChartsTellTheTruthTest extends BooksCase
     public function test_an_unknown_amount_leaves_no_tiles_of_a_wrong_total(): void
     {
         $tiles = new \ReflectionMethod(\App\Http\Controllers\Web\CompanyBooksController::class, 'tiles');
-        $line = fn (string $k, ?string $v) => ['key' => $k, 'label' => $k, 'section' => 'expense', 'kind' => 'expense', 'type' => 'expense', 'amounts' => ['amount' => $v], 'open' => null];
+        $line = fn (string $k, ?string $v) => ['key' => $k, 'label' => $k, 'level' => 'account', 'amounts' => ['amount' => $v], 'open' => null];
         $this->assertNotNull($tiles->invoke(null, ['lines' => [$line('a', '30.000'), $line('b', '20.000')]]));
         $this->assertNull($tiles->invoke(null, ['lines' => [$line('a', '30.000'), $line('b', '20.000'), $line('c', null)]]));
     }

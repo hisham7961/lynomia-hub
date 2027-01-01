@@ -73,6 +73,8 @@ use Illuminate\Support\Facades\Route;
         Route::get('ops/contract-terms/{id}', 'terms')->whereUuid('id')->name('mobile.ops.contract_terms.show');
         Route::post('ops/contract-terms/{id}', 'actTerm')->whereUuid('id')->name('mobile.ops.contract_terms.act');
     });
+    Route::get('ops/groups', [\App\Http\Controllers\Api\MobileGroupController::class, 'groups'])->name('mobile.ops.groups');
+    Route::get('ops/groups/runs/{id}', [\App\Http\Controllers\Api\MobileGroupController::class, 'groupRun'])->whereUuid('id')->name('mobile.ops.groups.run');
     Route::get('ops/books/kinds', [Finance::class, 'kinds'])->name('mobile.ops.books.kinds');
     Route::post('ops/books/kinds', [Finance::class, 'giveKind'])->name('mobile.ops.books.kinds.give');
     Route::get('ops/books/audit', [Finance::class, 'audit'])->name('mobile.ops.books.audit');

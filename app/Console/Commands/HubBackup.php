@@ -81,6 +81,8 @@ class HubBackup extends Command
         'work_calendars', 'work_days_off', 'work_years', 'written_versions', 'continuity_exercises',
         // الكيانُ القانونيّ: ربطُه وحقائقُه بتاريخها ومن أُعطي الوصولَ إليه. كتبها إنسانٌ وتحقّق منها آخر
         'legal_entities', 'legal_entity_companies', 'legal_entity_facts', 'legal_entity_grants', 'legal_case_costs', 'legal_dividend_payments',
+        // المجموعةُ وأعضاؤها بتواريخهم: حكمُ إنسانٍ بالسيطرة لا يُشتقّ
+        'company_groups', 'company_group_members', 'company_group_setups', 'company_group_entries', 'company_group_runs', 'intercompany_contacts', 'intercompany_arrangements', 'strategic_capital_options', 'entity_taxes', 'entity_tax_records',
         // قواعدُ الدول ومصادرُها ومن وقّعها واعتمدها، والمؤهَّلون بتراخيصهم
         'outward_decisions', 'law_packs', 'law_sources', 'law_rules', 'law_rule_versions', 'law_qualified', 'law_source_watches', 'law_source_changes', 'law_source_moves', 'law_source_texts',
         // بنودُ العقود بمقاطعها ومن تحقّق منها، وما رُبط بها من فواتير

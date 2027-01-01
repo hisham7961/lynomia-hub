@@ -85,7 +85,7 @@ final class PremierWorld
     use MirrorFixture, Story;
 
     /** أبوابُها، وحصّتُها في المسح وحدَها */
-    public const DOORS = '/^(law|pricing|closing|company(sales|books|outlook|customers|stock|changes)|strategy|market|markets|marketing|presence|processes|terms|value|compliance|reportcenter|sources\.(quality|months)|ai\.workforce|connect|mobile\.ops\.(law|contract_terms|marketing|closing|exchange_rates|connect|books|changes|sources|sales|outlook|stock|customers|plans|reports|workforce|compliance|continuity|strategy))\b/';
+    public const DOORS = '/^(law|companygroups|intercompany|capital|entitytaxes|pricing|closing|company(sales|books|outlook|customers|stock|changes)|strategy|market|markets|marketing|presence|processes|terms|value|compliance|reportcenter|sources\.(quality|months)|ai\.workforce|connect|mobile\.ops\.(law|groups|contract_terms|marketing|closing|exchange_rates|connect|books|changes|sources|sales|outlook|stock|customers|plans|reports|workforce|compliance|continuity|strategy))\b/';
 
     private function __construct(protected User $owner) {}
 
@@ -124,6 +124,8 @@ final class PremierWorld
         CashFloor::set($owner, $co, '700');
         BooksAudit::run($co);
         BudgetPlan::save($owner, $co, Basis::SALES, '2026-01', 'KWD', array_fill_keys(BudgetPlan::months('2026-01'), ['amount' => '900']), null, '');
+
+        $groups = self::groups($owner, $reader, $co, $ids['companies']);
 
         // الخطة: هدفٌ ومبادرةٌ لها مشروعٌ من سجلّات العالَم، ومراجعة
         $p = PlanDesk::start($reader, $co, 'خطة النمو', '2026-01-01', '2026-12-31');
@@ -167,7 +169,7 @@ final class PremierWorld
 
         DB::table('audits')->where('id', '>', $last)->delete();   // قيودُ البناء تزاحم المزروعَ في صفحات السجلّ الأولى
 
-        return self::urls($co, (string) $p->id, (string) $review, (string) $d->id, (string) $job['task']->id, $w->src, (string) $plan->id, $ids) + self::lawUrls($co, $law, $ids) + $w->rules($law) + ['marketing.index' => ["/marketing?company=$co"], 'marketing.campaign' => ["/marketing/campaigns/$push"], 'marketing.experiment' => ["/marketing/experiments/$try"], 'mobile.ops.marketing' => ["/api/mobile/v1/ops/marketing?company=$co"], 'mobile.ops.marketing.campaign' => ["/api/mobile/v1/ops/marketing/campaigns/$push"], 'mobile.ops.marketing.experiment' => ["/api/mobile/v1/ops/marketing/experiments/$try"], 'terms.index' => ["/contract-terms?company=$co"], 'terms.show' => ["/contract-terms/$deal"], 'mobile.ops.contract_terms' => ["/api/mobile/v1/ops/contract-terms?company=$co"], 'mobile.ops.contract_terms.show' => ["/api/mobile/v1/ops/contract-terms/$deal"]] + ['ai.workforce.plans.show' => ['/ai/workforce/plans/' . $asked->id], 'mobile.ops.workforce.plans.show' => ['/api/mobile/v1/ops/workforce/plans/' . $asked->id]] + $more + ['mobile.ops.workforce.voices' => ['/api/mobile/v1/ops/workforce/voices/decisions/' . $ids['decisions'][0], '/api/mobile/v1/ops/workforce/voices/meetings/' . $ids['meetings'][0]]] + [
+        return self::urls($co, (string) $p->id, (string) $review, (string) $d->id, (string) $job['task']->id, $w->src, (string) $plan->id, $ids) + self::lawUrls($co, $law, $ids) + $w->rules($law) + $groups + ['marketing.index' => ["/marketing?company=$co"], 'marketing.campaign' => ["/marketing/campaigns/$push"], 'marketing.experiment' => ["/marketing/experiments/$try"], 'mobile.ops.marketing' => ["/api/mobile/v1/ops/marketing?company=$co"], 'mobile.ops.marketing.campaign' => ["/api/mobile/v1/ops/marketing/campaigns/$push"], 'mobile.ops.marketing.experiment' => ["/api/mobile/v1/ops/marketing/experiments/$try"], 'terms.index' => ["/contract-terms?company=$co"], 'terms.show' => ["/contract-terms/$deal"], 'mobile.ops.contract_terms' => ["/api/mobile/v1/ops/contract-terms?company=$co"], 'mobile.ops.contract_terms.show' => ["/api/mobile/v1/ops/contract-terms/$deal"]] + ['ai.workforce.plans.show' => ['/ai/workforce/plans/' . $asked->id], 'mobile.ops.workforce.plans.show' => ['/api/mobile/v1/ops/workforce/plans/' . $asked->id]] + $more + ['mobile.ops.workforce.voices' => ['/api/mobile/v1/ops/workforce/voices/decisions/' . $ids['decisions'][0], '/api/mobile/v1/ops/workforce/voices/meetings/' . $ids['meetings'][0]]] + [
             'connect.provider' => ['/admin/connect/catalogue/woocommerce'], 'connect.account' => ["/admin/connect/accounts/$account"], 'connect.source' => ["/admin/connect/sources/$store"],
             'mobile.ops.connect.account' => ["/api/mobile/v1/ops/connect/accounts/$account"], 'mobile.ops.connect.source' => ["/api/mobile/v1/ops/connect/sources/$store"],
         ];
@@ -289,6 +291,42 @@ final class PremierWorld
             'mobile.ops.law' => [$m], 'mobile.ops.law.new' => ["$m/entities/new?company={$ids['companies'][1]}"], 'mobile.ops.law.entity' => ["$m/entities/$e"], 'mobile.ops.law.edit' => ["$m/entities/$e/edit"], 'mobile.ops.law.access' => ["$m/entities/$e/access"],
             'mobile.ops.law.company' => ["$m/companies/$co"], 'mobile.ops.law.log' => ["$m/entities/$e/log", "$m/companies/$co/log"], 'mobile.ops.law.fact' => ["$m/entities/$e/fact?key=branch", "$m/entities/$e/fact?key=director", "$m/companies/$co/fact"],
             'mobile.ops.law.case' => $of("$m/cases/", 'cases'), 'mobile.ops.law.minute' => $of("$m/acts/", 'acts'), 'mobile.ops.law.letter' => $of("$m/letters/", 'letters'), 'mobile.ops.law.paper' => $of("$m/papers/document/", 'files'),
+        ];
+    }
+
+    /** @param list<string> $companies @return array<string, list<string>> */
+    private static function groups(User $owner, User $reader, string $co, array $companies): array
+    {
+        $m = '/api/mobile/v1/ops';
+        // مجموعةٌ من شركتين من شركات العالَم
+        foreach ($companies as $c) CompanyFeatures::set($owner, \App\Support\Group\Groups::FEATURE, $c, true, 'مسح');
+        $group = \App\Support\Group\GroupDesk::start($owner, ['name' => 'مجموعة العالَم', 'head' => $co, 'members' => [$companies[1]], 'from' => '2026-01-01', 'basis' => 'أغلبُ الأصوات']);
+
+        // وقوائمُ مجموعةٍ خرجت منها الشركةُ الثانية قبل الفترة، فبقيت دفاترُ الأولى وحدَها
+        $books = \App\Support\Group\GroupDesk::start($owner, ['name' => 'مجموعة الدفاتر', 'head' => $co, 'members' => [$companies[1]], 'from' => '2026-01-01', 'basis' => 'أغلبُ الأصوات']);
+        \App\Support\Group\GroupDesk::act($owner, (string) $books->id, 'end', ['member' => $books->members()->where('is_head', false)->value('id'), 'to' => '2026-03-31', 'reason' => 'بيعت']);
+        \App\Support\Group\Setups::save($owner, $books, ['currency' => 'KWD', 'flow_rate' => 'average', 'equity_rate' => 'joined', 'basis' => 'قولُ المدقّق', 'seen' => '0'], [], []);
+        $live = \App\Support\Group\Statement::live($books, '2026-05-01', '2026-08-31');
+        $run = \App\Models\Group\GroupRun::query()->create(['group_id' => $books->id, 'from_day' => '2026-05-01', 'to_day' => '2026-08-31', 'state' => 'waiting', 'content' => $live['text'], 'hash' => $live['hash'], 'hands' => [(string) $reader->id => ['prepared']], 'prepared_by' => $reader->id, 'prepared_at' => now()]);
+
+        foreach ($companies as $c) CompanyFeatures::set($owner, \App\Support\Group\Arrangements::FEATURE, $c, true, 'مسح');
+        \App\Support\Group\Arrangements::write($owner, ['provider' => $co, 'receiver' => $companies[1], 'kind' => 'services', 'title' => 'إدارةٌ مشتركة', 'starts' => '2026-01-01', 'price_kind' => 'cost', 'price_basis' => 'بالوقت', 'amount' => '731', 'currency' => 'KWD', 'per' => 'month']);
+        CompanyFeatures::set($owner, SectionAccess::GROUP, $co, true, 'مسح');
+        $goal = \App\Models\Objective::query()->where('company_id', $co)->orderBy('id')->value('id');
+        \App\Support\Insights\Strategy\Capital\CapitalDesk::write($reader, $co, ['act' => 'start', 'title' => 'مخزنٌ ثانٍ', 'need' => '9300', 'yearly_return' => '3100', 'currency' => 'KWD', 'basis' => 'quoted', 'source' => 'عرضُ المقاول', 'on' => $goal === null ? '' : "okrs:$goal"]);
+
+        CompanyFeatures::set($owner, \App\Support\Law\Tax\TaxDesk::FEATURE, $co, true, 'مسح');
+        $entity = LegalEntity::query()->where('registration_no', '77')->orderBy('id')->firstOrFail();
+        $tax = \App\Support\Law\Tax\TaxDesk::open($owner, $entity, ['name' => 'ضريبةُ الدخل', 'authority' => 'إدارةُ الضريبة', 'currency' => 'KWD'], []);
+        foreach (['due' => '8431', 'paid' => '2217'] as $kind => $v) \App\Support\Law\Tax\TaxDesk::record($owner, $entity, (string) $tax->id, ['kind' => $kind, 'from' => '2026-01-01', 'to' => '2026-03-31', 'on' => '2026-04-30', 'amount' => $v, 'source' => 'إيصال'], [$co]);
+
+        return [
+            'entitytaxes.index' => ["/entity-taxes?entity={$entity->id}&month=2026-06"],
+            'capital.index' => ["/capital?company=$co&available=9000"],
+            'intercompany.index' => ["/intercompany?company=$co&from=2026-05&to=2026-08"],
+            'companygroups.index' => ['/company-groups'], 'companygroups.show' => ["/company-groups/{$group->id}"],
+            'mobile.ops.groups' => ["$m/groups"], 'mobile.ops.groups.run' => ["$m/groups/runs/{$run->id}"],
+            'companygroups.statement' => ["/company-groups/{$books->id}/statement?from=2026-05&to=2026-08"], 'companygroups.setup' => ["/company-groups/{$books->id}/setup?all=1"], 'companygroups.entries' => ["/company-groups/{$books->id}/entries"], 'companygroups.run' => ["/company-groups/runs/{$run->id}"],
         ];
     }
 

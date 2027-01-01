@@ -85,6 +85,9 @@ final class Exceptions
             'security.findings', 'security.finding', 'security.identity', 'security.privileged', 'security.sessions', 'security.devices', 'security.ips', 'alerts.center',
         ],
         'أيّامٌ وأسماءُ من وقّع من جدول الإقفال، لا مبلغَ فيها ولا حقلَ وحدة' => ['closing.index', 'mobile.ops.closing'],
+        'أعضاءُ المجموعة بأيّامهم من جدولها، واسمُ الشركة محجوبٌ بحقله (`Groups::names`)' => ['companygroups.index', 'companygroups.show', 'intercompany.index'],
+        'ما كُتب عن ضرائب الكيان في جدوله، ورصيدُها من مرآة أودو (`TaxDesk::denied`)' => ['entitytaxes.index'],
+        'أرقامُ القوائم من مرآة أودو وحدَها، والنِّسبُ من سجلِّ الملّاك، لا من حقول الوحدات (`Statement::denied`)' => ['companygroups.statement', 'companygroups.run', 'companygroups.setup', 'companygroups.entries', 'mobile.ops.groups', 'mobile.ops.groups.run'],
         'من مرآة أودو وحدَها، لا من حقول الوحدات، وبابُها حقُّ المبالغ والكميّات (`MirrorScope`)' => [
             'companysales.classes', 'companybooks.export', 'companycustomers.index', 'companycustomers.records', 'companystock.index',
             'companybooks.kinds', 'mobile.ops.books.kinds', 'sources.months', 'mobile.ops.sources.months', 'companychanges.show',
@@ -96,7 +99,7 @@ final class Exceptions
         ],
         'أسئلةُ الربط من جداول الحقائق، وبابُها حقُّ المبالغ (`FactScope`)' => ['mobile.ops.source_review.questions'],
         'ما كُتب في موازنة الدفاتر والخطّة نفسِهما، وعناوينُ الأهداف' => ['companyoutlook.budget', 'strategy.index', 'strategy.edit', 'mobile.ops.plans.index'],
-        'ما كُتب في متابعة السوق وتحسين القيمة نفسِهما، وعناوينُ السجلّات' => ['market.pages', 'markets.index', 'mobile.ops.strategy.markets', 'value.show', 'mobile.ops.strategy.value', 'mobile.ops.strategy.improvement'],
+        'ما كُتب في متابعة السوق وتحسين القيمة نفسِهما، وعناوينُ السجلّات' => ['market.pages', 'markets.index', 'mobile.ops.strategy.markets', 'value.show', 'capital.index', 'mobile.ops.strategy.value', 'mobile.ops.strategy.improvement'],
         'الموظفُ الرقميّ: شروطُه ومهامُّه وما كتبه' => ['ai.workforce', 'ai.workforce.show', 'ai.workforce.plans.show', 'mobile.ops.workforce', 'mobile.ops.workforce.day', 'mobile.ops.workforce.show', 'mobile.ops.workforce.plans.show', 'mobile.ops.workforce.task'],
         'مقالاتٌ يعتمدها إنسان، ولا مقالَ معتمداً في العالَم؛ ومن حُجب عنه عنوانُ المقال أو نصُّه لا يرى منها شيئاً (`FixesTest`)' => ['ai.workforce.knowledge', 'mobile.ops.workforce.learning'],
         'أسماءُ المهارات ومن أوقفها؛ وما كتبه موظفٌ رقميٌّ في قرارٍ أو اجتماع (وحجبُ أصله في `VoicesTest`)' => ['ai.workforce.skills', 'mobile.ops.workforce.voices'],
@@ -113,6 +116,12 @@ final class Exceptions
 
     /** يُغلَق كلُّه إن حُجب أصلُه، فيُفحص وأصلُه وحدَه ظاهر: البابُ ⇒ [السبب، الحقول] */
     public const GATES = [
+        'companygroups.statement' => ['قوائمُ المجموعة كلُّ حسابات أعضائها: لمن يرى المبالغَ والضريبةَ والأرصدة', ['fin.total', 'fin.amount', 'fin.tax', 'banks.balance']],
+        'companygroups.run' => ['قوائمُ المجموعة كلُّ حسابات أعضائها: لمن يرى المبالغَ والضريبةَ والأرصدة', ['fin.total', 'fin.amount', 'fin.tax', 'banks.balance']],
+        'mobile.ops.groups.run' => ['قوائمُ المجموعة كلُّ حسابات أعضائها: لمن يرى المبالغَ والضريبةَ والأرصدة', ['fin.total', 'fin.amount', 'fin.tax', 'banks.balance']],
+        'companygroups.setup' => ['قوائمُ المجموعة كلُّ حسابات أعضائها: لمن يرى المبالغَ والضريبةَ والأرصدة', ['fin.total', 'fin.amount', 'fin.tax', 'banks.balance', 'fin.partner', 'clients.name']],
+        'companygroups.entries' => ['قوائمُ المجموعة كلُّ حسابات أعضائها: لمن يرى المبالغَ والضريبةَ والأرصدة', ['fin.total', 'fin.amount', 'fin.tax', 'banks.balance', 'fin.partner', 'clients.name']],
+        'entitytaxes.index' => ['مبالغُ الضريبة لمن يراها في المستندات', ['fin.total', 'fin.amount', 'fin.tax']],
         'costs.index' => ['ربحيّةُ المشاريع كلُّها من تكلفتها وميزانيّتها', ['projects.cost', 'projects.budget']],
         'servicecosts' => ['تكلفةُ الخدمات من تكلفة مشاريعها', ['projects.cost', 'projects.budget']],
         'custody.category' => ['صفحةُ صنفٍ واحد، والصنفُ هو النوع', ['assets.type']],

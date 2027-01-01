@@ -70,6 +70,12 @@ use Illuminate\Support\Facades\Route;
         Route::post('/', 'act')->middleware('throttle:60,1')->name('act');
         Route::get('{id}', 'show')->whereUuid('id')->name('show');
     });
+    // ── أين نضع المال ── الحارسُ `SectionAccess::GROUP`
+    Route::controller(\App\Http\Controllers\Web\CapitalController::class)->prefix('capital')->name('capital.')->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::post('/', 'store')->middleware('throttle:30,1')->name('store');
+        Route::post('{id}', 'close')->whereUuid('id')->middleware('throttle:30,1')->name('close');
+    });
     // ── أين يقف العمل ── الحارسُ نفسُه، ومعه رؤيةُ وحدة العملية
     Route::controller(\App\Http\Controllers\Web\ProcessController::class)->prefix('processes')->name('processes.')->group(function () {
         Route::get('/', 'index')->name('index');

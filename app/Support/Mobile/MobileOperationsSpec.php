@@ -25,7 +25,7 @@ final class MobileOperationsSpec
         $arr = fn (array $x) => ['type' => 'array', 'items' => $x];
         $to = ['target' => ['$ref' => '#/components/schemas/DeepLinkTarget'], 'screen' => ['$ref' => '#/components/schemas/AppScreen']];
 
-        return MobileBooksSpec::schemas() + MobileReportsSpec::schemas() + MobileWorkforceSpec::schemas() + MobileStrategySpec::schemas() + MobileDutiesSpec::schemas() + MobileOutlookSpec::schemas() + MobileFinanceSpec::schemas() + MobileConnectSpec::schemas() + MobileSourcesSpec::schemas() + MobileStrategySectionsSpec::schemas() + MobileLawSpec::schemas() + MobileDecisionsSpec::schemas() + MobileContractTermsSpec::schemas() + MobileMarketingSpec::schemas() + [
+        return MobileBooksSpec::schemas() + MobileReportsSpec::schemas() + MobileWorkforceSpec::schemas() + MobileStrategySpec::schemas() + MobileDutiesSpec::schemas() + MobileOutlookSpec::schemas() + MobileFinanceSpec::schemas() + MobileConnectSpec::schemas() + MobileSourcesSpec::schemas() + MobileStrategySectionsSpec::schemas() + MobileLawSpec::schemas() + MobileDecisionsSpec::schemas() + MobileContractTermsSpec::schemas() + MobileMarketingSpec::schemas() + MobileGroupSpec::schemas() + [
             'OpsDaily' => $obj(['labels' => $arr($s), 'ok' => $arr($i), 'bad' => $arr($i), 'total' => $i, 'failed' => $i]),
             'OpsFlow' => $obj(['id' => $s, 'name' => $s, 'enabled' => $b, 'module' => $s, 'module_label' => $s, 'trigger' => $s,
                 'condition' => $sN, 'actions' => $arr($obj(['type' => $sN, 'label' => $s, 'text' => $sN])), 'runs' => $i,
@@ -83,7 +83,7 @@ final class MobileOperationsSpec
         $before = $qp('before', 'integer', 'مؤشّرُ الصفحة التالية (`next_before`)');
         $op = fn (string $sum, array $ok, array $err = ['403', '404'], array $more = []) => ['tag' => 'operations', 'summary' => $sum, 'ok' => $env($ok), 'errors' => $err] + $more;
 
-        return MobileBooksSpec::opMeta() + MobileReportsSpec::opMeta() + MobileWorkforceSpec::opMeta() + MobileStrategySpec::opMeta() + MobileDutiesSpec::opMeta() + MobileOutlookSpec::opMeta() + MobileFinanceSpec::opMeta() + MobileConnectSpec::opMeta() + MobileSourcesSpec::opMeta() + MobileStrategySectionsSpec::opMeta() + MobileLawSpec::opMeta() + MobileDecisionsSpec::opMeta() + MobileContractTermsSpec::opMeta() + MobileMarketingSpec::opMeta() + [
+        return MobileBooksSpec::opMeta() + MobileReportsSpec::opMeta() + MobileWorkforceSpec::opMeta() + MobileStrategySpec::opMeta() + MobileDutiesSpec::opMeta() + MobileOutlookSpec::opMeta() + MobileFinanceSpec::opMeta() + MobileConnectSpec::opMeta() + MobileSourcesSpec::opMeta() + MobileStrategySectionsSpec::opMeta() + MobileLawSpec::opMeta() + MobileDecisionsSpec::opMeta() + MobileContractTermsSpec::opMeta() + MobileMarketingSpec::opMeta() + MobileGroupSpec::opMeta() + [
             'mobile.ops.overview' => $op('نظرةُ التشغيل: عدّاداتٌ بنطاقي · المهامُّ بالحالة · صندوقُ ما ينتظرني · نبضُ الأتمتة (للمالك) · `access` بما يُتاح من المراكز',
                 $obj(['counts' => $arr($any), 'tasks_by_status' => $arr($obj(['label' => $s, 'value' => $i])),
                     'inbox' => $obj(['total' => $i, 'late' => $i, 'items' => $arr($any)]),

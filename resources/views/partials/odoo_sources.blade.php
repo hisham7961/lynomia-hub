@@ -32,6 +32,7 @@
             </div>
             @includeWhen(($purge['id'] ?? null) === $id && $id === 'default', 'integrations.odoo_purge')
             @if (count($st['companies']))
+                @if (\App\Support\Group\Hands::isTold())<p class="sub">{{ \App\Support\Group\Hands::BEFORE }}</p>@endif
                 <ul class="tc-pairs">
                     @foreach ($st['companies'] as $s)
                         @php $hub = $s->company_id ? $hubCos->get($s->company_id) : null; $isOn = $hub && in_array($hub->id, $sources['on'], true); @endphp
