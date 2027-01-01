@@ -12,7 +12,7 @@ namespace App\Support\Sources\Odoo;
  * و`area` مجالٌ في `MirrorScope::AREAS`: كيانُه يُقرأ لكلِّ شركةٍ مفعَّلةٍ فيه وحدَها وبمؤشّرٍ لها (`ledger@3`).
  * والكيانُ بلا مجالٍ من المبيعات، ويُقرأ لشركات الحساب معاً.
  *
- * الأصل: premier-dash bcbd06372 backend/app/Domain/Odoo/ModelRegistry.php (خمسةَ عشرَ نموذجاً من ٣٣)
+ * الأصل: premier-dash bcbd06372 backend/app/Domain/Odoo/ModelRegistry.php (ستّةَ عشرَ نموذجاً من ٣٣)
  */
 final class ReadModels
 {
@@ -59,6 +59,11 @@ final class ReadModels
             'required' => ['id', 'name', 'type', 'company_id', 'write_date'],
             // حسابُ التعليق في دفتر البنك منذ ١٤
             'optional' => ['currency_id', 'default_account_id', 'suspense_account_id', 'active']],
+        // الضريبةُ بنوعها ونسبتها. قائمةٌ قصيرةٌ تُقرأ كلُّها كلَّ مرّة
+        'taxes' => ['model' => 'account.tax', 'table' => 'odoo_taxes', 'label' => 'الضرائب', 'area' => 'books', 'whole' => true,
+            'required' => ['id', 'name', 'company_id', 'amount_type', 'type_tax_use', 'write_date'],
+            // أهي في السعر؟ منذ ١٩ من الضريبة ومن إعداد الشركة معاً، و`price_include` يقول الحاصل
+            'optional' => ['amount', 'tax_group_id', 'price_include', 'active']],
         'payments' => ['model' => 'account.payment', 'table' => 'odoo_payments', 'label' => 'الدفعات', 'area' => 'books',
             'required' => ['id', 'company_id', 'amount', 'currency_id', 'state', 'payment_type', 'date', 'write_date'],
             // التحويلُ الداخليّ حقلٌ صريحٌ حتى ١٧، ثم يُعرف من الدفعة المقابلة
@@ -75,7 +80,7 @@ final class ReadModels
         'ledger' => ['model' => 'account.move.line', 'table' => 'odoo_ledger_lines', 'label' => 'سطور الدفتر', 'area' => 'books', 'page' => 1000, 'index' => 5000, 'version' => 3, 'link' => 'purchase_line_id',
             'required' => ['id', 'move_id', 'company_id', 'account_id', 'date', 'debit', 'credit', 'parent_state', 'write_date'],
             // نوعُ القيد على السطر منذ ١٦، وقبلها يُقرأ من القيد نفسِه (`MirrorSync::kindsOfMoves`). و`purchase_line_id` مع تطبيق المشتريات
-            'optional' => ['move_name', 'move_type', 'journal_id', 'partner_id', 'date_maturity', 'currency_id', 'amount_currency', 'tax_line_id', 'tax_group_id', 'purchase_line_id']],
+            'optional' => ['move_name', 'move_type', 'journal_id', 'partner_id', 'date_maturity', 'currency_id', 'amount_currency', 'tax_line_id', 'tax_group_id', 'purchase_line_id', 'tax_base_amount', 'tax_repartition_line_id']],
         'reconciles' => ['model' => 'account.partial.reconcile', 'table' => 'odoo_reconciles', 'label' => 'التسويات', 'area' => 'books', 'page' => 1000, 'index' => 5000,
             'required' => ['id', 'debit_move_id', 'credit_move_id', 'amount', 'company_id', 'write_date'],
             'optional' => ['max_date']],
@@ -116,7 +121,7 @@ final class ReadModels
         // بلا عمود التكلفة تبقى النسخةُ السابقة: يُعاد الجلبُ حين تُشغَّل الهجرةُ لا قبلها
         if ($entity === 'order_lines' && ! hub_has_col('odoo_sales_order_lines', 'unit_cost')) return 2;
         if ($entity === 'ledger' && ! hub_has_col('odoo_ledger_lines', 'tax_odoo_id')) return 1;
-        if ($entity === 'ledger' && ! hub_has_col('odoo_ledger_lines', 'purchase_line_odoo_id')) return 2;
+        if ($entity === 'ledger' && ! (hub_has_col('odoo_ledger_lines', 'purchase_line_odoo_id') && hub_has_col('odoo_ledger_lines', 'tax_base'))) return 2;
         if ($entity === 'invoice_lines' && ! hub_has_col('odoo_invoice_lines', 'sale_line_odoo_ids')) return 1;
 
         return self::spec($entity)['version'] ?? 1;
@@ -135,7 +140,7 @@ final class ReadModels
         $own = ['company_id', 'in', $companies];
 
         return match ($entity) {
-            'orders', 'journals', 'payments', 'purchases', 'reconciles', 'ledger_moves' => [$own],
+            'orders', 'journals', 'taxes', 'payments', 'purchases', 'reconciles', 'ledger_moves' => [$own],
             // الأقسامُ والملاحظاتُ نصٌّ حرٌّ بلا مبلغ
             'order_lines', 'purchase_lines' => in_array('display_type', $fields, true) ? [$own, ['display_type', '=', false]] : [$own],
             'invoices' => [$own, ['move_type', 'in', self::MOVES]],

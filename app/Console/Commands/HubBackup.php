@@ -143,6 +143,7 @@ class HubBackup extends Command
         'payment_watch_limits',   // حدُّ الدفعة الكبيرة لكلِّ شركة، كتبه المالك
         'books_closings',   // من أقفل الفترةَ ومن أعاد فتحَها
         'books_account_kinds',   // نوعُ كلِّ حسابٍ كما قاله إنسان
+        'books_confirmed_choices',   // تصنيفُ الضرائب وأدوارُ الحسابات كما قالها شخصٌ واعتمدها ثانٍ
         'books_findings',   // قرارُ إنسانٍ في ملاحظة دفاتر، وسببُه
         // ── Control Plane: Phase 6 (WP-6.2) ── وصلُ الأدلّة بالحادثة: قرارُ إنسانٍ
         // («هذا الخطأُ دليلٌ في تلك الحادثة») لا تليمتري يُعاد اشتقاقُه — ومصدرُه
@@ -335,7 +336,7 @@ class HubBackup extends Command
         'reactions', 'comment_reads', 'sideapp_stores', 'settings', 'roles', 'users',
         // مرآةُ أودو تُستورد من مصدرها من جديد
         'odoo_partners', 'odoo_products', 'odoo_uoms', 'odoo_sales_orders', 'odoo_sales_order_lines', 'odoo_invoices', 'odoo_invoice_lines',
-        'odoo_accounts', 'odoo_ledger_lines', 'odoo_reconciles', 'odoo_journals', 'odoo_payments',
+        'odoo_accounts', 'odoo_ledger_lines', 'odoo_reconciles', 'odoo_journals', 'odoo_taxes', 'odoo_payments',
         'odoo_stock_levels', 'odoo_purchase_orders', 'odoo_purchase_order_lines',
         'odoo_sync_cursors', 'odoo_sync_runs', 'odoo_sync_rejects', 'odoo_checks',
         'books_checks',   // متى فُحصت كلُّ سنةٍ وبمَ أجابت: يُعاد كلَّ صباح

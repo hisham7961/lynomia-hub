@@ -19,7 +19,7 @@ final class ConnectionData
         'odoo_sales_order_lines' => 'بنود الأوامر', 'odoo_sales_orders' => 'أوامر البيع',
         'odoo_invoice_lines' => 'بنود الفواتير', 'odoo_invoices' => 'الفواتير والمرتجعات',
         'odoo_reconciles' => 'تسويات الدفتر', 'odoo_ledger_lines' => 'سطور الدفتر', 'odoo_payments' => 'الدفعات',
-        'odoo_journals' => 'دفاتر اليوميّة', 'odoo_accounts' => 'الحسابات',
+        'odoo_journals' => 'دفاتر اليوميّة', 'odoo_taxes' => 'الضرائب', 'odoo_accounts' => 'الحسابات',
         'odoo_purchase_order_lines' => 'بنود المشتريات', 'odoo_purchase_orders' => 'أوامر الشراء', 'odoo_stock_levels' => 'أرصدة المخزون',
         'odoo_products' => 'الأصناف', 'odoo_uoms' => 'وحدات القياس', 'odoo_partners' => 'أسماء العملاء والمورّدين',
         'odoo_checks' => 'نتائج المطابقة', 'odoo_sync_rejects' => 'سجلاتٌ لم تُحفظ', 'odoo_sync_runs' => 'سجلُّ التشغيل', 'odoo_sync_cursors' => 'مواضعُ الاستيراد',
@@ -27,7 +27,7 @@ final class ConnectionData
     ];
 
     /** يحمل `connection_id` ولم يُستورد: كتبه أناس، فلا يُعدّ من بيانات المصدر ولا يمحوه مسحُها ولا إعادةُ استيرادها */
-    public const WRITTEN = ['stock_minimums', 'books_account_kinds', 'intercompany_contacts'];
+    public const WRITTEN = ['stock_minimums', 'books_account_kinds', 'intercompany_contacts', 'books_confirmed_choices'];
 
     /** أثرُ التشغيل لا بياناتُ المصدر: يُمسح معها، ولا يُعَدّ «بيانات» حين لا سواه */
     private const TRACES = ['odoo_sync_runs', 'odoo_sync_cursors', 'odoo_sync_rejects', 'odoo_checks'];

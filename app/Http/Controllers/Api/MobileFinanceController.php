@@ -295,10 +295,10 @@ class MobileFinanceController extends MobileWorkflowController
         return NotificationLink::screenOf($path);
     }
 
-    /** أيُعلَن القسمُ في `ops/overview`؟ @return array{sources: bool, books_audit: bool, books_kinds: bool, closing: bool, exchange_rates: bool, changes: bool} */
+    /** أيُعلَن القسمُ في `ops/overview`؟ @return array{sources: bool, books_audit: bool, books_kinds: bool, books_choices: bool, closing: bool, exchange_rates: bool, changes: bool} */
     public static function access(?User $u): array
     {
-        return ['sources' => MirrorScope::denied($u) === null && SourceQuality::companies($u) !== [], 'books_audit' => $u !== null && BooksFindings::companies($u) !== [], 'exchange_rates' => RateBook::denied($u) === null, 'closing' => $u !== null && Closings::companies($u) !== [], 'books_kinds' => $u !== null && AccountSorting::companies($u) !== [], 'changes' => ChangeScreen::companies($u) !== []];
+        return ['sources' => MirrorScope::denied($u) === null && SourceQuality::companies($u) !== [], 'books_audit' => $u !== null && BooksFindings::companies($u) !== [], 'exchange_rates' => RateBook::denied($u) === null, 'closing' => $u !== null && Closings::companies($u) !== [], 'books_kinds' => $u !== null && AccountSorting::companies($u) !== [], 'books_choices' => $u !== null && \App\Support\Insights\Books\Choices\ChoiceDesk::open($u) !== [], 'changes' => ChangeScreen::companies($u) !== []];
     }
 
     /** @return array{0: ?Response, 1: array<string, string>} */

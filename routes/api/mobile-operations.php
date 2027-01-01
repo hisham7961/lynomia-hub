@@ -77,6 +77,8 @@ use Illuminate\Support\Facades\Route;
     Route::get('ops/groups/runs/{id}', [\App\Http\Controllers\Api\MobileGroupController::class, 'groupRun'])->whereUuid('id')->name('mobile.ops.groups.run');
     Route::get('ops/books/kinds', [Finance::class, 'kinds'])->name('mobile.ops.books.kinds');
     Route::post('ops/books/kinds', [Finance::class, 'giveKind'])->name('mobile.ops.books.kinds.give');
+    Route::get('ops/books/choices', [\App\Http\Controllers\Api\MobileBookChoicesController::class, 'choices'])->name('mobile.ops.books.choices');
+    Route::post('ops/books/choices', [\App\Http\Controllers\Api\MobileBookChoicesController::class, 'actChoice'])->name('mobile.ops.books.choices.act');
     Route::get('ops/books/audit', [Finance::class, 'audit'])->name('mobile.ops.books.audit');
     Route::get('ops/books/audit/{id}', [Finance::class, 'auditFinding'])->whereUuid('id')->name('mobile.ops.books.audit.finding');
     Route::post('ops/books/audit/{id}/decision', [Finance::class, 'decideFinding'])->whereUuid('id')->name('mobile.ops.books.audit.decide');

@@ -112,6 +112,7 @@
 {{-- ٤: القوائم --}}
 <nav class="dfr-books" aria-label="القوائم">@foreach (\App\Support\Insights\Books\BooksScreen::statements($books) as $k => [$n, $ask])<a href="{{ route('companybooks.statement', ['kind' => $k] + $keep) }}"><b>{{ $n }}</b><small>{{ $ask }}</small></a>@endforeach
     @if (\App\Support\Metrics\Books\Kinds\GivenKinds::on($f['company']))<a href="{{ route('companybooks.kinds', ['company' => $f['company']]) }}"><b>تصنيف الحسابات</b><small>فيمَ صُرف كلُّ حساب، وممَّ جاء</small></a>@endif
+    @foreach (\App\Support\Insights\Books\Choices\ChoiceDesk::open(auth()->user()) as $of)@if (isset(\App\Support\Insights\Books\Choices\ChoiceDesk::companies(auth()->user(), $of)[$f['company']]))<a href="{{ route('companybooks.choices', ['of' => $of, 'company' => $f['company']]) }}"><b>{{ \App\Support\Insights\Books\Choices\ChoiceDesk::TITLES[$of] }}</b><small>{{ $of === 'tax' ? 'نوعُ كلِّ ضريبة، والمسجَّلُ بجانب نسبتها' : 'لتدخل قسمَها في حركة النقد' }}</small></a>@endif @endforeach
     @if (\App\Support\Platform\CompanyFeatures::on(\App\Support\Insights\Books\Audit\BooksAudit::FEATURE, $f['company']))<a href="{{ route('companybooks.audit', ['company' => $f['company']]) }}"><b>تدقيق الدفاتر</b><small>ما الذي لا يوافق بعضُه بعضاً</small></a>@endif
     @if (\App\Support\Platform\CompanyFeatures::on(\App\Support\Insights\Changes\ChangeCatalogue::FEATURE, $f['company']))<a href="{{ route('companychanges.index', ['company' => $f['company']]) }}"><b>ما تغيّر</b><small>هامشٌ ومصروفٌ ودفعاتٌ خرجت عن المعتاد</small></a>@endif</nav>
 

@@ -109,7 +109,7 @@ trait MirrorFixture
     protected function booksOn(?Company $c = null, ?OdooCompany $s = null, string $throughUtc = '2026-12-31 20:59:59'): void
     {
         CompanyFeatures::set($this->owner, MirrorScope::AREAS['books']['feature'], ($c ?? $this->co)->id, true, 'تجربة');
-        foreach (['accounts', 'journals', 'ledger', 'reconciles', 'payments'] as $e) {
+        foreach (['accounts', 'journals', 'taxes', 'ledger', 'reconciles', 'payments'] as $e) {
             $key = ['connection_id' => ($s ?? $this->src)->connection_id, 'entity' => $e . '@' . ($s ?? $this->src)->odoo_id];   // مؤشّرٌ لكلِّ شركة
             DB::table('odoo_sync_cursors')->where($key)->delete();
             DB::table('odoo_sync_cursors')->insert($key + ['id' => (string) Str::uuid(), 'complete_through_utc' => $throughUtc, 'first_completed_at' => '2026-01-01 00:00:00', 'transform_version' => \App\Support\Sources\Odoo\ReadModels::version($e), 'created_at' => now(), 'updated_at' => now()]);

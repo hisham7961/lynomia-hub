@@ -96,7 +96,7 @@ final class PremierWorld
         $last = (int) DB::table('audits')->max('id');
         $w->co = Company::findOrFail($ids['companies'][0]);
         $co = (string) $w->co->id;
-        foreach ([MirrorScope::FEATURE, BooksAudit::FEATURE, ChangeCatalogue::FEATURE, GivenKinds::FEATURE, OrderMargins::FEATURE, Closings::FEATURE, RecordedTax::FEATURE, PlanAccess::FEATURE, Judge::FEATURE, DutyBook::FEATURE, TermScope::FEATURE, MarketScope::FEATURE, PlanBook::FEATURE, SalesWatch::FEATURE, BooksWatch::FEATURE, FactScope::FEATURE, 'planning.budgets', 'planning.forecast', SectionAccess::MARKET, SectionAccess::PRESENCE, SectionAccess::VALUE] as $f) CompanyFeatures::set($owner, $f, $co, true, 'مسح');
+        foreach ([MirrorScope::FEATURE, BooksAudit::FEATURE, ChangeCatalogue::FEATURE, GivenKinds::FEATURE, \App\Support\Metrics\Books\Choices\TaxKinds::FEATURE, \App\Support\Metrics\Books\Choices\AccountRoles::FEATURE, OrderMargins::FEATURE, Closings::FEATURE, RecordedTax::FEATURE, PlanAccess::FEATURE, Judge::FEATURE, DutyBook::FEATURE, TermScope::FEATURE, MarketScope::FEATURE, PlanBook::FEATURE, SalesWatch::FEATURE, BooksWatch::FEATURE, FactScope::FEATURE, 'planning.budgets', 'planning.forecast', SectionAccess::MARKET, SectionAccess::PRESENCE, SectionAccess::VALUE] as $f) CompanyFeatures::set($owner, $f, $co, true, 'مسح');
 
         // الملفُّ القانوني لشركات العالَم كلِّها: قضاياها ومحاضرُها ومراسلاتُها وراءه
         foreach ($ids['companies'] as $c) foreach ([EntityScope::FEATURE, RuleScope::FEATURE] as $f) CompanyFeatures::set($owner, $f, $c, true, 'مسح');
@@ -361,6 +361,7 @@ final class PremierWorld
             'closing.index' => ["/finance-closing?$c"], 'mobile.ops.closing' => ["$m/closing?$c"], 'mobile.ops.exchange_rates' => ["$m/exchange-rates"],
             'pricing' => ['/pricing', "/pricing?view=orders&$c&period=custom&from=2026-05-01&to=2026-08-31"],
             'companybooks.kinds' => ["/company-books/kinds?$c", "/company-books/kinds?$c&side=income"], 'mobile.ops.books.kinds' => ["$m/books/kinds?$c"],
+            'companybooks.choices' => $say("/company-books/choices?$c&of=%s", ['tax', 'role']), 'mobile.ops.books.choices' => $say("$m/books/choices?$c&of=%s", ['tax', 'role']),
             'mobile.ops.sources' => ["$m/sources?$c"], 'mobile.ops.sources.months' => ["$m/sources/months?$c"],
             'mobile.ops.books.audit' => ["$m/books/audit?$c"], 'mobile.ops.books.audit.finding' => array_map(fn ($id) => "$m/books/audit/$id", $findings),
             'mobile.ops.changes' => ["$m/changes?$c"], 'mobile.ops.changes.one' => $say("$m/changes/one?$c&what=%s", array_keys(ChangeCatalogue::ALL)),

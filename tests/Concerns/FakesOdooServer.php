@@ -246,6 +246,7 @@ trait FakesOdooServer
         'uom.uom' => ['id', 'name', 'category_id', 'factor', 'factor_inv', 'relative_uom_id', 'parent_path', 'write_date'],
         'account.account' => ['id', 'name', 'code', 'account_type', 'company_ids', 'active', 'reconcile', 'write_date'],
         'account.journal' => ['id', 'name', 'type', 'company_id', 'currency_id', 'default_account_id', 'suspense_account_id', 'active', 'write_date'],
+        'account.tax' => ['id', 'name', 'company_id', 'amount_type', 'amount', 'type_tax_use', 'tax_group_id', 'price_include', 'active', 'write_date'],
         'account.payment' => ['id', 'name', 'company_id', 'amount', 'currency_id', 'state', 'payment_type', 'partner_type', 'partner_id', 'date', 'journal_id', 'move_id',
             'paired_internal_transfer_payment_id', 'memo', 'write_date'],
         'account.partial.reconcile' => ['id', 'debit_move_id', 'credit_move_id', 'amount', 'company_id', 'max_date', 'write_date'],

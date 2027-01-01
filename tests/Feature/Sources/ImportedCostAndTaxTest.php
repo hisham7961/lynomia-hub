@@ -58,4 +58,27 @@ class ImportedCostAndTaxTest extends TestCase
         $this->assertSame(1, DB::table('odoo_ledger_lines')->where('tax_name', 'ضريبة')->count());
         $this->assertSame([ReadModels::version('ledger')], OdooSyncCursor::query()->where('entity', 'ledger@1')->pluck('transform_version')->map('intval')->unique()->values()->all());
     }
+
+    /** الضريبةُ بنوعها ونسبتها (B-020)، وما حُسبت عليه على سطر الدفتر. وما لم يقله أودو null */
+    public function test_تصل_الضرائبُ_بنوعها_ونسبتها_وما_حُسبت_عليه(): void
+    {
+        $this->odooExtra['account.move.line'] = ['tax_line_id', 'tax_group_id', 'tax_base_amount', 'tax_repartition_line_id'];
+        $c = $this->odooHost(self::A);
+        $tax = fn (int $id, string $shape, mixed $amount, array $x = []) => $this->odooPut(self::A, 'account.tax', $id, $x + ['name' => 'ض' . $id, 'company_id' => [1, 'x'], 'amount_type' => $shape, 'amount' => $amount, 'type_tax_use' => 'sale', 'tax_group_id' => [9, 'أساسية'], 'price_include' => false, 'active' => true]);
+        $tax(3, 'percent', 5.0);
+        $tax(4, 'group', 0.0, ['active' => false, 'tax_group_id' => false]);
+        $this->odooAccount(self::A, 70, '2300', 'liability_current');
+        $this->odooEntry(self::A, 5, '2026-03-02', [51 => [70, '0', '5', ['tax_line_id' => [3, 'ض3'], 'tax_base_amount' => 100.0, 'tax_repartition_line_id' => [8, 'x']]], 52 => [70, '5', '0', ['tax_base_amount' => 0.0]]]);
+        $this->openOdoo($c, areas: ['sources.odoo_books']);
+        $this->assertSame('done', MirrorSync::run($c->fresh(), 30)['status']);
+        $this->assertSame([[3, 'ض3', 'sale', 'percent', '5.0000', 0, 9, 1], [4, 'ض4', 'sale', 'group', '0.0000', 0, null, 0]], DB::table('odoo_taxes')->orderBy('odoo_id')->get()
+            ->map(fn ($r) => [(int) $r->odoo_id, $r->name, $r->side, $r->shape, number_format((float) $r->rate, 4, '.', ''), (int) $r->included, $r->group_odoo_id === null ? null : (int) $r->group_odoo_id, (int) $r->active])->all());
+        $this->assertSame([[100.0, 8], [null, null]], DB::table('odoo_ledger_lines')->orderBy('odoo_id')->get()->map(fn ($r) => [$r->tax_base === null ? null : (float) $r->tax_base, $r->tax_share_odoo_id === null ? null : (int) $r->tax_share_odoo_id])->all());
+
+        $this->odooLacks[self::A . '|account.tax'] = ['amount', 'price_include'];
+        $this->travel(25)->hours();
+        $this->assertSame('done', MirrorSync::run($c->fresh(), 30)['status']);
+        $this->assertNull(DB::table('odoo_taxes')->where('odoo_id', 3)->value('rate'));
+        $this->assertNull(DB::table('odoo_taxes')->where('odoo_id', 3)->value('included'));
+    }
 }

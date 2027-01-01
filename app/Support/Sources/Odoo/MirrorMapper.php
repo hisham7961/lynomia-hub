@@ -58,6 +58,17 @@ final class MirrorMapper
                 'currency_code' => OdooValue::currency($r['currency_id'] ?? null),
                 'active' => (bool) ($r['active'] ?? true),
             ],
+            'taxes' => [
+                'odoo_company_id' => $this->own()['id'],
+                'name' => OdooValue::string($r['name'] ?? null) ?? '#' . $r['id'],
+                'side' => OdooValue::string($r['type_tax_use'] ?? null, 12),
+                'shape' => OdooValue::string($r['amount_type'] ?? null, 16),
+                'rate' => OdooValue::decimal($r['amount'] ?? null, 4),
+                'included' => array_key_exists('price_include', $r) ? (bool) $r['price_include'] : null,
+                'group_odoo_id' => OdooValue::id($r['tax_group_id'] ?? null),
+                'group_name' => OdooValue::string($r['tax_group_id'] ?? null),
+                'active' => (bool) ($r['active'] ?? true),
+            ],
             'ledger' => $this->ledgerLine($r),
             'reconciles' => $this->reconcile($r),
             'payments' => $this->payment($r),
@@ -178,6 +189,7 @@ final class MirrorMapper
         $state = OdooValue::string($r['parent_state'] ?? null, 16) ?? throw new RowRejected('bad_shape');
         $day = OdooValue::day($r['date'] ?? null);
         if ($day === null && $state === 'posted') throw new RowRejected('no_date');
+        $tax = OdooValue::id($r['tax_line_id'] ?? null);
         $name = OdooValue::string($r['move_name'] ?? null, 64) ?? OdooValue::string($r['move_id'], 64);
 
         return [
@@ -196,11 +208,12 @@ final class MirrorMapper
             'document_currency' => OdooValue::currency($r['currency_id'] ?? null),
             'document_amount' => OdooValue::decimal($r['amount_currency'] ?? null),
         ] + (hub_has_col('odoo_ledger_lines', 'tax_odoo_id') ? [
-            'tax_odoo_id' => OdooValue::id($r['tax_line_id'] ?? null),
+            'tax_odoo_id' => $tax,
             'tax_name' => OdooValue::string($r['tax_line_id'] ?? null),
             'tax_group_odoo_id' => OdooValue::id($r['tax_group_id'] ?? null),
             'tax_group_name' => OdooValue::string($r['tax_group_id'] ?? null),
-        ] : []) + (hub_has_col('odoo_ledger_lines', 'purchase_line_odoo_id') ? ['purchase_line_odoo_id' => OdooValue::id($r['purchase_line_id'] ?? null)] : []);
+        ] : []) + (hub_has_col('odoo_ledger_lines', 'purchase_line_odoo_id') ? ['purchase_line_odoo_id' => OdooValue::id($r['purchase_line_id'] ?? null)] : [])
+            + (hub_has_col('odoo_ledger_lines', 'tax_base') ? ['tax_base' => $tax === null ? null : OdooValue::decimal($r['tax_base_amount'] ?? null), 'tax_share_odoo_id' => OdooValue::id($r['tax_repartition_line_id'] ?? null)] : []);
     }
 
     private function reconcile(array $r): array

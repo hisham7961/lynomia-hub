@@ -49,6 +49,12 @@ final class HiddenTax
         return $out;
     }
 
+    /** أتُجمع حساباتُ هذا النوع لهذا القارئ لأن فيها ضريبةً محجوبة؟ وما دامت لا تُعرف فقد تكون في أيٍّ منها */
+    public static function folds(Books $b, ?string $kind): bool
+    {
+        return ! $b->taxes && (self::accounts($b) === null || isset(self::kinds($b)[(string) $kind]));
+    }
+
     /** نافذةُ قائمةِ أرصدة: تُحجب ما دامت حساباتُ الضريبة لا تُعرف */
     public static function window(Books $b, Window $w): Window
     {

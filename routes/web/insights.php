@@ -188,6 +188,11 @@ use Illuminate\Support\Facades\Route;
         Route::get('/', 'index')->name('kinds');
         Route::post('/', 'give')->middleware('throttle:60,1')->name('kinds.give');
     });
+    // أنواعُ الضرائب وحساباتُ المالك والقروض: يقترح شخصٌ ويعتمد ثانٍ
+    Route::controller(\App\Http\Controllers\Web\BookChoicesController::class)->prefix('company-books/choices')->name('companybooks.')->group(function () {
+        Route::get('/', 'index')->name('choices');
+        Route::post('/', 'act')->middleware('throttle:60,1')->name('choices.act');
+    });
     // تدقيقُ الدفاتر: الملاحظاتُ وما فُحص، والقرارُ لمن يحرّر القيود
     Route::controller(\App\Http\Controllers\Web\BooksAuditController::class)->prefix('company-books/audit')->name('companybooks.')->group(function () {
         Route::get('/', 'index')->name('audit');

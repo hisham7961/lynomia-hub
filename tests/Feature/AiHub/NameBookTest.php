@@ -87,7 +87,7 @@ class NameBookTest extends TestCase
             'name' => 'ai_offices ai_deployments alert_rules api_tokens applications assets automations bank_accounts brands budgets carriers competitors cost_centers cycles dashboards databases_reg decision_options documents domains'
                 . ' endpoint_policies engagements flows inbound_hooks integrations_api job_batches kpi_defs ledger_accounts payroll_runs personal_access_tokens planning_trials pricing_plans products projects recurring_docs roles saved_views servers'
                 . ' services sign_template_versions sign_templates skills stock_items strategic_initiatives strategic_plans terrassigns territories visits webhooks websites work_days_off audits sqlite_sequence'
-                . ' odoo_accounts odoo_companies odoo_connections odoo_invoice_lines odoo_invoices odoo_journals odoo_payments odoo_products odoo_purchase_order_lines odoo_purchase_orders odoo_sales_order_lines odoo_sales_orders odoo_uoms'
+                . ' odoo_accounts odoo_companies odoo_connections odoo_invoice_lines odoo_invoices odoo_journals odoo_payments odoo_products odoo_purchase_order_lines odoo_purchase_orders odoo_sales_order_lines odoo_sales_orders odoo_uoms odoo_taxes company_groups entity_taxes'
                 . ' competitor_items improvements markets marketing_campaigns page_facts watched_pages'
                 . ' connect_accounts connect_mappings connect_sources fabric_campaigns fabric_listings fabric_order_lines fabric_plans fabric_promotions fabric_resources fabric_service_checks fabric_supply_lines',
             'customer' => 'fabric_orders fabric_charges fabric_bills fabric_subscriptions',   // بصمةٌ لا اسم (`Fabric\Intake\Persons`)

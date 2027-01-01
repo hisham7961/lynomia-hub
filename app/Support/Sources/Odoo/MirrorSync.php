@@ -49,7 +49,7 @@ final class MirrorSync
     public const KEEP_RUNS_DAYS = 14;
 
     /** لا يُوسم محذوفاً أكثرُ من هذا في دفعةِ تطابقٍ واحدة: صلاحيةٌ ضُيّقت تبدو حذفاً */
-    private const REMOVAL_FLOOR = ['orders' => 10, 'invoices' => 10, 'accounts' => 10, 'journals' => 10, 'payments' => 10, 'purchases' => 10];
+    private const REMOVAL_FLOOR = ['orders' => 10, 'invoices' => 10, 'accounts' => 10, 'journals' => 10, 'taxes' => 10, 'payments' => 10, 'purchases' => 10];
     private const REMOVAL_FLOOR_LINES = 50;
 
     /** أودو يحذف سطرَ الكميّة حين تنفد: ما يبقى عندنا بعده مخزونٌ لا وجودَ له */

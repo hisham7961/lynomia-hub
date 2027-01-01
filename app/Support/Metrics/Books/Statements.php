@@ -207,6 +207,7 @@ final class Statements
         [$from, $to] = [$w->range->from(), $w->range->to()];
         $opening = $closing = BigDecimal::zero();
         $sides = $others = [];
+        $roles = Choices\AccountRoles::of($b);
         foreach ($b->ledger->sources as $s) {
             $cash = $b->ledger->idsOf($s, [AccountKinds::CASH]);
             if ($cash === []) continue;
@@ -221,7 +222,8 @@ final class Statements
                 ->groupBy('l.account_odoo_id')->selectRaw('l.account_odoo_id as account, sum(' . Ledger::exactly('l.credit - l.debit') . ') as amount')->get();
             foreach ($rows as $x) {
                 $kind = $b->ledger->account((string) $s->id, $x->account === null ? null : (int) $x->account)['kind'];
-                $kind = AccountKinds::known($kind) ? (string) $kind : '';
+                $role = $roles[$s->id . ':' . (int) $x->account] ?? null;   // حسابُ قرضٍ أو مالكٍ اعتُمد دورُه: قسمُه بدوره لا بنوعه
+                $kind = $role !== null ? "role:{$role}" : (AccountKinds::known($kind) ? (string) $kind : '');
                 if (! Tax\HiddenTax::is($b, (string) $s->id, $x->account === null ? null : (int) $x->account) && ! Ledger::decimal($x->amount)->isZero()) $others[$kind] = true;
                 $sides[$kind] = ($sides[$kind] ?? BigDecimal::zero())->plus(Ledger::decimal($x->amount));
             }
@@ -236,11 +238,12 @@ final class Statements
             $total = BigDecimal::zero();
             $rows = [];
             foreach ($sides as $kind => $v) {
-                [$of, $name] = AccountKinds::cashFlow($kind);
+                $role = str_starts_with((string) $kind, 'role:');
+                [$of, $name] = $role ? Choices\AccountRoles::cashFlow(substr((string) $kind, 5)) : AccountKinds::cashFlow($kind);
                 if ($of !== $section || $v->isZero()) continue;
                 $total = $total->plus($v);
                 $rows[] = self::line('from:' . ($kind ?: 'none'), 'account', $name, ['amount' => $b->text($v)],
-                    note: $kind === 'asset_current' ? 'تشمل ما مرّ بحسابٍ وسيطٍ قبل البنك' : null, open: ['section' => $kind === '' ? AccountKinds::UNPLACED : "kind:{$kind}", 'cash' => '1', 'from' => $from, 'to' => $to]);
+                    note: $kind === 'asset_current' ? 'تشمل ما مرّ بحسابٍ وسيطٍ قبل البنك' : null, open: ['section' => $role ? (string) $kind : ($kind === '' ? AccountKinds::UNPLACED : "kind:{$kind}"), 'cash' => '1', 'from' => $from, 'to' => $to]);
             }
             $parts[$section] = $total;
             $net = $net->plus($total);

@@ -35,6 +35,8 @@ final class LedgerEvidence
         if ($tax) {
             Tax\RecordedTax::opened($b, (string) $section);
             if (($open['from'] ?? null) === null) throw new \InvalidArgumentException('الضريبةُ المسجَّلةُ لفترة');
+        } elseif ($section !== null && str_starts_with($section, 'role:')) {
+            if (! isset(Choices\AccountRoles::names()[substr($section, 5)]) || (string) ($open['cash'] ?? '') !== '1') throw new \InvalidArgumentException('قسمٌ غيرُ معروف');
         } elseif ($section !== null && $section !== AccountKinds::UNPLACED) {
             self::kinds($section);
         }
@@ -43,7 +45,7 @@ final class LedgerEvidence
         $w = ($open['from'] ?? null) === null ? $b->at('books', $open['to']) : $b->during('books', DateRange::of($open['from'], $open['to'], 'days'));
         if (! $tax && ! $b->cash && ! self::besideCash($b, $account, $section, $open)) $w = $b->withCash($w);
         // سطورٌ فيها ضريبةٌ محجوبة، أو من نوعٍ جُمع لأجلها
-        if ($w->stop === null && ! $tax && Tax\HiddenTax::closes($b, $account, $section === null ? null : ($section === AccountKinds::UNPLACED ? [''] : self::kinds($section)))) $w = Tax\HiddenTax::stopped($w);
+        if ($w->stop === null && ! $tax && ! str_starts_with((string) $section, 'role:') && Tax\HiddenTax::closes($b, $account, $section === null ? null : ($section === AccountKinds::UNPLACED ? [''] : self::kinds($section)))) $w = Tax\HiddenTax::stopped($w);
         $out = ['state' => $w->stop ?? 'ok', 'reason' => $w->stop === null ? null : Unavailable::text($w->stop, $w->detail), 'notes' => $w->notes, 'complete_through' => $w->through,
             'label' => self::label($b, $account, $section), 'debit' => null, 'credit' => null, 'total' => null, 'rows' => new LengthAwarePaginator([], 0, $per, $page)];
         if ($w->stop !== null) return $out;
@@ -61,6 +63,8 @@ final class LedgerEvidence
                 Tax\RecordedTax::narrow($b, $s, $q, (string) $section, (string) $open['from'], $open['to']);
             } else {
                 self::section($b, $s, $q, (string) $section);
+                // وما فُصل في حركة النقد بدوره لا يُعدّ مع نوعه
+                if ((string) ($open['cash'] ?? '') === '1' && ! str_starts_with((string) $section, 'role:') && ($apart = self::withRole($b, $s)) !== []) $q->where(fn ($w) => $w->whereNull('l.account_odoo_id')->orWhereNotIn('l.account_odoo_id', $apart));
             }
             if ((string) ($open['cash'] ?? '') === '1') self::againstCash($b, $s, $q, $open['from'] ?? null, $open['to']);
 
@@ -94,7 +98,19 @@ final class LedgerEvidence
 
             return;
         }
-        $q->whereIn('l.account_odoo_id', $b->ledger->idsOf($s, self::kinds($section)));
+        $q->whereIn('l.account_odoo_id', str_starts_with($section, 'role:') ? self::withRole($b, $s, substr($section, 5)) : $b->ledger->idsOf($s, self::kinds($section)));
+    }
+
+    /** حساباتٌ اعتُمد لها هذا الدور، أو أيُّ دور @return list<int> */
+    private static function withRole(Books $b, OdooCompany $s, ?string $role = null): array
+    {
+        $out = [];
+        foreach (Choices\AccountRoles::of($b) as $key => $is) {
+            [$source, $id] = explode(':', $key) + [1 => '0'];
+            if ($source === (string) $s->id && ($role === null || $is === $role)) $out[] = (int) $id;
+        }
+
+        return $out;
     }
 
     /** @return non-empty-list<string> @throws \InvalidArgumentException */
@@ -144,6 +160,7 @@ final class LedgerEvidence
         return match (true) {
             $section === AccountKinds::UNPLACED => 'حساباتٌ بلا موضع',
             str_starts_with((string) $section, Tax\RecordedTax::OPEN) => Tax\RecordedTax::heading(Tax\RecordedTax::opened($b, (string) $section)[0]),
+            str_starts_with((string) $section, 'role:') => Choices\AccountRoles::names()[substr((string) $section, 5)] ?? (string) $section,
             str_starts_with((string) $section, 'kind:') => AccountKinds::label(substr((string) $section, 5)),
             default => AccountKinds::RESULT[$section][0] ?? AccountKinds::BALANCE[$section] ?? (string) $section,
         };
