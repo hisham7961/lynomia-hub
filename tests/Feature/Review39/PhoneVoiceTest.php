@@ -94,4 +94,18 @@ class PhoneVoiceTest extends AiGuardCase
         if ($r['ok']) { $this->assertTrue(true); return; }
         $this->assertStringNotContainsString('بلغ السؤال بالصوت ميزانيته لهذا الشهر', $r['message']);
     }
+
+    /** انتهى حجزُه ثم انقطع: يُحسب مرّةً لكلِّ نداء، لا مرّتين */
+    public function test_a_hold_that_ended_then_a_cut_is_counted_once_a_call(): void
+    {
+        $calls = 0;
+        $this->tell('5', function () use (&$calls) {
+            $calls++;
+            $this->travel(2)->hours();
+            \App\Support\Ai\Governance\AiLedger::expireStale();
+            throw new ConnectionException('cURL error 28: timed out');
+        });
+        \App\Support\Ai\Governance\AiLedger::expireStale();
+        $this->assertSame([12000 * $calls, 0], $this->purse());
+    }
 }
