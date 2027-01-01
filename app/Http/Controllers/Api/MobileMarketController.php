@@ -9,9 +9,13 @@ use App\Models\Strategy\Market;
 use App\Models\User;
 use App\Support\Insights\Strategy\Entry\EntryBook;
 use App\Support\Insights\Strategy\Entry\EntryDesk;
+use App\Support\Insights\Strategy\Entry\Gaps;
+use App\Support\Insights\Strategy\Entry\Partners;
+use App\Support\Insights\Strategy\Entry\Places;
 use App\Support\Insights\Strategy\Market\PageBook;
 use App\Support\Insights\Strategy\Market\PageDesk;
 use App\Support\Insights\Strategy\Market\PriceBeside;
+use App\Support\Insights\Strategy\Market\RivalAnswers;
 use App\Support\Insights\Strategy\Market\RivalBook;
 use App\Support\Insights\Strategy\Market\RivalDesk;
 use App\Support\Insights\Strategy\SectionAccess;
@@ -53,8 +57,9 @@ class MobileMarketController extends MobileSectionController
         $at = $this->chosen($r, $u);
         $c = $this->found(fn () => RivalBook::rival($u, $at['company'], $id));
         $book = RivalBook::items($u, $at['company'], $id);
+        $answers = RivalAnswers::of($u, $book['rows']);
 
-        return $this->ok($at + self::rivalHead($u, $c) + ['prices_hidden' => ! RivalBook::seesPrices($u), 'items' => array_map(fn (array $i) => self::item($i, true), $book['rows']), 'more' => $book['more'],
+        return $this->ok($at + self::rivalHead($u, $c) + ['prices_hidden' => ! RivalBook::seesPrices($u), 'items' => array_map(fn (array $i) => self::item($i, true) + self::ahead($i, $answers[$i['id']] ?? []), $book['rows']), 'more' => $book['more'],
             'pages' => array_map(self::page(...), PageBook::pages($u, $at['company'], $id, $book['rows'])), 'may_price' => self::prices($u, $at['company'])]);
     }
 
@@ -103,7 +108,8 @@ class MobileMarketController extends MobileSectionController
         $at = $this->chosen($r, $u);
         $all = EntryBook::markets($u, $at['company']);
 
-        return $this->ok($at + ['items' => array_map(fn (array $m) => self::head($m) + ['paper' => $m['paper'] === null ? null : self::brief($m['paper'])], $all['rows']), 'more' => $all['more']]);
+        return $this->ok($at + ['items' => array_map(fn (array $m) => self::head($m) + ['paper' => $m['paper'] === null ? null : self::brief($m['paper'])], $all['rows']), 'more' => $all['more'],
+            'places' => array_map(fn (array $p) => self::only($p, 'country', 'name', 'again') + ['reasons' => $p['reasons']], Places::of($u, $at['company'])['new'])]);
     }
 
     /** `GET ops/strategy/markets/{id}` */
@@ -153,6 +159,17 @@ class MobileMarketController extends MobileSectionController
             + ($history ? ['history' => array_map(self::priced(...), $i['history'])] : []);
     }
 
+    /** ما يُتوقَّع من سعره وما رُدّ به عليه، للقراءة: الردُّ يُكتب في الويب @param array<string, mixed> $i @param list<array<string, mixed>> $answers @return array<string, mixed> */
+    private static function ahead(array $i, array $answers): array
+    {
+        $span = fn (array $m) => ['low' => self::money($m['low']), 'high' => self::money($m['high'])];
+        $a = $i['ahead'];
+
+        return ['ahead' => $a === null ? null : self::only($a, 'state', 'said', 'basis', 'missing') + ['months' => array_map(fn (array $m) => ['month' => $m['month'], 'expected' => self::money($m['value'])] + $span($m), $a['months'])],
+            'answers' => array_map(fn (array $x) => self::only($x, 'id', 'name', 'why', 'beware', 'success', 'state', 'state_label', 'by', 'on', 'look_on', 'due', 'done_on', 'outcome') + ['price_then' => self::money($x['was']),
+                'came' => array_map(fn (array $c) => ['month' => $c['month'], 'expected' => self::money($c['said']), 'seen' => self::money($c['seen']), 'within' => $c['within']] + $span($c), $x['came'])], $answers)];
+    }
+
     /** @param array<string, mixed>|null $p @return array<string, mixed>|null */
     private static function priced(?array $p): ?array
     {
@@ -198,12 +215,15 @@ class MobileMarketController extends MobileSectionController
     private static function whole(User $u, Market $m): array
     {
         $x = EntryBook::page($u, $m);
+        $gaps = Gaps::of($u, $m);
         $p = $x['paper'];
         $fact = fn (array $f) => self::only($f, 'id', 'said', 'kind', 'kind_label', 'source', 'url', 'seen_on', 'by');
         $ask = fn (array $q) => self::only($q, 'key', 'ask', 'state', 'state_label') + ['lines' => array_map(fn (array $l) => self::only($l, 'state', 'state_label') + ['facts' => array_map($fact, $l['facts'])], $q['lines'])];
 
         return self::head($x['market'] + ['tally' => $x['tally'], 'said' => $x['said']]) + ['parts' => array_map(fn (string $k, string $n) => ['key' => $k, 'label' => $n, 'questions' => array_map($ask, $x['parts'][$k])], array_keys(self::PARTS), array_values(self::PARTS)),
-            'paper' => $p === null ? null : self::paper($p), 'older' => array_map(self::paper(...), $x['older']), 'rivals' => $x['rivals'], 'official' => $x['official'], 'decide' => self::verdicts($u, $m, $p) + ['seen' => $x['seen']]];
+            'paper' => $p === null ? null : self::paper($p), 'older' => array_map(self::paper(...), $x['older']), 'rivals' => $x['rivals'], 'official' => $x['official'],
+            'gaps' => array_map(fn (array $g) => self::only($g, 'id', 'kind', 'kind_label', 'said', 'offer', 'source', 'url', 'seen_on', 'stands', 'by'), $gaps['kept']), 'found_gaps' => array_map(fn (array $g) => self::only($g, 'kind', 'kind_label', 'said', 'source', 'url', 'seen_on'), $gaps['found']),
+            'partners' => array_map(fn (array $p) => self::only($p, 'id', 'name', 'role', 'role_label', 'source', 'url', 'seen_on', 'note', 'state', 'state_label', 'why', 'left', 'lapsed') + ['checks' => array_map(fn (array $c) => self::only($c, 'key', 'label', 'state', 'said', 'paper', 'until'), $p['checks'])], Partners::of($m)), 'decide' => self::verdicts($u, $m, $p) + ['seen' => $x['seen']]];
     }
 
     /** ما يكتبه هذا الحسابُ من قرارٍ الآن، ولِمَ لا يكتب غيرَه @param array<string, mixed>|null $p @return array{may: list<string>, why_not: ?string, go_why_not: list<string>} */

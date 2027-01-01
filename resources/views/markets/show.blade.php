@@ -26,6 +26,8 @@
 
 @if ($official)@include('markets._official', ['o' => $official] + $row)@endif
 
+@if ($extras)@include('markets._gaps')@include('markets._partners')@endif
+
 <section class="sl-src" id="paper"><h3>ورقةُ الدخول</h3>
 @if ($p === null)<p class="wq-nil">لم تُكتب بعد. تقول بماذا ندخل، وما يُحسم قبل ذلك، ومتى نتوقف.</p>
 @else

@@ -120,11 +120,12 @@ final class RivalBook
         $day = today()->toDateString();
         $now = PriceBeside::current($i->prices, $day);
         $row = ['id' => $i->id, 'name' => $i->name, 'size' => $i->size, 'period' => $i->period, 'period_label' => PriceBeside::PERIODS[$i->period], 'country' => $i->country, 'url' => $i->url, 'state' => $i->state, 'state_on' => $i->state_on?->toDateString(),
-            'rival_id' => $i->competitor_id, 'rival' => $rival, 'print' => PriceBeside::theirPrint($i), 'hidden' => ! $see['prices'], 'price' => null, 'history' => [], 'moved' => null, 'ours' => null, 'beside' => null];
+            'rival_id' => $i->competitor_id, 'rival' => $rival, 'print' => PriceBeside::theirPrint($i), 'hidden' => ! $see['prices'], 'price' => null, 'history' => [], 'moved' => null, 'ours' => null, 'beside' => null, 'ahead' => null];
         if ($see['prices']) {
             $row['price'] = $now === null ? null : self::price($now, $see['people'], $day);
             $row['history'] = $i->prices->map(fn (CompetitorPrice $p) => self::price($p, $see['people'], $day))->values()->all();
             $row['moved'] = $now === null ? null : self::moved($i->prices, $now);
+            $row['ahead'] = $i->state === 'shown' ? PriceAhead::of($i->prices, $day) : null;   // ما لم يعد معروضاً لا سعرَ قادماً له
         }
         if ($ours === null) return $row;
         if ($ours === false) return ['ours' => ['gone' => true], 'beside' => ['ok' => false, 'why' => ['صنفُنا المربوط لم يعد في سجل الشركة']] + self::NONE] + $row;

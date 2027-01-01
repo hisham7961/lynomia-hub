@@ -5,6 +5,9 @@ namespace App\Http\Controllers\Web;
 use App\Models\Strategy\Market;
 use App\Support\Insights\Strategy\Entry\EntryBook;
 use App\Support\Insights\Strategy\Entry\EntryDesk;
+use App\Support\Insights\Strategy\Entry\Gaps;
+use App\Support\Insights\Strategy\Entry\Partners;
+use App\Support\Insights\Strategy\Entry\Places;
 use App\Support\Insights\Strategy\Entry\Questions;
 use App\Support\Insights\Strategy\Market\RivalDesk;
 use App\Support\Insights\Strategy\SectionAccess;
@@ -19,7 +22,8 @@ class MarketEntryController extends StrategySectionController
     protected const SECTION = SectionAccess::MARKET;
 
     protected const NAMES = ['name' => 'اسم السوق', 'country' => 'البلد', 'about' => 'ما يدخل فيه', 'buyers' => 'لمن', 'why' => 'السبب', 'question' => 'السؤال', 'kind' => 'من أين الجواب', 'body' => 'الجواب', 'number' => 'الرقم', 'number_to' => 'إلى', 'currency' => 'العملة',
-        'counts' => 'ماذا يعدّ الرقم', 'year' => 'العام', 'source' => 'المصدر', 'url' => 'الرابط', 'seen_on' => 'يوم الاطلاع', 'offer' => 'بماذا ندخل', 'stops' => 'متى نتوقف', 'note' => 'الملاحظة', 'verdict' => 'القرار', 'due' => 'الموعد', 'asks.*.note' => 'كيف حُسم'];
+        'counts' => 'ماذا يعدّ الرقم', 'year' => 'العام', 'source' => 'المصدر', 'url' => 'الرابط', 'seen_on' => 'يوم الاطلاع', 'offer' => 'بماذا ندخل', 'stops' => 'متى نتوقف', 'note' => 'الملاحظة', 'verdict' => 'القرار', 'due' => 'الموعد', 'asks.*.note' => 'كيف حُسم',
+        'said' => 'الفجوة', 'role' => 'دوره', 'state' => 'الحال', 'checks.*.paper' => 'ما يُثبته', 'checks.*.until' => 'آخرُ يومٍ لورقته'];
 
     /** قواعدُ الكتابة، يقرؤها الجوال @return array<string, list<mixed>> */
     public static function rules(string $of): array
@@ -32,6 +36,10 @@ class MarketEntryController extends StrategySectionController
                 'counts' => ['nullable', 'string', 'max:200'], 'year' => ['nullable', 'integer', 'between:1990,2100'], 'source' => ['nullable', 'string', 'max:200'], 'url' => ['nullable', 'url:http,https', 'max:500'], 'seen_on' => ['required', 'date_format:Y-m-d', 'before_or_equal:today']],
             'paper' => ['on' => ['required', 'integer', 'min:0'], 'offer' => ['required', 'string', 'max:2000'], 'asks' => ['nullable', 'array:' . implode(',', array_keys(Questions::ASKS))], 'asks.*.state' => ['nullable', Rule::in(array_keys(Questions::ASK_STATES))], 'asks.*.note' => ['nullable', 'string', 'max:200'],
                 'stops' => ['nullable', 'string', 'max:2000'], 'note' => ['nullable', 'string', 'max:2000']],
+            'gap' => ['kind' => ['required', Rule::in(array_keys(Gaps::KINDS))], 'said' => ['required', 'string', 'max:1000'], 'offer' => ['nullable', 'string', 'max:500'], 'source' => ['required', 'string', 'max:200'], 'url' => ['nullable', 'url:http,https', 'max:500'], 'seen_on' => ['required', 'date_format:Y-m-d', 'before_or_equal:today']],
+            'partner' => ['role' => ['required', Rule::in(array_keys(Partners::ROLES))], 'source' => ['required', 'string', 'max:200'], 'url' => ['nullable', 'url:http,https', 'max:500'], 'seen_on' => ['required', 'date_format:Y-m-d', 'before_or_equal:today'], 'note' => ['nullable', 'string', 'max:1000']],
+            'partner_change' => self::rules('partner') + ['partner' => ['required', 'uuid'], 'on' => ['required', 'integer', 'min:1'], 'state' => ['required', Rule::in(array_keys(Partners::STATES))], 'why' => ['nullable', 'string', 'max:500'], 'checks' => ['nullable', 'array:' . implode(',', array_keys(Partners::CHECKS))], 'checks.*.state' => ['nullable', Rule::in(array_keys(Partners::ANSWERS))],
+                'checks.*.paper' => ['nullable', 'string', 'max:200'], 'checks.*.until' => ['nullable', 'date_format:Y-m-d']],
             'decision' => ['why' => ['required', 'string', 'max:2000'], 'due' => ['nullable', 'date_format:Y-m-d', 'after:today'], 'seen' => ['required', 'string', 'size:64']],
             default => throw new \InvalidArgumentException($of),
         };
@@ -43,7 +51,7 @@ class MarketEntryController extends StrategySectionController
         [$companies, $company] = $this->companies($r, $u);
         $all = $company === null ? ['rows' => [], 'more' => 0] : EntryBook::markets($u, $company);
 
-        return view('markets.index', ['companies' => $companies, 'company' => $company, 'mayWrite' => $company !== null && SectionAccess::mayWrite(self::SECTION, $u, $company)] + $all);
+        return view('markets.index', ['companies' => $companies, 'company' => $company, 'mayWrite' => $company !== null && SectionAccess::mayWrite(self::SECTION, $u, $company), 'places' => $company === null ? ['new' => [], 'refused' => []] : Places::of($u, $company)] + $all);
     }
 
     public function show(Request $r, string $id)
@@ -54,7 +62,7 @@ class MarketEntryController extends StrategySectionController
         $p = $page['paper'];
         $by = $p === null ? [] : EntryDesk::writers($m->id);
 
-        return view('markets.show', $page + ['mayWrite' => SectionAccess::mayWrite(self::SECTION, $u, $m->company_id), 'mayTask' => hub_can($u, 'tasks', 'a'), 'confirmed' => StepUp::fresh(),
+        return view('markets.show', $page + ['gaps' => Gaps::of($u, $m), 'partners' => Partners::of($m), 'extras' => Gaps::areReady() && Partners::areReady(), 'mayWrite' => SectionAccess::mayWrite(self::SECTION, $u, $m->company_id), 'mayTask' => hub_can($u, 'tasks', 'a'), 'confirmed' => StepUp::fresh(),
             'verdicts' => $p === null ? [] : array_filter(EntryBook::VERDICTS, fn ($v) => EntryDesk::decides($u, $by, $v), ARRAY_FILTER_USE_KEY)]);
     }
 
@@ -67,6 +75,14 @@ class MarketEntryController extends StrategySectionController
             abort_if($company === null, 404);
 
             return $this->back(EntryDesk::add($u, $company, $this->read($r, self::rules('market'))), 'أُضيف السوق. ابدأ بما تعرف مصدرَه.');
+        }
+        if ($do === 'unfit') {
+            [, $company] = $this->companies($r, $u);
+            abort_if($company === null, 404);
+            $in = $this->read($r, ['country_code' => ['required', 'string', 'size:2'], 'seen' => ['required', 'string', 'size:40'], 'why' => ['required', 'string', 'max:500']]);
+            Places::refuseIt($u, $company, $in['country_code'], $in['seen'], $in['why']);
+
+            return redirect()->to(route('markets.index', ['company' => $company]) . '#places')->with('ok', 'حُفظ. لا يُقترح من جديد إلا بسببٍ من نوعٍ آخر.');
         }
         $m = EntryBook::market($u, $this->read($r, ['market' => ['required', 'uuid']])['market']);
         switch ($do) {
@@ -103,6 +119,29 @@ class MarketEntryController extends StrategySectionController
                 EntryDesk::decide($u, $m, $verdict, $in['why'], $in['due'] ?? null, $in['seen']);
 
                 return $this->back($m, 'سُجّل القرارُ في سجل القرارات', 'paper');
+            case 'gap':
+                Gaps::write($u, $m, $this->read($r, self::rules('gap')));
+
+                return $this->back($m, 'كُتبت الفجوة', 'gaps');
+            case 'gap_say':
+                $in = $this->read($r, ['found' => ['required', 'string', 'max:60'], 'seen' => ['required', 'string', 'size:40'], 'to' => ['required', 'in:kept,refused'], 'note' => ['nullable', 'string', 'max:500']]);
+                Gaps::say($u, $m, $in['found'], $in['seen'], $in['to'], $in['note'] ?? null);
+
+                return $this->back($m, 'حُفظ', 'gaps');
+            case 'gap_over':
+                $in = $this->read($r, ['gap' => ['required', 'uuid'], 'why' => ['required', 'string', 'max:500']]);
+                Gaps::over($u, $m, $in['gap'], $in['why']);
+
+                return $this->back($m, 'حُفظ', 'gaps');
+            case 'partner':
+                Partners::add($u, $m, $this->read($r, self::rules('partner') + ['name' => ['required', 'string', 'max:160']]));
+
+                return $this->back($m, 'أُضيفت الجهة. لم يُراسلها أحد.', 'partners');
+            case 'partner_change':
+                $in = $this->read($r, self::rules('partner_change'));
+                Partners::change($u, $m, $in['partner'], $in, (int) $in['on']);
+
+                return $this->back($m, 'حُفظ', 'partners');
             case 'task':
                 $q = $this->read($r, ['question' => ['required', Rule::in(array_keys(Questions::ALL))]])['question'];
 

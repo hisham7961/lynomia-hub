@@ -5,6 +5,7 @@ namespace App\Console\Commands;
 use App\Support\Insights\Strategy\Entry\EntryWatch;
 use App\Support\Insights\Strategy\Flow\FlowWatch;
 use App\Support\Insights\Strategy\Market\MarketWatch;
+use App\Support\Insights\Strategy\Market\RivalAnswers;
 use App\Support\Insights\Strategy\SectionAccess;
 use App\Support\Insights\Strategy\Worth\WorthWatch;
 use App\Support\Ops\ErrorLog;
@@ -34,6 +35,7 @@ class HubStrategyWatch extends Command
             return 'fine';
         });
         $this->each('أسعار المنافسين', CompanyFeatures::onlyEnabled(SectionAccess::MARKET), MarketWatch::old(...));
+        $this->each('الردود على المنافسين', RivalAnswers::due(), RivalAnswers::check(...));
         $this->each('أوراق الدخول', EntryWatch::markets(), EntryWatch::check(...));
         $this->each('التحسينات', WorthWatch::improvements(), WorthWatch::check(...));
         $this->each('مهل المراحل', FlowWatch::places(), FlowWatch::check(...));

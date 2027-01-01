@@ -4,11 +4,13 @@ namespace App\Support\Mobile;
 
 use App\Support\Insights\Strategy\Entry\EntryBook;
 use App\Support\Insights\Strategy\Entry\Facts;
+use App\Support\Insights\Strategy\Entry\Partners;
 use App\Support\Insights\Strategy\Entry\Questions;
 use App\Support\Insights\Strategy\Flow\FlowBook;
 use App\Support\Insights\Strategy\Flow\Stages;
 use App\Support\Insights\Strategy\Market\PageLook;
 use App\Support\Insights\Strategy\Market\PriceBeside;
+use App\Support\Insights\Strategy\Market\RivalAnswers;
 use App\Support\Insights\Strategy\Market\RivalDesk;
 use App\Support\Insights\Strategy\Worth\Stage;
 use App\Support\Insights\Strategy\Worth\Work;
@@ -34,6 +36,7 @@ final class MobileStrategySectionsSpec
         $offer = ['module' => $sN, 'id' => $sN, 'name' => $sN, 'price' => $maybe($money), 'price_why' => $sN + ['description' => 'لماذا لا سعر'], 'period_label' => $sN];
         $counts = $obj(['known' => $i, 'assumed' => $i, 'unknown' => $i]);
         $fact = $obj(['id' => $i, 'said' => $s, 'kind' => $enum(Questions::KINDS), 'kind_label' => $s, 'source' => $sN, 'url' => $sN, 'seen_on' => $s, 'by' => $s]);
+        $found = ['kind' => $s, 'kind_label' => $s, 'said' => $s, 'source' => $s, 'url' => $sN, 'seen_on' => $s];
         $brief = ['id' => $s, 'version' => $i, 'on' => $sN, 'verdict' => $enum(EntryBook::VERDICTS, true), 'verdict_label' => $s, 'decided_on' => $sN, 'moved' => $arr($s) + ['description' => 'أسئلةٌ تغيّر ما نعرفه عنها بعد كتابة الورقة']];
         $paper = $obj($brief + ['offer' => $s, 'asks' => $arr($obj(['key' => $s, 'label' => $s, 'state' => $enum(Questions::ASK_STATES), 'state_label' => $s, 'note' => $sN])), 'stops' => $arr($s) + ['description' => 'متى نتوقف'], 'note' => $sN, 'by' => $s, 'stood' => $counts + ['description' => 'ما كنا نعرفه يومَ كُتبت'],
             'stood_said' => $s, 'decided_by' => $sN, 'decision' => $maybe($obj(['id' => $s, 'name' => $s]))]);
@@ -48,6 +51,10 @@ final class MobileStrategySectionsSpec
             'OpsRivalItem' => $obj(['id' => $s, 'name' => $s, 'size' => $sN, 'period' => $enum(PriceBeside::PERIODS), 'period_label' => $s, 'country' => $sN, 'url' => $sN, 'state' => $enum(['shown' => 1, 'gone' => 1]), 'state_on' => $sN, 'rival_id' => $s, 'rival' => $s, 'price' => ['allOf' => [self::ref('OpsRivalPrice')], 'nullable' => true], 'price_hidden' => $b + ['description' => 'السعرُ محجوبٌ عن الدور، لا غائب'],
                 'moved' => $maybe($obj(['was' => $money, 'was_on' => $s, 'on' => $s, 'percent' => $sN])), 'ours' => $maybe($obj(['state' => $enum(['linked' => 1, 'gone' => 1, 'hidden' => 1])] + $offer + ['our_qty' => $sN, 'their_qty' => $sN, 'unit' => $sN, 'note' => $sN, 'by' => $sN, 'on' => $sN])),
                 'beside' => $maybe($obj(['compared' => $b, 'said' => $s, 'why' => $arr($s) + ['description' => 'لماذا لا يُقارن'], 'notes' => $arr($s), 'theirs' => $maybe($money) + ['description' => 'سعرُهم بعملتنا وكميتنا'], 'percent' => $sN]))]),
+            'OpsRivalAhead' => $obj(['ahead' => $maybe($obj(['state' => $enum(['ok' => 1, 'short' => 1, 'steady' => 1, 'moved' => 1, 'old' => 1, 'unsure' => 1]), 'said' => $s, 'basis' => $sN + ['description' => 'الطريقةُ وعددُ الأشهر ومتوسطُ الخطأ'], 'missing' => $i + ['description' => 'كم شهراً ينقص التوقعَ'],
+                    'months' => $arr($obj(['month' => $s, 'expected' => $money, 'low' => $money, 'high' => $money]))])) + ['description' => '`null` = السعرُ محجوبٌ أو لم يعد معروضاً. و`months` فارغةٌ ما لم تكن `state` هي `ok`'],
+                'answers' => $arr($obj(['id' => $s, 'name' => $s, 'why' => $s, 'beware' => $s, 'success' => $s, 'state' => $enum(RivalAnswers::STATES), 'state_label' => $s, 'by' => $s, 'on' => $sN, 'look_on' => $s, 'due' => $b, 'done_on' => $sN, 'outcome' => $sN, 'price_then' => $money,
+                    'came' => $arr($obj(['month' => $s, 'expected' => $money, 'low' => $money, 'high' => $money, 'seen' => $maybe($money) + ['description' => '`null` = لم يسجّل أحدٌ سعرَ ذلك الشهر'], 'within' => $b + ['nullable' => true]]))])) + ['description' => 'الأحدثُ أولاً، ويُكتب في الويب']]),
             'OpsOffer' => $obj(['ours' => $obj($offer), 'among' => $maybe($obj(['count' => $i, 'middle' => $money, 'low' => $money, 'high' => $money])) + ['description' => '`null` = ما يُقارَن أقلُّ من ' . PriceBeside::ENOUGH], 'items' => $arr(self::ref('OpsRivalItem'))]),
             'OpsRival' => $obj(['id' => $s, 'name' => $s, 'status' => $sN, 'market' => $sN, 'undated' => $sN + ['description' => 'سعرٌ في السجل بلا تاريخ: يُعرض ولا يُقارن'], 'items' => $i, 'last_seen_on' => $sN]),
             'OpsWatchedPage' => $obj(['id' => $s, 'name' => $s, 'url' => $s, 'site' => $s, 'words' => $sN + ['description' => 'ما يُراقَب من الصفحة، و`null` = كلُّها'], 'every' => $enum(['day' => 1, 'week' => 1]), 'on' => $b, 'rival_id' => $sN, 'rival' => $sN, 'state' => $enum(PageLook::STATES, true) + ['description' => 'آخرُ محاولة. و`null` = لم تُقرأ بعد'], 'said' => $s,
@@ -57,6 +64,9 @@ final class MobileStrategySectionsSpec
             'OpsMarketEntry' => $obj($market + ['parts' => $arr($obj(['key' => $enum(['unknown' => 1, 'assumed' => 1, 'known' => 1]), 'label' => $s, 'questions' => $arr($obj(['key' => $s, 'ask' => $s, 'state' => $enum(Facts::STATES), 'state_label' => $s, 'lines' => $arr($obj(['state' => $s, 'state_label' => $s, 'facts' => $arr($fact)]))]))])) + ['description' => 'بترتيب عرضها: ما لا نعرفه أولاً'],
                 'paper' => $maybe($paper), 'older' => $arr($paper), 'rivals' => $arr($obj(['id' => $s, 'name' => $s, 'items' => $arr($obj(['id' => $s, 'name' => $s, 'price' => $sN, 'seen_on' => $sN]))])),
                 'official' => $maybe($obj(['country' => $sN, 'why_not' => $sN + ['description' => 'لماذا لا تُقرأ أو لا تُحدَّث الآن'], 'asked' => $b, 'source' => $s, 'rows' => $arr($obj(['key' => $s, 'label' => $s, 'said' => $sN + ['description' => '`null` = لا رقمَ نقوله، والسببُ في `note`'], 'year' => $iN, 'read_on' => $sN, 'published_on' => $sN, 'url' => $s, 'note' => $sN]))])) + ['description' => 'إحصاءٌ رسميٌّ عن البلد كلِّه. `null` = القدرةُ مطفأةٌ للشركة'],
+                'gaps' => $arr($obj(['id' => $s, 'offer' => $sN + ['description' => 'ما نستطيعه فيها'], 'stands' => $b + ['description' => '`false` = لم يعد سببُها في السجل'], 'by' => $s] + $found)), 'found_gaps' => $arr($obj($found)) + ['description' => 'وجدها Hub ولم يقل فيها إنسانٌ كلمتَه'],
+                'partners' => $arr($obj(['id' => $s, 'name' => $s, 'role' => $enum(Partners::ROLES), 'role_label' => $s, 'source' => $s, 'url' => $sN, 'seen_on' => $s, 'note' => $sN, 'state' => $enum(Partners::STATES), 'state_label' => $s, 'why' => $sN, 'left' => $arr($s) + ['description' => 'ما بقي أن يُثبت'], 'lapsed' => $b + ['description' => 'اتُّفق معه وانتهى بعضُ أوراقه'],
+                    'checks' => $arr($obj(['key' => $enum(Partners::CHECKS), 'label' => $s, 'state' => $enum(Partners::ANSWERS + ['past' => 1]), 'said' => $s, 'paper' => $sN, 'until' => $sN]))])),
                 'decide' => $obj(['may' => $arr($enum(EntryBook::VERDICTS)), 'why_not' => $sN, 'go_why_not' => $arr($s) + ['description' => 'لماذا لا يُكتب «ندخل» الآن'], 'seen' => $sN + ['description' => 'يُعاد كما هو مع القرار']])]),
             'OpsPresence' => $obj(['companies' => $arr(self::pair()), 'company' => $s, 'stand' => $obj(['of' => $i, 'up' => $i, 'unknown' => $i, 'last' => $sN]), 'needs' => $arr($obj(['kind' => $enum(array_flip(self::NEEDS)), 'id' => $sN, 'module' => $sN, 'said' => $s, 'why' => $s])),
                 'sites' => $arr($obj(['id' => $s, 'name' => $s, 'host' => $sN, 'url' => $sN, 'status' => $sN, 'works' => $b + ['description' => 'يُنتظر منه أن يعمل'], 'state' => $enum(array_flip(self::SITES)), 'said' => $s, 'since' => $sN, 'last' => $sN, 'percent' => $sN, 'checks' => $i, 'downs' => $i + ['description' => 'في 90 يوماً'], 'down_last' => $sN,
@@ -86,6 +96,7 @@ final class MobileStrategySectionsSpec
         $writes = fn (array $body, array $must, bool $new = true) => ['created' => $new, 'bodyRequired' => true, 'params' => ['Idempotency-Key'], 'body' => $obj($body) + ['required' => $must]];
         $item = self::ref('OpsRivalItem');
         $whole = ['allOf' => [$item, $obj(['history' => $arr(self::ref('OpsRivalPrice')) + ['description' => 'الأحدثُ أولاً، وفيه ما سُحب بسببه']])]];
+        $ahead = ['allOf' => [$whole, self::ref('OpsRivalAhead')]];
         $page = self::ref('OpsWatchedPage');
         $process = self::ref('OpsProcess');
         $window = ['days' => $i, 'periods' => $arr(self::pair())];
@@ -93,12 +104,12 @@ final class MobileStrategySectionsSpec
         return [
             'mobile.ops.strategy.market' => $list('أسعارُ المنافسين بجانب أسعارنا: كلُّ سعرٍ بيومه ورابطه ومن رآه، وما لا يُقارن بسببه',
                 ['sentence' => $s, 'prices_hidden' => $b, 'price_days' => $i + ['description' => 'عمرُ السعر عندنا بالأيام'], 'gaps' => $obj(['loose' => $i, 'old' => $i, 'none' => $i, 'again' => $i]), 'offers' => $arr(self::ref('OpsOffer')), 'loose' => $arr($item) + ['description' => 'لم يُربط بما نبيعه'], 'more' => $i, 'rivals' => $arr(self::ref('OpsRival')), 'may_price' => $b]),
-            'mobile.ops.strategy.rival' => $list('منافسٌ بأصنافه وتاريخ أسعارها وصفحاته المراقَبة', ['id' => $s, 'name' => $s, 'status' => $sN, 'market' => $sN, 'undated' => $sN, 'prices_hidden' => $b, 'items' => $arr($whole), 'more' => $i, 'pages' => $arr($page), 'may_price' => $b]),
+            'mobile.ops.strategy.rival' => $list('منافسٌ بأصنافه وتاريخ أسعارها وصفحاته المراقَبة', ['id' => $s, 'name' => $s, 'status' => $sN, 'market' => $sN, 'undated' => $sN, 'prices_hidden' => $b, 'items' => $arr($ahead), 'more' => $i, 'pages' => $arr($page), 'may_price' => $b]),
             'mobile.ops.strategy.price' => $op('سعرٌ رآه من يسجّله، بيومه ورابطه (Idempotency). السابقُ يبقى في تاريخه', $obj(['price_id' => $i, 'item' => $whole]), ['403', '404', '422'],
                 $writes(['amount' => $s + ['description' => 'نصٌّ عشريّ'], 'currency' => ['type' => 'string', 'enum' => RivalDesk::CURRENCIES], 'seen_on' => $s, 'price_url' => $s, 'kind' => $enum(PriceBeside::KINDS), 'tax' => $enum(PriceBeside::TAXES), 'starts_on' => $sN, 'ends_on' => $sN, 'note' => $sN], ['amount', 'currency', 'seen_on', 'price_url'])),
             'mobile.ops.strategy.pages' => $list('صفحاتٌ يكتب عناوينَها إنسانٌ وتُقرأ في موعدها: ما تغيّر، وما تعذّرت قراءتُه', ['text_hidden' => $b + ['description' => 'ما تغيّر نصّاً محجوبٌ عمّن لا يقرأ الأسعار'], 'items' => $arr($page), 'may_read' => $b]),
             'mobile.ops.strategy.page_read' => $op('قُرئ ما تغيّر حتى هذا الخبر (Idempotency). وما جاء بعده يبقى منتظراً', $page, ['403', '404', '422'], $writes(['change' => $i + ['description' => '`news[].id` لأحدث ما رآه']], ['change'], false)),
-            'mobile.ops.strategy.markets' => $list('الأسواقُ التي ندرسها: كم لا نعرف منها، وأين وقفت ورقتُها', ['items' => $arr(self::ref('OpsMarket')), 'more' => $i]),
+            'mobile.ops.strategy.markets' => $list('الأسواقُ التي ندرسها: كم لا نعرف منها، وأين وقفت ورقتُها', ['items' => $arr(self::ref('OpsMarket')), 'more' => $i, 'places' => $arr($obj(['country' => $s, 'name' => $s, 'again' => $sN + ['description' => 'رُدّ من قبل وظهر سببٌ من نوعٍ آخر'], 'reasons' => $arr($obj(['kind' => $enum(['customers' => 1, 'rivals' => 1, 'pages' => 1]), 'label' => $s, 'said' => $s, 'source' => $s, 'url' => $sN, 'on' => $s]))])) + ['description' => 'بلادٌ قد تُدرس، كلُّ سببٍ بمصدره ويومه. ليست توصية']]),
             'mobile.ops.strategy.entry' => $op('سوقٌ وورقةُ دخوله: ما لا نعرفه أولاً، ثم المفترضُ موسوماً، ثم ما نعرفه بمصدره ويومه', self::ref('OpsMarketEntry')),
             'mobile.ops.strategy.decide' => $op('قرارٌ في آخر نسخةٍ من الورقة (Idempotency). و`go` يطلب تأكيدَ الهوية بالغرض `action:competitors:enter_market`، ولا يكتبه من كتب الورقة', self::ref('OpsMarketEntry'), ['403', '404', '422', '428'],
                 $writes(['verdict' => $enum(EntryBook::VERDICTS), 'why' => $s, 'due' => $sN, 'seen' => $s + ['description' => '`decide.seen` كما وصل']], ['verdict', 'why', 'seen'])),

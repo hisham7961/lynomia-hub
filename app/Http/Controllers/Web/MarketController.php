@@ -6,6 +6,7 @@ use App\Support\Insights\Strategy\Market\MarketWatch;
 use App\Support\Insights\Strategy\Market\OurOffer;
 use App\Support\Insights\Strategy\Market\PageBook;
 use App\Support\Insights\Strategy\Market\PriceBeside;
+use App\Support\Insights\Strategy\Market\RivalAnswers;
 use App\Support\Insights\Strategy\Market\RivalBook;
 use App\Support\Insights\Strategy\Market\RivalDesk;
 use App\Support\Insights\Strategy\SectionAccess;
@@ -18,7 +19,8 @@ class MarketController extends StrategySectionController
     protected const SECTION = SectionAccess::MARKET;
 
     protected const NAMES = ['name' => 'اسم الصنف', 'size' => 'الحجم', 'period' => 'الدفع', 'country' => 'البلد', 'url' => 'رابط الصنف', 'amount' => 'السعر', 'currency' => 'العملة', 'kind' => 'نوع السعر', 'tax' => 'الضريبة', 'seen_on' => 'اليوم الذي رأيته فيه', 'price_url' => 'رابط السعر',
-        'starts_on' => 'يبدأ', 'ends_on' => 'ينتهي', 'note' => 'الملاحظة', 'why' => 'السبب', 'ours' => 'صنفنا', 'our_qty' => 'كميتنا', 'their_qty' => 'كميتهم', 'unit' => 'الوحدة', 'link_note' => 'الملاحظة'];
+        'starts_on' => 'يبدأ', 'ends_on' => 'ينتهي', 'note' => 'الملاحظة', 'why' => 'السبب', 'ours' => 'صنفنا', 'our_qty' => 'كميتنا', 'their_qty' => 'كميتهم', 'unit' => 'الوحدة', 'link_note' => 'الملاحظة',
+        'answer' => 'الردّ', 'look_on' => 'متى تعود إليه', 'outcome' => 'ما رأيتَه بعده'];
 
     /** قواعدُ الصنف والسعر، يقرؤها الجوال */
     public static function rules(string $of): array
@@ -32,6 +34,7 @@ class MarketController extends StrategySectionController
             'item' => $item,
             'item_with_price' => $item + $price('required_with:amount'),
             'link' => ['ours' => ['required', 'string', 'max:60'], 'our_qty' => ['nullable', 'string', StrategyController::NUMBER, 'gt:0'], 'their_qty' => ['nullable', 'string', StrategyController::NUMBER, 'gt:0'], 'unit' => ['nullable', 'string', 'max:30'], 'link_note' => ['nullable', 'string', 'max:300'], 'seen' => ['required', 'string', 'size:40']],
+            'answer' => ['answer' => ['required', Rule::in(array_keys(RivalAnswers::ALL))], 'why' => ['required', 'string', 'max:500'], 'look_on' => ['required', 'date_format:Y-m-d', 'after:today', 'before:' . today()->addYear()->toDateString()], 'seen' => ['required', 'string', 'size:40']],
             default => throw new \InvalidArgumentException($of),
         };
     }
@@ -59,7 +62,7 @@ class MarketController extends StrategySectionController
         $linking = old('do') === 'link' ? hub_str(old('item')) : hub_str($r->query('link'));
 
         return view('market.rival', ['companies' => $companies, 'company' => $company, 'rival' => $rival, 'name' => RivalBook::name($u, $rival), 'undated' => RivalBook::undated($u, $rival), 'mayWrite' => $mayWrite, 'mayPrice' => $mayWrite && RivalDesk::writesPrices($u),
-            'sees' => RivalBook::seesPrices($u), 'linking' => $linking, 'options' => $linking === '' ? [] : OurOffer::options($u, $company), 'mayTask' => hub_can($u, 'tasks', 'a'), 'pages' => PageBook::pages($u, $company, $id, $book['rows'])] + $book);
+            'sees' => RivalBook::seesPrices($u), 'linking' => $linking, 'options' => $linking === '' ? [] : OurOffer::options($u, $company), 'mayTask' => hub_can($u, 'tasks', 'a'), 'pages' => PageBook::pages($u, $company, $id, $book['rows']), 'answers' => RivalAnswers::of($u, $book['rows']), 'answering' => RivalAnswers::areReady()] + $book);
     }
 
     public function act(Request $r)
@@ -85,6 +88,11 @@ class MarketController extends StrategySectionController
             }, 'رُبط الصنفان'),
             'unlink' => $this->did(fn () => RivalDesk::unlink($u, $i), 'فُكّ الربط'),
             'state' => $this->did(fn () => RivalDesk::state($u, $i, $this->read($r, ['state' => ['required', 'in:shown,gone,dropped']])['state']), 'حُفظ'),
+            'answer' => $this->did(fn () => RivalAnswers::choose($u, $i, $this->read($r, self::rules('answer'))), 'سُجّل الردّ. يُذكَّر به من اختاره في يومه.'),
+            'answered' => $this->did(function () use ($r, $u, $i) {
+                $in = $this->read($r, ['reply' => ['required', 'uuid'], 'to' => ['required', 'in:done,looked,dropped'], 'outcome' => ['nullable', 'string', 'max:500']]);
+                RivalAnswers::turn($u, $i, $in['reply'], $in['to'], $in['outcome'] ?? null);
+            }, 'حُفظ'),
             'task' => MarketWatch::task($u, $i, 'افتح الصفحةَ وانظر السعرَ وسجّله بيومه ورابطه.')['created'] ? 'فُتحت مهمةٌ لهذا الصنف' : 'له مهمةٌ مفتوحة من قبل',
             default => abort(422),
         };

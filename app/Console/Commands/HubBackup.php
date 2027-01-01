@@ -49,7 +49,7 @@ class HubBackup extends Command
         // قرارُ المالك لا يُستورد من جديد: ربطُ شركات أودو وتفعيلُ القدرات لكلِّ شركة، وإذنُ الوجهة الخاصة لاتصالٍ بعينه
         'odoo_companies', 'company_features', 'odoo_private_routes',
         // الموازنةُ المعتمدةُ بنسخها وشهورها، وحدُّ النقد، والتجاربُ المحفوظة: كتبها إنسانٌ ولا تُشتَقّ
-        'budget_versions', 'budget_months', 'planning_cash_floors', 'planning_trials', 'cash_holds',
+        'budget_versions', 'budget_months', 'planning_cash_floors', 'planning_trials', 'cash_holds', 'planning_said',
         // المصادرُ الخارجية: الحسابُ وسرُّه المختوم ولمن كلُّ مصدر، ومن وافق على مضيفٍ ومن أوقف وما أُكِّد من قراءة
         'connect_accounts', 'connect_sources', 'connect_secrets', 'connect_hosts', 'connect_storages', 'connect_changes', 'connect_evidence', 'connect_stops',
         // وما يُقرأ منها وإلى أين قُرئ كاملاً (بجانب الحقائق التي قُرئت)، وما رُدّ وينتظر شخصاً، وما اعتُمد لكلفتها وصُرف
@@ -66,7 +66,7 @@ class HubBackup extends Command
         'strategic_plans', 'strategic_plan_versions', 'strategic_points', 'strategic_goals', 'strategic_measures', 'strategic_initiatives',
         'strategic_initiative_projects', 'strategic_reviews', 'opportunity_papers', 'opportunity_links',
         // ما يعرضه المنافسون وأسعارُهم بأيامها: رآها إنسانٌ ولا تُعاد رؤيتُها
-        'competitor_items', 'competitor_prices',
+        'competitor_items', 'competitor_prices', 'rival_answers',
         // صفحاتٌ كتبها إنسانٌ لتُراقَب وما تغيّر فيها: التغيُّرُ لا يُعاد استخراجُه
         'watched_pages', 'watched_page_changes',
         // نصوصُ ما استُخرج منه وأسعارُه بسطورها وما حُسم فيها: صفحةٌ تغيّرت لا يُعاد نصُّها القديم
@@ -74,7 +74,7 @@ class HubBackup extends Command
         // إيقافُ القراءة من الإنترنت، والمواقعُ الممنوعةُ والمأذونُ بها، وحدودُ الشركات: قراراتُ المالك
         'outside_stops', 'outside_hosts', 'outside_company_limits',
         // أسواقٌ ندرس دخولها، وما نعرفه عنها بمصدره، وأوراقُ دخولها وما قُرّر فيها
-        'markets', 'market_facts', 'market_papers',
+        'markets', 'market_facts', 'market_papers', 'market_gaps', 'market_partners', 'market_ideas',
         // إحصاءاتٌ رسميةٌ كما قُرئت: ما عدّله ناشرُه لا يُعاد نشرُ قديمه
         'official_series', 'official_numbers',
         // خطُّ أساس كلِّ تحسينٍ قبل تنفيذه، وما قيس بعده، ومن صدّقه: لا يُقاس ما فات مرةً ثانية
@@ -88,7 +88,7 @@ class HubBackup extends Command
         // الكيانُ القانونيّ: ربطُه وحقائقُه بتاريخها ومن أُعطي الوصولَ إليه. كتبها إنسانٌ وتحقّق منها آخر
         'legal_entities', 'legal_entity_companies', 'legal_entity_facts', 'legal_entity_grants', 'legal_case_costs', 'legal_dividend_payments',
         // المجموعةُ وأعضاؤها بتواريخهم: حكمُ إنسانٍ بالسيطرة لا يُشتقّ
-        'company_groups', 'company_group_members', 'company_group_setups', 'company_group_entries', 'company_group_runs', 'intercompany_contacts', 'intercompany_arrangements', 'strategic_capital_options', 'entity_taxes', 'entity_tax_records',
+        'company_groups', 'company_group_members', 'company_group_setups', 'company_group_entries', 'company_group_runs', 'intercompany_contacts', 'intercompany_arrangements', 'strategic_capital_options', 'strategic_capital_ties', 'entity_taxes', 'entity_tax_records',
         // قواعدُ الدول ومصادرُها ومن وقّعها واعتمدها، والمؤهَّلون بتراخيصهم
         'outward_decisions', 'law_packs', 'law_sources', 'law_rules', 'law_rule_versions', 'law_qualified', 'law_source_watches', 'law_source_changes', 'law_source_moves', 'law_source_texts',
         // بنودُ العقود بمقاطعها ومن تحقّق منها، وما رُبط بها من فواتير

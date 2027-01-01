@@ -20,6 +20,13 @@
 @if ($more)<p class="wq-nil">وبقي {{ Counted::of($more, 'market') }} غير معروض.</p>@endif
 @if (! $rows && ! $mayWrite)@include('partials.empty', ['text' => 'لا سوقَ تدرسه هذه الشركة بعد.'])@endif
 
+@if ($places['new'] || $places['refused'])<section class="sl-src" id="places" aria-labelledby="mk-pl"><h3 id="mk-pl">بلادٌ قد تُدرس</h3><p class="sub">ممّا سُجّل وقُرئ، كلُّ سببٍ بمصدره ويومه. ليست توصية.</p>
+@foreach ($errors->get('why') as $e)<p class="sl-note bad">{{ $e }}</p>@endforeach
+@foreach ($places['new'] as $p)<article class="sq"><p><b>{{ $p['name'] }}</b></p>@if ($p['again'])<p class="sub">{{ $p['again'] }}</p>@endif<ul class="wq-acted">@foreach ($p['reasons'] as $x)<li><span>{{ $x['said'] }}</span><small>@if ($x['url'])<a href="{{ $x['url'] }}" rel="noopener noreferrer nofollow" target="_blank">{{ $x['source'] }}</a>@else{{ $x['source'] }}@endif، <bdi>{{ $x['on'] }}</bdi></small></li>@endforeach</ul>
+    @if ($mayWrite)<div class="wq-do"><form method="POST" action="{{ route('markets.act') }}">@csrf<input type="hidden" name="do" value="add"><input type="hidden" name="company" value="{{ $company }}"><input type="hidden" name="name" value="{{ $p['name'] }}"><input type="hidden" name="country" value="{{ $p['name'] }}"><button class="btn">ندرسه</button></form>
+        <details class="wq-more"><summary>لا يناسبنا</summary><form method="POST" action="{{ route('markets.act') }}" class="wq-invite">@csrf<input type="hidden" name="do" value="unfit"><input type="hidden" name="company" value="{{ $company }}"><input type="hidden" name="country_code" value="{{ $p['country'] }}"><input type="hidden" name="seen" value="{{ $p['print'] }}"><label class="wide">لماذا؟<input class="inp" name="why" maxlength="500" required></label><button class="btn">احفظ</button></form></details></div>@endif</article>@endforeach
+@if ($places['refused'])<details class="sl-table"><summary>ما قيل إنه لا يناسبنا ({{ count($places['refused']) }})</summary><ul class="wq-acted">@foreach ($places['refused'] as $x)<li><span>{{ $x['name'] }}: {{ $x['why'] }}</span><small>{{ $x['by'] }}، <bdi>{{ $x['on'] }}</bdi></small></li>@endforeach</ul></details>@endif</section>@endif
+
 @if ($mayWrite)
 <section class="sl-next" id="add"><h3>{{ $rows ? 'سوقٌ آخر' : 'ابدأ بسوقٍ تفكّر في دخوله' }}</h3><p>تُفتح له صفحةٌ بالأسئلة التي يلزم جوابُها قبل الدخول. ما لا جوابَ له يبقى ظاهراً فيها.</p>
     <form method="POST" action="{{ route('markets.act') }}" class="sl-task">@csrf<input type="hidden" name="do" value="add"><input type="hidden" name="company" value="{{ $company }}">

@@ -12,6 +12,8 @@
         <div><dt>الفرق<small>@foreach ($b['ok'] ? $b['notes'] : $b['why'] as $w){{ $w }}. @endforeach</small></dt><dd>{{ $b['ok'] ? RivalBook::say((string) $b['percent']) : 'لا يُقارن' }}</dd></div></dl>
     @elseif ($r['state'] === 'shown')<p class="wq-nil">لم يُربط بما نبيعه، فلا يدخل المقارنة.</p>@endif
 
+    @include('market._ahead')
+
     @if (count($r['history']) > 1 || ($r['history'] && $mayPrice))<details class="sl-table"><summary>تاريخ أسعاره ({{ count($r['history']) }})</summary><ul class="wq-acted">@foreach ($r['history'] as $h)
         <li><span>@if ($h['withdrawn'] !== null)<s><bdi>{{ RivalBook::money($h['money']) }}</bdi></s> سُحب: {{ $h['withdrawn'] }}@else<bdi>{{ RivalBook::money($h['money']) }}</bdi>، {{ $h['kind_label'] }}@endif @if ($h['note'])<small>{{ $h['note'] }}</small>@endif</span>
             <small><bdi>{{ $h['seen_on'] }}</bdi>، {{ $h['by'] }}، <a href="{{ $h['url'] }}" rel="noopener noreferrer nofollow" target="_blank">الرابط</a></small>
