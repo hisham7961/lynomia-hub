@@ -6,7 +6,6 @@ use App\Models\Connect\ConnectAccount;
 use App\Models\Connect\ConnectImport;
 use App\Models\Connect\ConnectSource;
 use App\Models\Mirror\OdooCompany;
-use App\Models\OdooConnection;
 use App\Models\User;
 use App\Support\Connect\Files\FileSources;
 use App\Support\Connect\Files\ForAWhile;
@@ -37,18 +36,19 @@ final class SourcesWorld
         $case = DB::table('reconciliation_cases')->insertGetId(['company_id' => $co, 'kind' => 'order_payment', 'about' => 'orders', 'connect_source_id' => $shop->id, 'about_key' => '1001', 'currency' => 'KWD', 'state' => 'open', 'reason' => 'discrepancy',
             'expected' => '12.500', 'observed' => '10', 'difference' => '2.500', 'parts' => '[]', 'evidence' => '[]', 'on_day' => '2026-08-20', 'mark' => md5('1001'), 'opened_at' => now(), 'moved_at' => now()]);
         [$statement, $table] = self::files($owner, $co);
-        $books = OdooConnection::create(['name' => 'دفاترُ المسح', 'url' => 'https://odoo.example.test', 'db' => 'x', 'username' => 'r@example.test'])->id;
-        $mirror = OdooCompany::create(['connection_id' => $books, 'odoo_id' => 1, 'name' => 'الواحة', 'currency_code' => 'KWD', 'company_id' => $co])->id;
+        $odoo = OdooCompany::query()->where('company_id', $co)->orderBy('id')->firstOrFail();   // مرآةُ `PremierWorld`
+        [$books, $mirror] = [(string) $odoo->connection_id, $odoo->id];
+        DB::table('odoo_connections')->where('id', $books)->update(['name' => 'حساب الواحة']);
         $told = ['connection_id' => $books, 'created_at' => now(), 'updated_at' => now()];
-        DB::table('odoo_partners')->insert($told + ['id' => (string) Str::uuid(), 'odoo_id' => 7, 'name' => 'عميل مخترع']);
-        DB::table('odoo_sales_orders')->insert($told + ['id' => (string) Str::uuid(), 'odoo_company_id' => $mirror, 'odoo_id' => 9, 'name' => 'S9', 'state' => 'draft', 'order_day' => '2026-08-20', 'currency_code' => 'KWD', 'amount_total' => '3', 'amount_untaxed' => '3', 'partner_odoo_id' => 7]);
+        DB::table('odoo_partners')->insert($told + ['id' => (string) Str::uuid(), 'odoo_id' => 990007, 'name' => 'عميل مخترع']);
+        DB::table('odoo_sales_orders')->insert($told + ['id' => (string) Str::uuid(), 'odoo_company_id' => $mirror, 'odoo_id' => 990009, 'name' => 'S990009', 'state' => 'draft', 'order_day' => '2026-08-20', 'currency_code' => 'KWD', 'amount_total' => '3', 'amount_untaxed' => '3', 'partner_odoo_id' => 990007]);
         DB::table('audits')->where('id', '>', $last)->delete();
         [$m, $record] = ['/api/mobile/v1/ops', "dataset=orders&source={$shop->id}&key=1001"];
 
         return [
             'sources.files.index' => ["/sources/files?company=$co"], 'sources.files.show' => ["/sources/files/$statement", "/sources/files/$table?columns=1"], 'sources.files.template' => ['/sources/files/template?kind=bank'],
             'storesales.index' => ["/store-sales?company=$co"], 'sourcereview.index' => ["/source-review?company=$co", "/source-review?company=$co&tab=cases"],
-            'sourcereview.join' => ["/source-review/join?company=$co&n=1001&q=S9", "/source-review/join?company=$co&order={$shop->id}|1001&partner=$books|7"],
+            'sourcereview.join' => ["/source-review/join?company=$co&n=1001&q=S990009", "/source-review/join?company=$co&order={$shop->id}|1001&partner=$books|990007"],
             'sourcereview.case' => ["/source-review/cases/$case"], 'sourcereview.record' => ["/source-review/record?$record"],
             'mobile.ops.store_sales' => ["$m/store-sales?company=$co"], 'mobile.ops.source_review.questions' => ["$m/source-review/questions?company=$co"], 'mobile.ops.source_review.cases' => ["$m/source-review/cases?company=$co"],
             'mobile.ops.source_review.case' => ["$m/source-review/cases/$case"], 'mobile.ops.source_review.record' => ["$m/source-review/record?$record"],

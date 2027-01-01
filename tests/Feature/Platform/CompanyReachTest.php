@@ -213,7 +213,7 @@ class CompanyReachTest extends TestCase
             }
         }
         ksort($found);
-        $this->assertSame(['AccountActivation.php' => true, 'CoreSeeder.php' => true, 'DemoCompanySeeder.php' => true, 'Staff.php' => true, 'UserController.php' => true], $found);
+        $this->assertSame(['AccountActivation.php' => true, 'AdviserAccount.php' => true, 'CoreSeeder.php' => true, 'DemoCompanySeeder.php' => true, 'Staff.php' => true, 'UserController.php' => true], $found);
 
         // ومن ملفِّ موظف: شركتُه وحدَها، وبلا شركةٍ فلا شيء
         $this->actingAs($this->owner);

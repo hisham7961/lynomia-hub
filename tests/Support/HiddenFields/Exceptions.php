@@ -40,6 +40,7 @@ final class Exceptions
         'لمن هو خارجَ النظام برمزٍ أُرسل إليه: نسختُه كاملةٌ بقصد' => [
             'share.show', 'share.file', 'sign.show', 'sign.doc', 'sign.cert', 'sign.pdf', 'sign.verify.doc', 'activate.show', 'mobile.activation.show', 'password.request', 'password.reset', 'recover.show', 'recover.stop', 'login.sso.back',
         ],
+        'لحسابات المستشارين من خارج المنشأة وحدَها: ما سُلّم إليهم باسمه، ولا يقرؤون حقلاً من وحدة (`AdviserShutTest`)' => ['adviser.home', 'adviser.show', 'adviser.paper', 'adviser.download'],
         'لجهازٍ مسجَّلٍ يوقّع طلبَه، لا لحساب' => ['endpoint.agent.manifest', 'endpoint.agent.download'],
         'يحوّل إلى صفحة السجلّ ولا يعرض شيئاً' => ['custody.code', 'products.code', 'stations.code', 'notifications.go'],
         'عودةٌ من صفحة موافقة مزوّد، وجوابُها تحويلٌ دائماً' => ['connect.back'],
@@ -106,8 +107,8 @@ final class Exceptions
         'هويّةُ الكيان ومن يصل إليه وما كُتب فيه، من جداوله لا من حقول الوحدات. وحجبُه بحقول الشركة في `EntityFileTest`' => [
             'law.index', 'law.edit', 'law.company', 'mobile.ops.law.edit', 'mobile.ops.law.access', 'mobile.ops.law.log',
         ],
-        'من سُلِّمت إليه أوراقٌ من خارج المنشأة، من جداوله لا من حقول الوحدات. واسمُ القضية يُحجب في `AdviserScope::subject`، وما يصل المستشارَ في `AdviserShutTest`' => [
-            'law.advisers.index', 'law.advisers.create', 'law.advisers.show', 'adviser.home', 'adviser.show', 'adviser.paper', 'adviser.download',
+        'من سُلِّمت إليه أوراقٌ من خارج المنشأة، من جداوله لا من حقول الوحدات. واسمُ القضية يُحجب في `AdviserScope::subject`' => [
+            'law.advisers.index', 'law.advisers.create', 'law.advisers.show',
         ],
         'قواعدُ دولةٍ ومصادرُها والحكمُ بها، من جداول القواعد وملفِّ الكيان لا من حقول الوحدات. وحجبُ حقول الكيان عن الحكم في `RulesTest`' => [
             'law.rules.packs', 'law.rules.pack', 'law.rules.version', 'law.rules.edit', 'law.rules.people', 'law.rules.entity', 'mobile.ops.law.rules', 'mobile.ops.law.changes',

@@ -96,7 +96,7 @@ final class PremierWorld
         $last = (int) DB::table('audits')->max('id');
         $w->co = Company::findOrFail($ids['companies'][0]);
         $co = (string) $w->co->id;
-        foreach ([MirrorScope::FEATURE, BooksAudit::FEATURE, ChangeCatalogue::FEATURE, GivenKinds::FEATURE, OrderMargins::FEATURE, Closings::FEATURE, RecordedTax::FEATURE, PlanAccess::FEATURE, Judge::FEATURE, DutyBook::FEATURE, TermScope::FEATURE, MarketScope::FEATURE, PlanBook::FEATURE, SalesWatch::FEATURE, BooksWatch::FEATURE, FactScope::FEATURE, 'planning.budgets', 'planning.forecast', SectionAccess::MARKET, SectionAccess::PRESENCE, SectionAccess::VALUE] as $f) CompanyFeatures::set($owner, $f, $co, true, 'مسح');
+        foreach ([MirrorScope::FEATURE, BooksAudit::FEATURE, ChangeCatalogue::FEATURE, GivenKinds::FEATURE, OrderMargins::FEATURE, Closings::FEATURE, RecordedTax::FEATURE, PlanAccess::FEATURE, Judge::FEATURE, DutyBook::FEATURE, TermScope::FEATURE, MarketScope::FEATURE, PlanBook::FEATURE, SalesWatch::FEATURE, BooksWatch::FEATURE, FactScope::FEATURE, 'planning.budgets', 'planning.forecast', SectionAccess::MARKET, SectionAccess::PRESENCE, SectionAccess::VALUE, \App\Support\Law\Advisers\AdviserScope::FEATURE] as $f) CompanyFeatures::set($owner, $f, $co, true, 'مسح');
 
         // الملفُّ القانوني لشركات العالَم كلِّها: قضاياها ومحاضرُها ومراسلاتُها وراءه
         foreach ($ids['companies'] as $c) foreach ([EntityScope::FEATURE, RuleScope::FEATURE] as $f) CompanyFeatures::set($owner, $f, $c, true, 'مسح');

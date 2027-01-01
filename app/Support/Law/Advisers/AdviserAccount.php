@@ -29,7 +29,7 @@ final class AdviserAccount
         return User::create([
             'name' => $name, 'email' => $email, 'status' => User::STATUS_ACTIVE, 'account_type' => User::ADVISER,
             'password' => Str::random(64), 'password_changed_at' => null,
-        ] + (hub_has_col('users', 'password_set_by') ? ['password_set_by' => null] : []));
+        ] + (CompanyReach::ready() ? ['company_reach' => CompanyReach::LISTED, 'companies' => []] : []) + (hub_has_col('users', 'password_set_by') ? ['password_set_by' => null] : []));
     }
 
     /** أوضع كلمتَه يوماً؟ */

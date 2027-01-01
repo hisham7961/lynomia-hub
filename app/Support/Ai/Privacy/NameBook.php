@@ -38,6 +38,7 @@ final class NameBook
         'assets' => ['vendor' => 'N'],
         'asset_maintenance' => ['vendor' => 'N'],
         'legal_cases' => ['opponent' => 'N'],
+        'adviser_engagements' => ['name' => 'U'],   // مستشارٌ من خارج المنشأة، باسمه
         'fabric_supplies' => ['supplier_name' => 'N'],   // كما كتبه نظامُ المشتريات
     ];
 
