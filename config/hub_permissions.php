@@ -30,7 +30,7 @@ return [
     'approve' => [
         'label'   => 'اعتماد الطلبات',
         'hint'    => 'حسمُ (اعتماد/رفض) طلباتِ هذا المجال — منفصلٌ عن رؤيتِه وتعديلِه، وأضيقُ من رايةِ الاعتماد الجامعة.',
-        'modules' => ['purchases', 'payroll', 'quotes', 'custody', 'budgets', 'acts'],
+        'modules' => ['purchases', 'payroll', 'quotes', 'custody', 'budgets', 'acts', 'compliance'],
         'group'   => 'الاعتماد والحسم',
         'risky'   => true,
         'implies' => ['v'],

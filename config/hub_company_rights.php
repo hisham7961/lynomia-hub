@@ -48,6 +48,9 @@ return [
         'mobile.ops.law.case' => ['cases', 'id'], 'mobile.ops.law.case.cost' => ['cases', 'id'], 'mobile.ops.law.letter' => ['letters', 'id'],
         'mobile.ops.law.minute' => ['acts', 'id'], 'mobile.ops.law.minute.act' => ['acts', 'id'],
 
+        // تقديماتُ سجلِّ الامتثال: تُسأل شركتُه هنا، وشركةُ التقديم في `FilingBook`
+        'compliance.filing' => ['compliance', 'id'],
+
         // الناس: `hr:e` في شركةٍ تحسم إجازاتِها وتراجع تقاريرَها
         'recruit.hire' => ['recruit', 'id'], 'leaves.decide' => ['leaves', 'id'], 'mobile.leaves.decide' => ['leaves', 'id'], 'mobile.leaves.decision' => ['leaves', 'id'],
         'reports.review.act' => ['updates', 'id'], 'mobile.reports.review' => ['updates', 'id'],

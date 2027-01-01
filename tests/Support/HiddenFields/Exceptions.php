@@ -48,7 +48,7 @@ final class Exceptions
             'mobile.comments.attachment', 'mobile.dm.attachment',
         ],
         'محادثاتُ الناس وراء تأكيد الهوية وسببٍ مكتوب، ولا حقولَ فيها' => ['oversight.index', 'oversight.show'],
-        'نماذجُ مزوّد ذكاءٍ ومحادثةٌ معه لصاحبها، ولا مزوّدَ في العالَم المزروع' => ['ai.models.index', 'ai.models.browse', 'ai.models.reconcile', 'mobile.ask.threads.show'],
+        'نماذجُ مزوّد ذكاءٍ ومحادثةٌ معه لصاحبها، ولا مزوّدَ في العالَم المزروع' => ['law.rules.drafting', 'ai.models.index', 'ai.models.browse', 'ai.models.reconcile', 'mobile.ask.threads.show'],
         'شهادةُ وثيقةٍ وُقِّعت، تُبنى من نصِّها المجمَّد' => ['esign.cert'],
         'رموزُ دخوله الاحتياطيّة، تُعرض مرّةً بعد توليدها' => ['profile.2fa.codes.show'],
         'ملفُّ تقريرٍ صدَّره صاحبُه من شاشته' => ['reportcenter.file'],
@@ -111,6 +111,7 @@ final class Exceptions
         ],
         'قواعدُ دولةٍ ومصادرُها والحكمُ بها، من جداول القواعد وملفِّ الكيان لا من حقول الوحدات. وحجبُ حقول الكيان عن الحكم في `RulesTest`' => [
             'law.rules.packs', 'law.rules.pack', 'law.rules.version', 'law.rules.edit', 'law.rules.people', 'law.rules.entity', 'mobile.ops.law.rules', 'mobile.ops.law.changes',
+            'law.rules.entering', 'law.rules.compare',
         ],
     ];
 

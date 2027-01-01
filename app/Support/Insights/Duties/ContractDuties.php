@@ -118,7 +118,7 @@ class ContractDuties implements ActionProposal
      *
      * @return array{0: ?string, 1: ?string} التاريخ، وما فيه من لَبس
      */
-    private static function written(mixed $due, string $quote): array
+    public static function written(mixed $due, string $quote): array
     {
         if (! is_string($due) || preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $due, $m) !== 1 || ! checkdate((int) $m[2], (int) $m[3], (int) $m[1])) return [null, null];
         $q = self::plainly($quote);

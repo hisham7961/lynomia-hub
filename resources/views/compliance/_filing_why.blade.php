@@ -1,0 +1,2 @@
+{{-- فعلٌ على تقديمٍ يُسأل عن سببه: $do، $say، $ask --}}
+<details class="wq-more" @if ($mine && $did === $do) open @endif><summary>{{ $say }}</summary><form method="POST" action="{{ $post }}" class="wq-invite">@csrf<input type="hidden" name="do" value="{{ $do }}"><input type="hidden" name="filing" value="{{ $f['id'] }}"><label class="wide">{{ $ask }}<input class="inp" name="why" maxlength="500" value="{{ $mine && $did === $do ? old('why') : '' }}" required></label><button class="btn">{{ $say }}</button></form></details>

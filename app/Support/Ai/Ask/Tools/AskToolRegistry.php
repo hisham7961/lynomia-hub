@@ -5,6 +5,11 @@ namespace App\Support\Ai\Ask\Tools;
 use App\Models\User;
 use App\Support\Ai\Ask\AskPolicy;
 use App\Support\Ai\Ask\AskTools;
+use App\Support\Ai\Ask\Tools\Legal\LawChangesTool;
+use App\Support\Ai\Ask\Tools\Legal\LawContractsTool;
+use App\Support\Ai\Ask\Tools\Legal\LawEntitiesTool;
+use App\Support\Ai\Ask\Tools\Legal\LawFilingsTool;
+use App\Support\Ai\Ask\Tools\Legal\LawVerdictsTool;
 use App\Support\Platform\Redactor;
 use App\Support\Sources\MirrorScope;
 
@@ -27,7 +32,8 @@ final class AskToolRegistry
         WaitingTool::class, ProposalsTool::class, CompetitorsTool::class, ImpactTool::class, DataQualityTool::class, ReadAttachment::class, SourcesHealthTool::class, StoresOrderedTool::class, SourceCasesTool::class,
         RivalsTool::class, WatchedPagesTool::class, MarketEntryTool::class, PresenceTool::class, ImprovementsTool::class, ProcessesTool::class,
         SourceCheckTool::class, BooksFindingsTool::class, CompanyChangesTool::class, ClosedPeriodsTool::class, ExchangeRateTool::class, OfficeKnowledgeTool::class, DecisionMatterTool::class, MeetingMatterTool::class,
-        OpportunitiesTool::class, PlanAnalysisTool::class, CompanyFactsTool::class, MetricGuideTool::class, ContractTermsTool::class];
+        OpportunitiesTool::class, PlanAnalysisTool::class, CompanyFactsTool::class, MetricGuideTool::class, ContractTermsTool::class,
+        LawEntitiesTool::class, LawVerdictsTool::class, LawFilingsTool::class, LawContractsTool::class, LawChangesTool::class];
 
     public const MAX_ARG_CHARS = 120;
 

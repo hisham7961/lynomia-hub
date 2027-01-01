@@ -95,6 +95,8 @@ class HubBackup extends Command
         'contract_terms', 'contract_invoices',
         // الحملاتُ وكلفتُها وروابطُها، والتجاربُ وما عُدّ فيها
         'marketing_campaigns', 'marketing_costs', 'marketing_links', 'marketing_experiments',
+        // ما قُدّم لكلِّ جهةٍ عن كلِّ فترة، ومن اعتمده وإيصالُه
+        'compliance_filings', 'compliance_filing_papers',
         'webauthn_credentials', 'sso_identities', 'user_devices', 'asset_custody', 'record_identifiers', 'identity_lookups',
         // (الطور F · WP-F.1) المحطاتُ وتاريخُ إسنادها — `stations` وحدةُ سجلٍّ فتُغطَّى
         // ضمناً، لكنها هنا صراحةً؛ و`station_assignments` سجلُّ حركاتٍ ليس وحدةً فيلزم

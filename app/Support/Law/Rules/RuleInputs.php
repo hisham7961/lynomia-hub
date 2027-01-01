@@ -60,13 +60,24 @@ final class RuleInputs
         return array_intersect_key(self::all($v->inputs), array_flip(RuleGrammar::reads($v->expression)));
     }
 
-    /** ما يعرفه الملفُّ في يومٍ عمّا يسأل، لهذا القارئ. يُقرأ مرّةً للقواعد كلِّها @return \Closure(LawRuleVersion, array<string, string>): array<string, Held> */
-    public static function reader(User $u, LegalEntity $e, string $day): \Closure
+    /** أتقوم على بيانٍ خاصّ؟ فحكمُها، ومنه أنّها «تنطبق»، يقول ذلك البيان */
+    public static function restsOnPrivate(LawRuleVersion $v): bool
     {
-        $then = EntityDesk::on($e, $day);
-        $private = EntityScope::seesPrivate($u, $e);
-        $facts = FactBook::on($e, $day, $private)->groupBy('fact_key');
-        $hidden = EntityScope::hidden($u);
+        return array_filter(self::of($v), fn (array $in) => $in['private'] ?? false) !== [];
+    }
+
+    /**
+     * ما يعرفه الملفُّ في يومٍ عمّا يسأل، لهذا القارئ. يُقرأ مرّةً للقواعد كلِّها
+     *
+     * @param  ?array{then: LegalEntity, private: bool, facts: Collection<int, LegalEntityFact>, hidden: list<string>}  $kept  ما قُرئ لكياناتٍ كثيرةٍ معاً (`Simulation`)
+     * @return \Closure(LawRuleVersion, array<string, string>): array<string, Held>
+     */
+    public static function reader(User $u, LegalEntity $e, string $day, ?array $kept = null): \Closure
+    {
+        $then = $kept['then'] ?? EntityDesk::on($e, $day);
+        $private = $kept['private'] ?? EntityScope::seesPrivate($u, $e);
+        $facts = ($kept['facts'] ?? FactBook::on($e, $day, $private))->groupBy('fact_key');
+        $hidden = $kept['hidden'] ?? EntityScope::hidden($u);
 
         return function (LawRuleVersion $v, array $asked) use ($then, $private, $facts, $hidden): array {
             $out = [];

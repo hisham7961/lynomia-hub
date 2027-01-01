@@ -116,6 +116,7 @@ use Illuminate\Support\Facades\Route;
 
     // الامتثالُ بدليله والاستمرارية: قراءةٌ وإسنادُ دليلٍ وسحبُه ونتيجةُ تمرين
     Route::get('ops/compliance', [Duties::class, 'compliance'])->name('mobile.ops.compliance');
+    Route::get('ops/compliance/filings', [Duties::class, 'filings'])->name('mobile.ops.compliance.filings');
     Route::get('ops/compliance/risks', [Duties::class, 'risks'])->name('mobile.ops.compliance.risks');
     Route::get('ops/compliance/{module}/{id}', [Duties::class, 'record'])->name('mobile.ops.compliance.record');
     Route::post('ops/compliance/{module}/{id}/evidence', [Duties::class, 'evidence'])->name('mobile.ops.compliance.evidence');

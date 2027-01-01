@@ -543,7 +543,7 @@ return [
                         'route_prefix' => 'intercompany', 'routes' => ['intercompany.index'],
                         'synonyms' => ['بين الشركات', 'اتفاق داخلي', 'تسعير المعاملات', 'أطراف ذات علاقة', 'intercompany', 'related party', 'transfer pricing']],
                     ['type' => 'center', 'center' => 'lawc', 'importance' => 'primary',
-                        'route_prefix' => 'law', 'routes' => ['law.index', 'law.create', 'law.entity', 'law.edit', 'law.company', 'law.fact', 'law.rules.packs', 'law.rules.pack', 'law.rules.version', 'law.rules.edit', 'law.rules.people', 'law.rules.entity'],
+                        'route_prefix' => 'law', 'routes' => ['law.index', 'law.create', 'law.entity', 'law.edit', 'law.company', 'law.fact', 'law.rules.packs', 'law.rules.pack', 'law.rules.version', 'law.rules.edit', 'law.rules.people', 'law.rules.entity', 'law.rules.drafting', 'law.rules.compare', 'law.rules.entering'],
                         'synonyms' => ['legal entity', 'كيان', 'كيان قانوني', 'ملاك', 'مساهمون', 'مدير', 'رأس المال', 'سجل تجاري', 'مستفيد نهائي', 'قواعد قانونية', 'قانون', 'legal rules']],
                 ]],
             ],

@@ -4,6 +4,7 @@ namespace App\Support\Documents;
 
 use App\Models\Attachment;
 use App\Models\User;
+use App\Support\Insights\Duties\Filings\FilingPapers;
 use App\Support\Platform\SchemaCache;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
@@ -74,6 +75,8 @@ class DocumentPolicy
      */
     public static function primeMemo(iterable $attachmentIds): void
     {
+        $attachmentIds = is_array($attachmentIds) ? $attachmentIds : iterator_to_array($attachmentIds, false);
+        FilingPapers::prime(array_values(array_unique(array_filter(array_map('strval', $attachmentIds)))));
         $ids = [];
         foreach ($attachmentIds as $id) {
             $id = (string) $id;
@@ -104,6 +107,7 @@ class DocumentPolicy
     /** يُبطِل المذكّرةَ لمرفقٍ (يُستدعى بعدَ إضافةِ/حذفِ قاعدة) */
     public static function forget(?string $attachmentId = null): void
     {
+        FilingPapers::forget($attachmentId);
         if ($attachmentId === null) { self::$memo = []; self::$secrecyMemo = []; self::$heldMemo = []; }
         else unset(self::$memo[$attachmentId], self::$heldMemo[$attachmentId]);
     }
@@ -119,7 +123,11 @@ class DocumentPolicy
     /** ما لهذا القارئ أن يعرف بوجوده من جدول `documents` أو `attachments` @param 'documents'|'attachments' $table */
     public static function known($q, ?User $user, string $table)
     {
-        return self::$counted || self::opensPrivileged($user) ? $q : self::outward($q, $table);
+        if (self::$counted) return $q;
+        if (! self::opensPrivileged($user)) $q = self::unprivileged($q, $table);
+
+        // وورقةُ التقديم لأهل شركته، والخاصُّ لمن يراه
+        return $table === 'attachments' ? FilingPapers::known($q, $user) : $q;
     }
 
     /**
@@ -149,6 +157,13 @@ class DocumentPolicy
     /** ما يجوز أن يخرج من النظام: لا يُستثنى منه أحد، ولا المالك @param 'documents'|'attachments' $table */
     public static function outward($q, string $table)
     {
+        $q = self::unprivileged($q, $table);
+
+        return $table === 'attachments' ? FilingPapers::outward($q) : $q;
+    }
+
+    private static function unprivileged($q, string $table)
+    {
         if (! SchemaCache::hasColumn($table, 'privileged_at')) return $q;
 
         return $table === 'documents' ? $q->whereNull('documents.privileged_at') : $q->whereNot(fn ($w) => self::held($w));
@@ -172,7 +187,7 @@ class DocumentPolicy
     /** أيجوز أن يخرج من النظام؟ */
     public static function mayLeave(Attachment $a): bool
     {
-        return ! self::privileged($a);
+        return ! self::privileged($a) && ! FilingPapers::stays((string) $a->getKey());
     }
 
     public static function privilegedDocument(string $id): bool
@@ -256,6 +271,7 @@ class DocumentPolicy
         if (! self::opensPrivileged($user) && self::privileged($a)) {
             return ['allowed' => false, 'state' => self::HELD, 'reason' => 'ورقةٌ سريةٌ مهنياً، ولا يحمل المستخدمُ إذنَها'];
         }
+        if (FilingPapers::held($user, (string) $a->getKey())) return ['allowed' => false, 'state' => self::HELD, 'reason' => 'ورقةُ تقديمٍ عن شركةٍ أخرى، أو فيها بيانٌ خاصٌّ لا يظهر له'];
         if (hub_is_owner($user)) {
             return ['allowed' => true, 'state' => 'OWNER', 'reason' => 'المالكُ يتجاوز قواعدَ الوثائق'];
         }
@@ -371,6 +387,7 @@ class DocumentPolicy
      */
     public static function authorize(?User $user, Attachment $a, string $action = 'download'): void
     {
+        FilingPapers::forget();   // بابُ ورقةٍ بعينها يسأل كما هو الآن
         $d = self::decide($user, $a, $action);
         if ($d['state'] === self::HELD) throw (new ModelNotFoundException)->setModel(Attachment::class, [(string) $a->getKey()]);
         abort_unless($d['allowed'], 403, 'وصولُ هذه الوثيقةِ مقيَّدٌ بقاعدةٍ صريحة');
