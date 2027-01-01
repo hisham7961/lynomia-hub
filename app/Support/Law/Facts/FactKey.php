@@ -12,12 +12,12 @@ namespace App\Support\Law\Facts;
  * وحداتها. الكيانُ يقرؤها ولا ينسخها.
  *
  * @phpstan-type Field array{0: string, 1: string, 2?: bool, 3?: array<string, string>}
- * @phpstan-type Kind array{of: string, label: string, many?: string, in: string, private?: bool, by: string, one?: list<string>, fields: array<string, Field>}
+ * @phpstan-type Kind array{of: string, label: string, many?: string, in: string, private?: bool, by: string, must?: bool, one?: list<string>, fields: array<string, Field>}
  */
 final class FactKey
 {
     public const SECTIONS = [
-        'ownership' => 'الملكية ورأس المال', 'people' => 'الأشخاص', 'presence' => 'المكان والموظفون', 'activity' => 'النشاط', 'money' => 'المال', 'absent' => 'ما ليس له',
+        'ownership' => 'الملكية ورأس المال', 'people' => 'الأشخاص', 'life' => 'دورة حياته', 'presence' => 'المكان والموظفون', 'activity' => 'النشاط', 'money' => 'المال', 'absent' => 'ما ليس له',
         'model' => 'كيف نربح', 'market' => 'أين ولمن نبيع', 'position' => 'ما يميّزنا', 'limits' => 'حدودُنا وما لا نعمله',
     ];
 
@@ -29,7 +29,7 @@ final class FactKey
     public const WORD = 'word';
 
     /**
-     * `of`: عن الكيان أو الشركة. `one`: حالٌ واحدةٌ في اليوم (الجديدةُ تُنهي ما قبلها)، والقائمةُ ما يميّز حالاً عن أختها.
+     * `of`: عن الكيان أو الشركة. `must`: لا تُحفظ بلا وثيقتها (`PAPERS`): قولٌ بلا ورقةٍ لا ينقل منصباً ولا يوقف كياناً. `one`: حالٌ واحدةٌ في اليوم (الجديدةُ تُنهي ما قبلها)، والقائمةُ ما يميّز حالاً عن أختها.
      *
      * @var array<string, Kind>
      */
@@ -50,6 +50,17 @@ final class FactKey
             'name' => ['text', 'الاسم', true], 'role' => ['text', 'الصفة'], 'appointed_on' => ['date', 'يوم التعيين'], 'term_ends_on' => ['date', 'نهاية الولاية'], 'nationality' => ['country', 'الجنسية'], 'identifier' => ['text', 'رقم الهوية']]],
         'adviser' => ['of' => 'entity', 'label' => 'مستشار', 'many' => 'المستشارون', 'in' => 'people', 'private' => true, 'by' => self::WORD, 'fields' => [
             'name' => ['text', 'الاسم', true], 'firm' => ['text', 'المكتب'], 'discipline' => ['text', 'التخصص'], 'email' => ['email', 'البريد'], 'engaged_on' => ['date', 'بداية العمل معه']]],
+        // مقعدٌ يشغله واحد: من جاء بعده أنهى ما قبله، فيُقرأ تعاقبُهم. ومن كان معه غيرُه في الصفة نفسِها سُمّي مقعدُه
+        'office' => ['of' => 'entity', 'label' => 'منصب', 'many' => 'المناصب', 'in' => 'people', 'private' => true, 'by' => self::PAPER, 'must' => true, 'one' => ['role', 'seat'], 'fields' => [
+            'role' => ['choice', 'المنصب', true, ['chair' => 'رئيس مجلس الإدارة', 'general_manager' => 'المدير العام', 'signatory' => 'المفوَّض بالتوقيع', 'secretary' => 'أمين السر', 'auditor' => 'مدقّق الحسابات', 'liquidator' => 'المصفّي']],
+            'name' => ['text', 'من يشغله', true], 'seat' => ['text', 'أيُّ مقعد، إن شغله أكثرُ من واحد'], 'ends_on' => ['date', 'نهاية ولايته كما في الوثيقة']]],
+        // الأصل: premier-dash bcbd06372 backend/app/Domain/Legal/Governance/{LifecycleCases,LifecyclePlan,Successions}.php
+        'life_stage' => ['of' => 'entity', 'label' => 'مرحلة في حياته', 'many' => 'دورة حياته', 'in' => 'life', 'by' => self::PAPER, 'must' => true, 'one' => [], 'fields' => [
+            'stage' => ['choice', 'ما الذي حدث', true, ['formed' => 'تأسَّس', 'suspended' => 'أُوقف', 'resumed' => 'عاد إلى العمل', 'liquidating' => 'دخل التصفية', 'dissolved' => 'انحلّ']],
+            'authority' => ['text', 'الجهة التي قيّدته'], 'number' => ['text', 'رقم القيد']]],
+        'successor' => ['of' => 'entity', 'label' => 'خلافةٌ بين كيانين', 'many' => 'من خلَفه ومن خلَف', 'in' => 'life', 'private' => true, 'by' => self::PAPER, 'must' => true, 'fields' => [
+            'side' => ['choice', 'الاتجاه', true, ['to' => 'انتقل عملُه إلى', 'from' => 'انتقل إليه عملُ']], 'name' => ['text', 'الكيان الآخر', true],
+            'how' => ['choice', 'كيف', true, ['merger' => 'اندماج', 'transfer' => 'نقل أعمال', 'division' => 'انقسام', 'conversion' => 'تغيير الشكل القانوني']]]],
         'registered_address' => ['of' => 'entity', 'label' => 'العنوان المسجَّل', 'in' => 'presence', 'by' => self::PAPER, 'one' => [], 'fields' => [
             'address' => ['text', 'العنوان', true], 'country' => ['country', 'الدولة']]],
         'branch' => ['of' => 'entity', 'label' => 'فرع', 'many' => 'الفروع', 'in' => 'presence', 'by' => self::PAPER, 'fields' => [
@@ -91,6 +102,12 @@ final class FactKey
         'exclusion' => ['of' => 'company', 'label' => 'ما لا نعمله', 'many' => 'ما لا نعمله', 'in' => 'limits', 'by' => self::WORD, 'fields' => [
             'kind' => ['choice', 'النوع', true, ['market' => 'سوق', 'party' => 'طرف', 'domain' => 'مجال', 'activity' => 'نشاط']], 'label' => ['text', 'ما هو', true], 'text' => ['text', 'لماذا']]],
     ];
+
+    /** المرحلةُ ⇒ حالُ الملفّ التي توافقها (`LegalEntity::STATUSES`) */
+    public const STAGES = ['formed' => ['active', 'dormant'], 'resumed' => ['active', 'dormant'], 'suspended' => ['suspended'], 'liquidating' => ['liquidating'], 'dissolved' => ['dissolved']];
+
+    /** ما يُقرأ تعاقباً لا حالاً واحدة */
+    public const COURSE = ['life_stage', 'office', 'successor'];
 
     /** ما يقول شخصٌ إنه ليس له، بيومٍ. وما كان عن خاصٍّ فهو خاصّ */
     public const NONE = ['has_none', 'has_none_private'];

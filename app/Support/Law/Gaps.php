@@ -7,6 +7,7 @@ use App\Models\LegalEntityFact;
 use App\Models\User;
 use App\Support\Insights\Duties\DutyJudge;
 use App\Support\Law\Facts\FactKey;
+use App\Support\Law\Facts\FactShape;
 use App\Support\Law\Facts\FactSource;
 use App\Support\Law\Facts\Ownership;
 use Illuminate\Support\Collection;
@@ -46,10 +47,13 @@ final class Gaps
         $none = $facts->whereIn('fact_key', FactKey::NONE)->filter(fn (LegalEntityFact $f) => ! isset($f->said()['where']))->keyBy(fn (LegalEntityFact $f) => $f->said()['what'] ?? '');
         $kept = $facts->reject(fn (LegalEntityFact $f) => in_array($f->fact_key, FactKey::NONE, true))->groupBy('fact_key');
         $asked = array_keys($planned ? array_filter(self::ASKED) : self::ASKED);
+        // من لم يعد قائماً يُسأل عن الورقة التي قالت ذلك
+        if (in_array($then->status, ['suspended', 'liquidating', 'dissolved'], true)) $asked[] = 'life_stage';
         foreach (array_unique([...$asked, ...$kept->keys()->all()]) as $key) {
             if (FactKey::isPrivate($key) && ! $private) continue;
             $rows = $kept->get($key) ?? collect();
             [$state, $why] = match (true) {
+                $key === 'life_stage' && ($off = self::offStage($then, $rows)) !== null => ['short', $off],
                 $rows->isNotEmpty() => self::recorded($key, $rows, $facts),
                 $none->has($key) => ['ok', 'ليس له، كُتب بيوم ' . $none[$key]->from() . '.'],
                 $proposed->contains('fact_key', $key) => ['unknown', 'اقترحه الذكاءُ من وثيقة، ولم يكتبه أحدٌ بعد.'],
@@ -96,6 +100,16 @@ final class Gaps
         if ($by !== FactKey::WORD && ($n = $rows->reject(fn (LegalEntityFact $f) => $f->provenance === 'verified')->count())) $check[] = $some($n) . 'لم يتحقّق منه شخصٌ ثانٍ';
 
         return [$short !== [] ? 'short' : ($check !== [] ? 'check' : 'ok'), ($said = [...$short, ...$check]) === [] ? '' : implode('، و', $said) . '.'];
+    }
+
+    /** حالُ الملفّ وآخرُ مرحلةٍ بوثيقتها لا يتّفقان. يُقال ولا يُغيَّر واحدٌ منهما بالآخر @param Collection<int, LegalEntityFact> $rows */
+    private static function offStage(LegalEntity $then, Collection $rows): ?string
+    {
+        $v = $rows->last()?->said() ?? [];
+        $fits = FactKey::STAGES[$v['stage'] ?? ''] ?? null;
+
+        return $fits === null || $then->kind === 'planned' || in_array($then->status, $fits, true) ? null
+            : 'حالُه في الملفّ «' . (LegalEntity::STATUSES[$then->status] ?? $then->status) . '»، وآخرُ ما تقوله وثائقُه «' . FactShape::say('life_stage', 'stage', $v) . '».';
     }
 
     /** «واحدٌ منها»، و«كلُّها»، ولا شيءَ حيث البندُ سطرٌ واحد */

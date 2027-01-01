@@ -137,6 +137,9 @@ final class FactShape
             'fiscal_year' => 'تبدأ ' . $say('day') . ' ' . $say('month'),
             'bank_account' => $join($say('bank'), $say('label')),
             'has_none', 'has_none_private' => 'ليس له ' . $say('what') . ($say('where') === '' ? '' : ' في ' . $say('where')),
+            'office' => $say('role') . ($say('seat') === '' ? '' : ' (' . $say('seat') . ')') . ': ' . $say('name'),
+            'life_stage' => $say('stage'),
+            'successor' => $join($say('side') . ' ' . $say('name'), $say('how')),
             'business_model', 'channel' => $say('kind') . ($say('text') . $say('label') === '' ? '' : ': ' . $say('text') . $say('label')),
             'positioning' => $say('text'),
             'limit' => $say('kind') . ': ' . $say('text'),
@@ -149,7 +152,7 @@ final class FactShape
     public static function details(string $key, array $v): array
     {
         $said = ['share_capital' => ['amount', 'share_class', 'currency'], 'registered_address' => ['address', 'country'], 'branch' => ['label', 'country'], 'market' => ['country'], 'employee_count' => ['count'], 'fiscal_year' => ['month', 'day'],
-            'bank_account' => ['bank', 'label'], 'has_none' => ['what', 'where'], 'has_none_private' => ['what', 'where'], 'business_model' => ['kind', 'text'], 'channel' => ['kind', 'label'], 'positioning' => ['text'], 'limit' => ['kind', 'text', 'currency'], 'exclusion' => ['kind', 'label']][$key] ?? ['name', 'label'];
+            'bank_account' => ['bank', 'label'], 'has_none' => ['what', 'where'], 'has_none_private' => ['what', 'where'], 'business_model' => ['kind', 'text'], 'channel' => ['kind', 'label'], 'office' => ['role', 'seat', 'name'], 'life_stage' => ['stage'], 'successor' => ['side', 'name', 'how'], 'positioning' => ['text'], 'limit' => ['kind', 'text', 'currency'], 'exclusion' => ['kind', 'label']][$key] ?? ['name', 'label'];
         $out = [];
         foreach (FactKey::KEYS[$key]['fields'] ?? [] as $f => $spec) {
             if (isset($v[$f]) && ! in_array($f, $said, true) && $spec[0] !== 'entity') $out[$spec[1]] = self::say($key, $f, $v);

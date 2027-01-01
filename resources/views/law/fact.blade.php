@@ -31,7 +31,7 @@
         @if ($sources)<label>المصدر في النظام<select class="inp" name="source" id="f-source"><option value="">بلا سجلّ</option>@foreach ($sources as $g => $rows)<optgroup label="{{ $g }}">@foreach ($rows as $k => $o)<option value="{{ $k }}" @selected(old('source', $ref) === $k)>{{ $o }}</option>@endforeach</optgroup>@endforeach</select></label>@endif
         <label class="wide">من أين عُرفت؟<input class="inp" name="note" id="f-note" maxlength="500" value="{{ old('note', $note) }}" placeholder="مثل: قالها فلان في اجتماع يوم كذا، أو البند 4 من العقد"></label>
         @if ($do === 'correct')<label class="wide">ما الخطأ الذي تصحّحه؟<input class="inp" name="reason" id="f-reason" maxlength="500" value="{{ old('reason') }}" required></label>@endif
-        @if (($kind['by'] ?? '') === FactKey::PAPER)<p class="wq-nil wide">ما كُتب بلا وثيقةٍ يبقى في «ما لا نعرفه» حتى تُربط وثيقتُه.</p>@endif
+        @if ($kind['must'] ?? false)<p class="wq-nil wide">لا تُحفظ بلا وثيقتها. ارفعها في الملفات أولاً ثم اخترها هنا.</p>@elseif (($kind['by'] ?? '') === FactKey::PAPER)<p class="wq-nil wide">ما كُتب بلا وثيقةٍ يبقى في «ما لا نعرفه» حتى تُربط وثيقتُه.</p>@endif
 @elseif ($do === 'end')
         <label>آخرُ يومٍ لها<input class="inp mono" type="date" name="last_day" id="f-last_day" min="{{ $row->from() }}" value="{{ old('last_day') }}" required></label>
         <label class="wide">لماذا انتهت؟<input class="inp" name="note" maxlength="500" value="{{ old('note') }}"></label>

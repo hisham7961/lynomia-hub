@@ -42,6 +42,7 @@ final class FactBook
         self::refuse($to !== null && (! FactShape::isDay($to) || $to < $from), 'to', 'النهايةُ قبل البداية.');
         self::refuse($correction && blank($reason), 'reason', 'اكتب ما الخطأ الذي تصحّحه.');
         $source = FactSource::read($by, $of, $said['source'] ?? null) + ['source_note' => hub_fit(trim((string) ($said['note'] ?? '')) ?: null, 500)];
+        self::refuse((FactKey::KEYS[$key]['must'] ?? false) && ! in_array($source['source_module'], FactSource::PAPERS, true), 'source', 'لا تُحفظ بلا وثيقتها. اخترها من القائمة.');
         self::references($by, $of, $value, $follows);
 
         return self::alone($of, function () use ($by, $of, $key, $value, $from, $to, $source, $follows, $correction, $reason) {
@@ -55,6 +56,7 @@ final class FactBook
             $until = $next !== null ? self::before($next->from()) : ($correction && $earlier?->superseded_by_id !== null ? $earlier->to() : null);
             self::refuse($until !== null && $to !== null && $to > $until, 'to', 'بعدها حالٌ مسجَّلة. اكتب نهايةً لا تتجاوز ' . $until . '، أو اتركها فارغة.');
             $to ??= $until;
+            if ($key === 'life_stage') self::first($stated, $value, $from, $correction ? $earlier : null);
             if ($key === 'shareholder') self::whole($stated, $value, $from, $to, $earlier, $correction);
             $denied = self::saidNone($of, $key, $value, $from, $to, $correction ? $earlier?->id : null);
 
@@ -161,6 +163,12 @@ final class FactBook
     public static function after(LegalEntity|Company $of, string $day, bool $private): Collection
     {
         return self::sorted(self::readable(self::about($of), $private)->stated()->whereDate('effective_from', '>', $day)->get());
+    }
+
+    /** ما تعاقب حتى ذلك اليوم، ما انتهى منه وما بقي، بترتيب المفاتيح ثم الأقدم @return Collection<int, LegalEntityFact> */
+    public static function course(LegalEntity $of, string $day, bool $private): Collection
+    {
+        return self::sorted(self::readable(self::about($of), $private)->stated()->whereIn('fact_key', FactKey::COURSE)->whereDate('effective_from', '<=', $day)->get());
     }
 
     /** @return Collection<int, LegalEntityFact> */
@@ -296,6 +304,15 @@ final class FactBook
         return self::about($of)->stated()->where('superseded_by_id', $id)->orderBy('effective_from')->orderBy('id')->get()->toBase();
     }
 
+    /** التأسيسُ أوّلُ المراحل: لا شيءَ قبله، ولا يقع بعد غيره @param Collection<int, LegalEntityFact> $stated @param array<string, string> $value */
+    private static function first(Collection $stated, array $value, string $from, ?LegalEntityFact $corrected): void
+    {
+        foreach ($stated as $f) {
+            if ($f->id === $corrected?->id) continue;
+            self::refuse($value['stage'] === 'formed' && $f->from() < $from, 'value.stage', 'قبل هذا اليوم مرحلةٌ مسجَّلة (' . $f->from() . ')، والتأسيسُ أوّلُها.');
+            self::refuse(($f->said()['stage'] ?? '') === 'formed' && $from <= $f->from(), 'value.stage', 'تأسَّس في ' . $f->from() . '، فلا مرحلةَ قبله.');
+        }
+    }
     /** لا يتجاوز مجموعُ فئةٍ المئةَ في يوم @param Collection<int, LegalEntityFact> $stated @param array<string, string> $value */
     private static function whole(Collection $stated, array $value, string $from, ?string $to, ?LegalEntityFact $earlier, bool $correction): void
     {

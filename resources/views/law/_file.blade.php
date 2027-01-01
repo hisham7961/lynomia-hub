@@ -101,6 +101,11 @@
         <a class="sub" href="{{ route('m.index', 'compliance') }}">{{ count($kept) > 6 ? 'وبقيتُها في سجل الامتثال (' . (count($kept) - 6) . ')' : 'من سجل الامتثال' }}</a></dd></div>@endif</dl></section>
 @endif
 
+@if ($course)
+<section class="sl-src" aria-labelledby="lw-course"><h3 id="lw-course">ما تعاقب عليه</h3>
+    <dl class="lw-d">@foreach ($course as $c)<div><dt>{{ $c['title'] }}</dt><dd><ol class="lw-l">@foreach ($c['steps'] as $s)<li class="lw-f"><div><b><bdi>{{ $s['text'] }}</bdi></b></div><small>من <bdi>{{ $s['from'] }}</bdi>@if ($s['to']) إلى <bdi>{{ $s['to'] }}</bdi>@endif، {{ $s['grade'] }}</small></li>@endforeach</ol></dd></div>@endforeach</dl></section>
+@endif
+
 @if ($after->isNotEmpty())<section class="sl-src"><h3>يبدأ لاحقاً</h3><ul class="lw-l">@foreach ($after as $f)@include('law._fact', ['f' => $f, 'src' => ['label' => null, 'url' => null, 'note' => FactKey::label($f->fact_key), 'hidden' => false], 'to' => $to($f)])@endforeach</ul></section>@endif
 
 <form method="GET" action="{{ route('law.entity', $e->id) }}" class="sl-ask" aria-label="الملفُّ في يومٍ مضى"><label>كيف كان في يومٍ مضى؟<input class="inp mono" type="date" name="on" max="{{ today()->subDay()->toDateString() }}" value="{{ $isPast ? $day : '' }}" required></label><button class="btn">اعرضه</button></form>

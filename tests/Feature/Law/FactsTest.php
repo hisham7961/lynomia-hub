@@ -240,12 +240,13 @@ class FactsTest extends TestCase
     public function test_every_form_opens_and_writes(): void
     {
         $value = ['shareholder' => ['name' => 'أ', 'percentage' => '1'], 'share_capital' => ['amount' => '5', 'currency' => 'KWD'], 'beneficial_owner' => ['name' => 'أ', 'control' => 'voting'], 'related_party' => ['name' => 'أ'], 'director' => ['name' => 'أ', 'term_ends_on' => '2030-01-01'],
-            'adviser' => ['name' => 'أ', 'email' => 'a@b.co'], 'registered_address' => ['address' => 'أ', 'country' => 'KW'], 'branch' => ['label' => 'أ', 'country' => 'KW'], 'employee_count' => ['count' => '0012'], 'licensed_activity' => ['label' => 'أ', 'code' => '1'], 'actual_activity' => ['label' => 'أ'],
+            'adviser' => ['name' => 'أ', 'email' => 'a@b.co'], 'office' => ['role' => 'chair', 'name' => 'أ'], 'life_stage' => ['stage' => 'formed', 'number' => '9'], 'successor' => ['side' => 'to', 'how' => 'merger', 'name' => 'أ'], 'registered_address' => ['address' => 'أ', 'country' => 'KW'], 'branch' => ['label' => 'أ', 'country' => 'KW'], 'employee_count' => ['count' => '0012'], 'licensed_activity' => ['label' => 'أ', 'code' => '1'], 'actual_activity' => ['label' => 'أ'],
             'bank_account' => ['bank' => 'أ', 'currency' => 'USD', 'last_four' => '0012', 'state' => 'active'], 'fiscal_year' => ['month' => '4', 'day' => '1'], 'has_none' => ['what' => 'licence'], 'has_none_private' => ['what' => 'related_party', 'where' => 'قطر']];
         $this->assertSame(\App\Support\Law\Facts\FactKey::of('entity'), array_keys($value));
+        $doc = 'files:' . \App\Models\Document::create(['name' => 'وثيقة', 'company_id' => $this->co->id])->id;
         foreach ($value as $k => $v) {
             $this->actingAs($this->u)->get(route('law.fact', ['of' => 'entity', 'id' => $this->e->id, 'key' => $k]))->assertOk();
-            $this->actingAs($this->u)->post(route('law.fact.save', ['of' => 'entity', 'id' => $this->e->id]), ['do' => 'new', 'key' => $k, 'value' => $v, 'from' => '2026-01-01', 'note' => 'من السجل'])->assertSessionHasNoErrors()->assertRedirect();
+            $this->actingAs($this->u)->post(route('law.fact.save', ['of' => 'entity', 'id' => $this->e->id]), ['do' => 'new', 'key' => $k, 'value' => $v, 'from' => '2026-01-01', 'note' => 'من السجل', 'source' => \App\Support\Law\Facts\FactKey::KEYS[$k]['must'] ?? false ? $doc : ''])->assertSessionHasNoErrors()->assertRedirect();
             $f = $this->e->facts()->where('fact_key', $k)->sole();
             foreach (['change', 'correct', 'end', 'withdraw', 'verify'] as $do) $this->actingAs($this->u)->get(route('law.fact', ['of' => 'entity', 'id' => $this->e->id, 'fact' => $f->id, 'do' => $do]))->assertOk();
         }

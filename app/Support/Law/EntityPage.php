@@ -53,6 +53,7 @@ final class EntityPage
             'differences' => $day === $today ? array_filter($companies['rows']->mapWithKeys(fn (Company $c) => [(string) $c->id => EntityDesk::differences($u, $e, $c)])->all()) : [],
             'kept' => $kept, 'cases' => $cases, 'letters' => $letters, 'acts' => $day === $today ? ActPage::ofCompanies($u, $companies['rows']) : null,
             'near' => $day === $today ? LawDates::near($e, $private, $kept, [...$cases['dates'] ?? [], ...$letters['dates'] ?? []]) : [], 'ownership' => $private ? Ownership::of($facts->where('fact_key', 'shareholder')) : null, 'holders' => self::holders($u, $facts),
+            'course' => self::course($e, $day, $private),
             'gaps' => Gaps::of($u, $then, $facts, $proposed, $private, $licences)];
     }
 
@@ -60,6 +61,26 @@ final class EntityPage
     private static function rows(Collection $facts): array
     {
         return array_filter(array_merge(array_fill_keys([...FactKey::of('entity'), 'licence'], null), $facts->groupBy(fn (LegalEntityFact $f) => $f->subject())->all()));
+    }
+
+    /**
+     * ما تعاقب عليه حتى ذلك اليوم: المناصبُ ومن شغلها، ومراحلُ حياته. وما لم يسبقه شيءٌ يُقرأ في بنده.
+     *
+     * @return list<array{key: string, title: string, steps: list<array{text: string, from: string, to: ?string, grade: string}>}>
+     */
+    private static function course(LegalEntity $e, string $day, bool $private): array
+    {
+        $by = [];
+        foreach (FactBook::course($e, $day, $private) as $f) {
+            $v = $f->said();
+            $office = $f->fact_key === 'office';
+            $title = $office ? rtrim(FactShape::headline('office', array_diff_key($v, ['name' => 1])), ': ') : FactKey::many($f->fact_key);
+            $by[$f->fact_key . '|' . $title][] = ['text' => $office ? $v['name'] ?? '•••' : (FactShape::headline($f->fact_key, $v) ?: '•••'), 'from' => $f->from(), 'to' => $f->to(), 'grade' => LegalEntityFact::GRADES[$f->provenance]];
+        }
+        $out = [];
+        foreach ($by as $k => $steps) if (count($steps) > 1) $out[] = ['key' => explode('|', $k)[0], 'title' => explode('|', $k, 2)[1], 'steps' => $steps];
+
+        return $out;
     }
 
     /** الاقتراحاتُ التي تنتظر من يتحقّق، بما يُقابَل فيها @return list<array<string, mixed>> */
