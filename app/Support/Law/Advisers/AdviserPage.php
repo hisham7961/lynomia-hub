@@ -85,13 +85,12 @@ final class AdviserPage
         $paper = fn (AdviserShare $s): array => ['id' => (string) $s->id, 'label' => $s->label, 'file' => ($a = $files[$s->attachment_id] ?? null) === null ? null : ['name' => AdviserDesk::name($a), 'url' => DocumentPolicy::allows($u, $a) ? route('att.dl', $a->id) : null],
             'state' => $s->state, 'state_label' => AdviserShare::STATES[$s->state], 'may_download' => $s->may_download, 'is_privileged' => $s->is_privileged, 'reason' => $s->reason, 'by' => $who($s->shared_by), 'decided_by' => $who($s->decided_by),
             'ended_by' => $who($s->ended_by), 'ended_reason' => $s->ended_reason];
-        $mail = $e->user_id === null ? null : User::find($e->user_id);
         $sees = DocumentPolicy::opensPrivileged($u);
         $written = ! $sees ? [] : DocumentPolicy::known(Attachment::whereIn('id', $questions->pluck('attachment_id')->filter()->all()), $u, 'attachments')->orderBy('id')->get()->keyBy('id');
 
         return ['e' => self::brief($e) + ['email' => $e->email, 'purpose' => $e->purpose, 'asked_by' => $who($e->asked_by), 'decided_by' => $who($e->decided_by), 'ended_by' => $who($e->ended_by), 'ended_reason' => $e->ended_reason],
             'subject' => $subject, 'shares' => array_map($paper, $shares->values()->all()), 'waits' => $waits, 'seal' => $waits ? AdviserDesk::seal($e, $asked) : null, 'why' => $waits ? AdviserDesk::whyNot($u, $e, $asked) : null,
-            'over' => $e->isOver(), 'standing' => $e->state === 'standing' && ! $e->isOver(), 'open' => AdviserRoom::isOpen($e), 'mail' => $mail !== null && ! AdviserAccount::isIn($mail) && AdviserDesk::mayEnter($e),
+            'over' => $e->isOver(), 'standing' => $e->state === 'standing' && ! $e->isOver(), 'open' => AdviserRoom::isOpen($e), 'mail' => $e->user_id !== null && $opened->isEmpty() && AdviserDesk::mayEnter($e),
             'questions' => array_map(fn (AdviserQuestion $q): array => ['id' => (string) $q->id, 'body' => $q->body, 'by' => $who($q->asked_by), 'answer' => $q->answer, 'at' => $q->answered_at?->format('Y-m-d H:i')], $questions->where('kind', 'question')->whereNull('withdrawn_at')->values()->all()),
             'opinions' => $sees ? array_map(fn (AdviserQuestion $q): array => ['note' => $q->body, 'at' => $q->created_at?->format('Y-m-d H:i'), 'gone' => ($a = $written[$q->attachment_id] ?? null) === null, 'url' => $a !== null && DocumentPolicy::allows($u, $a) ? route('att.dl', $a->id) : null], $questions->where('kind', 'opinion')->values()->all()) : [],
             'opened' => array_map(fn (AdviserOpening $o): array => ['label' => (string) $label[$o->share_id], 'how' => $o->how === 'read' ? 'قرأها' : 'نزّلها', 'at' => $o->created_at->format('Y-m-d H:i'), 'ip' => $o->ip], $opened->values()->all()),

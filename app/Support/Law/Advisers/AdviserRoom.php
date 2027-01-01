@@ -71,7 +71,7 @@ final class AdviserRoom
         foreach ($shares as $s) {
             $a = $files[$s->attachment_id] ?? null;
             if ($a === null || ! self::covers($e, $s, $a)) continue;
-            $out[] = ['id' => (string) $s->id, 'label' => $s->label, 'may_read' => in_array($a->mime, AttachmentService::INLINE_MIMES, true), 'may_download' => $s->may_download];
+            $out[] = ['id' => (string) $s->id, 'label' => $s->label, 'may_read' => $s->may_read, 'may_download' => $s->may_download];
         }
 
         return $out;
@@ -193,12 +193,12 @@ final class AdviserRoom
         $sum = hash_file('sha256', $file->getRealPath());
         OneWrite::run(function () use ($u, $engagementId, $file, $note, $sum) {
             $e = self::engagement($u, $engagementId, true);
-            // رأيُه سريٌّ، والسريةُ تتبع المحتوى: ورقةٌ سُلّمت إليه ثم رفعها رأياً تُغلق عنه وعن غيره
-            if (AdviserShare::where('checksum', $sum)->whereIn('engagement_id', AdviserEngagement::where('user_id', $u->id)->select('id'))->exists()) throw ValidationException::withMessages(['file' => 'هذا الملفُّ من الأوراق التي سُلّمت إليك. ارفع رأيَك في ملفٍّ آخر.']);
+            // السريةُ تتبع المحتوى، لكن إلى الأمام: رأيٌ محتواه ورقةٌ كانت هنا لا يُغلقها عن أحد
+            $repeats = Attachment::withTrashed()->where('checksum', $sum)->exists();
             [$module, $record] = AdviserScope::folder($e);
             [$a] = AttachmentService::attach($module, $record, [$file], ['note' => 'رأيُ ' . $e->name]);
             Privilege::born($a, $u, self::WHY_PRIVILEGED . ': ' . $e->name, $module === 'cases' ? $record : null);
-            AdviserQuestion::create(['engagement_id' => $e->id, 'kind' => 'opinion', 'body' => hub_fit(trim($note), 4000), 'attachment_id' => $a->id, 'answered_at' => now()]);
+            AdviserQuestion::create(['engagement_id' => $e->id, 'kind' => 'opinion', 'body' => hub_fit(trim($note), 4000), 'attachment_id' => $a->id, 'repeats' => $repeats, 'answered_at' => now()]);
             // ولا قيدَ باسمه: وسمُ السرية قيدُه، وهو بلا اسمٍ عمداً. من يقرأ السجلَّ بلا إذنِها لا يعرف أنّ له رأياً
             $to = $e->asked_by === null ? null : User::with('role')->find($e->asked_by);
             if (DocumentPolicy::opensPrivileged($to)) AdviserPost::told($e, $e->asked_by, 'رفع رأيَه');

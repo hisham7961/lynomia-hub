@@ -268,6 +268,12 @@ class User extends Authenticatable
         return hub_has_col('users', 'account_type') ? $q->where(fn ($w) => $w->whereNull('users.account_type')->orWhere('users.account_type', '!=', self::ADVISER)) : $q;
     }
 
+    /** معرّفاتُ المستشارين، لـ`whereIn` */
+    public static function advisers(): \Illuminate\Contracts\Database\Query\Builder
+    {
+        return \Illuminate\Support\Facades\DB::table('users')->where('account_type', self::ADVISER)->select('id');
+    }
+
     public function scopeNotAdvisers($q)
     {
         return self::notAdviser($q);

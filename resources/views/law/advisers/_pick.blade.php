@@ -6,3 +6,4 @@
         @if ($p['is_privileged'])<label>لماذا تُسلَّم إليه؟<input class="inp" name="papers[{{ $id }}][reason]" maxlength="300" value="{{ hub_str($o['reason'] ?? null) }}"></label>@endif
         <label class="chk"><input type="checkbox" name="papers[{{ $id }}][download]" value="1" @checked(! empty($o['download']))> يُنزّلها أيضاً</label>@if ($p['needs_download'])<small>لا تُعرض في الصفحة، فلا تُسلَّم إلا بالتنزيل.</small>@endif</div></div>
 @empty<p class="wq-nil">لا ورقةَ على هذا الموضوع تملك تسليمَها. أرفِق الورقةَ عليه أولاً.</p>@endforelse
+@if ($papers)<p class="wq-nil">لا تظهر هنا ورقةٌ لا يسلّمها حسابُك.</p>@endif

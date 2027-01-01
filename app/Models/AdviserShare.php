@@ -14,7 +14,7 @@ class AdviserShare extends Model
 
     protected $guarded = ['id'];
 
-    protected $casts = ['may_download' => 'boolean', 'is_privileged' => 'boolean', 'decided_at' => 'datetime', 'ended_at' => 'datetime'];
+    protected $casts = ['may_download' => 'boolean', 'may_read' => 'boolean', 'is_privileged' => 'boolean', 'decided_at' => 'datetime', 'ended_at' => 'datetime'];
 
     protected static function booted(): void
     {

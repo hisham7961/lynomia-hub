@@ -2,6 +2,7 @@
 
 namespace App\Support\Documents;
 
+use App\Models\AdviserQuestion;
 use App\Models\Attachment;
 use App\Models\Document;
 use App\Models\LegalCase;
@@ -13,6 +14,7 @@ use App\Support\Ai\Brain\BrainFiles;
 use App\Support\Ai\Brain\PhpVectorStore;
 use App\Support\Documents\Sealing\KeptFile;
 use App\Support\Insights\DataQuality;
+use App\Support\Law\Advisers\AdviserDesk;
 use App\Support\Law\EntityScope;
 use App\Support\Law\LawDates;
 use App\Support\Platform\CompanyFeatures;
@@ -241,7 +243,7 @@ final class Privilege
 
         return array_fill_keys([
             ...(clone $papers)->whereIn('privileged_sum', $sums)->pluck('privileged_sum')->all(),
-            ...DB::table('attachments')->whereIn('checksum', $sums)->where(fn ($w) => $w->whereNotNull('privileged_at')
+            ...DB::table('attachments')->whereIn('checksum', $sums)->whereNotIn('id', AdviserQuestion::repeated())->where(fn ($w) => $w->whereNotNull('privileged_at')
                 ->orWhere(fn ($x) => $x->where('module', Document::MODULE)->whereIn('record_id', $papers->select('id'))))->pluck('checksum')->all(),
         ], true);
     }
@@ -272,7 +274,10 @@ final class Privilege
     {
         if (DocumentPolicy::opensPrivileged($u) || ! SchemaCache::hasColumn('attachments', 'privileged_at')) return $q;
 
-        return $q->whereNotExists(fn ($d) => $d->selectRaw('1')->from('documents as held_doc')->whereColumn('held_doc.id', 'audits.record_id')
+        // والمستشارُ لا يُكتب له هذان الفعلان إلا على ورقةٍ سريةٍ سُلّمت إليه أو رأيٍ رفعه، واسمُه على القيد يقول أيَّهما
+        return $q->where('audits.action', '!=', AdviserDesk::HELD)
+            ->whereNot(fn ($w) => $w->whereIn('audits.action', [self::OPENED, self::MARKED])->whereIn('audits.user_id', User::advisers()))
+            ->whereNotExists(fn ($d) => $d->selectRaw('1')->from('documents as held_doc')->whereColumn('held_doc.id', 'audits.record_id')
             ->where('audits.module', Document::MODULE)->whereNotNull('held_doc.privileged_at'))
             ->whereNotExists(fn ($a) => $a->selectRaw('1')->from('attachments as held_att')->whereColumn('held_att.record_id', 'audits.record_id')
                 ->whereColumn('held_att.module', 'audits.module')->whereNotNull('held_att.privileged_at')

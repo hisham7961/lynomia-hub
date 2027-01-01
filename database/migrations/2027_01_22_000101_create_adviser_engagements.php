@@ -42,6 +42,7 @@ return new class extends Migration
             $t->string('label', 200);                             // ما يراه هو اسماً للورقة
             $t->string('checksum', 64)->nullable();               // ما سُلِّم بعينه
             $t->boolean('may_download')->default(false);
+            $t->boolean('may_read')->default(true);               // تُطبع عليها العلامةُ فتُعرض في الصفحة
             $t->boolean('is_privileged')->default(false);         // سُلِّمت وهي سريةٌ مهنياً، بسببها
             $t->string('reason', 300)->nullable();
             $t->string('state', 12);
@@ -65,6 +66,7 @@ return new class extends Migration
             $t->text('answer')->nullable();
             $t->timestamp('answered_at')->nullable();
             $t->uuid('attachment_id')->nullable();                // ملفُّ الرأي
+            $t->boolean('repeats')->default(false);               // محتواه كان في النظام قبله: سريٌّ هو، ولا تنتقل السريةُ إلى ما قبله
             $t->timestamp('withdrawn_at')->nullable();
             $t->timestamps();
             $t->index(['engagement_id', 'kind'], 'adviser_questions_eng_idx');

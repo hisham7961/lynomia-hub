@@ -90,7 +90,7 @@ abstract class AdviserCase extends TestCase
 
     protected function approve(AdviserEngagement $e, ?User $by = null): TestResponse
     {
-        return $this->act($e, 'approve', ['seal' => \App\Support\Law\Advisers\AdviserDesk::seal($e->fresh())], $by ?? $this->second);
+        return $this->act($e, 'approve', ['seal' => \App\Support\Law\Advisers\AdviserDesk::seal($e->fresh(), \App\Support\Law\Advisers\AdviserDesk::waiting($e->fresh(), $by ?? $this->second))], $by ?? $this->second);
     }
 
     /** دُعي واعتُمد ودخل بخطوتيه @param array<string, mixed> $in @return array{0: AdviserEngagement, 1: User} */

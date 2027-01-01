@@ -8,7 +8,7 @@
     <div><dt>العنوانُ الذي يراه</dt><dd>{{ $e['title'] }}</dd></div><div><dt>الغرض</dt><dd>{{ $e['purpose'] }}</dd></div><div><dt>البريد</dt><dd><bdi dir="ltr">{{ $e['email'] }}</bdi></dd></div>
     <div><dt>المدّة</dt><dd>من <bdi>{{ $e['from'] }}</bdi> إلى <bdi>{{ $e['until'] }}</bdi></dd></div><div><dt>طلبه</dt><dd>{{ $e['asked_by'] ?? 'غيرُ معروف' }}</dd></div>@if ($e['decided_by'])<div><dt>اعتمده</dt><dd>{{ $e['decided_by'] }}</dd></div>@endif
     @if ($e['ended_reason'])<div><dt>أنهاه</dt><dd>{{ $e['ended_by'] ?? 'غيرُ معروف' }}: {{ $e['ended_reason'] }}</dd></div>@endif</dl>
-    @if ($mail)<form method="POST" action="{{ $post }}" class="wq-do">@csrf<span class="sub">لم يدخل حسابَه بعد.</span><button class="btn" name="do" value="resend">أرسل الرابطَ ثانيةً</button></form>@endif</section>
+    @if ($mail)<form method="POST" action="{{ $post }}" class="wq-do">@csrf<span class="sub">لم يفتح شيئاً بعد.</span><button class="btn" name="do" value="resend">أرسل الرابطَ ثانيةً</button></form>@endif</section>
 
 @if ($waits)<section class="sl-next"><h3>ينتظر الاعتماد</h3>
     @if ($asked)<ul class="lw-l">@foreach ($asked as $s)@include('law.advisers._paper')@endforeach</ul>@else<p>بلا أوراقٍ يراها حسابُك.</p>@endif

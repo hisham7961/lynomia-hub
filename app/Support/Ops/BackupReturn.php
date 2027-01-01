@@ -246,7 +246,7 @@ final class BackupReturn
         $this->oneInForce();
         $this->oneOfEachSeed();
         $this->facts->settle();
-        if (($n = \App\Support\Law\Advisers\AdviserDesk::keepShut($this->shut)) > 0) $this->notes[] = "بقي مغلقاً عن المستشارين ما أُغلق بعد هذه النسخة ({$n})، ولو عادت ورقتُه أو قضيتُه. يُسلَّم من جديد إن لزم";
+        if (($n = \App\Support\Law\Advisers\AdviserDesk::keepShut($this->shut) + \App\Support\Law\Advisers\AdviserDesk::keepShut(\App\Support\Law\Advisers\AdviserDesk::shut())) > 0) $this->notes[] = "أُغلق عن المستشارين ما أُغلق بعد هذه النسخة أو بدّلته هي ({$n})، ولو عادت ورقتُه أو قضيتُه. يُسلَّم من جديد إن لزم";
         Cache::forget('webhooks:active');
         \App\Support\Platform\Outward\Outward::restored((array) ($this->db['_tables'] ?? []));
         array_push($this->notes, ...$this->stopped->said(), ...$this->facts->notes);

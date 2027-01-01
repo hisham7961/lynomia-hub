@@ -81,7 +81,7 @@ class AuditController extends Controller
             'modules' => array_filter(hub_modules(), fn ($mk) => hub_can($u, $mk, 'v'), ARRAY_FILTER_USE_KEY),
             'users'   => DB::table('users')->whereNull('deleted_at')->orderBy('name')->orderBy('id')->pluck('name', 'id'),
             // DISTINCT على أسرع الجداول نموّاً في كل فتحة (PERF-02): خمسُ دقائقَ خبيئة — والفهرسُ (action) يسنده (v2.399)
-            'actions' => \Illuminate\Support\Facades\Cache::remember('audit:actions', 300, fn () => DB::table('audits')->distinct()->orderBy('action')->limit(40)->pluck('action')),
+            'actions' => \Illuminate\Support\Facades\Cache::remember('audit:actions', 300, fn () => DB::table('audits')->distinct()->orderBy('action')->limit(40)->pluck('action'))->reject(fn ($a) => $a === \App\Support\Law\Advisers\AdviserDesk::HELD && ! \App\Support\Documents\DocumentPolicy::opensPrivileged($u))->values(),
             'roles'   => DB::table('roles')->orderBy('name')->orderBy('id')->pluck('name', 'id'),
             'companies' => DB::table('companies')
                 ->when(\App\Support\Platform\SchemaCache::hasColumn('companies', 'deleted_at'), fn ($w) => $w->whereNull('deleted_at'))

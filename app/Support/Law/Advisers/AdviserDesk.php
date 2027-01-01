@@ -41,6 +41,9 @@ final class AdviserDesk
 
     public const QUESTION = 'سؤال لمستشار';
 
+    /** أيُّ فعلٍ على ورقةٍ سريةٍ مهنياً بعينها. لا يقرؤه في السجلّ إلا حاملُ إذنها (`Privilege::audits`) */
+    public const HELD = 'ورقة سرية مهنياً لمستشار';
+
     /** أطولُ ارتباط. وما بعده بطلبٍ جديد */
     public const DAYS = 366;
 
@@ -71,7 +74,7 @@ final class AdviserDesk
             $e = AdviserEngagement::create(['company_id' => $company, 'name' => hub_fit($s('name'), 160), 'email' => $email, 'discipline' => $s('discipline'), 'subject_type' => $of['type'], 'subject_id' => $of['id'],
                 'title' => hub_fit($s('title'), 200), 'purpose' => hub_fit($s('purpose'), 500), 'starts_on' => $from, 'ends_on' => $until, 'state' => 'asked', 'asked_by' => $by->id]);
             self::put($by, $e, (array) ($in['papers'] ?? []), true);
-            LawLog::write(self::ASKED, self::company($e), $e->name . '، إلى ' . $until);
+            self::trace(self::ASKED, $e, self::waiting($e, null), '، إلى ' . $until, true);
 
             return $e;
         });
@@ -82,19 +85,19 @@ final class AdviserDesk
     {
         self::held($by, $e, function (AdviserEngagement $e) use ($by, $papers) {
             self::refuse($e->isOver(), 'papers', 'انتهى هذا الارتباط.');
-            self::put($by, $e, $papers, false);
-            LawLog::write(self::ASKED, self::company($e), $e->name . '، أوراقٌ أخرى');
+            self::trace(self::ASKED, $e, self::put($by, $e, $papers, false), '، أوراقٌ أخرى');
         });
     }
 
-    /** @param array<string, mixed> $papers معرّفُ المرفق ⇒ {give, label, download, reason} */
-    private static function put(User $by, AdviserEngagement $e, array $papers, bool $fresh): void
+    /** @param array<string, mixed> $papers معرّفُ المرفق ⇒ {give, label, download, reason} @return Collection<int, AdviserShare> */
+    private static function put(User $by, AdviserEngagement $e, array $papers, bool $fresh): Collection
     {
         $papers = array_filter($papers, fn ($p) => is_array($p) && filled($p['give'] ?? null));
         self::refuse($papers === [] && ! $fresh, 'papers', 'اختر ورقةً واحدةً على الأقل.');
         self::refuse(count($papers) > self::PAPERS, 'papers', 'أربعون ورقةً على الأكثر في المرة.');
         $mine = AdviserScope::papers($by, $e);
         $there = AdviserShare::where('engagement_id', $e->id)->whereIn('state', ['asked', 'standing'])->pluck('attachment_id')->all();
+        $made = [];
         foreach ($papers as $id => $p) {
             $a = $mine[(string) $id] ?? null;
             self::refuse($a === null, 'papers', 'ورقةٌ ممّا اخترت لم تعد في أوراق هذا الموضوع. أعد فتح الصفحة.');
@@ -106,9 +109,11 @@ final class AdviserDesk
             $no = self::unfit($by, $a, $download);
             self::refuse($no !== null, 'papers', "«{$label}»: {$no}");
             self::refuse($held && mb_strlen($reason) < 5, 'papers', "«{$label}» سريةٌ مهنياً. اكتب لماذا تُسلَّم إليه.");
-            AdviserShare::create(['engagement_id' => $e->id, 'attachment_id' => $a->id, 'label' => $label, 'checksum' => $a->checksum, 'may_download' => $download, 'is_privileged' => $held,
+            $made[] = AdviserShare::create(['engagement_id' => $e->id, 'attachment_id' => $a->id, 'label' => $label, 'checksum' => $a->checksum, 'may_download' => $download, 'may_read' => in_array($a->mime, AttachmentService::INLINE_MIMES, true) && AdviserRoom::canMark($a), 'is_privileged' => $held,
                 'reason' => $held ? hub_fit($reason, 300) : null, 'state' => 'asked', 'shared_by' => $by->id]);
         }
+
+        return collect($made);
     }
 
     /** لماذا لا يسلّمها هذا الحسابُ هكذا؟ */
@@ -140,14 +145,14 @@ final class AdviserDesk
     }
 
     /**
-     * ما ينتظر على هذا الارتباط. الطلبُ الأوّلُ يُعتمد كلُّه أو يُردّ كلُّه. وما زيد بعده فلكلٍّ ما يعرف به: ورقةٌ سريةٌ تنتظر لا يعرف بها من لا
-     * يحمل إذنَها، ولا يمسّها ردُّه ولا اعتمادُه. و`null` كلُّه.
+     * ما ينتظر على هذا الارتباط ويعرف به هذا الحساب: ورقةٌ سريةٌ تنتظر لا يعرف بها من لا يحمل إذنَها، ولا يمسّها اعتمادُه. فإن اعتمد
+     * الطلبَ بقيت هي تنتظر حاملَه. و`null` كلُّه.
      *
      * @return Collection<int, AdviserShare>
      */
     public static function waiting(AdviserEngagement $e, ?User $u): Collection
     {
-        return $e->shares()->where('state', 'asked')->get()->filter(fn (AdviserShare $s) => $u === null || $e->state === 'asked' || self::knows($u, $s))->values()->toBase();
+        return $e->shares()->where('state', 'asked')->get()->filter(fn (AdviserShare $s) => $u === null || self::knows($u, $s))->values()->toBase();
     }
 
     /** لماذا لا يعتمده هذا الحساب؟ @param Collection<int, AdviserShare> $asked */
@@ -194,10 +199,11 @@ final class AdviserDesk
             StepUp::demand('action:law:adviser');
             $new = $to === null;
             $to ??= AdviserAccount::open($e->name, $e->email);
-            if ($e->state === 'asked') $e->update(['state' => 'standing', 'user_id' => $to->id, 'decided_by' => $u->id, 'decided_at' => now()]);
+            $first = $e->state === 'asked';
+            if ($first) $e->update(['state' => 'standing', 'user_id' => $to->id, 'decided_by' => $u->id, 'decided_at' => now()]);
             foreach ($asked as $s) $s->update(['state' => 'standing', 'decided_by' => $u->id, 'decided_at' => now()]);
-            LawLog::write(self::APPROVED, $company = self::company($e), $e->name . '، إلى ' . $e->ends_on->toDateString());
-            LawLog::ownerDecidedOwn($u, self::row($e, $asked), $company, $e->name, array_filter([(string) $e->asked_by]));
+            self::trace(self::APPROVED, $e, $asked, '، إلى ' . $e->ends_on->toDateString(), $first);
+            if ($first || $asked->contains(fn (AdviserShare $s) => ! $s->is_privileged)) LawLog::ownerDecidedOwn($u, self::row($e, $asked), self::company($e), $e->name, array_filter([(string) $e->asked_by]));
             $new || ! AdviserAccount::isIn($to) ? AdviserAccount::write($to) : AdviserPost::shared($to);
             });
         } finally {
@@ -209,12 +215,14 @@ final class AdviserDesk
     {
         self::held($u, $e, function (AdviserEngagement $e) use ($u, $reason) {
             self::refuse(mb_strlen(trim($reason)) < 5, 'reason', 'اكتب السبب.');
-            $asked = self::waiting($e, $u);
-            self::refuse($e->state !== 'asked' && $asked->isEmpty(), 'reason', 'لا شيءَ ينتظر.');
+            $first = $e->state === 'asked';
+            // ردُّ الطلب الأوّل يردّه بكلِّ ما فيه
+            $asked = self::waiting($e, $first ? null : $u);
+            self::refuse(! $first && $asked->isEmpty(), 'reason', 'لا شيءَ ينتظر.');
             $why = ['ended_by' => $u->id, 'ended_at' => now(), 'ended_reason' => hub_fit(trim($reason), 300)];
             foreach ($asked as $s) $s->update(['state' => 'refused'] + $why);
-            if ($e->state === 'asked') $e->update(['state' => 'refused'] + $why);
-            LawLog::write(self::REFUSED, self::company($e), $e->name);
+            if ($first) $e->update(['state' => 'refused'] + $why);
+            self::trace(self::REFUSED, $e, $asked, '', $first);
         });
     }
 
@@ -228,7 +236,7 @@ final class AdviserDesk
             abort_if($s === null || ! self::knows($u, $s), 404, EntityScope::GONE);
             self::refuse(mb_strlen(trim($reason)) < 5, 'reason', 'اكتب السبب.');
             $s->update(['state' => 'taken', 'ended_by' => $u->id, 'ended_at' => now(), 'ended_reason' => hub_fit(trim($reason), 300)]);
-            LawLog::write(self::TAKEN, self::company($e), $e->name);
+            self::trace(self::TAKEN, $e, collect([$s]));
         });
     }
 
@@ -265,13 +273,14 @@ final class AdviserDesk
         });
     }
 
-    /** رابطُ التفعيل ثانيةً لمن لم يضع كلمتَه بعد */
+    /** رابطُ الدخول ثانيةً */
     public static function resend(User $u, AdviserEngagement $e): void
     {
         self::held($u, $e, function (AdviserEngagement $e) {
             $to = User::find($e->user_id);
-            self::refuse($to === null || ! $to->isAdviser() || AdviserAccount::isIn($to) || ! self::mayEnter($e), 'seal', 'دخل حسابَه من قبل، أو لم يعد ارتباطُه قائماً.');
-            AdviserAccount::write($to);
+            self::refuse($to === null || ! $to->isAdviser() || ! $to->isOpen() || ! self::mayEnter($e), 'seal', 'لم يعد ارتباطُه قائماً.');
+            // ومن كان له حسابٌ من شركةٍ أخرى يصله تذكير، والجوابُ هنا واحد
+            AdviserAccount::isIn($to) ? AdviserPost::shared($to) : AdviserAccount::write($to);
         });
     }
 
@@ -354,6 +363,14 @@ final class AdviserDesk
             DocumentPolicy::forget();
             $act(AdviserScope::find($u, (string) $e->id));
         });
+    }
+
+    /** أثرُ الفعل. وما كان على ورقةٍ سريةٍ فسطرٌ وحدَه لا يقرؤه إلا حاملُ إذنها، ولا يُكتب في الآخر أنّه كان @param Collection<int, AdviserShare> $of */
+    private static function trace(string $what, AdviserEngagement $e, Collection $of, string $more = '', bool $always = false): void
+    {
+        $held = $of->filter(fn (AdviserShare $s) => $s->is_privileged);
+        if ($always || $held->count() < $of->count()) LawLog::write($what, self::company($e), $e->name . $more);
+        if ($held->isNotEmpty()) LawLog::write(self::HELD, self::company($e), $e->name, ['after' => ['what' => $what, 'papers' => $held->pluck('attachment_id')->values()->all()]]);
     }
 
     private static function company(AdviserEngagement $e): Company

@@ -6,6 +6,7 @@ use App\Models\AdviserOpening;
 use App\Models\Attachment;
 use App\Models\User;
 use App\Support\Documents\DocumentPolicy;
+use App\Support\Documents\Privilege;
 use App\Support\Law\Advisers\AdviserDesk;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Artisan;
@@ -103,13 +104,16 @@ class AdviserReviewTest extends AdviserCase
         $this->assertSame(['standing', 'asked'], [$this->share($e, $third)->state, $this->share($e, $this->other)->state]);
     }
 
-    public function test_طلب_فيه_سرية_يقول_لغير_حاملها_ما_يقوله_لأي_ورقة_لا_يقرؤها(): void
+    /** طلبٌ أوّلُ فيه ورقتان: من لا يحمل الإذنَ يعتمد ما يراه ولا يعرف بالأخرى، وتبقى تنتظر حاملَه */
+    public function test_طلب_أول_فيه_سرية_لا_يقول_لغير_حاملها_شيئاً(): void
     {
         $this->marked($this->other);
-        $e = $this->invited(['papers' => [$this->other->id => ['give' => '1', 'reason' => 'يحتاجها للرد']]], $this->holder());
-        $this->confirmed($this->second)->get(route('law.advisers.show', $e->id))->assertOk()->assertSee('لا يعتمده حسابُك')->assertDontSee('سرية')->assertDontSee(self::SECRET);
-        $this->approve($e)->assertSessionHasErrors('seal');
-        $this->assertSame('asked', $e->fresh()->state);
+        $e = $this->invited(['papers' => [$this->paper->id => ['give' => '1'], $this->other->id => ['give' => '1', 'reason' => 'يحتاجها للرد']]], $this->holder());
+        $this->confirmed($this->second)->get(route('law.advisers.show', $e->id))->assertOk()->assertSee('اعتمد وسلّمها إليه')->assertDontSee('سرية')->assertDontSee(self::SECRET)->assertDontSee('لا يعتمده حسابُك');
+        $this->approve($e)->assertSessionHasNoErrors();
+        $this->assertSame(['standing', 'standing', 'asked'], [$e->fresh()->state, $this->share($e)->state, $this->share($e, $this->other)->state]);
+        $this->approve($e, $this->holder())->assertSessionHasNoErrors();
+        $this->assertSame('standing', $this->share($e, $this->other)->state);
     }
 
     public function test_محتوى_وُسم_سرياً_في_شركة_أخرى_لا_يُقال_هنا(): void
@@ -121,23 +125,74 @@ class AdviserReviewTest extends AdviserCase
         $this->post(route('law.advisers.store'), $this->form())->assertSessionHasErrors(['papers' => 'ورقةٌ ممّا اخترت لم تعد في أوراق هذا الموضوع. أعد فتح الصفحة.']);
     }
 
-    public function test_رأيه_لا_يكون_ورقةً_سُلّمت_إليه(): void
+    public function test_رأي_محتواه_ورقة_هنا_لا_يغلقها_عن_أحد(): void
     {
         $doc = $this->paper('cases', $this->case->id, 'مسودة.txt');
-        [$e, $u] = $this->standing(['papers' => [$doc->id => ['give' => '1', 'download' => '1']]]);
+        $give = ['papers' => [$doc->id => ['give' => '1', 'download' => '1']]];
+        [$e, $u] = $this->standing($give);
+        [$two, $other] = $this->standing($give + ['email' => 'two@firm.test']);
         $same = UploadedFile::fake()->createWithContent('رأي.txt', (string) Storage::disk('local')->get($doc->path));
-        $this->actingAs($u)->post(route('adviser.opinion', $e->id), ['file' => $same])->assertSessionHasErrors('file');
+        $this->actingAs($u)->post(route('adviser.opinion', $e->id), ['file' => $same])->assertSessionHasNoErrors();
         $this->read($u, $e, $this->share($e, $doc), 'download')->assertOk();
+        $this->read($other, $two, $this->share($two, $doc), 'download')->assertOk();
+        $this->assertFalse(Privilege::heldContent($doc->checksum));
+        // والرأيُ نفسُه سريّ، ورأيٌ جديدٌ يتبع محتواه
+        $this->assertSame(1, Attachment::query()->whereNotNull('privileged_at')->count());
+        $this->actingAs($u)->post(route('adviser.opinion', $e->id), ['file' => UploadedFile::fake()->createWithContent('جديد.txt', 'رأيٌ جديد')])->assertSessionHasNoErrors();
+        $this->assertTrue(Privilege::heldContent(hash('sha256', 'رأيٌ جديد')));
     }
 
-    public function test_سجل_التدقيق_لا_يقول_إن_له_رأياً(): void
+    /** السجلُّ وصفحةُ المستشار معاً لا يقولان لمن لا يحمل الإذنَ إنّ ورقةً سريةً سُلّمت أو فُتحت أو سُحبت، ولا إنّ له رأياً */
+    public function test_سجل_التدقيق_لا_يكشف_السرية_ولا_الرأي(): void
     {
         [$e, $u] = $this->standing();
-        $was = DB::table('audits')->pluck('id')->all();
+        $this->marked($this->other);
+        [$holder, $second] = [$this->holder(), $this->holder()];
+        $auditor = $this->manager(role: ['flags' => ['audit' => 1]]);
+        $sees = fn (?User $who = null) => Privilege::audits(DB::table('audits'), ($who ?? $auditor)->fresh())->orderBy('audits.id')->pluck('audits.id')->all();
+        $was = $sees();
+        $this->act($e, 'add', ['papers' => [$this->other->id => ['give' => '1', 'reason' => 'يحتاجها للرد']]], $holder)->assertSessionHasNoErrors();
+        $this->approve($e, $second)->assertSessionHasNoErrors();
+        $this->read($u, $e, $this->share($e, $this->other))->assertOk();
         $this->actingAs($u)->post(route('adviser.opinion', $e->id), ['file' => UploadedFile::fake()->createWithContent('رأي نورة.txt', 'لا مسؤولية على المنشأة')])->assertSessionHasNoErrors();
-        $rows = DB::table('audits')->whereNotIn('id', $was)->orderBy('id')->get();
-        $this->assertNotEmpty($rows);
-        foreach ($rows as $r) $this->assertDoesNotMatchRegularExpression('/رأي|نورة/u', $r->action . ' ' . $r->name . ' ' . ($r->meta ?? ''));
+        $this->act($e, 'take', ['share' => $this->share($e, $this->other)->id, 'reason' => 'انتهت الحاجة'], $holder)->assertSessionHasNoErrors();
+        DocumentPolicy::forget();
+        $new = DB::table('audits')->whereIn('id', array_diff($sees(), $was))->where('action', 'not like', '%هوية%')->get(['action', 'user_id', 'name'])->all();
+        $this->assertSame([], $new);
+        $mine = DB::table('audits')->whereIn('id', $sees($holder));
+        $this->assertSame([3, 1], [(clone $mine)->where('action', AdviserDesk::HELD)->count(), (clone $mine)->where('action', Privilege::OPENED)->count()]);
+        $this->confirmed($auditor)->get(route('audit.index'))->assertOk()->assertDontSee(AdviserDesk::HELD);
+    }
+
+    /** قضيةٌ جاءت إلى هذه الشركة بعد النسخة، فأعادتها النسخةُ إلى حيث كانت: ما فُتح عنها ينتهي */
+    public function test_نسخة_تنقل_القضية_تنهي_ارتباطَها(): void
+    {
+        DB::table('legal_cases')->where('id', $this->case->id)->update(['company_id' => $this->sister->id]);
+        $this->actingAs($this->owner)->artisan('hub:backup')->assertExitCode(0);
+        $files = glob(storage_path('app/backups/hub-*.json')) ?: [];
+        usort($files, fn ($a, $b) => filemtime($b) <=> filemtime($a));
+        rename($files[0], $file = storage_path('app/backups/adv-' . Str::random(8) . '.json'));
+        DB::table('legal_cases')->where('id', $this->case->id)->update(['company_id' => $this->co->id]);
+        [$e] = $this->standing();
+        $this->actingAs($this->owner);
+        $this->assertSame(0, Artisan::call('hub:import', ['file' => $file]));
+        @unlink($file);
+        $this->assertSame('ended', $e->fresh()->state);
+    }
+
+    /** بعد الاعتماد: بريدٌ جديدٌ وبريدُ من يعمل مع شركةٍ أخرى شاشتُهما واحدة */
+    public function test_الشاشة_لا_تقول_إنه_يعمل_مع_غيرنا(): void
+    {
+        $this->standing();
+        $far = $this->lawsuit(['company_id' => $this->sister->id]);
+        $p = $this->paper('cases', $far->id, 'b.pdf', $this->pdf('ب'));
+        [$by, $second] = [$this->manager([$this->sister->id]), $this->manager([$this->sister->id])];
+        foreach (['noura@firm.test', 'new@firm.test'] as $email) {
+            $e = $this->invited(['id' => $far->id, 'email' => $email, 'papers' => [$p->id => ['give' => '1']]], $by);
+            $this->approve($e, $second)->assertSessionHasNoErrors();
+            $this->confirmed($by)->get(route('law.advisers.show', $e->id))->assertOk()->assertSee('لم يفتح شيئاً بعد');
+            $this->act($e, 'resend', [], $by)->assertSessionHasNoErrors();
+        }
     }
 
     public function test_بريد_محذوف_وبريد_موظف_جوابهما_واحد(): void
@@ -163,6 +218,7 @@ class AdviserReviewTest extends AdviserCase
         [$e, $u] = $this->standing(['papers' => [$bad->id => ['give' => '1', 'download' => '1']]]);
         $this->read($u, $e, $this->share($e, $bad), 'download')->assertOk();
         $this->read($u, $e, $this->share($e, $bad))->assertStatus(415);
+        $this->actingAs($u->fresh())->get(route('adviser.show', $e->id))->assertSee('نزّلها')->assertDontSee('اقرأها');
         $this->assertSame(['download'], AdviserOpening::query()->pluck('how')->all());
     }
 

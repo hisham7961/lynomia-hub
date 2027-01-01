@@ -155,12 +155,15 @@ class AdviserWorkTest extends AdviserCase
         $this->confirmed($a)->post(route('law.advisers.store'), $this->form(['papers' => [$this->other->id => ['give' => '1']]]))->assertSessionHasErrors('papers');
         $e = $this->invited($plain, $a);
         $share = $this->share($e, $this->other);
-        $this->approve($e)->assertSessionHasErrors('seal');
+        // يعتمد الطلبَ بلا السرية: لا يعرف بها، وتبقى تنتظر حاملَ إذنها
+        $this->approve($e)->assertSessionHasNoErrors();
+        $this->assertSame('asked', $share->fresh()->state);
         $page = $this->confirmed($this->second)->get(route('law.advisers.show', $e->id))->assertOk()->assertDontSee(self::SECRET)->assertDontSee('يحتاجها للرد');
         $this->act($e, 'take', ['share' => $share->id, 'reason' => 'لا أراها'], $this->second)->assertNotFound();
-        $this->approve($e, $b)->assertSessionHasNoErrors();
         $u = User::findOrFail($e->fresh()->user_id);
         $u->forceFill(['totp_enabled' => true, 'password_changed_at' => now()])->save();
+        $this->read($u, $e, $share)->assertNotFound();
+        $this->approve($e, $b)->assertSessionHasNoErrors();
         $this->read($u, $e, $share)->assertOk();
         unset($page);
     }
@@ -357,13 +360,15 @@ class AdviserWorkTest extends AdviserCase
         $this->assertSame([2, 1], [AccountActivation::query()->count(), AccountActivation::query()->whereNull('consumed_at')->count()]);
         $u = User::findOrFail($e->fresh()->user_id);
         $u->forceFill(['password_changed_at' => now(), 'totp_enabled' => true])->save();
-        $this->act($e, 'resend')->assertSessionHasErrors('seal');
+        // ومن دخل يصله تذكيرٌ بلا رابط تفعيل
+        $this->act($e, 'resend')->assertSessionHasNoErrors();
+        $this->assertSame([2, 1], [AccountActivation::query()->count(), OutboxMessage::query()->where('kind', 'adviser')->count()]);
 
         $two = $this->invited(['email' => 'NOURA@firm.test', 'title' => 'عملٌ ثانٍ', 'papers' => [$this->other->id => ['give' => '1']]]);
         $this->approve($two)->assertSessionHasNoErrors();
         $this->assertSame($u->id, $two->fresh()->user_id);
         $this->assertSame(1, User::where('account_type', 'adviser')->count());
-        $this->assertSame(1, OutboxMessage::query()->where('kind', 'adviser')->count());
+        $this->assertSame(2, OutboxMessage::query()->where('kind', 'adviser')->count());
         $this->act($e, 'end', ['reason' => 'انتهى الأول']);
         $this->read($u, $two, $this->share($two, $this->other))->assertOk();
         $this->read($u, $e)->assertNotFound();
