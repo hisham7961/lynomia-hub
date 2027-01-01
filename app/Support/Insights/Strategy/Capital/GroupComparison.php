@@ -66,7 +66,7 @@ final class GroupComparison
                 'grew' => $old === null ? null : self::percent((string) BigDecimal::of($x['income'])->minus($old), $old)];
         }
 
-        return ['group' => $group, 'run' => $r, 'currency' => $c['currency'], 'rows' => $rows, 'before' => $then === null ? null : $before];
+        return ['group' => $group, 'run' => $r, 'touched' => Runs::touched($u, $r), 'touched_before' => $then === null || $before === null ? [] : Runs::touched($u, $before), 'currency' => $c['currency'], 'rows' => $rows, 'before' => $then === null ? null : $before];
     }
 
     /**

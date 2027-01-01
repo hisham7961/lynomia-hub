@@ -56,7 +56,7 @@ final class Hands
     }
 
     /** من غيّر واحداً من هذه الأعمدة: من سجلّ التدقيق، ومن طلب ما نُفّذ باعتماد غيره @param list<string> $cols @return list<string> */
-    private static function changed(string $module, string $id, array $cols, ?\DateTimeInterface $since = null): array
+    public static function changed(string $module, string $id, array $cols, ?\DateTimeInterface $since = null): array
     {
         $asked = Approval::where('mod', $module)->where('record_id', $id)->where('op', 'e')->where('status', 'معتمد')->when($since !== null, fn ($q) => $q->where('decided_at', '>=', $since))->orderBy('id')->get()
             // وما لم تُحفظ أعمدتُه، أو طابق المكتوبَ فلم يغيّر شيئاً: كلُّ ما في حمولته، فهو ما شهد به طالبُه

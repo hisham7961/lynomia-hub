@@ -96,13 +96,18 @@ final class Consolidator
         }
         $this->intercompany($ids, $books, $starts, $columns);
         $entries = $this->entries($ids, $head);
+        $minority = $this->problems === [] ? $this->minority($head, $ids, $entries) : null;
+        if ($minority !== null && ! $this->isWhole($ids, $entries, $minority)) {
+            $minority = null;
+            $this->stop(null, 'أصولُ المجموعة ناقصَ التزاماتها لا تساوي نصيبَ ملّاك الأمِّ ونصيبَ غيرهم، فلا تخرج قوائمُها');
+        }
         $lines = $this->lines();
 
         return [
             'period' => ['from' => $this->from, 'to' => $this->to], 'currency' => $this->setup->currency, 'decimals' => $this->decimals,
             'setup' => ['version' => $this->setup->version, 'flow_rate' => $this->setup->flow_rate, 'equity_rate' => $this->setup->equity_rate, 'basis' => $this->setup->basis],
             'members' => array_map(fn (string $c) => ['company' => $c, 'head' => $c === $head, 'from' => $starts[$c], 'currency' => $books[$c]->currency(), 'closed' => $books[$c]->closed, 'percent' => $interests[$c] ?? null, 'shares' => array_map(fn (array $x) => ['from' => $x['from'], 'to' => $x['to'], 'percent' => $x['percent']], $this->shares[$c] ?? [])] + $columns[$c], $ids),
-            'lines' => $lines, 'minority' => $this->problems === [] ? $this->minority($head, $ids, $entries) : null,
+            'lines' => $lines, 'minority' => $minority,
             'matches' => $this->matches, 'quiet' => $this->quiet, 'entries' => $entries, 'problems' => $this->problems, 'notes' => $this->notes,
             'inputs' => $this->inputs + ['members' => $members->map(fn (CompanyGroupMember $m) => [(string) $m->company_id, $m->is_head, $m->from(), $m->to()])->all(), 'setup' => $this->setup->version,
                 'interests' => array_map(fn (array $of) => array_map(fn (array $x) => [$x['from'], $x['percent']], $of), $this->shares), 'entries' => array_column($entries, 'id')],
@@ -378,8 +383,10 @@ final class Consolidator
             if (! $sum->isZero()) $this->stop(null, 'قيدٌ من قيود المجموعة غيرُ متوازن', $said);
             $row = ['id' => (string) $e->id, 'kind' => $e->kind, 'title' => $e->title, 'standing' => $e->to() === null, 'carried' => $carried, 'from' => $e->from(), 'to' => $e->to(), 'subject' => $e->subject_id, 'note' => $e->note, 'document' => $e->document_id, 'made_by' => (string) $e->made_by, 'lines' => $lines];
             // قبل أن يُنقل سطرُ الدخل المحمول إلى الملكيّة
-            foreach ($ids as $c) $this->falls[$row['id']][$c] = Entries::falls(['lines' => $e->lines] + $row, $c, $this->lines);
-            if ($shared && ($nobody || Entries::isOfNobody(['lines' => $e->lines] + $row, $this->lines))) $this->stop(null, 'قيدٌ من قيود المجموعة لا يقول لأيِّ شركةٍ سطرُه، ونصيبُ غير المسيطرين يتبع ذلك. اسحبه واكتبه بشركاته', $said);
+            $falls = Falls::of(['lines' => $e->lines] + $row, $this->lines);
+            $this->falls[$row['id']] = $falls ?? [];
+            if ($shared && ($nobody || ($falls === null && in_array(null, array_column($e->lines, 'company'), true)))) $this->stop(null, 'قيدٌ من قيود المجموعة لا يقول لأيِّ شركةٍ سطرُه، ونصيبُ غير المسيطرين يتبع ذلك. اسحبه واكتبه بشركاته', $said);
+            elseif ($shared && $falls === null) $this->stop(null, 'قيدٌ من قيود المجموعة يجمع أكثرَ من أمر، ولا يُعرف من سطوره على أيِّ شركةٍ يقع كلٌّ منها. اسحبه واكتب كلَّ أمرٍ في قيد', $said);
             $out[] = $row;
             if ($e->kind === Entries::INVESTMENT) $eliminated[(string) $e->subject_id] = true;
         }
@@ -415,7 +422,7 @@ final class Consolidator
 
     /**
      * نصيبُهم من ربح الفترة ومن صافي الأصول، شركةً شركة. والربحُ بالنسبة يومَ كُسب، وصافي الأصول بنسبة آخر يوم. وما تفعله قيودُ
-     * المجموعة يقع على من يقوله `Entries::falls`، بقاعدةٍ واحدةٍ للربح ولصافي الأصول، وربحُها بنسبة آخر يومٍ في فترة القيد.
+     * المجموعة يقع على من يقوله `Falls`، بقاعدةٍ واحدةٍ للربح ولصافي الأصول، وربحُها بنسبة آخر يومٍ في فترة القيد.
      *
      * @param  list<string>  $ids
      * @param  list<array<string, mixed>>  $entries
@@ -428,19 +435,14 @@ final class Consolidator
             if ($c === $head) continue;
             $shares = $this->shares[$c];
             $last = count($shares) - 1;
-            [$all, $net] = [BigDecimal::zero(), BigDecimal::zero()];
-            foreach ($this->cells as $line => $of) {
-                if (! isset($of[$c])) continue;
-                if (GroupLines::isResult($this->lines->place($line))) $all = $all->minus($of[$c]);
-                if (GroupLines::isBalance($this->lines->place($line))) $net = $net->plus($of[$c]);
-            }
+            [$all, $net] = [BigDecimal::zero(), $this->worth($c, $entries)];
+            foreach ($this->cells as $line => $of) if (isset($of[$c]) && GroupLines::isResult($this->lines->place($line))) $all = $all->minus($of[$c]);
             // آخرُ القطع ما بقي من ربح العمود المقرَّب، فلا يضيع فلسٌ بين القطع
             $earned = array_map(fn (int $n) => $this->round($this->earned[$c][$n] ?? BigDecimal::zero()), array_keys($shares));
             $earned[$last] = $all->minus(BigDecimal::sum(BigDecimal::zero(), ...array_slice($earned, 0, $last)));
             foreach ($entries as $e) {
-                $falls = $this->falls[$e['id']][$c];
-                $net = $net->plus($falls['worth']);
-                if (! $e['carried'] && ! $falls['result']->isZero()) {
+                $falls = $this->falls[$e['id']][$c] ?? null;
+                if ($falls !== null && ! $e['carried'] && ! $falls['result']->isZero()) {
                     $n = $last;
                     while ($n > 0 && $e['to'] !== null && $e['to'] < $shares[$n]['from']) $n--;
                     $earned[$n] = $earned[$n]->plus($falls['result']);
@@ -457,6 +459,53 @@ final class Consolidator
         }
 
         return ['profit' => (string) $this->round($profit), 'equity' => (string) $this->round($equity), 'companies' => $rows];
+    }
+
+    /** صافي أصول شركةٍ في القوائم: دفترُها وما يقع عليها من القيود @param list<array<string, mixed>> $entries */
+    private function worth(string $c, array $entries): BigDecimal
+    {
+        $net = $this->balances(fn (array $of) => $of[$c] ?? null);
+        foreach ($entries as $e) $net = $net->plus($this->falls[$e['id']][$c]['worth'] ?? 0);
+
+        return $net;
+    }
+
+    /** أصولٌ ناقصَ التزامات @param callable(array<string, BigDecimal>): ?BigDecimal $of من خلايا السطر */
+    private function balances(callable $of): BigDecimal
+    {
+        $net = BigDecimal::zero();
+        foreach ($this->cells as $line => $cells) if (GroupLines::isBalance($this->lines->place($line))) $net = $net->plus($of($cells) ?? 0);
+
+        return $net;
+    }
+
+    /**
+     * البرهانُ بعد القيود كلِّها: الأصولُ ناقصَ الالتزامات = حقوقُ الملكيّة = نصيبُ ملّاك الأمِّ + نصيبُ غيرهم. ونصيبُ ملّاك الأمِّ يُجمع هنا
+     * شركةً شركة ولا يُؤخذ بالطرح: قيدٌ لم يقع كلُّه على أحد يُكشف. وما زاد في قيد الاستثمار (الشهرةُ) للمجموعة وحدَها.
+     *
+     * @param  list<string>  $ids
+     * @param  list<array<string, mixed>>  $entries
+     * @param  array{profit: string, equity: string, companies: list<array{company: string, percent: string, profit: string, equity: string}>}  $minority
+     */
+    private function isWhole(array $ids, array $entries, array $minority): bool
+    {
+        $all = fn (array $of) => BigDecimal::sum(BigDecimal::zero(), ...array_values($of));
+        $net = $this->balances($all);
+        $equity = BigDecimal::zero();
+        foreach ($this->cells as $line => $of) if (! GroupLines::isBalance($this->lines->place($line))) $equity = $equity->minus($all($of));
+        $others = array_column($minority['companies'], 'equity', 'company');
+        $owners = $this->balances(fn (array $of) => $of['out'] ?? null);
+        foreach ($ids as $c) $owners = $owners->plus($this->worth($c, $entries))->minus($others[$c] ?? 0);
+        $shared = array_filter($others, fn (string $v) => ! BigDecimal::of($v)->isZero()) !== [];
+        foreach ($entries as $e) {
+            $moved = BigDecimal::zero();
+            foreach ($e['lines'] as $l) if (GroupLines::isBalance($this->lines->place($l['line']))) $moved = $moved->plus($l['debit'])->minus($l['credit']);
+            // ومجموعةٌ لا نصيبَ فيها لغيرهم: ما لم يُسمَّ صاحبُه لهم
+            if ($e['kind'] === Entries::INVESTMENT || ! $shared) foreach ($ids as $c) $moved = $moved->minus($this->falls[$e['id']][$c]['worth'] ?? 0);
+            if ($e['kind'] === Entries::INVESTMENT || ! $shared) $owners = $owners->plus($moved);
+        }
+
+        return $net->isEqualTo($equity) && $net->isEqualTo($owners->plus($minority['equity']));
     }
 
     /** @return list<array{key: string, label: string, place: string, cells: array<string, string>, total: ?string}> */

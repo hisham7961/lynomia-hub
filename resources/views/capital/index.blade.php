@@ -11,6 +11,8 @@
 <h3 class="lw-h">{{ $g['group'] }}، <bdi dir="ltr">{{ Statement::said($g['run']->from(), $g['run']->to()) }}</bdi></h3>
 <div class="tblwrap sl-docs"><table class="tbl cg-t"><thead><tr><th scope="col">{{ CurrencyCode::label($g['currency']) }}</th><th scope="col">الإيرادات</th>@if ($g['before'])<th scope="col">عن السنة الماضية</th>@endif<th scope="col">الربح</th><th scope="col">من الإيراد</th><th scope="col">الأصول</th><th scope="col">حقوق الملكيّة</th></tr></thead><tbody>
     @foreach ($g['rows'] as $x)<tr><th scope="row">{{ $x['name'] }}</th><td><bdi dir="ltr">{{ Statement::money($x['figures']['income']) }}</bdi></td>@if ($g['before'])<td><bdi dir="ltr">{{ $x['grew'] === null ? '—' : $x['grew'] . '%' }}</bdi></td>@endif<td><bdi dir="ltr">{{ Statement::money($x['figures']['profit']) }}</bdi></td><td><bdi dir="ltr">{{ $x['margin'] === null ? '—' : $x['margin'] . '%' }}</bdi></td><td><bdi dir="ltr">{{ Statement::money($x['figures']['assets']) }}</bdi></td><td><bdi dir="ltr">{{ Statement::money($x['figures']['equity']) }}</bdi></td></tr>@endforeach</tbody></table></div>
+@if ($g['touched'])<p class="sl-note bad">تبدّل ما تحت هذه القوائم منذ أُعدّت: {{ implode('، ', $g['touched']) }}. الأرقامُ أعلاه كما اعتُمدت.</p>@endif
+@if ($g['touched_before'])<p class="sl-note bad">تبدّل ما تحت قوائم السنة الماضية منذ أُعدّت، فالنموُّ عمّا اعتُمد منها.</p>@endif
 <p class="sub">من <a href="{{ route('companygroups.run', $g['run']->id) }}">القوائم المعتمدة</a>. وأرقامُ كلِّ شركةٍ قبل استبعاد ما بينها.</p>
 @endforeach
 

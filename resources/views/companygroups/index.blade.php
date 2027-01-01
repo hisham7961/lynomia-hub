@@ -6,9 +6,10 @@
     @include('partials.empty', ['art' => 'locked', 'text' => hub_is_owner() ? 'فعّل «مجموعات الشركات» لكلِّ شركةٍ في المجموعة من لوح القدرات، ثم ابدأ من هنا.' : 'لم تُفعَّل المجموعاتُ لشركاتك بعد. التفعيلُ للمالك.'])
 @else
 @if ($groups->isNotEmpty())
-<div class="tblwrap sl-docs"><table class="tbl"><thead><tr><th scope="col">المجموعة</th><th scope="col">الأمّ</th><th scope="col">معها</th></tr></thead><tbody>
+<div class="tblwrap sl-docs"><table class="tbl"><thead><tr><th scope="col">المجموعة</th><th scope="col">الأمّ</th><th scope="col">معها</th>@if ($last)<th scope="col">آخرُ قوائمَ معتمدة</th>@endif</tr></thead><tbody>
     @foreach ($groups as $g)<tr><th scope="row"><a href="{{ route('companygroups.show', $g->id) }}">{{ $g->name }}</a></th>
-        @foreach ([true, false] as $head)<td>@foreach ($g->members->where('is_head', $head) as $m)<span class="cb-l">{{ $names[$m->company_id] }}</span>@endforeach</td>@endforeach</tr>@endforeach</tbody></table></div>
+        @foreach ([true, false] as $head)<td>@foreach ($g->members->where('is_head', $head) as $m)<span class="cb-l">{{ $names[$m->company_id] }}</span>@endforeach</td>@endforeach
+        @if ($last)<td>@if ($x = $last[$g->id] ?? null)<a href="{{ route('companygroups.run', $x['run']->id) }}"><bdi dir="ltr">{{ \App\Support\Group\Statement::said($x['run']->from(), $x['run']->to()) }}</bdi></a>@if ($x['touched']) <span class="bdg bad">تبدّل ما تحتها</span>@endif @else—@endif</td>@endif</tr>@endforeach</tbody></table></div>
 @else
     @include('partials.empty', ['art' => 'empty', 'text' => $companies ? 'لا مجموعةَ بعد. ابدأها بالشركة الأمّ ومن معها.' : 'لا مجموعةَ تصل إلى شركاتها كلِّها.'])
 @endif

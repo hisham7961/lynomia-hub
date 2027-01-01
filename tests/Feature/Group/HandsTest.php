@@ -271,4 +271,95 @@ class HandsTest extends TestCase
         GroupDesk::act($this->one, (string) $this->group->id, 'end', ['member' => (string) $m->id, 'to' => '2026-06-30', 'reason' => 'بيعت']);
         $this->blocked('عضويّةَ شركة');
     }
+
+    /** كلُّ جدولٍ تقرؤه القوائمُ إمّا يُعدّ من كتب فيه، أو مكتوبٌ لماذا لا يُعدّ. جدولٌ جديدٌ يُسقط هذا حتى يُقال فيه */
+    public function test_every_table_a_run_reads_is_counted_or_declared_harmless(): void
+    {
+        $this->boot('USD');
+        foreach (['2026-01-01' => '0.300', '2026-05-20' => '0.310', '2026-06-10' => '0.320'] as $day => $rate) $this->rate('USD', 'KWD', $rate, $day);
+        $this->ready($this->maker);
+        $read = [];
+        DB::listen(function ($q) use (&$read) {
+            preg_match_all('/\b(?:from|join)\s+[`"]?(\w+)[`"]?(?!\s*\()/i', $q->sql, $m);
+            foreach ($m[1] as $t) $read[strtolower($t)] = true;
+        });
+        \Illuminate\Support\Facades\Cache::flush();
+        app()->forgetScopedInstances();
+        $c = $this->built();
+        $this->assertSame([], array_column($c['problems'], 'text'));
+        $this->assertNotNull($c['minority']);
+        // ما يسأل عن المخطّط لا عن صفّ
+        $read = array_values(array_filter(array_keys($read), fn (string $t) => \App\Support\Platform\SchemaCache::hasTable($t)));
+        sort($read);
+        $this->assertSame([], array_values(array_diff($read, array_keys(Hands::READS))), 'جداولُ تقرؤها القوائمُ ولم يُقل فيها شيء في Hands::READS');
+        $this->assertSame([], array_values(array_diff(array_keys(Hands::READS), $read)), 'جداولُ في Hands::READS لا تُقرأ');
+        foreach (Hands::READS as $t => $how) is_array($how) ? $this->assertSame([], array_diff($how, array_keys(Hands::WHY)), $t) : $this->assertGreaterThan(20, mb_strlen($how), $t);
+        $said = array_merge(...array_values(array_filter(Hands::READS, 'is_array')));
+        $this->assertSame([], array_values(array_diff(array_keys(Hands::WHY), $said, ['prepared'])), 'سببٌ لا جدولَ له');
+    }
+
+    public function test_who_proposed_or_verified_the_link_to_the_legal_entity(): void
+    {
+        $this->boot();
+        $this->ready($this->maker);
+        foreach (['created_by' => 'created_at', 'verified_by' => 'verified_at'] as $who => $when) {
+            foreach (['2026-05-31 23:00:00' => false, '2026-06-01 00:00:00' => true] as $at => $counts) {
+                DB::table('legal_entity_companies')->where('company_id', $this->sub->id)->update(['created_by' => null, 'verified_by' => null]);
+                DB::table('legal_entity_companies')->where('company_id', $this->sub->id)->update([$who => $this->one->id, $when => $at]);
+                $r = $this->submitted($this->maker);
+                $this->assertSame($counts, str_contains((string) Runs::whyNotApprove($this->one, $r, Runs::companiesOf($r)), 'بكيانها القانونيّ'), $who . $at);
+                Runs::decide($this->maker, (string) $r->id, 'withdraw', $r->hash, null);
+            }
+        }
+    }
+
+    /** من بابه: ربطَ ثم فكَّ ثم أعاد غيرُه الربط. كلاهما */
+    public function test_who_mapped_a_company_of_odoo(): void
+    {
+        $this->boot();
+        $this->ready($this->maker);
+        $owner = fn () => tap($this->member(), fn (User $u) => $u->update(['role_id' => $this->owner->role_id]))->fresh();
+        [$off, $on] = [$owner(), $owner()];
+        $put = fn (User $u, string $to) => $this->actingAs($u)->withSession(['stepup.ok_until' => now()->addMinutes(10)->timestamp])->post(route('integrations.odoo.map', $this->by->id), ['company_id' => $to])->assertSessionHasNoErrors()->assertRedirect();
+        // حسابا الدفترين على عنوانٍ واحدٍ في هذا العالَم، فيُفرَّقان
+        DB::table('odoo_connections')->where('id', $this->by->connection_id)->update(['db' => 'factory']);
+        $put($off, '');
+        $put($on, (string) $this->sub->id);
+        $r = $this->submitted($this->maker);
+        foreach ([$off, $on] as $u) $this->assertStringContainsString('شركةً من أودو', (string) Runs::whyNotApprove($u, $r, Runs::companiesOf($r)));
+        $this->assertNull(Runs::whyNotApprove($this->one, $r, Runs::companiesOf($r)));
+        $this->actingAs($on)->get(route('integrations.odoo'))->assertOk()->assertSee(Hands::BEFORE);
+    }
+
+    /** اسمٌ بُدِّل أسكت سؤالاً عن جهةٍ في الدفتر */
+    public function test_who_renamed_a_company_or_its_legal_entity(): void
+    {
+        $this->boot();
+        $this->ready($this->maker);
+        $this->actingAs($this->one);
+        $this->sub->fresh()->update(['phone' => '12345678']);
+        $r = $this->submitted($this->maker);
+        $this->assertNull(Runs::whyNotApprove($this->one, $r, Runs::companiesOf($r)));
+        Runs::decide($this->maker, (string) $r->id, 'withdraw', $r->hash, null);
+        $two = $this->signer();
+        \App\Support\Law\EntityDesk::update($this->actingAs($two)->app['auth']->user(), $this->entity['sub']->fresh(), ['name_ar' => 'مصنعٌ آخر'] + array_filter(\App\Support\Law\EntityDesk::said($this->entity['sub']->fresh())), null, 'خطأ كتابة');
+        $this->actingAs($this->one);
+        $this->sub->fresh()->update(['name_ar' => 'معملٌ آخر']);
+        $r = $this->submitted($this->maker);
+        foreach ([$this->one, $two] as $u) $this->assertStringContainsString('اسمَ شركةٍ منها', (string) Runs::whyNotApprove($u, $r, Runs::companiesOf($r)));
+        $this->assertNull(Runs::whyNotApprove($this->signer(), $r, Runs::companiesOf($r)));
+    }
+
+    /** اعتُمدت ثم بُدِّل ما تحتها: تقوله قائمةُ المجموعات وقائمةُ قوائمها */
+    public function test_the_lists_mark_an_approved_run_that_was_touched(): void
+    {
+        $this->boot();
+        $this->ready($this->maker);
+        $r = $this->submitted($this->maker);
+        Runs::decide($this->signer(), (string) $r->id, 'approve', $r->hash, null);
+        $at = ['/company-groups', '/company-groups/' . $this->group->id];
+        foreach ($at as $x) $this->actingAs($this->owner)->get($x)->assertOk()->assertSee('/company-groups/runs/' . $r->id)->assertDontSee('تبدّل ما تحتها');
+        $this->entry('2026-06-25', [[1, '654321', '0'], [4, '0', '654321']], ['currency_code' => 'KWD'], $this->by);
+        foreach ($at as $x) $this->get($x)->assertOk()->assertSee('تبدّل ما تحتها');
+    }
 }

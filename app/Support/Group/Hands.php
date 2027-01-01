@@ -2,7 +2,9 @@
 
 namespace App\Support\Group;
 
+use App\Http\Controllers\Web\OdooSourceController;
 use App\Models\AuditEntry;
+use App\Models\Company;
 use App\Models\Group\CompanyGroup;
 use App\Models\Group\CompanyGroupMember;
 use App\Models\Group\GroupEntry;
@@ -10,6 +12,8 @@ use App\Models\Group\IntercompanyContact;
 use App\Models\LegalEntityCompany;
 use App\Models\LegalEntityFact;
 use App\Models\Mirror\OdooCompany;
+use App\Support\Law\EntityDesk;
+use App\Support\Law\Hands as Written;
 use App\Support\Money\CurrencyCode;
 use App\Support\Money\CurrencyConverter;
 use App\Support\Platform\CompanyFeatures;
@@ -19,7 +23,7 @@ use Illuminate\Support\Facades\DB;
 /**
  * الأصل: premier-dash bcbd06372 backend/app/Domain/Consolidation/RunDesk.php
  *
- * **من له يدٌ في قوائم**، فلا يكون معتمدَها. القيدُ يُعدّ متى مسّ أرقامَها. وما سواه يُعدّ إن مسّها وكان يومُه (دخولٌ أو خروجٌ أو
+ * **من له يدٌ في قوائم**، فلا يكون معتمدَها. القيدُ يُعدّ متى مسّ أرقامَها. وما سواه ممّا تقرؤه (`READS`) يُعدّ إن مسّها وكان يومُه (دخولٌ أو خروجٌ أو
  * سعر) من أيّامها، أو كُتب من أوّل يومٍ فيها فصاعداً ولو بتاريخٍ أقدم. وما كُتب وسرى قبلها لا يُعدّ: من أنشأ المجموعةَ قديماً يعتمد.
  */
 final class Hands
@@ -34,7 +38,28 @@ final class Hands
         'member' => ['كتبتَ عضويّةَ شركةٍ فيها', 'كتب عضويّةَ شركةٍ فيها'],
         'left' => ['أنهيتَ عضويّةَ شركةٍ كانت تدخلها أو سحبتَها', 'أنهى عضويّةَ شركةٍ كانت تدخلها أو سحبها'],
         'share' => ['كتبتَ حصّةً من حصص شركاتها أو أنهيتَها', 'كتب حصّةً من حصص شركاتها أو أنهاها'],
+        'link' => ['ربطتَ شركةً منها بكيانها القانونيّ أو أنهيتَ ربطَها', 'ربط شركةً منها بكيانها القانونيّ أو أنهى ربطَها'],
+        'source' => ['ربطتَ بشركةٍ منها شركةً من أودو أو فككتَها', 'ربط بشركةٍ منها شركةً من أودو أو فكّها'],
+        'name' => ['غيّرتَ اسمَ شركةٍ منها أو اسمَ كيانها، وبه تُعرف جهاتُها في الدفاتر', 'غيّر اسمَ شركةٍ منها أو اسمَ كيانها، وبه تُعرف جهاتُها في الدفاتر'],
         'rate' => ['سجّلتَ سعرَ صرفٍ تُرجمت به أو صحّحتَه أو حذفتَه', 'سجّل سعرَ صرفٍ تُرجمت به أو صحّحه أو حذفه'],
+    ];
+
+    /**
+     * **كلُّ جدولٍ تقرؤه القوائم** ⇒ ما يُعدّ به من كتب فيه (من `WHY`)، أو لماذا لا يُعدّ. وما لم يُذكر هنا يُسقط `HandsTest`.
+     */
+    public const READS = [
+        'company_group_members' => ['member', 'left'], 'company_group_setups' => ['setup'], 'company_group_entries' => ['entry', 'withdrawn'], 'intercompany_contacts' => ['contact'],
+        'legal_entity_companies' => ['link'], 'legal_entity_facts' => ['share'], 'legal_entities' => ['name'], 'companies' => ['name'], 'odoo_companies' => ['source'], 'currency_rates' => ['rate'],
+        'odoo_ledger_lines' => 'يكتبه الاستيرادُ من أودو وحدَه، ولا بابَ لإنسانٍ هنا',
+        'odoo_accounts' => 'يكتبه الاستيرادُ من أودو وحدَه، وبندُ الحساب في الإعداد',
+        'odoo_partners' => 'يكتبه الاستيرادُ من أودو وحدَه، وما يُقال في الجهة في جدولها',
+        'odoo_connections' => 'عنوانُ أودو ومفتاحُه. ومن نقله إلى غيره سقط ربطُ شركاته، فيُعدّ من يعيد الربط',
+        'odoo_sync_cursors' => 'أين وصل الاستيراد: يوقف القوائمَ ولا يغيّر رقماً',
+        'odoo_sync_rejects' => 'ما لم يُحفظ من الاستيراد: يوقف القوائمَ ولا يغيّر رقماً',
+        'books_closings' => 'إقفالُ الدفتر بشخصين من بابه: يفتح القوائمَ أو يوقفها ولا يغيّر رقماً',
+        'company_groups' => 'اسمُ المجموعة وأرشفتُها، ولا رقمَ منهما',
+        'settings' => 'يُسأل أالقدرةُ متاحةٌ في هذا التثبيت: يفتح القوائمَ أو يوقفها ولا يغيّر رقماً',
+        'company_features' => 'تفعيلُ القدرة للمالك: يفتح القوائمَ أو يوقفها ولا يغيّر رقماً',
     ];
 
     /** ما يُقال على شاشات الحصص والعضويّة والأسعار قبل الكتابة */
@@ -74,6 +99,9 @@ final class Hands
             'member' => $wrote,
             'left' => $left,
             'share' => $me->shares(array_diff_key($starts, array_flip($heads))),
+            'link' => $me->links(array_keys($starts)),
+            'source' => $me->sources(array_keys($starts)),
+            'name' => $me->names(array_keys($starts)),
             'rate' => $me->rates(),
         ] as $why => $who) foreach (array_unique(array_filter($who)) as $id) $out[(string) $id][] = $why;
 
@@ -142,6 +170,50 @@ final class Hands
             if ($in && $this->counts($f->from(), $f->getAttribute('created_at'))) $out[] = $f->created_by;
             // يومُ الإنهاء لا يُحفظ، فيُؤخذ آخرُ ما كُتب على الصفّ. وما تلته حصّةٌ يُعدّ بها
             if ($f->to() !== null && $f->to() <= $this->to && $this->counts($f->to(), $f->superseded_by_id === null && (string) $f->getAttribute('updated_at') !== (string) $f->getAttribute('created_at') ? $f->getAttribute('updated_at') : null)) $out[] = $f->closed_by;
+        }
+
+        return $out;
+    }
+
+    /** من اقترح ربطَ شركةٍ منها بكيانها ومن تحقّق منه ومن أنهاه: به يُعرف أيُّ سجلِّ ملّاكٍ سجلُّها. ولا يومَ له غيرُ يومِ كُتب @param list<string> $companies @return list<?string> */
+    private function links(array $companies): array
+    {
+        $out = [];
+        /** @var LegalEntityCompany $l */
+        foreach (LegalEntityCompany::query()->whereIn('company_id', $companies)->whereNotNull('verified_at')->orderBy('id')->get() as $l) {
+            if ($l->state === 'verified') {
+                if ($this->counts(null, $l->created_at)) $out[] = $l->created_by;
+                if ($this->counts(null, $l->verified_at)) $out[] = $l->verified_by;
+            } elseif ($this->counts(null, $l->ended_at)) {
+                $out[] = $l->ended_by;
+            }
+        }
+
+        return $out;
+    }
+
+    /** من ربط شركةَ أودو بشركةٍ منها أو نقلها منها: دفترُها هو ما رُبط بها. والفكُّ لا يبقى إلا في التدقيق @param list<string> $companies @return list<?string> */
+    private function sources(array $companies): array
+    {
+        $out = OdooCompany::query()->whereIn('company_id', $companies)->whereNull('removed_at')->whereNotNull('mapped_by')->where('mapped_at', '>=', $this->from)->orderBy('id')->pluck('mapped_by')->all();
+        /** @var AuditEntry $a */
+        foreach (AuditEntry::query()->where('module', 'companies')->where('action', OdooSourceController::AUDIT_LINK)->where('created_at', '>=', $this->from)->orderBy('id')->get(['id', 'user_id', 'before', 'after']) as $a) {
+            if (array_intersect([$a->before['company_id'] ?? null, $a->after['company_id'] ?? null], $companies) !== []) $out[] = $a->user_id;
+        }
+
+        return array_values($out);
+    }
+
+    /** الاسمُ لا يُحسب به، لكنّ تبديلَه يُسكت سؤال «أهذه الجهةُ شركتُنا؟» (`Contacts::unsure`) @param list<string> $companies @return list<?string> */
+    private function names(array $companies): array
+    {
+        $out = [];
+        $since = CarbonImmutable::parse($this->from);
+        foreach ($companies as $c) array_push($out, ...Written::changed(Company::MODULE, $c, ['name_ar', 'name_en'], $since));
+        // أثرُ الكيان بلا رقمه: شركتُه، وما تغيّر منه بأسمائه
+        /** @var AuditEntry $a */
+        foreach (AuditEntry::query()->where('action', EntityDesk::AUDIT)->whereIn('company_id', $companies)->where('created_at', '>=', $this->from)->orderBy('id')->get(['id', 'user_id', 'name']) as $a) {
+            foreach (['name_ar', 'name_en'] as $f) if (str_contains((string) $a->name, EntityDesk::SAYS[$f])) $out[] = $a->user_id;
         }
 
         return $out;

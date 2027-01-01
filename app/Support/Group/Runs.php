@@ -26,6 +26,9 @@ final class Runs
 
     public const TEXT_MAX = 500;
 
+    /** كم من المعتمدة يُفحص في قائمة */
+    public const MARKED = 12;
+
     public static function areReady(): bool
     {
         return Groups::areReady() && SchemaCache::hasTable('company_group_runs') && SchemaCache::hasTable('intercompany_contacts');
@@ -178,6 +181,27 @@ final class Runs
         foreach ($now['problems'] as $p) $out[] = ($p['company'] === null ? '' : $names[$p['company']] . ': ') . $p['text'];
 
         return array_values(array_unique($out));
+    }
+
+    /** ما تبدّل تحت ما يزال يُقرأ: المنتظرةُ والمعتمدةُ القائمة. وما رُدّ أو استُبدل لا يُسأل عنه @return list<string> */
+    public static function touched(User $u, GroupRun $r): array
+    {
+        return $r->state === 'waiting' || ($r->state === 'approved' && $r->replaced_at === null) ? self::changes($u, $r) : [];
+    }
+
+    /**
+     * أيُّ قوائمَ معتمدةٍ تبدّل ما تحتها؟ كلُّ واحدةٍ تُبنى من جديد، فتُسأل عن أحدثها وحدَها، وغيرُها `null` حتى تُفتح.
+     *
+     * @param  Collection<int, GroupRun>  $runs
+     * @return array<string, ?bool>
+     */
+    public static function marks(User $u, Collection $runs): array
+    {
+        $out = [];
+        $left = self::MARKED;
+        foreach ($runs as $r) if ($r instanceof GroupRun && $r->state === 'approved' && $r->replaced_at === null) $out[(string) $r->id] = $left-- > 0 ? self::changes($u, $r) !== [] : null;
+
+        return $out;
     }
 
     private static function log(GroupRun $r, string $did): void

@@ -5,6 +5,7 @@ namespace App\Support\Group;
 use App\Models\Company;
 use App\Models\Group\CompanyGroup;
 use App\Models\Group\CompanyGroupMember;
+use App\Models\Group\GroupRun;
 use App\Models\User;
 use App\Support\Law\EntityScope;
 use App\Support\Metrics\Books\Ledger;
@@ -20,7 +21,13 @@ final class GroupPage
         $groups = Groups::query($u, $today, $today)->with(['members' => fn ($m) => $m->during($today, $today)->orderByDesc('is_head')->orderBy('from_day')->orderBy('id')])->orderBy('name')->orderBy('id')->get();
         $mine = Groups::reach($u);
 
-        return ['groups' => $groups->whereNull('archived_at')->values(), 'archived' => $groups->whereNotNull('archived_at')->values(), 'names' => Groups::names($u, $groups->pluck('members')->flatten()->pluck('company_id')->map('strval')),
+        $last = [];
+        foreach ($groups->whereNull('archived_at') as $g) {
+            $r = Runs::of($u, $g)->first(fn (object $x) => $x instanceof GroupRun && $x->state === 'approved' && $x->replaced_at === null);
+            if ($r instanceof GroupRun) $last[(string) $g->id] = ['run' => $r, 'touched' => Runs::touched($u, $r) !== []];
+        }
+
+        return ['last' => $last, 'groups' => $groups->whereNull('archived_at')->values(), 'archived' => $groups->whereNotNull('archived_at')->values(), 'names' => Groups::names($u, $groups->pluck('members')->flatten()->pluck('company_id')->map('strval')),
             'companies' => Groups::mayWrite($u) ? self::named($u, $mine) : [], 'any' => $mine !== [], 'shut' => self::shut($u)];
     }
 
@@ -53,7 +60,7 @@ final class GroupPage
         $may = $g->archived_at === null && Groups::mayWrite($u) && Groups::reachesAll($u, $g);
         $all = $may ? $g->members()->orderByDesc('is_head')->orderBy('from_day')->orderBy('id')->get() : collect();
 
-        return ['runs' => Runs::of($u, $g), 'figures' => Runs::areReady() && Statement::denied($u) === null, 'g' => $g, 'day' => $day, 'members' => $members, 'names' => Groups::names($u, [...$ids, ...$all->pluck('company_id')->map('strval')]), 'may' => $may, 'interests' => self::interests($u, $members, $day),
+        return ['runs' => $runs = Runs::of($u, $g), 'marks' => Runs::marks($u, $runs), 'figures' => Runs::areReady() && Statement::denied($u) === null, 'g' => $g, 'day' => $day, 'members' => $members, 'names' => Groups::names($u, [...$ids, ...$all->pluck('company_id')->map('strval')]), 'may' => $may, 'interests' => self::interests($u, $members, $day),
             'mayReopen' => $g->archived_at !== null && Groups::mayWrite($u) && Groups::reachesAll($u, $g), 'other' => $all->reject(fn ($m) => $members->contains('id', $m->id))->values(),
             'joinable' => $may ? array_diff_key(self::named($u, Groups::reach($u)), array_flip($ids)) : []];
     }

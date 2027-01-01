@@ -35,7 +35,7 @@ final class StatementPage
         $people = User::withTrashed()->whereIn('id', array_filter([$r->prepared_by, $r->decided_by]))->orderBy('id')->pluck('name', 'id');
         $why = $r->state === 'waiting' ? Runs::whyNotApprove($u, $r, $ids) : null;
 
-        return self::common($u, $g, $r->from(), $r->to(), $c, GroupPage::seesOwners($u, $ids)) + ['r' => $r, 'changes' => $r->state === 'waiting' || ($r->state === 'approved' && $r->replaced_at === null) ? Runs::changes($u, $r) : [],
+        return self::common($u, $g, $r->from(), $r->to(), $c, GroupPage::seesOwners($u, $ids)) + ['r' => $r, 'changes' => Runs::touched($u, $r),
             'by' => (string) ($people[$r->prepared_by] ?? 'حسابٌ حُذف'), 'decider' => $r->decided_by === null ? null : (string) ($people[$r->decided_by] ?? 'حسابٌ حُذف'), 'why' => $why, 'hands' => $r->state === 'waiting' ? self::hands($u, $g, $r, $ids) : [],
             'can' => ['approve' => $r->state === 'waiting' && $why === null, 'refuse' => $r->state === 'waiting' && Runs::mayDecide($u, $ids) && (string) $r->prepared_by !== (string) $u->id, 'withdraw' => $r->state === 'waiting' && (string) $r->prepared_by === (string) $u->id]];
     }
@@ -50,7 +50,7 @@ final class StatementPage
     {
         $names = User::withTrashed()->whereIn('id', array_keys($r->hands))->orderBy('name')->orderBy('id')->pluck('name', 'id')->all();
         $all = Groups::reachesAll($u, $g);
-        $hidden = array_flip([...GroupPage::seesOwners($u, $ids) ? [] : ['share', 'entry', 'withdrawn'], ...$all ? [] : ['left', 'withdrawn']]);
+        $hidden = array_flip([...GroupPage::seesOwners($u, $ids) ? [] : ['share', 'link', 'name', 'entry', 'withdrawn'], ...$all ? [] : ['left', 'withdrawn']]);
         $out = [];
         foreach ($names + array_fill_keys(array_keys($r->hands), 'حسابٌ حُذف') as $id => $name) $out[] = ['name' => (string) $name,
             'why' => implode('، و', array_unique(array_map(fn (string $k) => isset($hidden[$k]) ? 'كتب شيئاً من مدخلاتها لا يراه حسابُك' : Hands::WHY[$k][1], $r->hands[$id])))];
