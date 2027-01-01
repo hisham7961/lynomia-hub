@@ -60,4 +60,24 @@ class LeaksTest extends BooksCase
         BooksAudit::run($this->co->id);
         $this->assertSame($before, DB::table('books_checks')->distinct()->orderBy('from_day')->pluck('from_day')->all());
     }
+
+    public function test_partial_returns_and_discounts_written_as_a_negative_quantity(): void
+    {
+        CompanyFeatures::set($this->owner, AuditCatalogue::LEAKS, $this->co->id, true, 'ت');
+        $this->sold('PART-OK', [], ['100', '10', '6'], ['-50', '-5', '6']);
+        $this->sold('PART-LOSS', [], ['50', '10', '6'], ['-10', '-2', '6']);
+        $this->sold('USD-RETURN', ['currency_code' => 'USD'], ['-100', '-10', '6']);
+        $this->sold('DISCOUNT-QTY1', [], ['100', '10', '9'], ['-20', '1', '0']);
+        BooksAudit::run($this->co->id);
+        $this->assertSame(['DISCOUNT-QTY1', 'PART-LOSS'], $this->found('sold_below_cost'));
+    }
+
+    /** خصمٌ كُتب بنداً بكميّةٍ سالبة: المبيعُ ٨٠ والتكلفةُ ٩٠ */
+    public function test_a_discount_written_as_minus_one_still_counts(): void
+    {
+        CompanyFeatures::set($this->owner, AuditCatalogue::LEAKS, $this->co->id, true, 'ت');
+        $this->sold('DISCOUNT-MINUS', [], ['100', '10', '9'], ['-20', '-1', '0']);
+        BooksAudit::run($this->co->id);
+        $this->assertSame(['DISCOUNT-MINUS'], [...$this->found('sold_below_cost'), ...$this->found('cost_missing')]);
+    }
 }
