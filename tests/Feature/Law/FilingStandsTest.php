@@ -121,6 +121,7 @@ class FilingStandsTest extends TestCase
         $this->assertSame([true, 'إقرارٌ تجريبيّ'], [$r['moved'], $r['title']]);
         $this->assertStringContainsString('نُقل السجلُّ', (string) $r['needs']);
         // ما كتبته الشركةُ الثانية في السجلّ لا يُقال للأولى
+        $this->actingAs($this->owner);
         $this->item->fresh()->update(['title' => 'عنوانُ الشقيقة']);
         $this->assertSame('إقرارٌ تجريبيّ', $this->row()['title']);
         $this->assertSame([], FilingActions::mine($this->clerk, [$r], (string) $this->co->id));

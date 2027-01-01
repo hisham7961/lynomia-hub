@@ -126,7 +126,7 @@ final class FilingBook
     }
 
     /**
-     * تقديمٌ مفتوحٌ لا لوحَ له، فلا يبقى له إلا أن يُترك: نُقل سجلُّه إلى شركةٍ أخرى أو حُذف، أو أُوقفت التقديماتُ لشركته. يتركه من يكتب
+     * تقديمٌ مفتوحٌ لا لوحَ له، فلا يبقى له إلا أن يُترك: نُقل سجلُّه إلى شركةٍ أخرى أو حُذف، أو اعتُمد ثم أُوقفت التقديماتُ لشركته. يتركه من يكتب
      * تقديماتِها، وإلا بقي السجلُّ لا يُحذف ولا يُنهى ما عليه.
      */
     public static function leaves(User $u, ComplianceFiling $f): bool
@@ -135,7 +135,7 @@ final class FilingBook
         if (! $f->isOpen() || ! hub_can($u, ComplianceItem::MODULE, 'v') || $mine !== null && ! in_array($f->company_id, $mine, true) || ! self::writesIn($u, $f->company_id)) return false;
         if (ComplianceItem::whereKey($f->item_id)->where('company_id', $f->company_id)->doesntExist()) return ModuleGate::isWhole($u);
 
-        return self::companies($u, [$f->company_id]) === [] && self::record($u, $f->item_id) !== null;
+        return $f->state === 'approved' && self::companies($u, [$f->company_id]) === [] && self::record($u, $f->item_id) !== null;
     }
 
     /** ما لم يُسجَّل تقديمُه بإيصالٍ قائم، وما أُنجز @param list<Row> $rows @return array{open: int, done: int} */

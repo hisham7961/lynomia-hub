@@ -65,11 +65,11 @@ final class FilingActions
         return ['item' => $i, 'rows' => $rows, 'writes' => $writes, 'entity' => $e === null ? null : EntityScope::name($u, $e), 'open' => $live !== [], 'applying' => $writes && $live === [] ? FilingBook::applying($u, (string) $i->company_id, today()->toDateString()) : [], 'forms' => $forms, 'private' => $e !== null && in_array((string) $e->id, $private, true)];
     }
 
-    /** تقديماتٌ مفتوحةٌ على سجلٍّ أُوقفت تقديماتُ شركته: تُترك بسببها، ولا يُعرض غيرُ ذلك @return list<array{id: string, from: string, to: string, state: string}> */
+    /** ما اعتُمد على سجلٍّ ثم أُوقفت تقديماتُ شركته: يمنع حذفَه، فيُترك بسببه، ولا يُعرض غيرُ ذلك @return list<array{id: string, from: string, to: string, state: string}> */
     public static function stranded(?User $u, ComplianceItem $row): array
     {
         if ($u === null || $row->trashed() || ! SchemaCache::hasTable('compliance_filings') || FilingBook::item($u, (string) $row->id) !== null) return [];
-        $open = ComplianceFiling::where('item_id', $row->id)->where('company_id', $row->company_id)->whereNotNull('open_key')->orderBy('id')->get()->filter(fn (ComplianceFiling $f) => FilingBook::leaves($u, $f));
+        $open = ComplianceFiling::where('item_id', $row->id)->where('company_id', $row->company_id)->where('state', 'approved')->orderBy('id')->get()->filter(fn (ComplianceFiling $f) => FilingBook::leaves($u, $f));
 
         return array_values($open->map(fn (ComplianceFiling $f) => ['id' => (string) $f->id, 'from' => (string) $f->period_from->toDateString(), 'to' => (string) $f->period_to->toDateString(), 'state' => $f->state])->all());
     }
