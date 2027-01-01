@@ -15,7 +15,7 @@
         <td><div>{{ $x['terms'] ? Counted::of($x['terms'], 'entry_line') : 'لا شيءَ تُحقِّق منه' }}@if ($x['waiting'])<small class="sub">ينتظر التحقّق: {{ Counted::of($x['waiting'], 'entry_line') }}</small>@endif</div></td>
         <td><div>@forelse ($x['findings'] as $f)<div>{{ $f['say'] }}@if ($f['difference_text'])<small class="sub">{{ $f['key'] === 'unpaid' ? 'بقي' : 'الفرق' }} <bdi dir="ltr">{{ $f['difference_text'] }}</bdi></small>@endif</div>@empty<span class="sub">{{ $x['terms'] ? 'لا فرقَ فيما يُعرف' : '' }}</span>@endforelse
             @if ($x['gaps'])<small class="sub">لا يُعرف: {{ Counted::of($x['gaps'], 'matter') }}</small>@endif</div></td></tr>@endforeach</tbody></table></div>
-@if ($s['pages'] > 1)<nav class="sl-pages" aria-label="الصفحات">@if ($s['page'] > 1)<a class="btn ghost sm" href="{{ route('terms.index', ['company' => $company, 'page' => $s['page'] - 1]) }}">السابقة</a>@endif <span>{{ $s['page'] }} من {{ $s['pages'] }}</span> @if ($s['page'] < $s['pages'])<a class="btn ghost sm" href="{{ route('terms.index', ['company' => $company, 'page' => $s['page'] + 1]) }}">التالية</a>@endif</nav>@endif
+@if ($s['pages'] > 1)<nav class="pager" aria-label="الصفحات">@if ($s['page'] > 1)<a class="btn ghost sm" href="{{ route('terms.index', ['company' => $company, 'page' => $s['page'] - 1]) }}">السابقة</a>@endif <span>{{ $s['page'] }} من {{ $s['pages'] }}</span> @if ($s['page'] < $s['pages'])<a class="btn ghost sm" href="{{ route('terms.index', ['company' => $company, 'page' => $s['page'] + 1]) }}">التالية</a>@endif</nav>@endif
 @endif
 @endif
 @endsection
