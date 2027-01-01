@@ -4,9 +4,11 @@ namespace App\Http\Controllers\Web;
 
 use App\Http\Controllers\Controller;
 use App\Models\User;
+use App\Support\Access\OneCompany;
 use App\Support\Group\ArrangementPage;
 use App\Support\Group\Arrangements;
 use App\Support\Group\Contacts;
+use App\Support\Group\Groups;
 use App\Support\Group\Statement;
 use App\Support\Law\EntityScope;
 use App\Support\Sources\MirrorScope;
@@ -57,7 +59,7 @@ class IntercompanyController extends Controller
         /** @var User $u */
         $u = $r->user();
         abort_unless(Arrangements::areReady(), 404);
-        $no = EntityScope::byCompany($u) ? null : (EntityScope::denied($u) ?? 'الاتفاقاتُ لمن يصل إلى الشركات نفسِها');
+        $no = EntityScope::byCompany($u) ? (OneCompany::combines($u) ? null : Groups::ONE) : (EntityScope::denied($u) ?? 'الاتفاقاتُ لمن يصل إلى الشركات نفسِها');
         abort_if($no !== null, 403, (string) $no);
 
         return [$u, Arrangements::reach($u)];

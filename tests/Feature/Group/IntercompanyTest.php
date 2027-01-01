@@ -46,6 +46,14 @@ class IntercompanyTest extends TestCase
         return implode(' | ', array_column($row['says'], 1));
     }
 
+    public function test_who_may_not_combine_companies_is_told_so(): void
+    {
+        $this->agreed();
+        $u = $this->member(null, [], ['flags' => ['combine' => 0]]);
+        $this->assertSame([], Arrangements::reach($u));
+        $this->actingAs($u)->withSession(['hub.company' => (string) $this->head->id])->get('/intercompany')->assertForbidden()->assertSee(\App\Support\Group\Groups::ONE)->assertDontSee('إدارةٌ مشتركة');
+    }
+
     public function test_only_who_reaches_both_sides_reads_an_arrangement(): void
     {
         $x = $this->agreed();

@@ -56,6 +56,17 @@ class GroupDoorsTest extends TestCase
         $this->actingAs($client->fresh())->get('/company-groups')->assertForbidden();
     }
 
+    /** من سُحب منه الجمعُ يُقال له لماذا، ولا تُعرض له مجموعةٌ فارغة، ولا يُخبَر بقوائمَ تنتظر */
+    public function test_who_may_not_combine_companies_reads_no_group(): void
+    {
+        $u = $this->member(null, [], ['flags' => ['combine' => 0]]);
+        $this->assertSame([], Groups::reach($u));
+        $this->assertSame(Groups::ONE, \App\Support\Group\Statement::denied($u));
+        $this->actingAs($u)->withSession(['hub.company' => (string) $this->head->id]);
+        foreach (['/company-groups', '/company-groups/' . $this->group->id] as $at) $this->get($at)->assertForbidden()->assertSee(Groups::ONE)->assertDontSee('مجموعة الواحة');
+        $this->assertTrue($this->sees($this->member(null, [], ['flags' => ['combine' => 1]])));
+    }
+
     public function test_the_feature_off_for_one_member_shuts_the_group_for_everyone(): void
     {
         CompanyFeatures::set($this->owner, Groups::FEATURE, (string) $this->sub->id, false, 'تجربة');

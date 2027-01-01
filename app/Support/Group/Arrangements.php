@@ -5,6 +5,7 @@ namespace App\Support\Group;
 use App\Models\Company;
 use App\Models\Group\Arrangement;
 use App\Models\User;
+use App\Support\Access\OneCompany;
 use App\Support\Law\EntityScope;
 use App\Support\Money\CurrencyCode;
 use App\Support\Platform\CompanyFeatures;
@@ -39,7 +40,7 @@ final class Arrangements
     /** الشركاتُ التي يقرأ اتفاقاتِها: يصل ملفَّها القانونيَّ والقدرةُ مفعَّلةٌ لها @return list<string> */
     public static function reach(?User $u): array
     {
-        return $u === null || ! self::areReady() ? [] : CompanyFeatures::onlyEnabled(self::FEATURE, EntityScope::companyIds($u));
+        return $u === null || ! self::areReady() || ! OneCompany::combines($u) ? [] : CompanyFeatures::onlyEnabled(self::FEATURE, EntityScope::companyIds($u));
     }
 
     /** @param list<string> $mine ناتجُ `reach` */

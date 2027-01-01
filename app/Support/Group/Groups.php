@@ -6,6 +6,7 @@ use App\Models\Company;
 use App\Models\Group\CompanyGroup;
 use App\Models\Group\CompanyGroupMember;
 use App\Models\User;
+use App\Support\Access\OneCompany;
 use App\Support\Platform\CompanyFeatures;
 use App\Support\Platform\Modules\ModuleGate;
 use App\Support\Platform\SchemaCache;
@@ -27,6 +28,8 @@ final class Groups
 
     public const GONE = 'لا مجموعةَ بهذا الرابط ضمن ما تراه';
 
+    public const ONE = 'هذا القسمُ يجمع أرقامَ شركاتٍ معاً، ودورُك يعرض شركةً واحدةً في كلِّ مرّة';
+
     public static function areReady(): bool
     {
         return SchemaCache::hasTable('company_groups') && SchemaCache::hasTable('company_group_members');
@@ -39,6 +42,7 @@ final class Groups
             $u === null || hub_is_client($u) => 'مجموعاتُ الشركات لفريق المنشأة',
             ! hub_can($u, 'companies', 'v') || ! hub_can($u, 'companies', self::READ) => 'لا تملك قراءةَ مجموعات الشركات',
             ! ModuleGate::isWhole($u) => 'حسابُك محدودٌ بعملاءَ أو مشاريع، والمجموعةُ على مستوى الشركات',
+            ! OneCompany::combines($u) => self::ONE,
             default => null,
         };
     }
