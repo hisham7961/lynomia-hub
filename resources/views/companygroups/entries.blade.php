@@ -23,6 +23,6 @@
     <div class="sl-task"><label class="wide">الدليل <textarea class="inp" name="note" rows="2" maxlength="1000" placeholder="من أين جاء المبلغ؟">{{ old('note') }}</textarea></label>
     @if ($papers)<label>ومستندُه <select class="inp" name="document"><option value="">بلا مستند</option>@foreach ($papers as $id => $n)<option value="{{ $id }}" @selected(old('document') === $id)>{{ $n }}</option>@endforeach</select></label>@endif
     <label class="wide"><span><input type="checkbox" name="standing" value="1" @checked(old('standing'))> هو قائمٌ من هذه الفترة فصاعداً، كاستبعاد الاستثمار (الميزانيةُ وحدَها)</span></label><button class="btn p">اكتب القيد</button></div></form>
-<p class="sub">المبالغُ بعملة القوائم ({{ $s->currency }}). وقل لأيِّ شركةٍ كلُّ سطر: منه نصيبُ غير المسيطرين. ومن كتب قيداً أو سحبه لا يعتمد القوائمَ التي يدخلها.</p></section>
+<p class="sub">المبالغُ بعملة القوائم ({{ $s->currency }}). وقل لأيِّ شركةٍ كلُّ سطر: منه نصيبُ غير المسيطرين. والقيدُ الذي فيه حقوقُ ملكيّة {{ \App\Support\Group\Falls::MOST }} سطراً على الأكثر. ومن كتب قيداً أو سحبه لا يعتمد القوائمَ التي يدخلها.</p></section>
 @elseif (! $s)<p class="sl-note"><a href="{{ route('companygroups.setup', $g->id) }}">اكتب إعدادَ القوائم</a> أوّلاً: منه عملتُها وبنودُها.</p>@endif
 @endsection

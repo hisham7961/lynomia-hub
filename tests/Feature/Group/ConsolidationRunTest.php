@@ -258,4 +258,50 @@ class ConsolidationRunTest extends TestCase
         $this->assertSame('approved', $r->fresh()->state);
         $this->actingAs($this->maker)->get($at)->assertSee('معتمدة');
     }
+
+    /** قيدٌ أطولُ من أن يُعرف على من يقع: يُردّ عند كتابته، وما كان مكتوباً يوقف القوائم. لا رقمَ يخرج منه */
+    public function test_an_entry_too_long_to_read_is_refused_and_stops_a_run_that_holds_it(): void
+    {
+        $u = $this->member();
+        $sub = (string) $this->sub->id;
+        $lines = [['line' => 'asset_cash', 'company' => (string) $this->head->id, 'debit' => '7', 'credit' => ''], ['line' => 'equity', 'company' => $sub, 'debit' => '', 'credit' => '7']];
+        for ($i = 1; $i <= 9; $i++) array_push($lines, ['line' => 'expense', 'company' => $sub, 'debit' => (string) (10 ** $i), 'credit' => ''], ['line' => 'liability_payable', 'company' => $sub, 'debit' => '', 'credit' => (string) (10 ** $i)]);
+        $in = ['from' => '2026-06', 'to' => '2026-06', 'kind' => 'other', 'title' => 'طويل', 'note' => 'ورقة'];
+        $at = '/company-groups/' . $this->group->id . '/entries';
+        $this->actingAs($u)->from($at)->post($at, $in + ['lines' => $lines])->assertSessionHasErrors('lines');
+        $this->assertStringContainsString('اقسم القيد', session('errors')->first('lines'));
+        $this->assertSame(1, \App\Models\Group\GroupEntry::query()->count());
+        // وبسطرين أقلَّ يُكتب وتخرج القوائم
+        $this->post($at, $in + ['lines' => array_slice($lines, 0, 18)])->assertSessionHasNoErrors();
+        $this->assertSame([], self::why($this->built()));
+        $e = \App\Models\Group\GroupEntry::query()->where('kind', 'other')->sole();
+        \Illuminate\Support\Facades\DB::table('company_group_entries')->where('id', $e->id)->update(['lines' => json_encode(array_map(fn (array $l) => ['debit' => $l['debit'] ?: '0', 'credit' => $l['credit'] ?: '0'] + $l, $lines))]);
+        $x = $this->built();
+        $this->assertCount(1, self::why($x));
+        $this->assertStringContainsString('اقسم القيد', self::why($x)[0]);
+        $this->assertNull($x['minority']);
+    }
+
+    /** تحت كلِّ قيدٍ ما غيّره في كلِّ شركة، لمن يعتمد. والفحصُ لا يرى مبلغاً على شركةٍ غير شركته، وتقوله الصفحة */
+    public function test_the_run_page_shows_what_each_entry_did_to_each_company(): void
+    {
+        $u = $this->member();
+        [$head, $sub] = [(string) $this->head->id, (string) $this->sub->id];
+        $write = fn (string $title, array $lines) => \App\Support\Group\Entries::write($u, $this->group, ['kind' => 'other', 'title' => $title, 'note' => 'ورقة', 'lines' => array_map(fn (array $l) => ['line' => $l[0], 'company' => $l[1], 'debit' => $l[2], 'credit' => $l[3]], $lines)], [$head, $sub], ['2026-06-01', '2026-06-30']);
+        $write('بضاعةٌ لم تُبع', [['income', $sub, '61.5', ''], ['asset_current', $head, '', '61.5']]);
+        $write('توزيعٌ في الطريق', [['asset_cash', $head, '48', ''], ['equity', $sub, '', '48']]);
+        $write('توزيعٌ وصل', [['income_other', $head, '33', ''], ['equity', $sub, '', '33']]);
+        $r = $this->submitted($u);
+        $falls = array_column($r->frozen()['entries'], 'falls', 'title');
+        $this->assertSame([['company' => $sub, 'worth' => '-61.500', 'result' => '-61.500']], array_map(fn (array $f) => ['company' => $f['company'], 'worth' => $f['worth'], 'result' => $f['result']], $falls['بضاعةٌ لم تُبع']));
+        $page = preg_replace('/\s+/u', ' ', html_entity_decode(preg_replace('/<[^>]*>/', ' ', (string) $this->actingAs($this->signer)->get('/company-groups/runs/' . $r->id)->assertOk()->assertSee('مبلغاً كُتب على شركةٍ غير شركته')->assertSee('href="#cg-e"', false)->assertSee('id="cg-e"', false)->getContent())));
+        $this->assertMatchesRegularExpression('/بضاعةٌ لم تُبع.+?ما غيّره في كلِّ شركة الشركة صافي أصولها ربحُها المصنع −61\.500 −61\.500/u', $page);
+        $this->assertMatchesRegularExpression('/توزيعٌ في الطريق.+?ربحُها القابضة 48\.000 —/u', $page);
+        $this->assertMatchesRegularExpression('/توزيعٌ وصل.+?ربحُها القابضة — −33\.000/u', $page);
+        // وقوائمُ حُفظت قبل هذا تُفتح كما كانت
+        $old = $r->frozen();
+        foreach ($old['entries'] as $i => $x) unset($old['entries'][$i]['falls']);
+        $html = view('companygroups._entry', ['e' => $old['entries'][0], 'names' => [$head => 'القابضة', $sub => 'المصنع'], 'labels' => [], 'title' => null])->render();
+        $this->assertStringNotContainsString('ما غيّره', $html);
+    }
 }

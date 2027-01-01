@@ -7,7 +7,9 @@
 @else<p class="wq-nil">لا تعاملَ بينها في دفاترها.</p>@endif
 @if ($c['quiet'])<p class="sub">لم تُعرف جهةُ اتصالٍ لشركةٍ في دفتر أخرى: {{ collect($c['quiet'])->map(fn ($q) => $names[$q[1]] . ' في دفتر ' . $names[$q[0]])->implode('، ') }}. فإن كان بينهما تعاملٌ فهو في القوائم كأنه مع غريب.</p>@endif
 
-@if ($owners && $c['entries'])<h3 class="lw-h">قيودُ المجموعة</h3>@foreach ($c['entries'] as $e)@include('companygroups._entry', ['e' => $e, 'title' => $papers[$e['document']] ?? null, 'labels' => $lines])@endforeach @endif
+@if ($owners && $c['entries'])<h3 class="lw-h" id="cg-e">قيودُ المجموعة</h3>
+<p class="sl-note">يُفحص أنّ كلَّ قيدٍ وقع كلُّه على أحد، ولا يَكشف الفحصُ مبلغاً كُتب على شركةٍ غير شركته. فاقرأ تحت كلِّ قيدٍ ما غيّره في كلِّ شركة.</p>
+@foreach ($c['entries'] as $e)@include('companygroups._entry', ['e' => $e, 'title' => $papers[$e['document']] ?? null, 'labels' => $lines])@endforeach @endif
 
 <h3 class="lw-h">الشركاتُ والأسعار</h3>
 <div class="tblwrap sl-docs"><table class="tbl cg-t"><thead><tr><th scope="col">الشركة</th><th scope="col">دفاترُها</th><th scope="col">سعرُ آخر يوم</th><th scope="col">سعرُ الدخل</th><th scope="col">سعرُ حقوق الملكيّة</th>@if ($owners)<th scope="col">نصيبُ الأمّ</th>@endif</tr></thead><tbody>

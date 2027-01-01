@@ -272,30 +272,191 @@ class HandsTest extends TestCase
         $this->blocked('عضويّةَ شركة');
     }
 
-    /** كلُّ جدولٍ تقرؤه القوائمُ إمّا يُعدّ من كتب فيه، أو مكتوبٌ لماذا لا يُعدّ. جدولٌ جديدٌ يُسقط هذا حتى يُقال فيه */
+    /** ما تقرؤه القوائمُ من خارج `app/Support/Group`. وقارئٌ جديدٌ يُسقط `test_every_table_a_run_reads…` حتى يُضاف هنا فتُقرأ شيفرتُه */
+    private const OUTSIDE = ['Finance/Closing/PeriodLock', 'Finance/Currency', 'Law/Facts/FactBook', 'Metrics/Books/Books', 'Metrics/Books/Ledger', 'Metrics/Books/Statements', 'Money/CurrencyConverter', 'Money/HubExchangeRates',
+        'Platform/CompanyFeatures', 'Platform/Settings', 'Sources/MirrorFreshness', 'Sources/MirrorScope', 'Sources/RemovedSource'];
+
+    /** جداولُ في هذه الملفّات لا تصلها القوائم ⇒ أين هي منها */
+    private const ASIDE = [
+        'Group/ArrangementPage' => ['users' => 'أسماءُ من كتب الاتّفاق على شاشته'],
+        'Group/Arrangements' => ['intercompany_arrangements' => 'الاتّفاقُ شاشةٌ وحدَه، ولا يدخل القوائم'],
+        'Group/Runs' => ['company_group_runs' => 'القوائمُ المحفوظة: تُكتب بعد البناء', 'users' => 'من أعدّ ومن يعتمد'],
+        'Group/StatementPage' => ['company_group_runs' => 'القوائمُ المحفوظة على شاشتها', 'users' => 'أسماءُ أصحاب الأيدي'],
+        'Group/Hands' => ['audits' => 'يُسأل به عن صاحب اليد، ولا رقمَ منه'],
+        'Finance/Closing/PeriodLock' => ['journal_entries' => 'حارسُ الكتابة في فترةٍ مقفلة', 'journal_lines' => 'حارسُ الكتابة في فترةٍ مقفلة', 'fin_documents' => 'حارسُ الكتابة في فترةٍ مقفلة', '؟ self::TABLE' => '`books_closings`، وهو في READS'],
+        'Law/Facts/FactBook' => ['compliance_items' => 'موعدُ الوثيقة عند كتابتها'],
+        'Platform/CompanyFeatures' => ['users' => 'من فعّل القدرةَ على شاشتها'],
+        'Platform/Settings' => ['setting_changes' => 'سجلُّ الإعدادات على شاشتها', 'audits' => 'سجلُّ الإعدادات على شاشتها', 'users' => 'من غيّر الإعدادَ على شاشته'],
+        'Sources/MirrorFreshness' => ['؟ ReadModels::spec($entity' => 'أوّلُ يومٍ في جدول ما سُئل عنه، والقوائمُ لا تسأل إلا عن `books`: `odoo_ledger_lines`'],
+    ];
+
+    /** كلُّ جدولٍ تقرؤه القوائمُ إمّا يُعدّ من كتب فيه، أو مكتوبٌ لماذا لا يُعدّ. جدولٌ جديدٌ يُسقط هذا حتى يُقال فيه. والأحوالُ شتّى: منها ما لا يُقرأ فيه جدولٌ إلا بشرطه */
     public function test_every_table_a_run_reads_is_counted_or_declared_harmless(): void
     {
         $this->boot('USD');
         foreach (['2026-01-01' => '0.300', '2026-05-20' => '0.310', '2026-06-10' => '0.320'] as $day => $rate) $this->rate('USD', 'KWD', $rate, $day);
         $this->ready($this->maker);
-        $read = [];
-        DB::listen(function ($q) use (&$read) {
-            preg_match_all('/\b(?:from|join)\s+[`"]?(\w+)[`"]?(?!\s*\()/i', $q->sql, $m);
-            foreach ($m[1] as $t) $read[strtolower($t)] = true;
+        $read = $from = [];
+        $on = false;   // ما تقرؤه القوائمُ لا ما يقرؤه تبديلُ الحال
+        DB::listen(function ($q) use (&$read, &$from, &$on) {
+            if (! $on) return;
+            foreach ($tables = self::tablesOf($q->sql) as $t) $read[$t] = true;
+            foreach (debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS) as $f) {
+                if (! preg_match('~/app/Support/(.+)\.php$~', $f['file'] ?? '', $m)) continue;
+                if ($m[1] !== 'helpers') foreach ($tables as $t) $from[$m[1]][$t] = true;
+                break;
+            }
         });
-        \Illuminate\Support\Facades\Cache::flush();
-        app()->forgetScopedInstances();
-        $c = $this->built();
+        $build = function (string $a = '2026-06-01', string $b = '2026-06-30') use (&$on): array {
+            \Illuminate\Support\Facades\Cache::flush();
+            \App\Support\Finance\Currency::flush();
+            app()->forgetScopedInstances();
+            $on = true;
+            try {
+                return $this->built($a, $b);
+            } finally {
+                $on = false;
+            }
+        };
+        $c = $build();
         $this->assertSame([], array_column($c['problems'], 'text'));
         $this->assertNotNull($c['minority']);
+        $t = fn (string $table) => DB::table($table);
+        $sub = (string) $this->sub->id;
+        $write = fn (string $kind, array $lines, array $period, array $with = []) => Entries::write($this->maker, $this->group, $with + ['kind' => $kind, 'title' => $kind . count($lines), 'note' => 'ورقة', 'lines' => array_map(fn (array $l) => ['line' => $l[0], 'company' => $l[1], 'debit' => $l[2], 'credit' => $l[3]], $lines)], [(string) $this->head->id, $sub], $period);
+        $june = ['2026-06-01', '2026-06-30'];
+        $profit = [['income', $sub, '10', ''], ['asset_current', (string) $this->head->id, '', '10']];
+        $worlds = [
+            'بأسعار آخر الشهر' => fn () => $this->settle($this->maker, ['flow_rate' => 'closing', 'equity_rate' => 'closing']),
+            'السعرُ معكوس' => fn () => $t('currency_rates')->update(['from_cur' => 'KWD', 'to_cur' => 'USD', 'rate' => '3.25']),
+            'بلا أسعار' => fn () => $t('currency_rates')->delete(),
+            'حصّةٌ تبدّلت داخلَ الفترة' => function () use ($t) {
+                $t('legal_entity_facts')->where('fact_key', 'shareholder')->update(['effective_to' => '2026-06-15']);
+                $this->owns($this->entity['sub'], 'القابضة', '90', $this->entity['head'], [], '2026-06-16');
+                $this->owns($this->entity['sub'], 'شريك', '10', null, [], '2026-06-16');
+            },
+            'حصّةٌ عن طريق كيانٍ خارجَها' => function () use ($t) {
+                $far = $this->entityOf($this->stranger, 'الوسيطة');
+                $this->owns($far, 'القابضة', '60', $this->entity['head']);
+                $t('legal_entity_facts')->where('legal_entity_id', $this->entity['sub']->id)->delete();
+                $this->owns($this->entity['sub'], 'الوسيطة', '100', $far);
+            },
+            'بلا حصص' => fn () => $t('legal_entity_facts')->delete(),
+            'بلا كيان' => fn () => $t('legal_entity_companies')->where('company_id', $sub)->delete(),
+            'الأمُّ بلا كيان' => fn () => $t('legal_entity_companies')->where('company_id', $this->head->id)->delete(),
+            'جهاتٌ لم يُقل فيها' => fn () => $t('intercompany_contacts')->delete(),
+            'بلا جهات' => fn () => [$t('intercompany_contacts')->delete(), $t('odoo_partners')->delete()],
+            'قيودٌ من كلِّ نوع' => fn () => [$write('unrealised', $profit, $june), $write('intercompany', [['asset_receivable', $sub, '5', ''], ['liability_payable', $sub, '', '5']], $june), $write('other', [['asset_cash', (string) $this->head->id, '8', ''], ['equity', $sub, '', '8']], $june)],
+            'قيدٌ محمول' => fn () => $write('unrealised', $profit, ['2026-02-01', '2026-02-28']),
+            'قيدٌ مقطوع' => fn () => $write('unrealised', $profit, ['2026-05-01', '2026-06-30']),
+            'قيدٌ مسحوب' => fn () => Entries::withdraw($this->maker, $this->group, (string) $write('unrealised', $profit, $june)->id, 'خطأ'),
+            'قيدٌ بلا شركة' => fn () => $write('unrealised', [['income', '', '10', ''], ['asset_current', '', '', '10']], $june),
+            'قيدٌ بعملةٍ أخرى' => fn () => $t('company_group_entries')->update(['currency' => 'USD']),
+            'شركةٌ لا تملكها الأمُّ وحدَها دخلت داخلَ الفترة' => fn () => $this->joined($this->group, $this->stranger, '2026-06-10'),
+            'خرجت' => fn () => $t('company_group_members')->where('company_id', $sub)->update(['to_day' => '2026-06-15', 'ended_at' => now(), 'ended_by' => $this->maker->id, 'end_reason' => 'بيعت']),
+            'خرجت وعادت' => function () use ($t, $sub) {
+                $t('company_group_members')->where('company_id', $sub)->update(['to_day' => '2026-03-31', 'ended_at' => now(), 'ended_by' => $this->maker->id, 'end_reason' => 'بيعت']);
+                $this->joined($this->group, $this->sub, '2026-05-01');
+            },
+            'عضويّةٌ سُحبت' => fn () => $t('company_group_members')->where('company_id', $sub)->update(['withdrawn_at' => now(), 'withdrawn_by' => $this->maker->id, 'withdraw_reason' => 'خطأ']),
+            'لم تُقفل' => fn () => $t('books_closings')->delete(),
+            'لم يُستورد' => fn () => $t('odoo_sync_cursors')->delete(),
+            'استيرادٌ قديم' => fn () => $t('odoo_sync_cursors')->update(['complete_through_utc' => '2026-06-20 00:00:00']),
+            'رُفضت المطابقة' => fn () => $t('odoo_sync_cursors')->where('connection_id', $this->by->connection_id)->orderBy('id')->limit(1)->get()->each(fn (object $x) => $t('odoo_sync_cursors')->insert(['id' => (string) \Illuminate\Support\Str::uuid(), 'entity' => 'ledger#ids', 'failures' => 2, 'last_error' => 'لم يردّ'] + (array) $x)),
+            'بلا دليل حسابات' => fn () => $t('odoo_accounts')->delete(),
+            'بلا سطور' => fn () => $t('odoo_ledger_lines')->delete(),
+            'بلا شركةِ أودو' => fn () => $t('odoo_companies')->where('company_id', $sub)->update(['company_id' => null]),
+            'أودو محذوف' => fn () => $t('odoo_companies')->where('company_id', $sub)->update(['removed_at' => now()]),
+            'القدرةُ موقوفة' => fn () => $t('company_features')->delete(),
+            'مؤرشفة' => fn () => $t('company_groups')->update(['archived_at' => now()]),
+            'قيدٌ نقل النتيجة' => fn () => $this->entry('2026-06-30', [[4, '250', '0'], [5, '0', '150'], [6, '0', '100']], ['currency_code' => 'USD'], $this->by),
+            'دفترٌ غيرُ متوازن' => fn () => $t('odoo_ledger_lines')->where('odoo_company_id', $this->by->id)->where('account_odoo_id', 1)->delete(),
+        ];
+        $said = [];
+        foreach ($worlds as $world => $change) {
+            DB::beginTransaction();
+            try {
+                $change();
+                foreach ([$june, ['2026-05-01', '2026-07-31'], ['2026-07-01', '2026-07-31']] as [$a, $b]) $said[$world][] = json_encode($build($a, $b));
+            } finally {
+                DB::rollBack();
+            }
+        }
+        $base = array_map(fn (array $p) => json_encode($build(...$p)), [$june, ['2026-05-01', '2026-07-31'], ['2026-07-01', '2026-07-31']]);
+        $this->assertSame(['قيدٌ مسحوب', 'مؤرشفة'], array_keys(array_filter($said, fn (array $x) => $x === $base)), 'حالٌ لم تغيّر شيئاً فلا تقيس شيئاً. وهاتان حقُّهما ألّا تُغيّرا');
         // ما يسأل عن المخطّط لا عن صفّ
         $read = array_values(array_filter(array_keys($read), fn (string $t) => \App\Support\Platform\SchemaCache::hasTable($t)));
         sort($read);
+        $from = array_filter($from, fn (array $of) => array_intersect(array_keys($of), $read) !== []);
         $this->assertSame([], array_values(array_diff($read, array_keys(Hands::READS))), 'جداولُ تقرؤها القوائمُ ولم يُقل فيها شيء في Hands::READS');
         $this->assertSame([], array_values(array_diff(array_keys(Hands::READS), $read)), 'جداولُ في Hands::READS لا تُقرأ');
+        $this->assertSame([], array_values(array_filter(array_keys($from), fn (string $f) => ! str_starts_with($f, 'Group/') && ! in_array($f, self::OUTSIDE, true))), 'قارئٌ خارجَ المجموعات لا تُقرأ شيفرتُه (OUTSIDE)');
         foreach (Hands::READS as $t => $how) is_array($how) ? $this->assertSame([], array_diff($how, array_keys(Hands::WHY)), $t) : $this->assertGreaterThan(20, mb_strlen($how), $t);
         $said = array_merge(...array_values(array_filter(Hands::READS, 'is_array')));
         $this->assertSame([], array_values(array_diff(array_keys(Hands::WHY), $said, ['prepared'])), 'سببٌ لا جدولَ له');
+    }
+
+    /** والشيفرةُ نفسُها: جدولٌ أو نموذجٌ يُقرأ في فرعٍ لم يُشغَّل يُسقط هذا */
+    public function test_every_table_named_in_the_code_of_a_run_is_counted_or_declared_harmless(): void
+    {
+        $files = array_map(fn (string $p) => 'Group/' . basename($p, '.php'), glob(app_path('Support/Group/*.php')) ?: []);
+        $this->assertGreaterThan(20, count($files));
+        $loose = $aside = [];
+        foreach ([...$files, ...self::OUTSIDE] as $f) {
+            foreach (self::namedIn((string) file_get_contents(app_path("Support/{$f}.php"))) as $t) {
+                if (isset(self::ASIDE[$f][$t])) $aside[$f][$t] = true;
+                elseif (! isset(Hands::READS[$t])) $loose[] = "{$f}: {$t}";
+            }
+        }
+        $this->assertSame([], $loose, 'جداولُ في شيفرة القوائم لم يُقل فيها شيء: لا في Hands::READS ولا في ASIDE');
+        foreach (self::ASIDE as $f => $of) $this->assertSame([], array_values(array_diff(array_keys($of), array_keys($aside[$f] ?? []))), "{$f}: في ASIDE ما لم يعد فيه");
+    }
+
+    /** الماسحُ نفسُه يرى ما يُراد أن يراه */
+    public function test_the_scan_sees_each_way_of_reading(): void
+    {
+        $seen = fn (string $code) => self::namedIn("<?php\nuse App\\Models\\Employee;\nuse App\\Models\\Group\\{GroupRun, GroupEntry as Row};\nclass X { const T = 'x'; function y() { {$code} } }");
+        foreach (["DB::table('payroll')->get();" => ['payroll'], 'DB::table("payroll as p");' => ['payroll'], "\$q->from('payroll');" => ['payroll'], "\$q->leftJoin('payroll', 'a', 'b');" => ['payroll'], 'DB::table($t);' => ['؟ $t'], "DB::select('select 1 from payroll');" => ['payroll'],
+            'Employee::query()->get();' => ['employees'], 'Employee::find(1);' => ['employees'], '(new Employee)->newQuery();' => ['employees'], 'GroupRun::where(1);' => ['company_group_runs'], 'Row::count();' => ['company_group_entries'], '\App\Models\Employee::query();' => ['employees'],
+            'app(Employee::class);' => ['employees'], 'fn (Employee $e) => 1;' => [], 'return Employee::SOME;' => []] as $code => $want) $this->assertSame($want, $seen($code), $code);
+    }
+
+    /** @return list<string> */
+    private static function tablesOf(string $sql): array
+    {
+        preg_match_all('/\b(?:from|join)\s+[`"]?(\w+)[`"]?(?!\s*\()/i', $sql, $m);
+
+        return array_map('strtolower', $m[1]);
+    }
+
+    /** الجداولُ والنماذجُ التي تُسأل في شيفرة. وما سُمّي بمتغيّرٍ يعود بعلامة استفهام @return list<string> */
+    private static function namedIn(string $code): array
+    {
+        $code = implode('', array_map(fn (\PhpToken $t) => $t->is([T_COMMENT, T_DOC_COMMENT]) ? '' : $t->text, \PhpToken::tokenize($code)));
+        $out = [];
+        // (الجدولُ الفرعيُّ استعلامٌ يُقرأ من أصله، و`static::table` ليست قراءة)
+        preg_match_all('/(?:\bDB::table|->(?:from|join|leftJoin|rightJoin|crossJoin|table))\(\s*([^,)]+)/', $code, $m);
+        foreach ($m[1] as $x) $out[] = preg_match('/^[\'"](\w+)(?:\s+as\s+\w+)?[\'"]$/', trim($x), $n) ? $n[1] : '؟ ' . trim($x);
+        preg_match_all('/\bDB::(?:select|selectOne|scalar|statement)\(\s*([\'"])(.*?)\1/s', $code, $m);
+        foreach ($m[2] as $x) array_push($out, ...self::tablesOf($x));
+        $known = [];
+        preg_match_all('/^use (App\\\\Models\\\\[\w\\\\]+?)(?:\\\\\{([^}]+)\}|(?: as (\w+))?);/m', $code, $m, PREG_SET_ORDER);
+        foreach ($m as $u) {
+            foreach (($u[2] ?? '') !== '' ? array_map('trim', explode(',', $u[2])) : [''] as $one) {
+                [$name, $as] = explode(' as ', $one) + [1 => null];
+                $class = $one === '' ? $u[1] : $u[1] . '\\' . $name;
+                $known[$as ?? $u[3] ?? class_basename($class)] = $class;
+            }
+        }
+        // نداءٌ ساكنٌ أو إنشاءٌ أو اسمُ الصنف يُمرَّر. وما ذُكر نوعاً أو ثابتاً ليس قراءة
+        preg_match_all('/(?<![\w\\\\])(\\\\?App\\\\Models\\\\[\w\\\\]+|[A-Z]\w*)::(?:[a-z]\w*)|\bnew\s+(\\\\?App\\\\Models\\\\[\w\\\\]+|[A-Z]\w*)/', preg_replace('/^use .*$/m', '', $code) ?? '', $m, PREG_SET_ORDER);
+        foreach ($m as $x) {
+            $c = ltrim($x[1] !== '' ? $x[1] : $x[2], '\\');
+            $class = str_starts_with($c, 'App\\Models\\') ? $c : ($known[$c] ?? null);
+            if ($class !== null && is_subclass_of($class, \Illuminate\Database\Eloquent\Model::class)) $out[] = (new $class())->getTable();
+        }
+
+        return array_values(array_unique($out));
     }
 
     public function test_who_proposed_or_verified_the_link_to_the_legal_entity(): void

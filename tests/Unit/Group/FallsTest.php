@@ -24,10 +24,16 @@ class FallsTest extends TestCase
         'دينٌ بين ب وج' => [[['liability_payable', 'ب', 29], ['asset_receivable', 'ج', -29]], []],
     ];
 
+    /** @param list<array{0: string, 1: ?string, 2: int}> $lines @return array<string, mixed> */
+    private static function entry(array $lines, string $kind = 'other', ?string $subject = null): array
+    {
+        return ['kind' => $kind, 'subject' => $subject, 'lines' => array_map(fn (array $l) => ['line' => $l[0], 'company' => $l[1], 'debit' => (string) max($l[2], 0), 'credit' => (string) max(-$l[2], 0)], $lines)];
+    }
+
     /** @param list<array{0: string, 1: ?string, 2: int}> $lines @return array<string, string>|null */
     private static function said(array $lines, string $kind = 'other', ?string $subject = null): ?array
     {
-        $x = Falls::of(['kind' => $kind, 'subject' => $subject, 'lines' => array_map(fn (array $l) => ['line' => $l[0], 'company' => $l[1], 'debit' => (string) max($l[2], 0), 'credit' => (string) max(-$l[2], 0)], $lines)], new GroupLines());
+        $x = Falls::of(self::entry($lines, $kind, $subject), new GroupLines());
         if ($x === null) return null;
         $out = array_map('strval', array_filter(array_map(fn (array $v) => $v['worth'], $x), fn (BigDecimal $v) => ! $v->isZero()));
         ksort($out);
@@ -85,5 +91,35 @@ class FallsTest extends TestCase
         $this->assertSame(['ب' => '-350'], self::said($buy, 'investment', 'ج'));
         $this->assertSame(['ب' => '-350', 'ج' => '-7'], self::said([...$buy, ...self::EACH['ربحٌ لم يتحقّق، باعت ج لب'][0]], 'investment', 'ج'));
         $this->assertSame(['ب' => '-350'], self::said([...$buy, ['income_other', 'أ', 80], ['equity', 'ج', -80]], 'investment', 'ج'));
+    }
+
+    /** تسعةُ أمورٍ في ثمانيةَ عشرَ سطراً: كما هي في قيودها، ولا يُجمع بعضُها إلى بعض */
+    public function test_a_long_one_is_not_added_up(): void
+    {
+        $long = [['income_other', 'ب', 1000003], ['equity', 'ج', -1000003], ['asset_cash', 'أ', 2000029], ['equity', 'ج', -2000029], ['asset_current', 'أ', 4000037], ['expense_direct_cost', 'ب', -4000037], ['asset_current', 'أ', 8000009], ['expense_direct_cost', 'ب', -8000009], ['asset_current', 'أ', 16000057], ['expense_direct_cost', 'ب', -16000057],
+            ['expense', 'ج', 32000011], ['liability_payable', 'ج', -32000011], ['asset_receivable', 'ج', 64000031], ['asset_current', 'ج', -64000031], ['asset_cash', 'ب', 128000003], ['liability_payable', 'أ', -128000003], ['expense', 'أ', 256000001], ['asset_cash', 'أ', -256000001]];
+        $this->assertCount(Falls::MOST, $long);
+        $this->assertSame(['أ' => '-253999972', 'ب' => '28000103', 'ج' => '-32000011'], self::said($long));
+        $this->assertFalse(Falls::isTooLong(self::entry($long), new GroupLines()));
+        // وما زاد لا يُقال فيه شيء. وبلا ملكيّةٍ لا حدّ، والسطرُ الفارغُ ليس سطراً
+        $more = [...$long, ['expense', 'ب', 5], ['asset_cash', 'ب', -5]];
+        $this->assertTrue(Falls::isTooLong(self::entry($more), new GroupLines()));
+        $this->assertNull(self::said($more));
+        $this->assertFalse(Falls::isTooLong(self::entry([...$long, ['expense', 'ب', 0]]), new GroupLines()));
+        $plain = array_merge(...array_fill(0, 15, [['expense', 'ب', 5], ['asset_cash', 'ب', -5]]));
+        $this->assertFalse(Falls::isTooLong(self::entry($plain), new GroupLines()));
+        $this->assertSame(['ب' => '-75'], self::said($plain));
+        $this->assertTrue(Falls::isTooLong(self::entry($plain, 'investment', 'ب'), new GroupLines()));
+    }
+
+    /** مبالغُ متساويةٌ كثيرة، وكسورٌ، وأكبرُ ما يُكتب: في وقتٍ معقول */
+    public function test_equal_amounts_and_fractions_and_the_largest(): void
+    {
+        $at = microtime(true);
+        $same = array_merge(...array_fill(0, 9, [['asset_cash', 'أ', 1], ['equity', 'ب', -1]]));
+        $this->assertSame(['أ' => '9'], self::said($same));
+        $this->assertLessThan(5, microtime(true) - $at);
+        $of = fn (string $v) => Falls::of(['kind' => 'other', 'subject' => null, 'lines' => [['line' => 'asset_cash', 'company' => 'أ', 'debit' => $v, 'credit' => '0'], ['line' => 'equity', 'company' => 'ب', 'debit' => '0', 'credit' => $v]]], new GroupLines());
+        foreach (['0.001', '999999999999999.999'] as $v) $this->assertSame($v, (string) $of($v)['أ']['worth']);
     }
 }
