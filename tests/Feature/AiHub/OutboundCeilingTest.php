@@ -175,12 +175,7 @@ class OutboundCeilingTest extends AiGuardCase
     /** صوتٌ بأيِّ ميزة: هنا يُسأل البابُ وحدَه، وما فوقه في `VoiceQuestionTest` */
     private function hears(): bool
     {
-        file_put_contents($at = (string) tempnam(sys_get_temp_dir(), 'voice'), 'صوت');
-        try {
-            return $this->trip('audit')->transcribe($at, 'question.webm', 5, 'ar')['ok'];
-        } finally {
-            unlink($at);
-        }
+        return $this->trip('audit')->transcribe('صوت', 'question.webm', 5, 'ar')['ok'];
     }
 
     /** وبابٌ سادسٌ يُكتب غداً يسقط هنا باسمه حتى يُثبَت أعلاه (`loop` خلف `call` و`embed` و`transcribe`) */

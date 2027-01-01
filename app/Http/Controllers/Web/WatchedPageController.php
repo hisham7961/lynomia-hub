@@ -64,11 +64,11 @@ class WatchedPageController extends StrategySectionController
 
                 return $this->back($p, $do === 'off' ? 'توقّفت المراقبة. ويبقى ما سُجّل.' : 'عادت المراقبة.' . $this->due($u, $p));
             case 'done':
-                PageDesk::done($u, $p, (int) $this->read($r, ['change' => ['required', 'integer', 'min:1']])['change']);
+                PageDesk::done($u, $p, (int) $this->read($r, ['change' => ['required', 'integer', 'min:1', 'max:999999999999999999']])['change']);
 
                 return $this->back($p, 'سُجّل أنك قرأته');
             case 'accept':
-                PageFinds::accept($u, $p, $this->read($r, ['fact' => ['required', 'uuid']])['fact'], $this->read($r, ['seen' => ['required', 'string', 'size:64'], 'item' => ['nullable', 'uuid'], 'name' => ['nullable', 'string', 'max:200'], 'currency' => ['nullable', 'in:' . implode(',', RivalDesk::CURRENCIES)]]));
+                PageFinds::accept($u, $p, $this->read($r, ['fact' => ['required', 'uuid']])['fact'], $this->read($r, ['seen' => ['required', 'string', 'size:64'], 'item' => ['nullable', 'uuid'], 'name' => ['nullable', 'string', 'max:200']]));
 
                 return $this->back($p, 'كُتب السعرُ في سجلِّ المنافس بيومه ورابطه');
             case 'refuse':
@@ -77,7 +77,7 @@ class WatchedPageController extends StrategySectionController
                 return $this->back($p, 'رُدّ، ولا يُقترح ثانيةً ما دامت الصفحةُ تقوله كما هو');
             case 'quote':
                 $fact = MarketEntryController::rules('fact');
-                $m = PageFinds::quote($u, $p, $this->read($r, ['version' => ['required', 'integer', 'min:1'], 'market' => ['required', 'uuid'], 'passage' => ['required', 'string', 'max:600']] + array_intersect_key($fact, array_flip(['question', 'number', 'number_to', 'currency', 'counts', 'year']))));
+                $m = PageFinds::quote($u, $p, $this->read($r, ['version' => ['required', 'integer', 'min:1', 'max:999999999999999999'], 'market' => ['required', 'uuid'], 'passage' => ['required', 'string', 'max:600']] + array_intersect_key($fact, array_flip(['question', 'number', 'number_to', 'currency', 'counts', 'year']))));
 
                 return redirect()->route('markets.show', $m->id)->with('ok', 'حُفظ الجوابُ بكلام الصفحة ورابطها ويوم قراءتها');
             case 'look':
@@ -90,7 +90,7 @@ class WatchedPageController extends StrategySectionController
     }
 
     /** نصُّ الصفحة كما قرأناه، يقتبس منه من يكتب جواباً عن سوق */
-    public function text(Request $r, string $id, int $version)
+    public function text(Request $r, string $id, string $version)
     {
         $u = $this->reader($r);
         $p = PageBook::page($u, $id);

@@ -281,4 +281,112 @@ class VoiceQuestionTest extends AiGuardCase
         $this->post('/api/mobile/v1/ask/voice', ['recording' => $f = $this->sound('short.m4a')], $none)->assertForbidden();
         $this->assertGone($f);
     }
+
+    /** ملفُّ WAV بطوله، ورأسُه كما نقول */
+    private static function wav(int $seconds, int $rate = 16000, ?int $said = null, int $tag = 1, int $bits = 16): string
+    {
+        $bytes = $rate * intdiv($bits, 8) * $seconds;
+
+        return 'RIFF' . pack('V', 36 + $bytes) . 'WAVEfmt ' . pack('VvvVVvv', 16, $tag, 1, $rate, $said ?? $rate * intdiv($bits, 8), intdiv($bits, 8), $bits) . 'data' . pack('V', $bytes) . str_repeat("\x01", $bytes);
+    }
+
+    /**
+     * عمليّةٌ تُقتل حقّاً والنداءُ في وسطه: لا تسجيلَ على القرص، لا ملفُّ الرفع ولا نسخةٌ منه كتبتها مكتبة. والثانيةُ فوق ٢ ميغابايت:
+     * ما فوقها كانت المكتبةُ تكتبه في ملفٍّ مؤقّت، وحدُّ الرفع في سطر الأوامر دونها، فتُنادى البوّابةُ نفسُها.
+     */
+    #[\PHPUnit\Framework\Attributes\TestWith([60, true])]
+    #[\PHPUnit\Framework\Attributes\TestWith([110, false])]
+    public function test_a_process_killed_in_the_middle_of_the_call_leaves_no_recording(int $seconds, bool $whole): void
+    {
+        if (! function_exists('pcntl_fork')) $this->markTestSkipped('لا pcntl هنا');
+        $door = stream_socket_server('tcp://127.0.0.1:0');
+        $this->assertNotFalse($door);
+        \App\Support\Platform\Settings::put('ai.gateway_url', 'http://' . stream_socket_get_name($door, false), 'test');
+        foreach (['ai.probe_fp', 'ai.generation_fp'] as $k) Settings::put($k, \App\Support\Ai\Gateway\AiGateway::fingerprint(), 'test');
+        $u = $this->person();
+        file_put_contents($at = (string) tempnam(sys_get_temp_dir(), 'voice'), $sound = self::wav($seconds));
+        $enough = intdiv(strlen($sound) * 3, 4);
+        $f = new UploadedFile($at, 'q.wav', null, null, true);
+        $temp = fn (): array => array_values(array_filter(glob(sys_get_temp_dir() . '/php??????') ?: [], fn ($x) => str_contains((string) @file_get_contents($x, false, null, 0, 64), 'WAVEfmt')));
+        $had = $temp();
+        $child = pcntl_fork();
+        if ($child === 0) {
+            Http::swap(new \Illuminate\Http\Client\Factory());
+            try { $whole ? VoiceQuestion::hear($f, $u) : \App\Support\Ai\Gateway\AiChat::transcribe(['model' => 'hub-ear', 'sound' => $sound, 'name' => 'question.wav', 'language' => 'ar']); } finally { posix_kill(posix_getpid(), SIGKILL); }
+        }
+        $got = 0;
+        try {
+            $c = @stream_socket_accept($door, 20);
+            $this->assertNotFalse($c, 'لم يخرج النداء');
+            stream_set_timeout($c, 10);
+            while ($got < $enough && ($x = fread($c, 65536)) !== false && $x !== '') $got += strlen($x);
+            $this->assertGreaterThanOrEqual($enough, $got, 'لم يبلغ وسطَ الإرسال');
+        } finally {
+            posix_kill($child, SIGKILL);
+            pcntl_waitpid($child, $status);
+        }
+        $this->assertTrue(pcntl_wifsignaled($status));
+        if ($whole) $this->assertGone($f);
+        else unlink($at);
+        $this->assertSame([], array_values(array_diff($temp(), $had)));
+    }
+
+    /** ومن مات قبل أن يقرأه: يُمحى في الساعة التالية، ولا يُمسّ غيرُه */
+    public function test_a_recording_left_by_a_dead_request_is_swept(): void
+    {
+        $dir = sys_get_temp_dir() . '/voice-sweep-' . Str::random(8);
+        mkdir($dir);
+        $sound = (string) file_get_contents(base_path('tests/Fixtures/voice/short.webm'));
+        $put = function (string $name, string $what, int $ago) use ($dir): void { file_put_contents("$dir/$name", $what); touch("$dir/$name", time() - $ago); };
+        $put('phpAbC123', $sound, 7200);
+        $put('phpM4a111', (string) file_get_contents(base_path('tests/Fixtures/voice/short.m4a')), 7200);
+        $put('phpNow111', $sound, 60);
+        $put('phpTxt111', 'جدولٌ يُرفع', 7200);
+        $put('mine.webm', $sound, 7200);
+        symlink("$dir/mine.webm", "$dir/phpLnk111");
+        try {
+            $this->assertSame(2, \App\Support\Ai\Voice\VoiceLeftovers::sweep($dir));
+            $this->assertSame(['mine.webm', 'phpLnk111', 'phpNow111', 'phpTxt111'], array_values(array_diff((array) scandir($dir), ['.', '..'])));
+            $this->artisan('hub:voice-sweep')->assertExitCode(0);
+            $this->assertStringContainsString('hub:voice-sweep', implode(' ', array_map(fn ($e) => $e->command, app(\Illuminate\Console\Scheduling\Schedule::class)->events())));
+        } finally {
+            array_map('unlink', array_map(fn ($x) => "$dir/$x", array_diff((array) scandir($dir), ['.', '..'])));
+            rmdir($dir);
+        }
+    }
+
+    /** الطولُ ممّا سيُسمع: رأسٌ يكذب لا يمرّ، وما لا يُقاس يُردّ */
+    public function test_the_length_is_measured_from_the_sound(): void
+    {
+        $of = fn (string $b): ?float => SoundLength::in($b);
+        $read = fn (string $n): string => (string) file_get_contents(base_path("tests/Fixtures/voice/{$n}"));
+        $this->assertSame([5.0, 5.0], [$of(self::wav(5)), $of(self::wav(5, 8000, null, 7, 8))]);
+        $this->assertSame(600.0, $of(self::wav(600, 8000, 1_000_000, 1, 8)), 'حجمُ الثانية مكتوبٌ كذباً');
+        $this->assertNull($of(self::wav(5, 16000, null, 2, 4)), 'ADPCM لا يُقاس');
+        // WebM طويلٌ كُتبت أوقاتُ مقاطعه أصفاراً: حزمُه تقول طولَها
+        $flat = '';
+        $src = $read('long.webm');
+        for ($i = 0, $n = strlen($src); $i < $n; $i++) {
+            if ($src[$i] === "\xE7" && in_array(ord($src[$i + 1] ?? "\0"), range(0x81, 0x88), true)) {
+                $len = ord($src[$i + 1]) & 0x0F;
+                $flat .= substr($src, $i, 2) . str_repeat("\0", $len);
+                $i += 1 + $len;
+            } else {
+                $flat .= $src[$i];
+            }
+        }
+        $this->assertGreaterThan(120, $of($flat));
+        // Ogg كُتب موضعُه الأخيرُ صفراً
+        $src = $read('long.ogg');
+        for ($at = 0; ($at = strpos($src, 'OggS', $at)) !== false; $at += 4) $src = substr_replace($src, str_repeat("\0", 8), $at + 6, 8);
+        $this->assertGreaterThan(120, $of($src));
+        // M4A يُصغَّر فيه طولُ العيّنة المكتوب: عددُ الإطارات هو هو
+        $src = $read('long.m4a');
+        $this->assertGreaterThan(120, $of(str_replace(pack('N', 1024), pack('N', 1), $src)));
+        // صوتٌ زائدٌ لا يذكره الجدول
+        $box = fn (string $t, string $b) => pack('N', 8 + strlen($b)) . $t . $b;
+        $this->assertNull($of($read('short.m4a') . $box('mdat', str_repeat('x', 200_000))));
+        $this->assertNull($of($read('short.webm') . "\xEC\x43\x00" . str_repeat('x', 0x300)  . str_repeat("\xEC\x7F\xFE" . str_repeat('x', 0x3FFE), 5)), 'محتوى لم يُقَس');
+        $this->assertNull($of('OggS' . str_repeat("\0", 22) . "\x01\x07\x01vorbis"));
+    }
 }

@@ -48,7 +48,9 @@ final readonly class RobotsRules
         $named = false;
         $now = $delay = [];
         $body = false;
-        foreach (preg_split('/\R/', substr($text, 0, self::MAX_BYTES)) ?: [] as $line) {
+        // علامةُ الترميز أوّلَ الملف ليست من السطر الأول، وبها كان المنعُ كلُّه يسقط
+        $text = (string) preg_replace('/^(?:\xEF\xBB\xBF)+/', '', self::utf8(substr($text, 0, self::MAX_BYTES)));
+        foreach (preg_split('/\R/', $text) ?: [] as $line) {
             if (! preg_match('/^\s*([a-z-]+)\s*:\s*(.*?)\s*$/i', (string) preg_replace('/#.*/', '', $line), $m)) continue;
             $key = strtolower($m[1]);
             if ($key === 'user-agent') {
@@ -69,6 +71,16 @@ final readonly class RobotsRules
         }
 
         return new self($named ? $of['us'] : $of['*'], null, $delay[$named ? 'us' : '*'] ?? null);
+    }
+
+    /** ملفٌّ حُفظ بـUTF-16 يُقرأ أيضاً: قواعدُه لا تسقط لترميزه */
+    private static function utf8(string $t): string
+    {
+        return match (substr($t, 0, 2)) {
+            "\xFF\xFE" => mb_convert_encoding(substr($t, 2), 'UTF-8', 'UTF-16LE'),
+            "\xFE\xFF" => mb_convert_encoding(substr($t, 2), 'UTF-8', 'UTF-16BE'),
+            default => $t,
+        };
     }
 
     public function allows(string $url): bool

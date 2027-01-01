@@ -40,19 +40,26 @@ final class PageFinds
         return SchemaCache::hasTable('page_facts') && SchemaCache::hasTable('page_versions') && SchemaCache::hasColumn('watched_pages', 'facts');
     }
 
-    /** يحفظ ما قرأته نظرةٌ واحدة. يُنادى والصفحةُ مقفلة */
-    public static function keep(WatchedPage $p, PageLook $look, string $url): void
+    /**
+     * يحفظ ما قرأته نظرةٌ واحدة. يُنادى والصفحةُ مقفلة.
+     *
+     * @param  list<?string>  $led  عناوينُ كانت الصفحةُ عليها: إن انتهت اليومَ إلى غيرها فما قالته هناك لا تقوله الآن
+     */
+    public static function keep(WatchedPage $p, PageLook $look, string $url, array $led = []): void
     {
         if ($look->html === null || ! self::ready()) return;
         $at = PageAddress::of($look->landed ?? $url);
         if (! $at instanceof PageAddress) return;
-        $all = SiteReader::text($look->html);
+        $all = PriceLines::text($look->html);
         $text = mb_substr($all, 0, self::TEXT);
         $got = PriceLines::in($look->html, $text);
+        // ما بعد الحدّ لا يُحفظ نصُّه، فلا يُعرض سعرُه
+        if (mb_strlen($all) > self::TEXT) $got['prices'] = array_values(array_filter($got['prices'], static fn (array $f) => PriceLines::says($text, $f['passage'])));
+        $why = SchemaCache::hasColumn('page_versions', 'unsure_why') ? ['unsure_why' => $got['why']] : [];
         $print = hash('sha256', $text);
         $last = PageVersion::query()->where('page_id', $p->id)->where('url_key', $at->key)->tap(static fn ($q) => $q->orderByDesc('id'))->first();
-        if ($last !== null && $last->print === $print) $last->update(['last_read_at' => now(), 'title' => $look->title, 'unsure' => $got['unsure']]);
-        else PageVersion::query()->create(['page_id' => $p->id, 'company_id' => $p->company_id, 'url' => $at->url, 'url_key' => $at->key, 'title' => $look->title, 'print' => $print, 'text' => $text, 'cut' => mb_strlen($all) > self::TEXT, 'unsure' => $got['unsure'], 'first_read_at' => now(), 'last_read_at' => now()]);
+        if ($last !== null && $last->print === $print) $last->update(['last_read_at' => now(), 'title' => $look->title, 'unsure' => $got['unsure']] + $why);
+        else PageVersion::query()->create(['page_id' => $p->id, 'company_id' => $p->company_id, 'url' => $at->url, 'url_key' => $at->key, 'title' => $look->title, 'print' => $print, 'text' => $text, 'cut' => mb_strlen($all) > self::TEXT, 'unsure' => $got['unsure'], 'first_read_at' => now(), 'last_read_at' => now()] + $why);
         $old = PageVersion::query()->where('page_id', $p->id)->where('url_key', $at->key)->orderByDesc('id')->skip(self::KEEP_VERSIONS)->take(100)->pluck('id');
         if ($old->isNotEmpty()) PageVersion::query()->whereIn('id', $old)->delete();
 
@@ -67,19 +74,36 @@ final class PageFinds
             else PageFact::query()->create($f + ['page_id' => $p->id, 'company_id' => $p->company_id, 'kind' => 'price', 'fact_key' => $key, 'url' => $at->url, 'url_key' => $at->key, 'first_read_at' => now(), 'read_at' => now(), 'state' => 'waiting']);
         }
         foreach ($had as $key => $f) if (! isset($now[$key]) && $f->state === 'waiting') $f->update(['state' => 'gone']);
+        self::drop($p, array_diff(self::keys([$url, ...$led]), [$at->key]));
     }
 
     /** اختفت الصفحةُ نفسُها: ما لم يُحسم من أسعارها لا يُقبل */
-    public static function gone(WatchedPage $p): void
+    public static function gone(WatchedPage $p, ?string $led = null): void
     {
-        $at = PageAddress::of($p->landed ?? $p->url);
-        if (self::ready() && $at instanceof PageAddress) PageFact::query()->where('page_id', $p->id)->where('url_key', $at->key)->where('state', 'waiting')->update(['state' => 'gone', 'updated_at' => now()]);
+        self::drop($p, self::keys([$p->url, $p->landed, $led]));
+    }
+
+    /** ما لم يُحسم من أسعار هذه العناوين لا يُقبل @param array<string> $keys */
+    private static function drop(WatchedPage $p, array $keys, bool $but = false): void
+    {
+        if (! self::ready() || ($keys === [] && ! $but)) return;
+        $q = PageFact::query()->where('page_id', $p->id)->where('kind', 'price')->where('state', 'waiting');
+        ($but ? $q->whereNotIn('url_key', $keys) : $q->whereIn('url_key', $keys))->update(['state' => 'gone', 'updated_at' => now()]);
+    }
+
+    /** @param list<?string> $urls @return list<string> */
+    private static function keys(array $urls): array
+    {
+        $out = [];
+        foreach ($urls as $u) if ($u !== null && ($at = PageAddress::of($u)) instanceof PageAddress) $out[] = $at->key;
+
+        return array_values(array_unique($out));
     }
 
     /** صفحاتٌ أخرى من الموقع نفسِه، بما طلب صاحبُ الصفحة، في الجولة المجدولة وحدَها. كلُّ طلبٍ يمرّ بآداب `Door` وحدوده */
     public static function inside(WatchedPage $p, PageLook $look): void
     {
-        if ($look->html === null || $p->within < 1) return;
+        if ($look->html === null || ! self::ready()) return;
         $own = PageAddress::of($p->url);
         $links = [];
         foreach (SiteReader::parse($look->html, $look->landed ?? $p->url)['links'] as $l) {
@@ -88,15 +112,18 @@ final class PageFinds
         }
         $links = array_values($links);
         usort($links, static fn ($a, $b) => preg_match(self::LIKELY, rawurldecode($b)) <=> preg_match(self::LIKELY, rawurldecode($a)));
-        foreach (array_slice($links, 0, min(self::WITHIN, $p->within)) as $url) {
-            $in = PageLook::at($url, null, $p->company_id);
+        $links = array_slice($links, 0, max(0, min(self::WITHIN, $p->within)));
+        // ما لم نعد نقرؤه من صفحات الموقع لا يبقى سعرُه القديمُ معروضاً. وما تعذّر اليومَ يبقى بيومه
+        self::drop($p, self::keys([$p->url, $look->landed, ...$links]), but: true);
+        foreach ($links as $url) {
+            $in = PageLook::at($url, null, $p->company_id, false);
             if ($in->state === 'held') return;
             DB::transaction(static function () use ($p, $in, $url): void {
                 $now = WatchedPage::query()->whereKey($p->id)->tap(static fn ($q) => $q->lockForUpdate())->first();
                 if ($now === null || $now->state !== 'on' || ! $now->facts || $now->url !== $p->url) return;
                 if ($in->state === 'read') self::keep($now, $in, $url);
                 // قالها الموقعُ: ليست موجودة. وما تعذّر لا يُقال فيه شيء
-                elseif ($in->state === 'gone' && ($at = PageAddress::of($url)) instanceof PageAddress) PageFact::query()->where('page_id', $p->id)->where('url_key', $at->key)->where('state', 'waiting')->update(['state' => 'gone', 'updated_at' => now()]);
+                elseif (in_array($in->state, ['gone', 'elsewhere'], true)) self::drop($p, self::keys([$url]));
             });
         }
     }
@@ -105,7 +132,7 @@ final class PageFinds
      * ما استُخرج من صفحاتٍ يراها هذا القارئ. ومن حُجبت عنه أسعارُ المنافسين لا يصله منها شيء، ولا عددُها.
      *
      * @param  list<string>  $pageIds  من `PageBook::pages` لهذا القارئ
-     * @return array<string, array{waiting: list<array<string, mixed>>, versions: list<array<string, mixed>>, unsure: int, refused: int}>
+     * @return array<string, array{waiting: list<array<string, mixed>>, versions: list<array<string, mixed>>, unsure: int, why: array<string, int>, refused: int}>
      */
     public static function of(User $u, array $pageIds): array
     {
@@ -127,6 +154,7 @@ final class PageFinds
                 $lines = PageLines::of($vs[0]->text);
                 $was = isset($vs[1]) ? PageLines::of($vs[1]->text) : null;
                 $out[$page]['unsure'] += $vs[0]->unsure;
+                foreach ($vs[0]->unsure_why ?? [] as $k => $n) if (isset(PriceLines::WHY[$k])) $out[$page]['why'][$k] = ($out[$page]['why'][$k] ?? 0) + (int) $n;
                 $out[$page]['versions'][] = ['id' => $vs[0]->id, 'url' => $vs[0]->url, 'title' => $vs[0]->title, 'read_on' => $vs[0]->last_read_at->toDateString(), 'since' => $vs[0]->first_read_at->toDateString(), 'cut' => $vs[0]->cut,
                     'added' => $was === null ? [] : array_slice(array_values(array_diff_key($lines, $was)), 0, 8), 'gone' => $was === null ? [] : array_slice(array_values(array_diff_key($was, $lines)), 0, 8), 'before' => isset($vs[1]) ? $vs[1]->last_read_at->toDateString() : null];
             }
@@ -135,7 +163,7 @@ final class PageFinds
         return $out;
     }
 
-    private const NONE = ['waiting' => [], 'versions' => [], 'unsure' => 0, 'refused' => 0];
+    private const NONE = ['waiting' => [], 'versions' => [], 'unsure' => 0, 'why' => [], 'refused' => 0];
 
     private static function plain(string $n): string
     {
@@ -151,16 +179,15 @@ final class PageFinds
     /**
      * يقبل إنسانٌ سعراً: يُكتب في سجلِّ المنافس بيوم قراءته ورابطه. لصنفٍ يختاره، أو صنفٍ جديدٍ بالاسم الذي يكتبه.
      *
-     * @param  array{item?: ?string, name?: ?string, currency?: ?string, seen: string}  $in
+     * @param  array{item?: ?string, name?: ?string, seen: string}  $in
      */
     public static function accept(User $u, WatchedPage $p, string $id, array $in): void
     {
         self::one($u, $p, $id, $in['seen'], static function (PageFact $f, WatchedPage $p) use ($u, $in): array {
             self::refuse($p->competitor_id === null, 'هذه الصفحةُ ليست لمنافس. اختر منافسَها أولاً ثم اقبل السعر.', 'fact');
             self::refuse(strlen($f->url) > 500, 'رابطُ الصفحة أطولُ مما يُحفظ مع السعر. سجّله بيدك في صفحة المنافس.', 'fact');
-            $currency = $f->currency ?? ($in['currency'] ?? null);
-            self::refuse(! in_array($currency, RivalDesk::CURRENCIES, true), 'لم تقل الصفحةُ العملةَ بيقين. اخترها.', 'currency');
-            $price = ['amount' => (string) $f->amount, 'currency' => $currency, 'kind' => 'list', 'tax' => 'unknown', 'seen_on' => $f->read_at?->toDateString(), 'price_url' => $f->url, 'note' => hub_fit('من الصفحة: ' . $f->passage, 500)];
+            self::refuse(! in_array($f->currency, RivalDesk::CURRENCIES, true), 'لم تقل الصفحةُ العملةَ بيقين. سجّل السعرَ بيدك في صفحة المنافس.', 'fact');
+            $price = ['amount' => (string) $f->amount, 'currency' => $f->currency, 'kind' => 'list', 'tax' => 'unknown', 'seen_on' => $f->read_at?->toDateString(), 'price_url' => $f->url, 'note' => hub_fit('من الصفحة: ' . $f->passage, 500)];
             if (filled($in['item'] ?? null)) {
                 $i = RivalDesk::item($u, (string) $in['item']);
                 self::refuse($i->company_id !== $p->company_id || $i->competitor_id !== $p->competitor_id, 'اختر صنفاً من أصناف هذا المنافس.', 'item');
@@ -224,11 +251,11 @@ final class PageFinds
     }
 
     /** نصُّ الصفحة كما قُرئ، لمن يقتبس منه */
-    public static function text(User $u, WatchedPage $p, int $version): PageVersion
+    public static function text(User $u, WatchedPage $p, string $version): PageVersion
     {
         abort_unless(PageBook::sees($u, $p) && RivalBook::seesPrices($u) && self::ready(), 404);
 
-        return PageVersion::query()->where('page_id', $p->id)->findOrFail($version);
+        return PageVersion::query()->where('page_id', $p->id)->findOrFail(strlen($version) > 18 ? 0 : (int) $version);
     }
 
     /** أصنافُ المنافس التي يُضاف إليها السعر @return array<string, string> */

@@ -189,4 +189,22 @@ class OfficialNumbersTest extends TestCase
         $this->actingAs($this->rep)->get(route('markets.show', $this->m->id))->assertOk()->assertDontSee('أرقام رسمية');
         $this->artisan('hub:official-numbers')->assertExitCode(0);
     }
+
+    /** رقمٌ عُدّل مرّتين: كلُّ قراءةٍ تبقى بيوم أوّلها وآخرها، ولا يُكتب فوق ما قرأه الناسُ قبلها. ولو عاد إلى ما كان */
+    public function test_a_revised_number_keeps_every_earlier_reading(): void
+    {
+        $this->allow();
+        OfficialNumbers::ask($this->rep, $this->m);
+        OfficialNumbers::run();
+        foreach (['4900000', '4900000', '4852781'] as $n) {
+            $this->travel(31)->days();
+            $this->office['SP.POP.TOTL']['2023'] = $n;
+            OfficialNumbers::run();
+        }
+        $kept = DB::table(OfficialNumbers::NUMBERS)->where('series', 'population')->where('year', 2023)->orderBy('id')->get()->map(fn ($n) => [(int) $n->number, substr((string) $n->first_read_at, 0, 10), substr((string) $n->last_read_at, 0, 10)])->all();
+        $this->assertSame([[4852781, '2027-03-01', '2027-03-01'], [4900000, '2027-04-01', '2027-05-02'], [4852781, '2027-06-02', '2027-06-02']], $kept);
+        $r = $this->rows()['population'];
+        $this->assertSame('4,852,781 نسمة', $r['said']);
+        $this->assertStringContainsString('4,900,000', (string) $r['note']);
+    }
 }

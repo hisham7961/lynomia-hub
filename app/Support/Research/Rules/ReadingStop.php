@@ -43,9 +43,15 @@ final class ReadingStop
         return hub_is_owner($u) && ! hub_is_client($u) && TwoPeople::isPerson($u);
     }
 
+    public static function ready(): bool
+    {
+        return SchemaCache::hasTable(self::TABLE);
+    }
+
     public static function stop(User $by, string $why): void
     {
         abort_unless(self::mayTurn($by), 403);
+        abort_unless(self::ready(), 404);
         if (self::on()) return;   // ضغطتان: إيقافٌ واحد
         DB::table(self::TABLE)->insert(['id' => (string) Str::uuid(), 'why' => mb_substr($why, 0, 300), 'placed_by' => $by->id, 'placed_at' => now(), 'created_at' => now(), 'updated_at' => now()]);
         hub_audit(self::AUDIT_STOP, null, null, 'كل ما يُقرأ من خارج Hub', ['reason' => mb_substr($why, 0, 300)]);
@@ -55,6 +61,7 @@ final class ReadingStop
     public static function go(User $by): void
     {
         abort_unless(self::mayTurn($by), 403);
+        abort_unless(self::ready(), 404);
         $n = DB::table(self::TABLE)->whereNull('lifted_at')->update(['lifted_at' => now(), 'lifted_by' => $by->id, 'updated_at' => now()]);
         if ($n > 0) hub_audit(self::AUDIT_GO, null, null, 'كل ما يُقرأ من خارج Hub');
     }

@@ -83,6 +83,38 @@ class SalesLeaksTest extends BooksCase
         $this->actingAs($u)->get('/company-books/audit?company=' . $this->co->id)->assertOk()->assertSee('LOSS')->assertSee('بيع بأقلّ من التكلفة');
     }
 
+    /** ردُّ بضاعةٍ ليس بيعاً: لا يُقال «خسر»، ولا يُخفي ما خسر معه */
+    public function test_goods_that_came_back_are_not_a_loss_and_do_not_hide_one(): void
+    {
+        $this->sold('BACK', ['-100', '-2', '30']);
+        $this->sold('BACK-LESS', ['-100', '-2', '30'], ['5', '1', null]);
+        $this->sold('BACK-FEE', ['-100', '-2', '30'], ['-10', '1', null]);
+        $this->sold('SWAP-LOSS', ['-100', '-2', '30'], ['50', '1', '60']);
+        $this->sold('SWAP-GAIN', ['-100', '-2', '30'], ['80', '1', '60']);
+        $this->audit();
+        $this->assertSame(['SWAP-LOSS' => '10.000'], $this->found('sold_below_cost'));
+        // والشاشةُ تقول ما يقوله التدقيق
+        CompanyFeatures::set($this->owner, \App\Support\Metrics\Commerce\OrderMargins::FEATURE, $this->co->id, true, 'تجربة');
+        $r = \App\Support\Metrics\Commerce\OrderMargins::read($this->owner, (string) $this->co->id, \App\Support\Metrics\DateRange::of('2026-05-01', '2026-05-31'), 'loss');
+        $this->assertSame([['SWAP-LOSS'], 1], [array_column($r['rows'], 'name'), $r['sums'][0]['losing']]);
+    }
+
+    /** الخدمةُ لا يُدخل أحدٌ تكلفتَها عادةً: لا يصير كلُّ أمرٍ فيه خدمةٌ ملاحظة. وما لا يُعرف نوعُه يُسأل عنه */
+    public function test_orders_with_services_do_not_flood_the_missing_costs(): void
+    {
+        $this->product(2, 'تركيب');
+        $this->product(3, 'صنفٌ يُخزَّن');
+        DB::table('odoo_products')->where('odoo_id', 2)->update(['stockable' => false]);
+        DB::table('odoo_products')->where('odoo_id', 3)->update(['stockable' => true]);
+        $line = fn (int $product, ?string $cost) => [$product, '50', ['quantity' => '1', 'unit_cost' => $cost]];
+        foreach (range(1, 5) as $i) $this->order('2026-05-03', [$line(3, '20'), $line(2, null)], ['name' => "SERVICE-{$i}"]);
+        $this->order('2026-05-03', [$line(3, null), $line(2, '0')], ['name' => 'GOODS']);
+        $this->order('2026-05-03', [$line(1, null)], ['name' => 'KIND-UNKNOWN']);
+        $this->audit();
+        $this->assertSame(['GOODS', 'KIND-UNKNOWN'], array_keys($this->found('cost_missing')));
+        $this->assertSame([], $this->found('sold_below_cost'), 'أمرٌ فيه خدمةٌ بلا تكلفةٍ مجهولٌ لا خاسر');
+    }
+
     public function test_a_source_that_writes_no_costs_is_not_checked_rather_than_clean_or_full_of_notes(): void
     {
         $this->sold('A', ['50', '1', null]);

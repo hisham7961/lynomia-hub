@@ -3,6 +3,8 @@
 namespace Tests\Feature\Research;
 
 use App\Models\Company;
+use App\Support\Insights\Strategy\Market\PageDesk;
+use App\Models\Strategy\WatchedPage;
 use App\Models\User;
 use App\Support\Ai\Sources\RobotsRules;
 use App\Support\Ai\Sources\SiteReader;
@@ -31,7 +33,7 @@ class OutsideRulesTest extends TestCase
         parent::setUp();
         $this->travelTo('2027-03-01 10:00:00');
         Sleep::fake();
-        if ($this->name() !== 'test_a_watched_page_we_did_not_ask_for_is_not_a_page_that_failed') $this->seedCore();
+        if (! in_array($this->name(), ['test_a_watched_page_we_did_not_ask_for_is_not_a_page_that_failed', 'test_a_site_that_asks_us_away_is_left_and_still_told', 'test_a_broken_page_does_not_hold_the_others_of_its_site', 'test_a_day_between_requests_does_not_starve_the_pages_of_a_site', 'test_a_page_that_is_late_says_since_when_and_why'], true)) $this->seedCore();
     }
 
     /** @return array<string, mixed> */
@@ -244,5 +246,88 @@ class OutsideRulesTest extends TestCase
         $this->assertTrue($this->visit('https://out.example.com/')['ok']);
         $this->assertSame(0, DayLimits::prune());
         $this->actingAs($this->owner)->get(route('outside.index'))->assertNotFound();
+    }
+
+    /** @return list<WatchedPage> خمسُ صفحاتٍ من موقعٍ واحد، قُرئت مرّةً */
+    private function five(): array
+    {
+        $this->bootPages();
+        $out = [];
+        foreach (range(1, 5) as $i) {
+            $this->web["https://rival.example.test/p{$i}"] = self::html(["باقة رقم {$i} بسعر 20 د.ك شهرياً لكل المشتركين الجدد"]);
+            $p = PageDesk::add($this->rep, (string) $this->co->id, ['url' => "https://rival.example.test/p{$i}", 'name' => "ص{$i}", 'rival' => $this->rival->id]);
+            $this->assertSame('first', PageWatch::look($p->id));
+            $out[] = $p;
+        }
+
+        return $out;
+    }
+
+    private function rounds(int $hours): void
+    {
+        for ($h = 0; $h < $hours; $h++) { $this->artisan('hub:page-watch')->assertExitCode(0); $this->travel(1)->hours(); }
+    }
+
+    /** موقعٌ يطلب يوماً بين المحاولات لا يُطلب، ويُقال عن صفحاته الخمسِ كلِّها */
+    public function test_a_site_that_asks_us_away_is_left_and_still_told(): void
+    {
+        $this->five();
+        foreach (range(1, 5) as $i) $this->web["https://rival.example.test/p{$i}"] = [503, '', ['Retry-After' => '86400']];
+        $this->travel(25)->hours();
+        $n = count($this->asked);
+        $this->rounds(48);
+        $this->assertCount(5, $this->alerts('market:unread:%'));
+        $this->assertLessThanOrEqual(4, count(array_filter(array_slice($this->asked, $n), fn ($u) => ! str_ends_with($u, 'robots.txt'))), 'طلب يوماً فلا يُسأل كلَّ ساعة');
+    }
+
+    /** صفحةٌ معطّلةٌ في الموقع لا تمنع أخواتها من موعدها */
+    public function test_a_broken_page_does_not_hold_the_others_of_its_site(): void
+    {
+        $p = $this->five();
+        foreach (range(1, 4) as $i) $this->web["https://rival.example.test/p{$i}"] = [500, '', []];
+        for ($d = 0; $d < 6; $d++) {
+            $this->travel(1)->days();
+            $this->travel(1)->hours();
+            for ($i = 0; $i < 12; $i++) Sites::wentWrong('rival.example.test');   // تعثّر مراراً في غير هذه الصفحة: راحتُه يوم
+            $this->assertTrue(Sites::rests('rival.example.test'));
+            $this->artisan('hub:page-watch')->assertExitCode(0);
+            $this->assertSame(now()->toDateString(), $p[4]->refresh()->read_at?->toDateString(), "اليوم {$d}");
+        }
+    }
+
+    public function test_a_day_between_requests_does_not_starve_the_pages_of_a_site(): void
+    {
+        $p = $this->five();
+        $this->web['https://rival.example.test/robots.txt'] = [200, "User-agent: *\nCrawl-delay: 86400", ['Content-Type' => 'text/plain']];
+        $this->travel(25)->hours();
+        $this->rounds(12);
+        foreach ($p as $x) $this->assertTrue($x->refresh()->read_at?->gt(now()->subHours(13)), $x->name);
+    }
+
+    public function test_a_page_that_is_late_says_since_when_and_why(): void
+    {
+        $p = $this->five()[0];
+        $this->assertStringContainsString('كما هي منذ', $this->shown($p)['said']);
+        $this->travel(5)->days();
+        $this->assertStringContainsString('مع أن موعدَها فات', $this->shown($p)['said']);
+        DB::table(Sites::TABLE)->where('host', 'rival.example.test')->update(['standing' => 'closed']);
+        $said = $this->shown($p)['said'];
+        $this->assertStringContainsString(Manners::OURS[Manners::CLOSED], $said);
+        $this->assertStringContainsString((string) $p->refresh()->read_at?->toDateString(), $said);
+        $this->assertStringNotContainsString('كما هي منذ', $said);
+    }
+
+    public function test_robots_is_obeyed_whatever_its_encoding(): void
+    {
+        $t = "User-agent: *\nDisallow: /private";
+        foreach (["\xEF\xBB\xBF" . $t, "\xEF\xBB\xBF\xEF\xBB\xBF" . $t, "\xFF\xFE" . mb_convert_encoding($t, 'UTF-16LE'), "\xFE\xFF" . mb_convert_encoding($t, 'UTF-16BE'), str_replace("\n", "\r", $t)] as $i => $x) $this->assertFalse(RobotsRules::of($x, 'X/1')->allows('https://a.test/private/x'), (string) $i);
+    }
+
+    public function test_every_button_before_the_migrations_answers_without_an_error(): void
+    {
+        foreach (['outside_stops', 'outside_hosts', 'outside_counts', 'outside_company_limits'] as $t) \Illuminate\Support\Facades\Schema::dropIfExists($t);
+        \App\Support\Platform\SchemaCache::flush();
+        $c = Company::create(['name_ar' => 'ج']);
+        foreach (['stop' => ['why' => 'x'], 'go' => [], 'site' => ['host' => 'a.com', 'standing' => 'closed', 'why' => 'x'], 'limit' => ['company' => $c->id, 'a_day' => 5]] as $to => $d) $this->actingAs($this->owner)->post(route("outside.{$to}"), $d)->assertNotFound();
     }
 }

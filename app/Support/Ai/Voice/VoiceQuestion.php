@@ -29,7 +29,8 @@ use Illuminate\Http\UploadedFile;
  * الأصل: premier-dash bcbd06372 backend/app/Domain/Ai/Voice/Recordings.php
  *
  * سؤالٌ يُقال فيصير نصّاً في مربّع السؤال (C-027). ثلاثٌ لا تتغيّر:
- *  · التسجيلُ يُمحى حالَ الفراغ منه، نجح التحويلُ أم رُدّ أم انقطع (`finally`). ولا يُكتب اسمُه ولا نصُّه في سجلّ.
+ *  · التسجيلُ يُقرأ إلى الذاكرة ويُمحى من القرص **قبل** أن يخرج النداء: عمليّةٌ تُقتل في وسطه لا تترك ملفّاً. وما مات طلبُه قبل
+ *    ذلك يمحوه `VoiceLeftovers`. ولا يُكتب اسمُه ولا نصُّه في سجلّ.
  *  · الكلماتُ تعود إلى من قالها ليقرأها، ولا يُسأل بها شيءٌ من نفسها.
  *  · لا يُرسَل قبل أن يُقرأ طولُه من الملف نفسِه، ويُحجز له ثمنُ أطولِ سؤال.
  */
@@ -151,12 +152,13 @@ final class VoiceQuestion
     {
         try {
             if (($why = self::whyNot($u)) !== null) return self::no(self::NOT_AVAILABLE, $why);
-            if (($bad = self::refuses($file, $said)) !== null) return self::no($bad, self::SAID[$bad]);
+            [$bad, $sound] = self::take($file, $said);
+            if ($bad !== null) return self::no($bad, self::SAID[$bad]);
 
             $gc = self::door($u);
             if ($gc instanceof GovernedCompletion) {
                 // لا يُعرف ما في الصوت قبل أن يُسمع، فهو بأعلى درجة
-                $res = $gc->carrying(Classification::RESTRICTED)->transcribe((string) $file->getRealPath(), self::name($file), self::MAX_SECONDS, $language);
+                $res = $gc->carrying(Classification::RESTRICTED)->transcribe($sound, self::name($file), self::MAX_SECONDS, $language);
             } else {
                 $res = ['ok' => false, 'code' => $gc];
             }
@@ -183,17 +185,25 @@ final class VoiceQuestion
         return AiProfile::query()->where('key', self::PROFILE)->where('enabled', true)->first();
     }
 
-    /** ما يُعرف قبل أن يُرسل شيءٌ أو يُحجز مال */
+    /** ما يُعرف قبل أن يُرسل شيءٌ أو يُحجز مال. والمقبولُ في الذاكرة وحدَها @return array{0: ?string, 1: string} */
+    private static function take(UploadedFile $file, ?float $said): array
+    {
+        if (($bad = self::refuses($file, $said)) !== null) return [$bad, ''];
+        $sound = (string) @file_get_contents((string) $file->getRealPath());
+        self::discard($file);
+        $long = SoundLength::in($sound);
+
+        return [$long === null ? self::KIND : ($long > self::MAX_SECONDS ? self::TOO_LONG : null), $sound];
+    }
+
     private static function refuses(UploadedFile $file, ?float $said): ?string
     {
         if (! $file->isValid()) return in_array($file->getError(), [UPLOAD_ERR_INI_SIZE, UPLOAD_ERR_FORM_SIZE], true) ? self::TOO_BIG : self::NOT_ARRIVED;
         if ((int) $file->getSize() > self::maxKb() * 1024) return self::TOO_BIG;
         if ($said !== null && $said > self::MAX_SECONDS) return self::TOO_LONG;
         if ((int) $file->getSize() < self::LEAST_BYTES) return self::NO_SOUND;
-        if (! in_array(self::kind($file), self::TYPES, true)) return self::KIND;
-        $long = SoundLength::of((string) $file->getRealPath());
 
-        return $long === null ? self::KIND : ($long > self::MAX_SECONDS ? self::TOO_LONG : null);
+        return in_array(self::kind($file), self::TYPES, true) ? null : self::KIND;
     }
 
     private static function kind(UploadedFile $file): string

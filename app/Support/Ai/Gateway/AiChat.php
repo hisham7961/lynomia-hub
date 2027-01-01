@@ -163,11 +163,11 @@ final class AiChat
     }
 
     /**
-     * تسجيلٌ إلى نصّ (`POST /v1/audio/transcriptions`)، بالبوّابة والتصنيف أنفسِهما. والملفُّ يُقرأ من مكانه ولا تُكتب له نسخة.
+     * تسجيلٌ إلى نصّ (`POST /v1/audio/transcriptions`)، بالبوّابة والتصنيف أنفسِهما. والصوتُ من الذاكرة، ولا يُكتب على القرص.
      *
-     * @param  array{model: string, path: string, name: string, language: string}  $body
+     * @param  array{model: string, sound: string, name: string, language: string}  $body
      */
-    public static function transcribe(array $body, ?string $callId = null, ?float $within = null): array
+    public static function transcribe(#[\SensitiveParameter] array $body, ?string $callId = null, ?float $within = null): array
     {
         $t0 = microtime(true);
 
@@ -181,8 +181,8 @@ final class AiChat
             return self::fail(AskFailures::GATEWAY_FAILURE, 'bad_request', null, (string) ($gate['why'] ?? 'وجهةٌ مرفوضة'), $t0, false);
         }
 
-        $sound = @file_get_contents($body['path']);
-        if ($sound === false || $sound === '') return self::fail(AskFailures::FILE_UNREADABLE, 'bad_request', null, 'لا تسجيل', $t0, false);
+        $sound = (string) $body['sound'];
+        if ($sound === '') return self::fail(AskFailures::FILE_UNREADABLE, 'bad_request', null, 'لا تسجيل', $t0, false);
 
         // `verbose_json` يعيد طولَ ما سُمع، وبه تُسوّى الكلفةُ إن لم تُبلَّغ
         $res = self::post($url, $gate, ['model' => $body['model'], 'language' => $body['language'], 'response_format' => 'verbose_json'],
@@ -191,6 +191,21 @@ final class AiChat
         if ($res['ok'] && is_numeric($long) && $long > 0) $res['usage']['seconds'] = (float) $long;
 
         return $res;
+    }
+
+    /**
+     * نصٌّ فوق ٢ ميغابايت تكتبه المكتبةُ في ملفٍّ مؤقّتٍ على القرص (`php://temp`)، ويبقى إن ماتت العمليّة. وهذا لا يغادر الذاكرة.
+     *
+     * @return resource
+     */
+    private static function inMemory(#[\SensitiveParameter] string $bytes)
+    {
+        $m = fopen('php://memory', 'w+b');
+        if ($m === false) throw new \RuntimeException('no memory stream');
+        fwrite($m, $bytes);
+        rewind($m);
+
+        return $m;
     }
 
     /** الإرسالُ وتصنيفُ الردّ — مشتركٌ بين المحادثة والتضمين والصوت @param ?array{bytes: string, name: string} $file */
@@ -208,7 +223,7 @@ final class AiChat
                     'Authorization' => 'Bearer ' . AiGateway::key(),
                     'Accept'        => 'application/json',
                 ] + ($callId === null ? [] : [self::CALL_ID => $callId]))
-                ->when($file !== null, fn ($q) => $q->attach('file', $file['bytes'], $file['name']))
+                ->when($file !== null, fn ($q) => $q->attach('file', self::inMemory($file['bytes']), $file['name']))
                 ->post($url, $payload);
         } catch (\Throwable $e) {
             /*

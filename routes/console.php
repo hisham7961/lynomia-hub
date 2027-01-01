@@ -178,6 +178,9 @@ Schedule::command('hub:page-watch')->hourlyAt(37)->withoutOverlapping(30)
 // إحصاءاتٌ رسميةٌ طلبها الناسُ لبلاد أسواقهم: تعمل حيث أذن المالكُ بالموقع
 Schedule::command('hub:official-numbers')->hourlyAt(48)->withoutOverlapping(30)
     ->onFailure(fn () => hub_schedule_failed('hub:official-numbers', 'QUEUE', 'ERROR'));
+// تسجيلٌ صوتيٌّ مات طلبُه قبل أن يمحوه
+Schedule::command('hub:voice-sweep')->hourlyAt(9)->withoutOverlapping(20)
+    ->onFailure(fn () => hub_schedule_failed('hub:voice-sweep', 'QUEUE', 'ERROR'));
 Schedule::command('hub:strategy-watch')->dailyAt('08:25')->withoutOverlapping(60)
     ->onFailure(fn () => hub_schedule_failed('hub:strategy-watch', 'QUEUE', 'ERROR'));
 Schedule::command('hub:compliance-watch')->dailyAt('08:45')->withoutOverlapping(60)

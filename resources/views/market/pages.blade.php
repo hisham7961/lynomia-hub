@@ -12,7 +12,7 @@
 @else
 @include('strategy._company', ['to' => 'market.pages'])
 @if ($pages)
-<section class="sl-why" aria-labelledby="wp-new"><header><h3 id="wp-new">ما تغيّر ولم يُقرأ</h3></header>
+<section class="sl-why" style="overflow-wrap:anywhere" aria-labelledby="wp-new"><header><h3 id="wp-new">ما تغيّر ولم يُقرأ</h3></header>
     @if (! $sees && $waiting)<p class="sl-note">نصُّ ما تغيّر محجوبٌ عن دورك، لأن أسعارَ المنافسين محجوبةٌ عنه.</p>@endif
     @if ($waiting)<ol class="wq-notes">@foreach ($waiting as $p)@php $d = \Illuminate\Support\Carbon::parse($p['news'][0]['seen_on']); @endphp
         <li class="soon"><time datetime="{{ $p['news'][0]['seen_on'] }}"><b>{{ $d->day }}</b>{{ $d->translatedFormat('F') }}<small class="mono">{{ $p['news'][0]['seen_on'] }}</small></time>
@@ -27,7 +27,7 @@
     @else<p class="wq-nil">لا شيء ينتظر من يقرؤه.</p>@endif
 </section>
 
-<section class="sl-why" aria-labelledby="wp-all"><header><h3 id="wp-all">الصفحات</h3></header><p class="sub">قُرئ اليوم {{ $used }} من حدِّ {{ $daily }}.</p>
+<section class="sl-why" style="overflow-wrap:anywhere" aria-labelledby="wp-all"><header><h3 id="wp-all">الصفحات</h3></header><p class="sub">قُرئ اليوم {{ $used }} من حدِّ {{ $daily }}.</p>
 @foreach ($pages as $p)
     <details class="sl-table" id="p-{{ $p['id'] }}" @if (old('page') === $p['id']) open @endif><summary>{{ $p['name'] }} <small class="sub"><bdi>{{ $p['site'] }}</bdi>@if ($p['rival'])، {{ $p['rival'] }}@endif. {{ $p['said'] }}.</small></summary>
         <p class="sub"><a href="{{ $p['url'] }}" rel="noopener noreferrer nofollow" target="_blank">افتح الصفحة</a>. {{ $every[$p['every']] }}{{ $p['words'] ? '، ما فيه: ' . $p['words'] : '، كلُّها' }}. كتبها {{ $p['by'] }}.@if ($p['landed']) حُوِّلنا منها إلى <bdi>{{ \Illuminate\Support\Str::limit($p['landed'], 90) }}</bdi>.@endif</p>

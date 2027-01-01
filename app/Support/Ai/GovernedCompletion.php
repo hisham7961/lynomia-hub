@@ -372,11 +372,11 @@ final class GovernedCompletion
      *
      * @return array{ok: true, data: array, model: string}|array{ok: false, code: string}
      */
-    public function transcribe(string $path, string $name, int $seconds, string $language): array
+    public function transcribe(#[\SensitiveParameter] string $sound, string $name, int $seconds, string $language): array
     {
         $this->grade([]);
 
-        return $this->loop(['path' => $path, 'name' => $name, 'seconds' => $seconds, 'language' => $language], 0, 'sound');
+        return $this->loop(['sound' => $sound, 'name' => $name, 'seconds' => $seconds, 'language' => $language], 0, 'sound');
     }
 
     /** @param  'chat'|'embed'|'sound'  $how */

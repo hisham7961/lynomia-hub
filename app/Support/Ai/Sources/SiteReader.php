@@ -168,11 +168,11 @@ final class SiteReader
      * قواعدُ الموقع لقارئنا. ما ليس عنده ملفٌّ (٤٠٤ وأمثالُها) لا يمنع شيئاً. وما تعذّرت قراءتُه يُقال في `unread` لمن
      * طلب `strict`، ولمواقع مشاريعنا لا يمنع كما كان.
      */
-    public static function robots(string $url, bool $strict = false, ?string $company = null): RobotsRules
+    public static function robots(string $url, bool $strict = false, ?string $company = null, bool $own = false): RobotsRules
     {
         $host = (string) parse_url($url, PHP_URL_HOST);
         $at = parse_url($url, PHP_URL_SCHEME) . '://' . $host . (($port = parse_url($url, PHP_URL_PORT)) ? ':' . $port : '') . '/robots.txt';
-        $r = Door::get($at, $strict ? 'watched_robots' : 'project_robots', self::UA, RobotsRules::MAX_BYTES, 5, self::MAX_REDIRECTS, fn (string $h) => self::sameSite($h, $host), 'text/plain', strange: $strict, errand: Errand::rules($company));
+        $r = Door::get($at, $strict ? 'watched_robots' : 'project_robots', self::UA, RobotsRules::MAX_BYTES, 5, self::MAX_REDIRECTS, fn (string $h) => self::sameSite($h, $host), 'text/plain', strange: $strict, errand: Errand::rules($company, $own));
         if ($r['ok']) return RobotsRules::of($r['body'], self::UA);
         $none = str_starts_with((string) $r['error'], 'HTTP_4') && ! in_array($r['status'], [401, 403, 429], true);
 

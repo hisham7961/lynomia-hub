@@ -76,10 +76,10 @@ final class OrderMargins
         $orders = fn (): Builder => DB::query()->fromSub(self::orders($facts, $period), 'o');
         $sums = $orders()->groupBy('o.currency')->orderByRaw('case when o.currency = ? then 0 else 1 end', [$a->currency])->orderBy('o.currency')
             ->selectRaw('o.currency, count(*) as orders, sum(o.revenue) as revenue, sum(case when o.missing = 0 then o.revenue else 0 end) as whole_revenue, sum(case when o.missing = 0 then o.cost else 0 end) as cost, '
-                . 'sum(case when o.missing = 0 then 0 else 1 end) as incomplete, sum(case when o.missing = 0 then 0 else o.revenue end) as incomplete_revenue, sum(case when o.missing = 0 and o.cost > o.revenue then 1 else 0 end) as losing, max(o.said) as said')->get();
+                . 'sum(case when o.missing = 0 then 0 else 1 end) as incomplete, sum(case when o.missing = 0 then 0 else o.revenue end) as incomplete_revenue, sum(case when o.sold_unknown = 0 and o.sold_goods > 0 and o.sold_cost > o.sold_for then 1 else 0 end) as losing, max(o.said) as said')->get();
 
         $list = match ($show) {
-            'loss' => $orders()->where('o.missing', 0)->whereColumn('o.cost', '>', 'o.revenue'),
+            'loss' => self::losing($orders()),
             'missing' => $orders()->where('o.missing', '>', 0),
             default => $orders(),
         };
@@ -96,17 +96,37 @@ final class OrderMargins
         return DB::query()->fromSub(self::orders(new SalesFacts(MetricRegistry::get(MetricRegistry::CONFIRMED), $sources, 'KWD', new CurrencyConverter(new HubExchangeRates())), $range), 'o');
     }
 
-    /** أمرٌ في كلِّ صفّ: مبيعُه، وتكلفةُ ما عُرفت تكلفتُه، وعددُ بنوده بلا تكلفة */
+    /**
+     * ما بيع بأقلَّ من تكلفته: ما خرج وحدَه بثمنه. وردُّ ما بيع بربحٍ مبلغُه وتكلفتُه سالبان، فتكلفتُه «أكبر» وليس بيعاً بخسارة.
+     */
+    public static function losing(Builder $orders): Builder
+    {
+        return $orders->where('o.sold_unknown', 0)->where('o.sold_goods', '>', 0)->whereColumn('o.sold_cost', '>', 'o.sold_for');
+    }
+
+    /**
+     * أمرٌ في كلِّ صفّ: مبيعُه، وتكلفةُ ما عُرفت تكلفتُه، وعددُ بنوده بلا تكلفة. و`sold_*` ما خرج منه بلا ما رُدّ فيه، و`stock_missing`
+     * ما نقصته التكلفةُ من غير الخدمات وما لا يُخزَّن: هذه لا يُدخل أحدٌ تكلفتَها عادة.
+     */
     private static function orders(SalesFacts $facts, DateRange $range): Builder
     {
         $goods = '(l.quantity <> 0 and not (l.price_subtotal < 0 and l.quantity > 0))';
         $money = fn (string $x) => SalesFacts::summable($x);
 
-        return $facts->joinLines($facts->documents($range))
+        $lines = $facts->joinLines($facts->documents($range));
+        $kept = '1';
+        if (hub_has_col('odoo_products', 'stockable')) {
+            $lines->leftJoin('odoo_products as k', fn (\Illuminate\Database\Query\JoinClause $j) => $j->on('k.connection_id', '=', 'l.connection_id')->on('k.odoo_id', '=', 'l.product_odoo_id'));
+            $kept = 'coalesce(k.stockable, 1)';
+        }
+
+        return $lines
             ->groupBy('d.id', 'd.odoo_id', 'd.name', 'd.order_day', 'd.currency_code', 'd.connection_id', 'd.partner_odoo_id', 'd.odoo_company_id')
             ->selectRaw('d.id, d.odoo_id, d.name, d.order_day as day, d.currency_code as currency, d.connection_id, d.partner_odoo_id, d.odoo_company_id, count(*) as line_count, max(case when l.unit_cost is null then 0 else 1 end) as said, '
                 . "sum({$money('l.price_subtotal')}) as revenue, sum(case when {$goods} then {$money('round(l.quantity * coalesce(l.unit_cost, 0), 6)')} else 0 end) as cost, "
-                . "sum(case when {$goods} and coalesce(l.unit_cost, 0) = 0 then 1 else 0 end) as missing, sum(case when {$goods} and coalesce(l.unit_cost, 0) = 0 then {$money('l.price_subtotal')} else 0 end) as unknown_revenue");
+                . "sum(case when {$goods} and coalesce(l.unit_cost, 0) = 0 then 1 else 0 end) as missing, sum(case when {$goods} and coalesce(l.unit_cost, 0) = 0 then {$money('l.price_subtotal')} else 0 end) as unknown_revenue, "
+                . "sum(case when {$goods} and coalesce(l.unit_cost, 0) = 0 and {$kept} <> 0 then 1 else 0 end) as stock_missing, sum(case when {$goods} and l.quantity > 0 then 1 else 0 end) as sold_goods, sum(case when {$goods} and l.quantity > 0 and coalesce(l.unit_cost, 0) = 0 then 1 else 0 end) as sold_unknown, "
+                . "sum(case when l.quantity < 0 then 0 else {$money('l.price_subtotal')} end) as sold_for, sum(case when {$goods} and l.quantity > 0 then {$money('round(l.quantity * coalesce(l.unit_cost, 0), 6)')} else 0 end) as sold_cost");
     }
 
     /** @return array<string, mixed> */

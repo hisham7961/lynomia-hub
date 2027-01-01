@@ -8,6 +8,9 @@ use App\Models\Strategy\WatchedPageChange;
 use App\Models\User;
 use App\Support\Insights\Strategy\SectionAccess;
 use App\Support\Platform\WebHost;
+use App\Support\Research\Rules\Manners;
+use App\Support\Research\Rules\ReadingStop;
+use App\Support\Research\Rules\Sites;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -56,13 +59,14 @@ final class PageBook
             $at = $r['price'] === null ? null : PageAddress::of($r['price']['url']);
             if ($at instanceof PageAddress && $r['state'] === 'shown') $on[$at->key][] = ['id' => $r['id'], 'rival_id' => $r['rival_id'], 'name' => $r['name'], 'price' => RivalBook::money($r['price']['money']), 'seen_on' => $r['price']['seen_on']];
         }
+        $late = self::late($pages->all());
         $rows = [];
         foreach ($pages as $p) {
             $mine = $news[$p->id] ?? [];
             // أسعارُ صاحب الصفحة وحدَه، إن كانت لمنافس
             $prices = array_values(array_filter($on[$p->url_key] ?? [], fn ($i) => $p->competitor_id === null || $i['rival_id'] === $p->competitor_id));
             $rows[] = ['id' => $p->id, 'name' => $p->name, 'url' => $p->url, 'site' => WebHost::human((string) WebHost::of($p->url)), 'words' => $p->words, 'every' => $p->every, 'facts' => (bool) $p->facts, 'within' => (int) $p->within, 'on' => $p->state === 'on', 'rival_id' => $p->competitor_id, 'rival' => $p->competitor_id === null ? null : RivalBook::name($u, $rivals[$p->competitor_id]),
-                'by' => $people[$p->created_by] ?? 'حسابٌ حُذف', 'state' => $p->last, 'said' => self::said($p, $mine[0] ?? null), 'miss' => $p->state === 'on' && $p->last !== null && $p->last !== 'read', 'read_on' => $p->read_at?->toDateString(), 'title' => $p->title, 'landed' => $p->landed, 'lines' => count(PageLines::unpack($p->prints)),
+                'by' => $people[$p->created_by] ?? 'حسابٌ حُذف', 'state' => $p->last, 'said' => self::said($p, $mine[0] ?? null, $late[$p->id] ?? null), 'miss' => $p->state === 'on' && $p->last !== null && $p->last !== 'read', 'read_on' => $p->read_at?->toDateString(), 'title' => $p->title, 'landed' => $p->landed, 'lines' => count(PageLines::unpack($p->prints)),
                 'waiting' => (int) ($open[$p->id] ?? 0), 'items' => $prices, 'hidden' => ! $sees,
                 'news' => array_map(fn (WatchedPageChange $c) => ['id' => $c->id, 'kind' => $c->kind, 'said' => PageWatch::say($c), 'seen_on' => $c->seen_at->toDateString(), 'added' => $sees ? $c->added ?? [] : [], 'was' => $sees ? $c->was ?? [] : [], 'more' => max(0, $c->added_count - count($c->added ?? [])), 'done' => $c->done_at === null ? null : ($people[$c->done_by] ?? 'حسابٌ حُذف') . ' في ' . $c->done_at->toDateString()], $mine)];
         }
@@ -101,7 +105,7 @@ final class PageBook
     }
 
     /** حالُ الصفحة في جملة. ما تعذّر لا يُقال فيه «كما هي» */
-    private static function said(WatchedPage $p, ?WatchedPageChange $last): string
+    private static function said(WatchedPage $p, ?WatchedPageChange $last, ?string $late): string
     {
         $read = $p->read_at?->toDateString();
 
@@ -109,10 +113,33 @@ final class PageBook
             $p->state !== 'on' => 'متوقفة' . ($read ? '. آخرُ قراءةٍ في ' . $read : ''),
             $p->last === null => 'لم تُقرأ بعد',
             $p->last !== 'read' => PageLook::STATES[$p->last] . ($p->tried_at ? ' (' . $p->tried_at->toDateString() . ')' : '') . ($read ? '. آخرُ ما قرأناه منها في ' . $read : ''),
+            $late !== null => ($last !== null ? 'تغيّرت في ' . $last->seen_at->toDateString() . '. آخرُ قراءةٍ في ' : 'آخرُ قراءةٍ في ') . $read . $late,
             $last !== null => 'تغيّرت في ' . $last->seen_at->toDateString() . '. قُرئت في ' . $read,
             $p->words !== null && $p->prints === '' => 'لا نجد فيها ما يهمّك. قُرئت في ' . $read,
             default => 'كما هي منذ ' . $p->created_at?->toDateString() . '. قُرئت في ' . $read,
         };
+    }
+
+    /**
+     * ما فات موعدُها ولم تُقرأ ولم يتعذّر فيها شيء: لا يُسكت عنها، ويُقال السببُ إن كان من عندنا.
+     *
+     * @param  array<array-key, WatchedPage>  $pages
+     * @return array<string, string>
+     */
+    private static function late(array $pages): array
+    {
+        $late = array_filter($pages, static fn (WatchedPage $p) => $p->state === 'on' && $p->last === 'read' && $p->read_at?->lt(now()->subDays($p->every === 'week' ? 8 : 2)));
+        if ($late === []) return [];
+        $stopped = ReadingStop::on();
+        $closed = $stopped ? [] : Sites::closedAmong(array_values(array_map(static fn (WatchedPage $p) => Sites::of($p->url), $late)));
+        $out = [];
+        foreach ($late as $p) $out[$p->id] = '. ولم تُقرأ بعدها' . match (true) {
+            $stopped => ': ' . Manners::OURS[Manners::STOPPED],
+            isset($closed[Sites::of($p->url)]) => ': ' . Manners::OURS[Manners::CLOSED],
+            default => ' مع أن موعدَها فات',
+        };
+
+        return $out;
     }
 
     /** آخرُ أخبار كلِّ صفحة، باستعلامٍ واحد @param list<string> $ids @return array<string, list<WatchedPageChange>> */

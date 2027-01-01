@@ -12,7 +12,8 @@ use Illuminate\Database\Query\Builder;
  * **ما يضيع في البيع** (E-038): أمرٌ بيع بأقلَّ من تكلفته، وأمرٌ لا تُعرف تكلفتُه كلُّها.
  *
  * الحسابُ حسابُ «هامش أوامر البيع» لا غيرُه. والزائدُ هنا أن يُقال في كلِّ أمرٍ قرارٌ بسببه، فلا يعود ما دام كما هو.
- * والمجهولُ ليس خسارة: أمرٌ نقصته تكلفةُ بندٍ يُذكر وحدَه ولا يُحسب في الخاسر.
+ * والمجهولُ ليس خسارة: أمرٌ نقصته تكلفةُ بندٍ يُذكر وحدَه ولا يُحسب في الخاسر. وما نقصته تكلفةُ خدمةٍ وحدَها لا يُذكر: كلُّ أمرٍ
+ * فيه خدمةٌ كان يصير ملاحظة. وردُّ البضاعة ليس بيعاً، فلا يُسأل عن ربحه.
  *
  * الأصل: premier-dash bcbd06372 backend/app/Domain/Enterprise/Assurance/{WhatIsMissing,LeakKinds}.php (كُتبت من جديدٍ على سجلّ تدقيق الدفاتر)
  */
@@ -20,8 +21,8 @@ final class OrderChecks
 {
     public static function belowCost(AuditScope $a): AuditAnswer
     {
-        return self::read($a, fn (Builder $q) => $q->where('o.missing', 0)->whereColumn('o.cost', '>', 'o.revenue'), function (object $o) {
-            [$sold, $cost] = [SalesFacts::exact($o->revenue), SalesFacts::exact($o->cost)];
+        return self::read($a, OrderMargins::losing(...), function (object $o) {
+            [$sold, $cost] = [SalesFacts::exact($o->sold_for), SalesFacts::exact($o->sold_cost)];
 
             return ['below_cost', $cost->minus($sold), [AuditScope::money('المبيعُ قبل الضريبة', $sold, $o->currency), AuditScope::money('التكلفةُ يومَ البيع', $cost, $o->currency)], "{$sold}|{$cost}"];
         });
@@ -29,7 +30,7 @@ final class OrderChecks
 
     public static function unwritten(AuditScope $a): AuditAnswer
     {
-        return self::read($a, fn (Builder $q) => $q->where('o.missing', '>', 0), fn (object $o) => ['cost_unwritten', $unknown = SalesFacts::exact($o->unknown_revenue),
+        return self::read($a, fn (Builder $q) => $q->where('o.stock_missing', '>', 0), fn (object $o) => ['cost_unwritten', $unknown = SalesFacts::exact($o->unknown_revenue),
             [AuditScope::fact('بنودٌ بلا تكلفة', (int) $o->missing), AuditScope::fact('بنودُ الأمر كلُّها', (int) $o->line_count), AuditScope::money('مبيعُ الأمر كلُّه قبل الضريبة', SalesFacts::exact($o->revenue), $o->currency)], ((int) $o->missing) . "|{$unknown}"]);
     }
 

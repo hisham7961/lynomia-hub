@@ -154,13 +154,14 @@ final class PageWatch
         $left = $first ? [] : array_values(array_diff($had, array_map('strval', array_keys($look->lines))));
         $changed = $new !== [] || $left !== [] || $back;
         $since = $p->read_at;
+        $led = $p->landed;
         $was = array_values(array_filter(array_map(fn ($k) => in_array($k[0], $left, true) ? $k[1] : null, $p->kept ?? [])));
         $kept = [];
         foreach ($p->words === null ? [] : array_slice($look->lines, 0, self::SHOWN, true) as $print => $line) $kept[] = [(string) $print, $line];
         $p->update(['busy_until' => null, 'last' => 'read', 'read_at' => now(), 'misses' => 0, 'in_a_row' => $changed ? $p->in_a_row + 1 : 0, 'title' => $look->title, 'landed' => $look->landed,
             'prints' => PageLines::pack(array_map('strval', array_keys($look->lines))), 'kept' => $p->words === null ? null : $kept, 'next_at' => self::next($p)]);
         AlertEngine::settle(self::unreadKey($p));
-        if ($p->facts) PageFinds::keep($p, $look, $p->url);
+        if ($p->facts) PageFinds::keep($p, $look, $p->url, [$p->url, $led]);
         if (! $changed) return $first ? 'first' : 'same';
 
         self::tell($p, WatchedPageChange::query()->create(['page_id' => $p->id, 'company_id' => $p->company_id, 'kind' => $back ? 'back' : 'text', 'seen_at' => now(), 'since' => $since,
@@ -175,10 +176,12 @@ final class PageWatch
         // قالها الموقعُ مرتين متتاليتين لصفحةٍ قرأناها من قبل: اختفت. ومرةٌ واحدة قد تكون عطلاً عندهم
         $gone = $look->state === 'gone' && $p->last === 'gone' && $p->read_at !== null && ! self::wasTold($p, 'gone');
         $misses = $p->misses + 1;
+        $led = $p->landed;
         $wait = in_array($look->state, PageLook::SETTLED, true) || ($look->state === 'gone' && $p->last === 'gone') ? 168 : ($look->state === 'gone' ? 24 : min(168, 6 * 2 ** min(5, $misses - 1)));
         $p->update(['busy_until' => null, 'last' => $look->state, 'landed' => $look->landed ?? $p->landed, 'misses' => min(60000, $misses), 'next_at' => now()->addHours($wait)]);
+        if ($look->state === 'elsewhere') PageFinds::gone($p, $led);
         if ($gone) {
-            PageFinds::gone($p);
+            PageFinds::gone($p, $led);
             AlertEngine::settle(self::unreadKey($p));
             self::tell($p, WatchedPageChange::query()->create(['page_id' => $p->id, 'company_id' => $p->company_id, 'kind' => 'gone', 'seen_at' => now(), 'since' => $p->read_at, 'gone_count' => count(PageLines::unpack($p->prints))]));
 

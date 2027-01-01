@@ -28,7 +28,7 @@ class OutsideReadingController extends Controller
     public function index(Request $r)
     {
         $this->gate($r->user());
-        abort_unless(Sites::ready() && DayLimits::ready(), 404);
+        abort_unless(ReadingStop::ready() && Sites::ready() && DayLimits::ready() && SchemaCache::hasTable(DayLimits::OF_COMPANIES), 404);
         $companies = DB::table('companies')->whereNull('deleted_at')->orderBy('name_ar')->orderBy('id')->pluck('name_ar', 'id')->all();
         $used = DayLimits::used(['all', ...array_map(static fn ($id) => "c:{$id}", array_keys($companies))]);
         $own = DB::table(DayLimits::OF_COMPANIES)->pluck('a_day', 'company_id')->all();
@@ -67,6 +67,7 @@ class OutsideReadingController extends Controller
     public function site(Request $r): RedirectResponse
     {
         $this->gate($r->user());
+        abort_unless(Sites::ready(), 404);
         $d = $r->validate(['host' => ['required', 'string', 'max:300'], 'standing' => ['required', 'in:' . implode(',', array_keys(self::STANDINGS))], 'gap' => ['nullable', 'integer', 'min:1', 'max:3600'], 'why' => ['required', 'string', 'max:300']],
             ['host.required' => 'اكتب الموقع', 'why.required' => 'اكتب السبب: يبقى مع القرار', 'gap.*' => 'بين طلبين من ثانيةٍ إلى ٣٦٠٠']);
         $host = Sites::of(str_contains($d['host'], '://') ? trim($d['host']) : 'https://' . trim($d['host']));
@@ -84,6 +85,7 @@ class OutsideReadingController extends Controller
     public function limit(Request $r): RedirectResponse
     {
         $this->gate($r->user());
+        abort_unless(SchemaCache::hasTable(DayLimits::OF_COMPANIES), 404);
         $d = $r->validate(['company' => ['required', 'string'], 'a_day' => ['nullable', 'integer', 'min:0', 'max:100000']], ['a_day.*' => 'الحدُّ من صفرٍ إلى ١٠٠٠٠٠']);
         $name = DB::table('companies')->where('id', $d['company'])->whereNull('deleted_at')->value('name_ar');
         abort_if($name === null, 404);

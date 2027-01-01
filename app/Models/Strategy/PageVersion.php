@@ -17,6 +17,7 @@ use Illuminate\Database\Eloquent\Model;
  * @property string $text
  * @property bool $cut
  * @property int $unsure
+ * @property ?array<string, int> $unsure_why
  * @property \Illuminate\Support\Carbon $first_read_at
  * @property \Illuminate\Support\Carbon $last_read_at
  */
@@ -26,5 +27,5 @@ class PageVersion extends Model
 
     protected $guarded = ['id'];
 
-    protected $casts = ['cut' => 'boolean', 'unsure' => 'integer', 'first_read_at' => 'datetime', 'last_read_at' => 'datetime'];
+    protected $casts = ['cut' => 'boolean', 'unsure' => 'integer', 'unsure_why' => 'array', 'first_read_at' => 'datetime', 'last_read_at' => 'datetime'];
 }

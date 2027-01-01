@@ -45,7 +45,7 @@ final class Manners
         $site = Sites::of($url);
         if (ReadingStop::on()) return self::STOPPED;
         if (Sites::closed($site)) return self::CLOSED;
-        if ($strange && Sites::rests($site)) return self::RESTS;
+        if ($strange && Sites::rests($site, $errand->own)) return self::RESTS;
         if (! $errand->counts) return null;
         if ($strange && $first && ! Sites::turn($site)) return self::WAITS;
         if (! DayLimits::take($site, $errand->company)) return self::FULL;

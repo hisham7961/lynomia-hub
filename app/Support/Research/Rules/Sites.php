@@ -22,6 +22,9 @@ final class Sites
     /** أقصى ما يُنتظر الدورُ في الطلب نفسِه. وما بعُد يُترك لوقتٍ آخر */
     public const PATIENCE = 10;
 
+    /** أطولُ ما نأخذه من `Crawl-delay`: موقعٌ يطلب يوماً بين طلبين لا تُقرأ صفحاتُه الخمسُ في أسبوع */
+    private const MOST_ASKED = 1800;
+
     private const ENOUGH = 5;
 
     private const REST_MINUTES = 30;
@@ -70,10 +73,26 @@ final class Sites
         return $all;
     }
 
-    /** يستريح بعد أن تعثّر مراراً؟ */
-    public static function rests(string $site): bool
+    /** يستريح بعد أن تعثّر مراراً أو طلب أن نبتعد؟ @param bool $asked ما طلبه هو وحدَه */
+    public static function rests(string $site, bool $asked = false): bool
     {
-        return self::ready() && DB::table(self::TABLE)->where('host', $site)->where('rests_until', '>', now())->exists();
+        if (! self::ready() || ($asked && ! self::keepsAsked())) return false;
+
+        return DB::table(self::TABLE)->where('host', $site)->where($asked ? 'asked_until' : 'rests_until', '>', now())->exists();
+    }
+
+    private static function keepsAsked(): bool
+    {
+        return SchemaCache::hasColumn(self::TABLE, 'asked_until');
+    }
+
+    /** ما أغلقه المالكُ من هذه المواقع، باستعلامٍ واحد @param list<string> $sites @return array<string, true> */
+    public static function closedAmong(array $sites): array
+    {
+        if ($sites === [] || ! self::ready()) return [];
+        $closed = DB::table(self::TABLE)->where('standing', 'closed')->whereIn('host', array_values(array_unique(array_merge(...array_map(self::andAbove(...), $sites)))))->pluck('host', 'host')->all();
+
+        return array_fill_keys(array_filter($sites, static fn (string $s) => array_intersect_key(array_flip(self::andAbove($s)), $closed) !== []), true);
     }
 
     /** يأخذ الدورَ وينتظره إن قرُب. `false` = الدورُ بعيد، ولم يُؤخذ */
@@ -86,7 +105,7 @@ final class Sites
             $next = Carbon::parse($s->next_at ?? now());
             $wait = max(0, (int) ceil(now()->diffInSeconds($next)));
             if ($wait > self::PATIENCE) return null;
-            DB::table(self::TABLE)->where('host', $site)->update(['next_at' => now()->addSeconds($wait + max(self::gap(), (int) $s?->gap_seconds, (int) $s?->robots_seconds)), 'updated_at' => now()]);
+            DB::table(self::TABLE)->where('host', $site)->update(['next_at' => now()->addSeconds($wait + max(self::gap(), (int) $s?->gap_seconds, min(self::MOST_ASKED, (int) $s?->robots_seconds))), 'updated_at' => now()]);
 
             return $wait;
         });
@@ -99,7 +118,7 @@ final class Sites
     /** أجاب، ولو بـ«غير موجودة»: الموقعُ قائم */
     public static function wentWell(string $site): void
     {
-        if (self::ready()) DB::table(self::TABLE)->where('host', $site)->update(['failures' => 0, 'rests_until' => null, 'read_at' => now(), 'updated_at' => now()]);
+        if (self::ready()) DB::table(self::TABLE)->where('host', $site)->update(['failures' => 0, 'rests_until' => null, 'read_at' => now(), 'updated_at' => now()] + (self::keepsAsked() ? ['asked_until' => null] : []));
     }
 
     /** لم يُجب أو طلب أن نبتعد @param ?int $asked ثوانٍ طلبها الموقعُ نفسُه (`Retry-After`) */
@@ -109,7 +128,7 @@ final class Sites
         DB::transaction(static function () use ($site, $asked): void {
             $failures = min(1000, 1 + (int) DB::table(self::TABLE)->where('host', $site)->lockForUpdate()->value('failures'));
             $rest = max($failures < self::ENOUGH ? 0 : min(self::LONGEST_REST, self::REST_MINUTES * 2 ** min(6, $failures - self::ENOUGH)), (int) ceil(min(self::LONGEST_REST * 60, (int) $asked) / 60));
-            DB::table(self::TABLE)->where('host', $site)->update(['failures' => $failures, 'rests_until' => $rest === 0 ? null : now()->addMinutes($rest), 'updated_at' => now()]);
+            DB::table(self::TABLE)->where('host', $site)->update(['failures' => $failures, 'rests_until' => $rest === 0 ? null : now()->addMinutes($rest), 'updated_at' => now()] + (self::keepsAsked() ? ['asked_until' => (int) $asked > 0 ? now()->addSeconds(min(self::LONGEST_REST * 60, (int) $asked)) : null] : []));
         });
     }
 

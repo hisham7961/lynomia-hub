@@ -31,6 +31,7 @@ final readonly class PageLook
         'not_page' => 'ليست صفحةَ نصّ',
         'too_big' => 'أكبرُ من الحدّ الذي نقرؤه',
         'failed' => 'لم يُجب الموقعُ كما يجب',
+        'later' => 'طلب الموقعُ ألّا نعود إليه الآن',
     ];
 
     /** ما لا يتغيّر من يومٍ إلى غده: يُسأل عنه أقلّ */
@@ -46,12 +47,15 @@ final readonly class PageLook
     {
     }
 
-    public static function at(string $url, ?string $words, ?string $company = null): self
+    /** @param bool $own صفحةٌ مراقَبةٌ في موعدها أو بيد إنسان، لا صفحةٌ أخرى من موقعها */
+    public static function at(string $url, ?string $words, ?string $company = null, bool $own = true): self
     {
-        $rules = self::rules($url, $company);
+        $rules = self::rules($url, $company, $own);
+        if ($own && $rules->unread === Manners::RESTS) return new self('later');
         if (Manners::ours($rules->unread)) return new self('held', why: $rules->unread);
         if ($rules->unread !== null) return new self($rules->unread === 'OUTBOUND_BLOCKED' ? 'private' : 'unsure');
-        $got = SiteReader::fetch($url, (string) parse_url($url, PHP_URL_HOST), true, $rules, new Errand($company));
+        $got = SiteReader::fetch($url, (string) parse_url($url, PHP_URL_HOST), true, $rules, new Errand($company, own: $own));
+        if ($own && $got['error'] === Manners::RESTS) return new self('later');   // قولُ الموقع لا قولُنا: يُحسب على القراءة، فلا يسكت التنبيه
         if ($got['html'] === null) return self::miss((string) $got['error'], $got['status'], $got['url']);
 
         $title = SiteReader::parse($got['html'], $got['url'])['title'];
@@ -83,12 +87,12 @@ final readonly class PageLook
     }
 
     /** قواعدُ الموقع تُسأل مرةً لكلِّ صفحاته في ستِّ ساعات، وما تعذّر منها يُسأل بعد عشر دقائق */
-    private static function rules(string $url, ?string $company): RobotsRules
+    private static function rules(string $url, ?string $company, bool $own): RobotsRules
     {
         $key = 'robots:' . sha1(parse_url($url, PHP_URL_SCHEME) . '://' . WebHost::ascii((string) parse_url($url, PHP_URL_HOST)));
         $kept = Cache::get($key);
         if (is_array($kept)) return RobotsRules::from($kept);
-        $rules = SiteReader::robots($url, true, $company);
+        $rules = SiteReader::robots($url, true, $company, $own);
         if (Manners::ours($rules->unread)) return $rules;   // لم نسأل الموقعَ أصلاً: لا جوابَ يُحفظ
         Sites::robotsSaid(Sites::of($url), $rules->delay);
         Cache::put($key, $rules->kept(), $rules->unread === null ? now()->addHours(6) : now()->addMinutes(10));

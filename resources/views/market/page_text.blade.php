@@ -2,7 +2,7 @@
 @section('title', 'نصّ ' . $p->name)
 @section('content')
 @php use App\Support\Insights\Strategy\Entry\Questions; use App\Support\Insights\Strategy\Market\RivalDesk; use App\Support\Money\CurrencyCode; @endphp
-<div class="lx-head" style="--mh:var(--azure)"><span class="lx-ico" aria-hidden="true">📄</span><div><h2>{{ $v->title ?: $p->name }}</h2><p>كما قرأناها في <bdi>{{ $v->last_read_at->toDateString() }}</bdi>. <a href="{{ $v->url }}" rel="noopener noreferrer nofollow" target="_blank">افتحها في موقعها</a></p></div><div class="spacer"></div>
+<div class="lx-head" style="--mh:var(--azure)"><span class="lx-ico" aria-hidden="true">📄</span><div style="min-width:0;overflow-wrap:anywhere"><h2>{{ $v->title ?: $p->name }}</h2><p>كما قرأناها في <bdi>{{ $v->last_read_at->toDateString() }}</bdi>. <a href="{{ $v->url }}" rel="noopener noreferrer nofollow" target="_blank">افتحها في موقعها</a></p></div><div class="spacer"></div>
     <a class="btn" href="{{ route('market.pages', ['company' => $p->company_id]) }}#p-{{ $p->id }}">الصفحات</a></div>
 @if ($mayWrite)<section class="sl-next" id="quote"><h3>اقتبس منها جواباً</h3>
 @if (! $markets)<p>لا سوقَ تدرسه هذه الشركة. <a href="{{ route('markets.index', ['company' => $p->company_id]) }}">أضف سوقاً</a> ثم عُد.</p>
