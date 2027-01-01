@@ -7,7 +7,7 @@
 @forelse ($rows as $e)
     @if ($e->withdrawn_at)<p class="sub">سُحب «{{ $e->title }}» في <bdi dir="ltr">{{ $e->withdrawn_at->toDateString() }}</bdi>: {{ $e->withdraw_reason }}</p>
     @else @include('companygroups._entry', ['e' => ['title' => $e->title, 'kind' => $e->kind, 'subject' => $e->subject_id, 'standing' => $e->to() === null, 'carried' => $e->to() !== null && $e->to() < $from, 'from' => $e->from(), 'to' => $e->to(), 'lines' => $e->lines, 'note' => $e->note, 'document' => $e->document_id], 'title' => $titles[$e->document_id] ?? null, 'names' => $all])
-        @if (Entries::about($e) !== array_values(array_intersect(Entries::about($e), $ids)))<p class="sl-note">{{ Entries::endsWithout($e, $ids) ? 'خرج من هذه الفترة مع شركته، ويبقى في ما قبل خروجها.' : 'فيه شركةٌ ليست في هذه الفترة، فلا تكتمل القوائم. اسحبه واكتبه لكلِّ شركتين وحدَهما.' }}</p>@endif
+        @if (isset($gone[$e->id]))<p class="sl-note">{{ $gone[$e->id] ? 'خرج من هذه الفترة مع شركته، ويبقى في ما قبل خروجها. وإن عادت فلها قيدُها.' : 'فيه شركةٌ ليست في هذه الفترة أو خرجت وعادت بعده، فلا تكتمل القوائم. اسحبه واكتبه لكلِّ شركتين وحدَهما.' }}</p>@endif
         <p class="sub">كتبه {{ $people[$e->made_by] ?? 'حسابٌ حُذف' }}، <bdi dir="ltr">{{ $e->created_at?->toDateString() }}</bdi></p>
         @if ($mayWrite)<details class="sl-no"><summary class="btn ghost sm">اسحبه</summary><form method="POST" action="{{ $act }}" class="sl-task">@csrf<input type="hidden" name="from" value="{{ $a }}"><input type="hidden" name="to" value="{{ $b }}"><input type="hidden" name="entry" value="{{ $e->id }}"><label class="wide">لماذا؟ <textarea class="inp" name="reason" rows="2" maxlength="300" required></textarea></label><button class="btn" name="do" value="withdraw">اسحب القيد</button></form></details>@endif @endif
 @empty<p class="wq-nil">لا قيدَ لهذه الفترة.</p>@endforelse
@@ -23,6 +23,6 @@
     <div class="sl-task"><label class="wide">الدليل <textarea class="inp" name="note" rows="2" maxlength="1000" placeholder="من أين جاء المبلغ؟">{{ old('note') }}</textarea></label>
     @if ($papers)<label>ومستندُه <select class="inp" name="document"><option value="">بلا مستند</option>@foreach ($papers as $id => $n)<option value="{{ $id }}" @selected(old('document') === $id)>{{ $n }}</option>@endforeach</select></label>@endif
     <label class="wide"><span><input type="checkbox" name="standing" value="1" @checked(old('standing'))> هو قائمٌ من هذه الفترة فصاعداً، كاستبعاد الاستثمار (الميزانيةُ وحدَها)</span></label><button class="btn p">اكتب القيد</button></div></form>
-<p class="sub">المبالغُ بعملة القوائم ({{ $s->currency }}). وقل لأيِّ شركةٍ كلُّ سطر: منه نصيبُ غير المسيطرين. ومن كتب قيداً لا يعتمد القوائمَ التي فيها.</p></section>
+<p class="sub">المبالغُ بعملة القوائم ({{ $s->currency }}). وقل لأيِّ شركةٍ كلُّ سطر: منه نصيبُ غير المسيطرين. ومن كتب قيداً أو سحبه لا يعتمد القوائمَ التي يدخلها.</p></section>
 @elseif (! $s)<p class="sl-note"><a href="{{ route('companygroups.setup', $g->id) }}">اكتب إعدادَ القوائم</a> أوّلاً: منه عملتُها وبنودُها.</p>@endif
 @endsection

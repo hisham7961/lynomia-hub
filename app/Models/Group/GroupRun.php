@@ -15,7 +15,7 @@ use Illuminate\Database\Eloquent\Model;
  * @property string $state
  * @property string $content
  * @property string $hash
- * @property list<string> $hands
+ * @property array<string, string> $hands من له يدٌ فيها ⇒ ما كتب (`Hands::WHY`)
  * @property ?string $note
  * @property string $prepared_by
  * @property ?\Illuminate\Support\Carbon $prepared_at

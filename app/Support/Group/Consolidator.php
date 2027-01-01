@@ -51,6 +51,9 @@ final class Consolidator
     /** @var array<string, array<int, BigDecimal>> ربحُ الشركة في كلِّ قطعةٍ من `shares` */
     private array $earned = [];
 
+    /** @var array<string, array<string, array{worth: BigDecimal, result: BigDecimal}>> القيدُ ⇒ الشركةُ ⇒ ما يقع عليها منه */
+    private array $falls = [];
+
     private readonly GroupLines $lines;
 
     private readonly int $decimals;
@@ -328,7 +331,7 @@ final class Consolidator
     /**
      * الأصل: Working/GroupEntries. القيدُ يُحسب في كلِّ فترةٍ تحويه، ويبقى أثرُه بعدها كما يبقى أثرُ قيدٍ في دفتر: ما مسّ الإيرادَ
      * والمصروفَ يصير من نتائج ما قبل الفترة، وما مسّ الأرصدةَ قائمٌ حتى يُعكس. وما قُطعت فترتُه يوقف القوائمَ باسمه.
-     * ويخرج القيدُ مع الشركة التي هو عنها. ولا يُذكر هنا عنوانُه إلا لمن يقرأ القيود: قد يكون فيه اسمُ من لا يصله القارئ.
+     * ويخرج القيدُ مع الشركة التي هو عنها، ولا يعود معها إن عادت: عضويّتُها الثانيةُ لها قيدُها (`Spells`). ولا يُذكر هنا عنوانُه إلا لمن يقرأ القيود: قد يكون فيه اسمُ من لا يصله القارئ.
      *
      * @param  list<string>  $ids
      * @return list<array<string, mixed>>
@@ -339,13 +342,14 @@ final class Consolidator
         $eliminated = [];
         $shared = array_filter($this->shares, fn (array $of) => array_filter($of, fn (array $x) => $x['percent'] !== '100') !== []) !== [];
         $rows = GroupEntry::query()->where('group_id', $this->group->id)->whereNull('withdrawn_at')->whereDate('from_day', '<=', $this->to)->orderBy('created_at')->orderBy('id')->get();
+        $spells = new Spells($this->group);
         /** @var GroupEntry $e */
         foreach ($rows as $e) {
             $about = Entries::about($e);
-            $here = array_values(array_intersect($about, $ids));
-            if ($here !== $about && Entries::endsWithout($e, $ids)) continue;
+            $here = $spells->still($e, $this->from, $this->to);
+            if ($here !== $about && Entries::endsWithout($e, $here)) continue;
             if ($here !== $about) {
-                $this->stop(null, 'قيدٌ من قيود المجموعة عن أكثرَ من شركتين، ومنها ما ليس فيها في هذه الفترة. اسحبه واكتبه لكلِّ شركتين وحدَهما');
+                $this->stop(null, 'قيدٌ من قيود المجموعة عن أكثرَ من شركتين، ومنها ما ليس فيها في هذه الفترة أو خرجت وعادت بعده. اسحبه واكتبه لكلِّ شركتين وحدَهما');
                 continue;
             }
             $said = "«{$e->title}»";
@@ -372,8 +376,11 @@ final class Consolidator
                 $this->put($l['line'], 'entries', $this->round($v));
             }
             if (! $sum->isZero()) $this->stop(null, 'قيدٌ من قيود المجموعة غيرُ متوازن', $said);
-            if ($nobody && $shared) $this->stop(null, 'قيدٌ من قيود المجموعة لا يقول لأيِّ شركةٍ سطرُه، ونصيبُ غير المسيطرين يتبع ذلك. اسحبه واكتبه بشركاته', $said);
-            $out[] = ['id' => (string) $e->id, 'kind' => $e->kind, 'title' => $e->title, 'standing' => $e->to() === null, 'carried' => $carried, 'from' => $e->from(), 'to' => $e->to(), 'subject' => $e->subject_id, 'note' => $e->note, 'document' => $e->document_id, 'made_by' => (string) $e->made_by, 'lines' => $lines];
+            $row = ['id' => (string) $e->id, 'kind' => $e->kind, 'title' => $e->title, 'standing' => $e->to() === null, 'carried' => $carried, 'from' => $e->from(), 'to' => $e->to(), 'subject' => $e->subject_id, 'note' => $e->note, 'document' => $e->document_id, 'made_by' => (string) $e->made_by, 'lines' => $lines];
+            // قبل أن يُنقل سطرُ الدخل المحمول إلى الملكيّة
+            foreach ($ids as $c) $this->falls[$row['id']][$c] = Entries::falls(['lines' => $e->lines] + $row, $c, $this->lines);
+            if ($shared && ($nobody || Entries::isOfNobody(['lines' => $e->lines] + $row, $this->lines))) $this->stop(null, 'قيدٌ من قيود المجموعة لا يقول لأيِّ شركةٍ سطرُه، ونصيبُ غير المسيطرين يتبع ذلك. اسحبه واكتبه بشركاته', $said);
+            $out[] = $row;
             if ($e->kind === Entries::INVESTMENT) $eliminated[(string) $e->subject_id] = true;
         }
         foreach ($ids as $c) {
@@ -407,9 +414,8 @@ final class Consolidator
     }
 
     /**
-     * نصيبُهم من ربح الفترة ومن صافي الأصول، شركةً شركة. والربحُ بالنسبة يومَ كُسب، وصافي الأصول بنسبة آخر يوم. وقيودُ المجموعة
-     * التي تخصّ شركةً تدخل أساسَها، وربحُها بنسبة آخر يومٍ في فترة القيد؛ وقيدُ الاستثمار يُنقص أصلَ من يحمله، ولا يمسّ حقوقَ
-     * ملكيّة المستثمَر فيها: نصيبُهم منها قائم.
+     * نصيبُهم من ربح الفترة ومن صافي الأصول، شركةً شركة. والربحُ بالنسبة يومَ كُسب، وصافي الأصول بنسبة آخر يوم. وما تفعله قيودُ
+     * المجموعة يقع على من يقوله `Entries::falls`، بقاعدةٍ واحدةٍ للربح ولصافي الأصول، وربحُها بنسبة آخر يومٍ في فترة القيد.
      *
      * @param  list<string>  $ids
      * @param  list<array<string, mixed>>  $entries
@@ -431,16 +437,15 @@ final class Consolidator
             // آخرُ القطع ما بقي من ربح العمود المقرَّب، فلا يضيع فلسٌ بين القطع
             $earned = array_map(fn (int $n) => $this->round($this->earned[$c][$n] ?? BigDecimal::zero()), array_keys($shares));
             $earned[$last] = $all->minus(BigDecimal::sum(BigDecimal::zero(), ...array_slice($earned, 0, $last)));
-            foreach ($entries as $e) foreach ($e['lines'] as $l) {
-                if ($l['company'] !== $c) continue;
-                $v = BigDecimal::of($l['debit'])->minus($l['credit']);
-                if (GroupLines::isResult($this->lines->place($l['line']))) {
+            foreach ($entries as $e) {
+                $falls = $this->falls[$e['id']][$c];
+                $net = $net->plus($falls['worth']);
+                if (! $e['carried'] && ! $falls['result']->isZero()) {
                     $n = $last;
                     while ($n > 0 && $e['to'] !== null && $e['to'] < $shares[$n]['from']) $n--;
-                    $earned[$n] = $earned[$n]->minus($v);
+                    $earned[$n] = $earned[$n]->plus($falls['result']);
                     if ($e['from'] < $shares[$n]['from'] && $n > 0) $this->note($c, 'تغيّرت حصّةُ الأمِّ فيها داخلَ فترة قيدٍ من قيود المجموعة، فحُسب ربحُه بحصّة آخر يومٍ فيها', "«{$e['title']}»", true);
                 }
-                if (GroupLines::isBalance($this->lines->place($l['line']))) $net = $net->plus($v);
             }
             $others = fn (int $n) => BigDecimal::of(100)->minus((string) $shares[$n]['percent']);
             $part = fn (BigDecimal $v) => $this->round($v->dividedBy(100, 12, RoundingMode::HalfUp));

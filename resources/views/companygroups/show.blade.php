@@ -25,6 +25,7 @@
 
 @if ($may)
 <section class="sl-next" aria-labelledby="cg-e"><h3 id="cg-e">أعضاؤها</h3>
+    <p class="sub">من ضمّ شركةً أو أنهى عضويّتَها لا يعتمد قوائمَ فترةٍ هي فيها، ولو كان المالك.</p>
     @foreach ($errors->all() as $why)<p class="sl-note bad">{{ $why }}</p>@endforeach
     @if ($joinable)<details class="sl-no" @if (old('do') === 'add') open @endif><summary class="btn">ضُمّ شركة</summary><form method="POST" action="{{ $act }}" class="sl-task">@csrf
         <label>الشركة <select class="inp" name="company" required><option value="">اختر</option>@foreach ($joinable as $id => $n)<option value="{{ $id }}" @selected(old('do') === 'add' && old('company') === (string) $id)>{{ $n }}</option>@endforeach</select></label>

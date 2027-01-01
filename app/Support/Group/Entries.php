@@ -32,11 +32,71 @@ final class Entries
     /**
      * أينتهي مع شركةٍ خرجت؟ قيدُ الاستثمار عن الشركة المستثمَر فيها، وغيرُه بين شركتين. وما بقي منه طرفان معاً لا يُسقَط بصمت.
      *
-     * @param  list<string>  $companies  من في المجموعة
+     * @param  list<string>  $companies  من بقي من شركاته في عضويّته (`Spells::still`)
      */
     public static function endsWithout(GroupEntry $e, array $companies): bool
     {
         return $e->kind === self::INVESTMENT ? ! in_array($e->subject_id, $companies, true) : count(array_intersect(self::about($e), $companies)) < 2;
+    }
+
+    /**
+     * على من يقع ما يفعله القيدُ في صافي أصول شركةٍ وفي ربحها (الأصل: GroupEntries::about). **يقوله سطرُ الدخل أو الملكيّة، لا سطرُ
+     * الرصيد**: ربحٌ لم يتحقّق ينقص من البائعة وإن كانت البضاعةُ عند المشترية. وشراءُ الشركة نفسِها من شأن المجموعة لا من نصيب
+     * غيرها فيها، وما دفعته شركةٌ في أخرى يخرج من صافي أصولها. وما قابل الدخلَ فيه ملكيّةٌ ولا رصيدَ تغيّر، كتوزيع أرباح، لا يمسّ
+     * صافيَ أصول أحد (والأصلُ يزيده للموزِّعة).
+     *
+     * @param  array<string, mixed>  $e  بسطوره كما كُتبت
+     * @return array{worth: BigDecimal, result: BigDecimal}
+     */
+    public static function falls(array $e, string $company, GroupLines $lines): array
+    {
+        $worth = $result = BigDecimal::zero();
+        if ($e['kind'] === self::INVESTMENT && $e['subject'] === $company) return ['worth' => $worth, 'result' => $result];
+        $byBalances = $e['kind'] === self::INVESTMENT || self::onlyIts($e, $company, $lines);
+        $moves = self::movesWorth($e, $lines);
+        foreach ($e['lines'] as $l) {
+            if ($l['company'] !== $company) continue;
+            $v = BigDecimal::of($l['debit'])->minus($l['credit']);
+            $place = $lines->place($l['line']);
+            if (! GroupLines::isBalance($place)) $worth = $moves ? $worth->minus($v) : $worth;
+            elseif ($byBalances) $worth = $worth->plus($v);
+            if (GroupLines::isResult($place)) $result = $result->minus($v);
+        }
+
+        return ['worth' => $worth, 'result' => $result];
+    }
+
+    /** أيغيّر ملكيّةً ولا يقول لمن هي؟ @param array<string, mixed> $e */
+    public static function isOfNobody(array $e, GroupLines $lines): bool
+    {
+        if ($e['kind'] === self::INVESTMENT || ! self::movesWorth($e, $lines)) return false;
+        $net = BigDecimal::zero();
+        foreach ($e['lines'] as $l) if ($l['company'] === null && ! GroupLines::isBalance($lines->place($l['line']))) $net = $net->plus($l['debit'])->minus($l['credit']);
+        $named = array_values(array_unique(array_filter(array_column($e['lines'], 'company'))));
+
+        return ! $net->isZero() && ! (count($named) === 1 && self::onlyIts($e, $named[0], $lines));
+    }
+
+    /** أيغيّر صافيَ أصول؟ ما نقل بين دخلٍ وملكيّةٍ وحدَهما لا يغيّره @param array<string, mixed> $e */
+    private static function movesWorth(array $e, GroupLines $lines): bool
+    {
+        $net = BigDecimal::zero();
+        $equity = false;
+        foreach ($e['lines'] as $l) {
+            $place = $lines->place($l['line']);
+            $equity = $equity || $place === 'equity';
+            if (GroupLines::isBalance($place)) $net = $net->plus($l['debit'])->minus($l['credit']);
+        }
+
+        return ! $equity || ! $net->isZero();
+    }
+
+    /** أرصدتُه كلُّها لها، وما سواها بلا شركة @param array<string, mixed> $e */
+    private static function onlyIts(array $e, string $company, GroupLines $lines): bool
+    {
+        foreach ($e['lines'] as $l) if ($l['company'] !== (GroupLines::isBalance($lines->place($l['line'])) ? $company : null)) return false;
+
+        return true;
     }
 
     /**

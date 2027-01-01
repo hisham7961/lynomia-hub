@@ -109,7 +109,12 @@ final class StatementPage
         $rows = GroupEntry::query()->where('group_id', $g->id)->orderByDesc('created_at')->orderBy('id')->limit(200)->get()->toBase()
             ->filter(fn (object $e) => $e instanceof GroupEntry && $e->from() <= $to && array_diff(Entries::about($e), $shown) === [])->values();
 
-        return ['g' => $g, 'from' => $from, 'to' => $to, 's' => $s, 'rows' => $rows, 'names' => Groups::names($u, $ids), 'all' => Groups::names($u, $shown), 'ids' => $ids, 'lines' => new GroupLines($s->lines ?? [], $s->accounts ?? []), 'mayWrite' => $may && $s !== null,
+        $spells = new Spells($g);
+        $gone = [];   // ما ليس كلُّه في هذه الفترة: أانتهى مع شركته؟
+        /** @var GroupEntry $e */
+        foreach ($rows as $e) if (($here = $spells->still($e, $from, $to)) !== Entries::about($e)) $gone[(string) $e->id] = Entries::endsWithout($e, $here);
+
+        return ['g' => $g, 'from' => $from, 'to' => $to, 's' => $s, 'rows' => $rows, 'names' => Groups::names($u, $ids), 'all' => Groups::names($u, $shown), 'gone' => $gone, 'lines' => new GroupLines($s->lines ?? [], $s->accounts ?? []), 'mayWrite' => $may && $s !== null,
             'papers' => $may ? Papers::options($u, $ids) : [], 'titles' => Papers::named($u, array_values(array_filter($rows->pluck('document_id')->all()))), 'people' => User::withTrashed()->whereIn('id', $rows->pluck('made_by')->all())->orderBy('id')->pluck('name', 'id')->all()];
     }
 }

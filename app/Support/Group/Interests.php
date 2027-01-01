@@ -66,9 +66,10 @@ final class Interests
         sort($days);
         $out = array_fill_keys($companies, []);
         foreach ($days as $n => $day) {
+            // المجموعةُ كما كانت ذلك اليوم: ما يملكه من لم يدخلها بعدُ لغير المسيطرين
+            $then = array_values(array_filter($companies, fn (string $c) => $day >= ($starts[$c] ?? $from)));
             $until = isset($days[$n + 1]) ? CarbonImmutable::parse($days[$n + 1], 'UTC')->subDay()->toDateString() : $to;
-            foreach ((new self($head, $companies, $day))->all() as $c => $i) {
-                if ($day < ($starts[$c] ?? $from)) continue;
+            foreach ((new self($head, $then, $day))->all() as $c => $i) {
                 $last = count($out[$c]) - 1;
                 if ($last >= 0 && $out[$c][$last]['percent'] === $i['percent'] && $out[$c][$last]['why'] === $i['why']) $out[$c][$last]['to'] = $until;
                 else $out[$c][] = ['from' => $day, 'to' => $until] + $i;

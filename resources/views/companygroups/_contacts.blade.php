@@ -1,6 +1,6 @@
 {{-- أيُّ جهةِ اتصالٍ في دفتر $company هي شركةٌ عندنا؟ $act $names $questions $found $said $partners $people $mayWrite --}}
 <section class="sl-src" aria-labelledby="cs-c"><h3 id="cs-c">شركاتُكم في دفتر {{ $names[$company] }}</h3>
-    <p class="sub">أيُّ جهةِ اتصالٍ في أودو هي شركةٌ عندكم؟ منها يُعرف ما بين الشركات فيُستبعد.</p>
+    <p class="sub">أيُّ جهةِ اتصالٍ في أودو هي شركةٌ عندكم؟ منها يُعرف ما بين الشركات فيُستبعد.@if ($mayWrite) ومن قالها لا يعتمد قوائمَ مجموعةٍ فيها الشركتان.@endif</p>
     @php $ask = collect($questions)->map(fn ($x) => $x + ['asked' => true])->concat(collect($found)->map(fn ($x) => $x + ['company' => null, 'asked' => false])); @endphp
     @if ($ask->isNotEmpty())<ul class="wq-acted">@foreach ($ask as $x)<li><span><b>{{ $x['name'] }}</b>@if ($x['asked']) <small class="sub">يشبه اسمُها {{ $names[$x['company']] }}</small>@endif</span>
         @if ($mayWrite)<form method="POST" action="{{ $act }}" class="wq-do">@csrf<input type="hidden" name="do" value="contact"><input type="hidden" name="company" value="{{ $company }}"><input type="hidden" name="partner" value="{{ $x['connection'] }}:{{ $x['partner'] }}">

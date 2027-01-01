@@ -17,8 +17,8 @@ use Illuminate\Support\Facades\DB;
 /**
  * الأصل: premier-dash bcbd06372 backend/app/Domain/Consolidation/RunDesk.php
  *
- * **قوائمُ المجموعة بشخصين.** يُعدّها من يحرّر القيود على ما رآه بعينه (`seen` بصمتُه)، ويعتمدها غيرُه: لا هو ولا من كتب
- * قيداً من قيودها أو شيئاً من إعدادها القائم، ولا حسابٌ ثانٍ لأحدهم، ولو كان المالك. والمعتمدُ مجمَّدٌ بمدخلاته، ويُقال ما تبدّل تحته كلّما فُتح.
+ * **قوائمُ المجموعة بشخصين.** يُعدّها من يحرّر القيود على ما رآه بعينه (`seen` بصمتُه)، ويعتمدها غيرُه: لا هو ولا من له
+ * يدٌ فيها (`Hands`)، ولا حسابٌ ثانٍ لأحدهم، ولو كان المالك. والمعتمدُ مجمَّدٌ بمدخلاته، ويُقال ما تبدّل تحته كلّما فُتح.
  */
 final class Runs
 {
@@ -48,9 +48,9 @@ final class Runs
     {
         if (! self::mayDecide($u, $companies)) return 'الاعتمادُ للمالك ولمن له الاعتمادُ وتحريرُ القيود، ويرى كلَّ ما في القوائم';
         if ((string) $r->prepared_by === (string) $u->id) return 'من أعدّ القوائمَ لا يعتمدها، ولو كان المالك. يعتمدها شخصٌ ثانٍ';
-        if (in_array((string) $u->id, $r->hands, true)) return in_array((string) $u->id, array_column($r->frozen()['entries'], 'made_by'), true) ? 'كتبتَ قيداً من قيود هذه القوائم، فيعتمدها غيرُك' : 'كتبتَ إعدادَ هذه القوائم أو وضعتَ حساباتٍ في بنودها، فيعتمدها غيرُك';
+        if (isset($r->hands[(string) $u->id])) return (Hands::WHY[$r->hands[(string) $u->id]] ?? 'لك يدٌ في هذه القوائم') . '، فيعتمدها غيرُك';
 
-        return ($one = TwoPeople::samePerson($u, $r->hands)) === null ? null : ApprovalWords::of($one);
+        return ($one = TwoPeople::samePerson($u, array_keys($r->hands))) === null ? null : ApprovalWords::of($one);
     }
 
     /** @return list<string> */
@@ -104,7 +104,7 @@ final class Runs
             GroupDesk::must(mb_strlen($note) <= self::TEXT_MAX, 'note', 'النصُّ أطولُ من ' . self::TEXT_MAX . ' حرف.');
             GroupDesk::must($note !== '' || ! self::hasUnmatched($live['content']), 'note', 'بين الشركات أرصدةٌ لم تتطابق وتبقى في القوائم. اكتب لماذا.');
             GroupDesk::must(! GroupRun::query()->where('group_id', $g->id)->whereDate('from_day', $from)->whereDate('to_day', $to)->where('state', 'waiting')->exists(), 'seen', 'لهذه الفترة قوائمُ تنتظر الاعتماد.');
-            $hands = array_values(array_unique([(string) $u->id, ...array_column($live['content']['entries'], 'made_by'), ...Setups::hands($g)]));
+            $hands = [(string) $u->id => 'prepared'] + Hands::of($g, $live['content']);
             $r = GroupRun::query()->create(['group_id' => $g->id, 'from_day' => $from, 'to_day' => $to, 'state' => 'waiting', 'content' => $live['text'], 'hash' => $live['hash'], 'hands' => $hands, 'note' => $note ?: null, 'prepared_by' => $u->id, 'prepared_at' => now()]);
             self::log($r, 'أُرسلت للاعتماد');
             foreach (hub_approvers() as $id) {

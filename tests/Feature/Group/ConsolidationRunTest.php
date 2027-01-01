@@ -81,7 +81,8 @@ class ConsolidationRunTest extends TestCase
         Entries::write($this->signer, $this->group, ['kind' => 'other', 'title' => 'تصنيف', 'note' => 'x', 'lines' => [['line' => 'asset_cash', 'company' => (string) $this->head->id, 'debit' => '1'], ['line' => 'asset_receivable', 'company' => (string) $this->head->id, 'credit' => '1']]], [(string) $this->head->id, (string) $this->sub->id], ['2026-06-01', '2026-06-30']);
         $r = $this->submitted($this->maker);
         $this->assertStringContainsString('كتبتَ قيداً', $this->refused(fn () => $this->approve($this->signer, $r)));
-        $this->assertSame('approved', $this->approve($this->owner, $r)->state);
+        // والمالكُ هنا ضمّ الشركاتِ وكتب حصصَها، فليس الثاني (HandsTest)
+        $this->assertSame('approved', $this->approve($this->member(null, [], ['flags' => ['approve' => 1]]), $r)->state);
     }
 
     public function test_only_what_was_seen_is_sent_and_only_what_stands_is_approved(): void

@@ -61,13 +61,33 @@ final class GroupComparison
         $rows = [];
         foreach ([...array_keys($names), 'total'] as $k) {
             $x = $now[$k];
-            // نموُّ شركةٍ دخلت أو خرجت بين السنتين ليس نموّاً
-            $old = $then[$k]['income'] ?? null;
+            $old = $was !== null && self::isAlike((string) $k, $c, $was) ? $then[$k]['income'] ?? null : null;
             $rows[] = ['key' => $k, 'name' => $k === 'total' ? 'المجموعة، بعد استبعاد ما بينها' : $names[$k], 'figures' => $x, 'margin' => self::percent($x['profit'], $x['income']),
-                'grew' => $old === null || ($k === 'total' && array_diff(array_keys($then), array_keys($now)) + array_diff(array_keys($now), array_keys($then)) !== []) ? null : self::percent((string) BigDecimal::of($x['income'])->minus($old), $old)];
+                'grew' => $old === null ? null : self::percent((string) BigDecimal::of($x['income'])->minus($old), $old)];
         }
 
         return ['group' => $group, 'run' => $r, 'currency' => $c['currency'], 'rows' => $rows, 'before' => $then === null ? null : $before];
+    }
+
+    /**
+     * أتُقارن بنفسها؟ نموُّ شركةٍ دخلت أو خرجت بين السنتين، أو كانت في إحداهما بعضَ الأشهر، ليس نموّاً. والمجموعةُ بشركاتها كلِّها.
+     *
+     * @param  array<string, mixed>  $now
+     * @param  array<string, mixed>  $was
+     */
+    public static function isAlike(string $k, array $now, array $was): bool
+    {
+        [$a, $b] = [self::whole($now), self::whole($was)];
+        if ($k !== 'total') return in_array($k, $a, true) && in_array($k, $b, true);
+        $all = fn (array $c) => collect($c['members'])->pluck('company')->sort()->values()->all();
+
+        return $a === $b && $a === $all($now) && $b === $all($was);
+    }
+
+    /** من كانت فيها من أوّل يوم @param array<string, mixed> $c @return list<string> */
+    public static function whole(array $c): array
+    {
+        return array_values(collect($c['members'])->where('from', $c['period']['from'])->pluck('company')->sort()->values()->all());
     }
 
     /** @param array<string, mixed> $c @return array<string, array{income: string, profit: string, assets: string, equity: string}> */
