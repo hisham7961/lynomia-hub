@@ -19,7 +19,7 @@ class SummaryNotesTest extends AiGuardCase
 
     private const BAD = 'تم توقيع العقد بقيمة 1250، وبقي 41 بنداً.';
 
-    private const NOTES = ['مبالغ كُتبت بلا عملتها: 1250 (د.ك).'];
+    private const NOTES = ['أرقام لم نجدها في البيانات ولا تُحسب منها: 41.', 'مبالغ كُتبت بلا عملتها: 1250 (د.ك).'];
 
     /** @param array<string, mixed> $json */
     private function replies(array $json): void

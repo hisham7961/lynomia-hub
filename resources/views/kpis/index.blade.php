@@ -191,7 +191,7 @@
         @endforeach
         @if ($ideas)
             <div style="margin-top:10px"><b>💡 مؤشّراتٌ ناقصةٌ مقترحة</b> <span class="sub">— ابنِ ما يناسبك منها في الباني أدناه</span>
-                <ul>@foreach ($ideas as $idea)<li><b>{{ $idea['name'] }}</b> <span class="sub">({{ hub_mod($idea['module'])['label'] ?? $idea['module'] }})</span> — {{ $idea['why'] }}</li>@endforeach</ul>
+                <ul>@foreach ($ideas as $idea)<li><b>{{ $idea['name'] }}</b> <span class="sub">({{ hub_mod($idea['module'])['label'] ?? $idea['module'] }})</span> — {{ $idea['why'] }}@foreach ((array) ($idea['notes'] ?? []) as $note)<div class="sub"><span class="bdg wn">تنبيه من Hub</span> {{ $note }}</div>@endforeach</li>@endforeach</ul>
             </div>
         @endif
     </div>

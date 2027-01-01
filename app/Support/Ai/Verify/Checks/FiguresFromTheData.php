@@ -13,7 +13,7 @@ use App\Support\Ai\Verify\Text;
  * و«متجاورة» تعني حقائقَ كائنٍ واحد، أو عموداً واحداً من قائمة، أو مبالغَ عملةٍ واحدة، أو السطرَ المكتوبَ نفسَه: فلو قُبل كلُّ رقمين
  * لوُجد لكلِّ نسبةٍ أصل. وعمودُ القياس يُقارَن أوّلُه وآخرُه وأعلاه وأدناه وحدَها. ولا تُحسب نسبةٌ من أرقامٍ في كلامٍ مكتوب، ويُحسب ما قاله: «خصمت 5% من 800».
  * ولا يُجمع مبلغان بعملتين ولا يُنسب أحدُهما إلى الآخر، ولا يُقبل مجموعُ دنانيرَ رقماً بالدولار.
- * والعددُ الصغيرُ بلا وحدةٍ («ثلاثة عوائق») لا يُفحص: يعدّ القارئُ ما لا يُعدّ في البيانات.
+ * والعددُ الصغيرُ بلا وحدةٍ («3 عوائق») قد يكون عدَّ القارئ لما لا تعدّه البيانات، فلا يُسأل عنه ما لم يجاوز أطولَ ما يُعدّ فيها (`most`).
  */
 final class FiguresFromTheData
 {
@@ -42,6 +42,15 @@ final class FiguresFromTheData
 
     /** @var list<float> ما قاله كلامٌ ولم يحسبه: «خصمت 5% من 800» = 40 و760 */
     private array $said = [];
+
+    /** أكثرُ ما يُعدّ في البيانات بالعين: أطولُ قائمةٍ، أو أطولُ تعدادٍ في جملة. وعددٌ فوقه لم يُعدّ منها */
+    private int $most = 0;
+
+    /** «8.2 ساعة في اليوم»: متوسّطٌ يُقسم فيه رقمٌ من كائنٍ على رقمٍ من غيره */
+    private const AVERAGE = '/معدل|متوسط|في (?:اليوم|الاسبوع|الشهر)|يوميا|اسبوعيا|شهريا|لكل|average|per /u';
+
+    /** @var list<float> حقائقُ الكائنات كلِّها */
+    private array $facts = [];
 
     /** @param array<array-key, mixed> $payload ما أُرسل للنموذج */
     private function __construct(private readonly Made $made, array $payload)
@@ -87,13 +96,14 @@ final class FiguresFromTheData
                 $after = $at === false ? '' : mb_substr($fold, $at + mb_strlen($written));
                 $scale = preg_match(self::THOUSAND, $after) === 1 ? 1000 : (preg_match(self::MILLION, $after) === 1 ? 1000000 : 1);
                 $percent = preg_match(self::PERCENT, $after) === 1;
-                if (! $percent && $scale === 1 && abs((float) $n) < 100 && preg_match('/\p{L}|[$€£]/u', $as) !== 1
+                if (! $percent && $scale === 1 && abs((float) $n) < 100 && ! str_contains($n, '.') && abs((float) $n) <= $this->most && preg_match('/\p{L}|[$€£]/u', $as) !== 1
                     && FigureCheck::currenciesNamed(mb_substr($after, 0, 10)) === [] && ($at === false || FigureCheck::currenciesNamed(mb_substr($fold, max(0, $at - 5), min(5, $at))) === [])) continue;
                 if ($at !== false && in_array($line, $proposed, true) && preg_match(self::PROPOSED, mb_substr($fold, 0, $at)) === 1) continue;
                 $places = strlen((string) strrchr($n, '.')) ?: 1;
                 $rest = [];
                 foreach (self::apart(array_values(array_filter($own, fn (array $x) => $x[0] !== (float) $n))) as [$set, $in]) if (count($set) > 1) $rest[] = [$set, true, true, $in];
                 $in = $percent ? [] : (array_values(array_filter($own, fn (array $x) => $x[0] === (float) $n))[0][1] ?? []);
+                if (! $percent && $in === [] && preg_match(self::AVERAGE, $fold) === 1 && $this->isAverage((float) $n, $places - 1)) continue;
                 if (! $this->computed(abs((float) $n) * $scale, $places - 1, $percent, $rest, $in)) $out[] = $as . ($percent && ! str_contains($as, '%') ? '%' : '');
             }
         }
@@ -114,6 +124,7 @@ final class FiguresFromTheData
             if ($adds && ($is(array_sum($set) / count($set)) || $is(array_sum($set)))) return true;
             if (count($set) > self::NEAR) continue;
             foreach ($set as $i => $a) {
+                if (floor($a) !== $a && $is($a)) return true;   // «نحو 19» من 18.57
                 if ($percent && $shares && abs($a) <= 1 && $is($a * 100)) return true;
                 foreach ($set as $j => $b) {
                     if ($i === $j) continue;
@@ -127,13 +138,25 @@ final class FiguresFromTheData
         return false;
     }
 
+    /** حاصلُ قسمة حقيقةٍ على حقيقة. وما كثرت حقائقُه خرج منه كلُّ رقم، فلا يُقبل */
+    private function isAverage(float $n, int $places): bool
+    {
+        $all = array_values(array_unique($this->facts));
+        if (count($all) > 3 * self::NEAR) return false;
+        foreach ($all as $a) foreach ($all as $b) if ($b > 1.0 && $a > $b && abs(round($a / $b, $places) - $n) < 0.000001) return true;
+
+        return false;
+    }
+
     /** أرقامُ كلِّ كائن، وكلِّ عمودٍ في قائمة. وصفُّ القائمة لا يُجمع: ساعاتُه وتقدّمُه وحدتان @param array<array-key, mixed> $part */
     private function gather(array $part, bool $inList = false, ?float $total = null): void
     {
         $total = is_numeric($part['total'] ?? null) ? (float) $part['total'] : $total;
         $columns = $facts = [];
         $list = array_is_list($part);
+        if ($list) $this->most = max($this->most, count($part));
         foreach ($part as $k => $v) {
+            if (is_string($v)) foreach (preg_split('/\R+|[.!?؟](?=\s|$)/u', $v) ?: [] as $line) $this->most = max($this->most, 1 + (int) preg_match_all('/[،,؛;](?!\d)(?: ?و)?| و(?=\p{L})/u', $line));
             if (is_array($v)) {
                 $this->gather($v, $list, $total);
                 if ($list) foreach ($v as $key => $cell) if (! is_array($cell)) $columns[$key][] = [$cell, self::currencyOf($v, $key)];
@@ -145,6 +168,7 @@ final class FiguresFromTheData
             }
         }
         $sets = $inList ? [] : self::apart($facts);
+        if (! $inList) array_push($this->facts, ...array_column($facts, 0));
         foreach ($sets as [$set, $in]) {
             if (count($set) < 2) continue;
             $this->near[] = [$set, false, true, $in];

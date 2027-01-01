@@ -139,14 +139,17 @@ final class KpiInsights
             $gc = $opened;
         }
         // أسماءُ مؤشّراتٍ ومعادلاتُها نصّاً، بلا قيمة
-        $res = FollowUp::call($gc->carrying(Classification::INTERNAL), self::CATALOG_SYSTEM, ['existing' => array_map(fn ($r) => ['name' => $r['name'], 'formula' => $r['explain']], $rows),
-            'modules' => $modules]);
+        $sent = ['existing' => array_map(fn ($r) => ['name' => $r['name'], 'formula' => $r['explain']], $rows), 'modules' => $modules];
+        $res = FollowUp::call($gc->carrying(Classification::INTERNAL), self::CATALOG_SYSTEM, $sent);
         if (! $res['ok']) return 0;
 
         $ideas = [];
         foreach (array_slice(is_array($res['json']['ideas'] ?? null) ? array_values($res['json']['ideas']) : [], 0, 5) as $i) {
             if (! is_array($i) || ! is_scalar($i['name'] ?? null) || hub_mod((string) ($i['module'] ?? '')) === null) continue;
-            $ideas[] = ['name' => AuditorAi::str($i['name'], 120), 'why' => AuditorAi::str($i['why'] ?? '', 300), 'module' => (string) $i['module']];
+            $idea = ['name' => AuditorAi::str($i['name'], 120), 'why' => AuditorAi::str($i['why'] ?? '', 300), 'module' => (string) $i['module']];
+            // لم يُعطَ قيمةً واحدة: «خسرنا 30% من العملاء» رقمٌ من عنده. والوحداتُ أسماءٌ لا قائمةٌ تُعدّ
+            $notes = CheckList::notes($idea['name'] . "\n" . $idea['why'], ['modules' => implode("\n", array_column($modules, 'label'))] + $sent, [], [], [$idea['name'], $idea['why']]);
+            $ideas[] = $idea + ($notes === [] ? [] : ['notes' => $notes]);
         }
         $row = ['ideas' => json_encode($ideas, JSON_UNESCAPED_UNICODE), 'status' => 'ok', 'generated_at' => now(), 'updated_at' => now()];
         $old

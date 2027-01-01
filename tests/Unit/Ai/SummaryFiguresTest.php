@@ -119,4 +119,26 @@ class SummaryFiguresTest extends TestCase
             $this->assertNull(FiguresFromTheData::note($line, $data), $line);
         }
     }
+
+    /** عددٌ دون المئة بلا وحدة: يُسأل عنه إن جاوز ما يستطيع القارئُ عدَّه في البيانات، وما دونه قد يكون عدَّه هو */
+    public function test_a_small_number_without_a_unit_is_asked_about_when_nothing_in_the_data_could_be_counted_to_it(): void
+    {
+        foreach ([['digest', 'بقي 41 بنداً.', '41'], ['digest', 'حضر 17 شخصاً.', '17'], ['performance', 'أنجز 35 مهمة.', '35'], ['kpi', 'خسرنا 27 عميلاً.', '27'], ['custody', 'عند 31 حائزاً.', '31'], ['digest', 'التقييم 4.7.', '4.7']] as [$kind, $text, $n]) {
+            $this->assertStringContainsString($n, (string) FiguresFromTheData::note($text, self::data($kind)), $text);
+        }
+        foreach ([['digest', 'ذُكر 3 عوائق.'], ['digest', 'شارك 2 من الفريق.'], ['digest', 'كان التقدم 40 ثم 55.'], ['performance', 'فاته 4 تقارير وتأخر في 3.'], ['performance', 'بقيت 8 مهام.'], ['kpi', 'انخفض 12 نقطة في 8 أسابيع.'], ['kpi', 'المتوسط نحو 78.'],
+            ['custody', 'أكبر حائز عنده 48 جهازاً.'], ['digest', 'اجتماع 15 سبتمبر الساعة 9:30.'], ['performance', 'معدّله نحو 8.2 ساعة في اليوم.']] as [$kind, $text]) {
+            $this->assertNull(FiguresFromTheData::note($text, self::data($kind)), $text);
+        }
+        $rows = array_map(fn (int $i) => ['done' => 'طلبٌ ' . ($i % 2 ? 'قُبل' : 'رُدّ')], range(1, 12));
+        $this->assertNull(FiguresFromTheData::note('بقي 9 طلبات.', ['reports' => $rows]), 'تسعةٌ من اثني عشر قد يعدّها القارئ');
+        $this->assertNotNull(FiguresFromTheData::note('بقي 19 طلباً.', ['reports' => $rows]));
+        // ومتوسّطٌ من حقائقَ كثيرة يخرج منها أيُّ رقم
+        $facts = fn (int $n) => ['a' => array_combine(array_map(fn ($i) => "k{$i}", range(1, $n)), array_map(fn ($i) => $i * 7 + 3, range(1, $n)))];
+        $this->assertNull(FiguresFromTheData::note('المعدل 4.5.', $facts(20)));
+        $this->assertNotNull(FiguresFromTheData::note('المعدل 4.5.', $facts(40)));
+        // تعدادٌ في جملةٍ واحدة يُعدّ، ولو كانت القائمةُ أقصر
+        $this->assertNull(FiguresFromTheData::note('ذُكر 5 أعطال.', ['reports' => [['done' => 'تعطّل الدفع، والبحث، والشحن، والدخول، والطباعة']]]));
+        $this->assertNotNull(FiguresFromTheData::note('ذُكر 9 أعطال.', ['reports' => [['done' => 'تعطّل الدفع، والبحث، والشحن، والدخول، والطباعة']]]));
+    }
 }

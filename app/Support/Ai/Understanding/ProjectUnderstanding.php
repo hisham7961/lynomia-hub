@@ -15,7 +15,9 @@ use App\Support\Ai\Reports\DigestAccess;
 use App\Support\Ai\Reports\ProjectReportDigest;
 use App\Support\Ai\Routing\AiPurposes;
 use App\Support\Ai\Sources\ProjectSources;
+use App\Support\Ai\Verify\Checks\CheckList;
 use App\Support\Platform\SchemaCache;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
@@ -111,7 +113,7 @@ final class ProjectUnderstanding
                 $gc = $opened;
             }
             $res = FollowUp::call($gc->forCompany($companies[$pid] ?? null)->carrying(self::level()), self::SYSTEM, $facts['payload']);
-            $parsed = $res['ok'] ? self::parse($res['json']) : null;
+            $parsed = $res['ok'] ? self::noted(self::parse($res['json']), $facts['payload'], $facts['told']) : null;
             $now = now();
             $row = ['attempted_at' => $now, 'updated_at' => $now];
             if ($parsed === null) {
@@ -167,7 +169,7 @@ final class ProjectUnderstanding
     /**
      * ما يُرسل للنموذج (`payload`) وما تُحسب منه البصمة (`stable` — بلا الأرقام المتقلّبة كلَّ ساعة).
      *
-     * @return array{payload: array, stable: array, uses_docs: bool}|null
+     * @return array{payload: array, stable: array, uses_docs: bool, told: list<string>}|null `told` ما كتبه الخادمُ تحت ملخّص التقارير
      */
     public static function facts(string $projectId): ?array
     {
@@ -231,7 +233,25 @@ final class ProjectUnderstanding
         unset($stable['progress'], $stable['tasks']['open']);
         $stable['digest_at'] = (string) ($digest->generated_at ?? '');
 
-        return ['payload' => $payload, 'stable' => $stable, 'uses_docs' => $usesDocs];
+        return ['payload' => $payload, 'stable' => $stable, 'uses_docs' => $usesDocs, 'told' => array_values(array_filter((array) ($sec['notes'] ?? []), 'is_string'))];
+    }
+
+    /**
+     * رقمٌ في الفهم ليس في مصادره يُكتب تحته، وفي الاقتراح عنده (C-045). وملخّصُ التقارير كتبه نموذجٌ أيضاً: ما نُبّه عليه فيه لا يصير معلوماً هنا.
+     *
+     * @param  array{sections: array, suggestions: list<array>}|null  $parsed
+     * @param  array<string, mixed>  $payload
+     * @param  list<string>  $told
+     * @return array{sections: array, suggestions: list<array>}|null
+     */
+    private static function noted(?array $parsed, array $payload, array $told): ?array
+    {
+        if ($parsed === null) return null;
+        $payload = ['previous_summary' => $payload['reports_summary'] ?? null] + array_diff_key($payload, ['reports_summary' => 1]);
+        if (($notes = CheckList::notes(implode("\n", Arr::flatten($parsed['sections'])), $payload, [], $told)) !== []) $parsed['sections']['notes'] = $notes;
+        foreach ($parsed['suggestions'] as $i => $s) if (($notes = CheckList::notes($s['text'], $payload, [], $told, [$s['text']])) !== []) $parsed['suggestions'][$i]['notes'] = $notes;
+
+        return $parsed;
     }
 
     /**

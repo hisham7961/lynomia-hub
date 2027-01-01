@@ -35,6 +35,7 @@
             <div class="hint">
                 <span class="bdg">{{ $uPU::SUGGESTION_TYPES[$sg['type']] ?? $sg['type'] }}</span> {{ $sg['text'] }}
                 @if (! empty($sg['basis']))<span class="sub">— من: {{ collect($sg['basis'])->map(fn ($b) => $uPU::BASES[$b] ?? $b)->implode('، ') }}</span>@endif
+                @foreach ((array) ($sg['notes'] ?? []) as $note)<div class="sub"><span class="bdg wn">تنبيه من Hub</span> {{ $note }}</div>@endforeach
                 <div style="display:flex;gap:6px;margin-top:4px;flex-wrap:wrap">
                     @if (hub_can(auth()->user(), 'tasks', 'a'))
                         <form method="post" action="{{ route('reports.projects.suggestion', [$project->id, $sg['id']]) }}" class="inline">@csrf
@@ -98,6 +99,7 @@
                     <div><b>{{ $label }}</b><ul>@foreach ($uSec[$k] as $item)<li>{{ $item }}</li>@endforeach</ul></div>
                 @endif
             @endforeach
+            @foreach ((array) ($uSec['notes'] ?? []) as $note)<div class="sub"><span class="bdg wn">تنبيه من Hub</span> {{ $note }}</div>@endforeach
             <div class="sub">بُني {{ $understanding->generated_at }} @if ($understanding->uses_docs) · يشمل وثائقَ المشروع @endif</div>
         @endif
     </div>

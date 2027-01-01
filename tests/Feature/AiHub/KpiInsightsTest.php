@@ -76,7 +76,7 @@ class KpiInsightsTest extends TestCase
                 'value' => 10 + intdiv($d, 7), 'at' => now()->subDays(61 - $d), 'source' => 'auto']);
         }
         $this->replies = [
-            ['explanation' => 'العددُ يرتفع ببطءٍ نحو ١٩ بينما الهدف ٥٠٠ — الهدفُ بعيدٌ عن الواقع', 'actions' => ['راجع خطّةَ المبيعات', 'وزّع الفريق'],
+            ['explanation' => 'العددُ يرتفع ببطءٍ نحو ١٨ بينما الهدف ٥٠٠ — الهدفُ بعيدٌ عن الواقع', 'actions' => ['راجع خطّةَ المبيعات', 'وزّع الفريق'],
                 'target' => ['value' => 25, 'why' => 'متوسّطُ النموّ الأسبوعيّ يقود إلى ٢٥ خلال الدورة']],
             ['ideas' => [['name' => 'زمنُ الردّ على التذاكر', 'why' => 'لا مؤشّرَ لخدمة العملاء', 'module' => 'tickets'],
                 ['name' => 'وحدةٌ وهميّة', 'why' => 'x', 'module' => 'not_a_module']]],
@@ -98,6 +98,17 @@ class KpiInsightsTest extends TestCase
         $this->assertSame(25, (int) json_decode((string) $ins->target, true)['value']);
         $this->assertEquals(500, (float) $this->kpi->fresh()->target, 'لا يُكتب شيءٌ قبل الاعتماد');
         $this->assertSame('tickets', KpiInsights::ideas()[0]['module']);
+    }
+
+    /** الفكرةُ تُكتب من أسماء المؤشّرات وحدَها، فكلُّ رقمٍ فيها من عند النموذج (C-045) */
+    public function test_a_figure_in_a_suggested_kpi_is_named_beside_it(): void
+    {
+        $this->replies[1] = ['ideas' => [['name' => 'زمنُ الردّ على التذاكر', 'why' => 'خسرنا 30% من العملاء بعد 47 شكوى', 'module' => 'tickets'], ['name' => 'عددُ العملاء', 'why' => 'لا مؤشّرَ له', 'module' => 'clients', 'notes' => ['سليم']]]];
+        KpiInsights::run();
+        [$one, $two] = KpiInsights::ideas();
+        $this->assertSame(['أرقام لم نجدها في البيانات ولا تُحسب منها: 30%، 47.'], $one['notes']);
+        $this->assertArrayNotHasKey('notes', $two, 'وما كتبه النموذجُ في المفتاح نفسِه لا يُقبل');
+        $this->actingAs($this->owner)->get(route('kpis.index'))->assertOk()->assertSee('أرقام لم نجدها في البيانات ولا تُحسب منها: 30%، 47.');
     }
 
     public function test_a_figure_not_in_the_kpi_data_is_named_under_the_analysis(): void

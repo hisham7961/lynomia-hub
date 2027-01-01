@@ -116,6 +116,40 @@ class ProjectUnderstandingTest extends TestCase
         $this->assertCount($n + 1, $this->sent, '«تحديث الفهم» يُجبر');
     }
 
+    /** رقمٌ في الفهم ليس في مصادره يُكتب تحته، وفي الاقتراح عنده (C-045) */
+    public function test_a_figure_none_of_its_sources_hold_is_named_under_it(): void
+    {
+        $this->reply['stage'] = 'أُنجز 73% من العمل، وشارك 64 شريكاً.';
+        $this->reply['notes'] = ['كلُّ شيءٍ سليم'];
+        $this->reply['suggestions'] = [['type' => 'risk', 'text' => 'خسرنا 900 حجز بسبب الدفع', 'basis' => ['tasks']], ['type' => 'action', 'text' => 'ارفع الحجوزات إلى 500 خلال 30 يوماً', 'basis' => ['tasks']]];
+        ProjectUnderstanding::run();
+        $row = DB::table('project_understanding')->where('project_id', $this->pid)->first();
+        $this->assertSame(['أرقام لم نجدها في البيانات ولا تُحسب منها: 73%، 64.'], json_decode((string) $row->sections, true)['notes']);
+        $sug = json_decode((string) $row->suggestions, true);
+        $this->assertSame(['أرقام لم نجدها في البيانات ولا تُحسب منها: 900.'], $sug[0]['notes']);
+        $this->assertArrayNotHasKey('notes', $sug[1], 'والمقترحُ ليس ادّعاء');
+        $html = $this->actingAs($this->owner)->get(route('reports.projects.show', $this->pid))->assertOk()->getContent();
+        $this->assertStringContainsString('تنبيه من Hub</span> أرقام لم نجدها في البيانات ولا تُحسب منها: 73%، 64.', $html);
+        $this->assertStringContainsString('تنبيه من Hub</span> أرقام لم نجدها في البيانات ولا تُحسب منها: 900.', $html);
+    }
+
+    /** ملخّصُ التقارير كتبه نموذجٌ أيضاً: ما نُبّه عليه فيه لا يصير معلوماً لأن الفهمَ قرأه منه */
+    public function test_a_figure_doubted_in_the_reports_summary_is_still_doubted_here(): void
+    {
+        $this->reply['stage'] = 'وصل 7300 زائر.';
+        $of = fn (array $notes) => \App\Models\ReportDigest::query()->updateOrCreate(['project_id' => $this->pid], ['sections' => ['overview' => 'وصل 7300 زائر.'] + $notes, 'status' => 'ok']);
+        $said = function () {
+            ProjectUnderstanding::run(false, $this->pid, null, true);
+
+            return json_decode((string) DB::table('project_understanding')->where('project_id', $this->pid)->value('sections'), true)['notes'] ?? [];
+        };
+        $of([]);
+        $this->assertSame([], $said());
+        $of(['notes' => [$note = 'أرقام لم نجدها في البيانات ولا تُحسب منها: 7300.']]);
+        $this->assertSame([$note], $said());
+        $this->assertStringNotContainsString('لم نجدها', (string) json_encode($this->sent, JSON_UNESCAPED_UNICODE), 'والتنبيهُ لا يُرسل إلى النموذج');
+    }
+
     public function test_a_project_with_nothing_to_understand_makes_no_call(): void
     {
         $empty = (string) Str::uuid();
