@@ -24,14 +24,14 @@ final class StatedPrice
 
     private const MOST = 2000;
 
-    /** @var array<string, array{text: string, numbers: list<string>}> */
+    /** @var array<string, array{text: string, numbers: list<string>, currencies: list<string>}> */
     private array $said = [];
 
     private int $n = 0;
 
     private bool $broken = false;
 
-    /** @return array{said: list<array{text: string, numbers: list<string>}>, why: array<string, int>} */
+    /** @return array{said: list<array{text: string, numbers: list<string>, currencies: list<string>}>, why: array<string, int>} */
     public static function of(string $html): array
     {
         $s = new self;
@@ -67,7 +67,7 @@ final class StatedPrice
         if (! array_is_list($v)) {
             $keys = array_change_key_case($v);
             $isPriced = array_intersect(self::PRICED, array_keys($keys)) !== [];
-            if ($isPriced) $this->say([...$of, ...self::leaves($v)], self::numbers($v));
+            if ($isPriced) $this->say([...$of, ...self::leaves($v)], self::numbers($v), self::numbers($v, ['pricecurrency']));
             $mine = [];
             foreach (['name', 'category', 'description'] as $k) if (is_string($keys[$k] ?? null) && $keys[$k] !== '') $mine[] = "{$k}: " . hub_fit(self::words($keys[$k]), 120);
             if ($mine !== []) $of = $mine;
@@ -75,11 +75,11 @@ final class StatedPrice
         foreach ($v as $k => $in) if (is_array($in) && ! ($isPriced && strtolower((string) $k) === 'pricespecification')) $this->walk($in, $of);
     }
 
-    /** @param list<string> $parts @param list<string> $numbers */
-    private function say(array $parts, array $numbers): void
+    /** @param list<string> $parts @param list<string> $numbers @param list<string> $currencies */
+    private function say(array $parts, array $numbers, array $currencies): void
     {
         $text = hub_fit(implode(' · ', $parts), self::LONG);
-        if ($text !== '') $this->said[$text] ??= ['text' => $text, 'numbers' => array_slice(array_values(array_unique($numbers)), 0, 20)];
+        if ($text !== '') $this->said[$text] ??= ['text' => $text, 'numbers' => array_slice(array_values(array_unique($numbers)), 0, 20), 'currencies' => array_slice(array_values(array_unique($currencies)), 0, 20)];
     }
 
     /** خاصيّاتُه وقيمُها كما كتبتها الصفحة @param array<mixed> $v @return list<string> */
@@ -97,15 +97,15 @@ final class StatedPrice
         return $out;
     }
 
-    /** المبالغُ كما كُتبت @param array<mixed> $v @return list<string> */
-    private static function numbers(array $v): array
+    /** المبالغُ كما كُتبت، أو قيمُ خاصيّاتٍ أخرى معها @param array<mixed> $v @param list<string> $keys @return list<string> */
+    private static function numbers(array $v, array $keys = self::NUMBERS): array
     {
         $out = [];
         foreach ($v as $k => $x) {
             $k = strtolower((string) $k);
             foreach (is_array($x) && array_is_list($x) ? $x : [$x] as $one) {
-                if (is_array($one) && $k === 'pricespecification') $out = [...$out, ...self::numbers($one)];
-                elseif (is_scalar($one) && in_array($k, self::NUMBERS, true)) $out[] = hub_fit(self::words((string) $one), 60);
+                if (is_array($one) && $k === 'pricespecification') $out = [...$out, ...self::numbers($one, $keys)];
+                elseif (is_scalar($one) && in_array($k, $keys, true)) $out[] = hub_fit(self::words((string) $one), 60);
             }
         }
 
@@ -114,7 +114,7 @@ final class StatedPrice
 
     private function meta(\DOMXPath $x): void
     {
-        $tags = $numbers = $title = [];
+        $tags = $numbers = $currencies = $title = [];
         foreach ($x->query('//meta[@content]') ?: [] as $m) {
             if (! $m instanceof \DOMElement) continue;
             $k = trim($m->getAttribute('property') ?: $m->getAttribute('name'));
@@ -124,8 +124,9 @@ final class StatedPrice
             if (preg_match('/^(?:product|og:price)(?::|$)/i', $k) !== 1) continue;
             $tags[] = "{$k}: " . hub_fit($v, 120);
             if (preg_match('/price.*amount$/i', $k) === 1) $numbers[] = hub_fit($v, 60);
+            if (preg_match('/price.*currency$/i', $k) === 1) $currencies[] = hub_fit($v, 60);
         }
-        if ($numbers !== []) $this->say([...$title, ...$tags], $numbers);
+        if ($numbers !== []) $this->say([...$title, ...$tags], $numbers, $currencies);
     }
 
     private static function words(string $s): string
