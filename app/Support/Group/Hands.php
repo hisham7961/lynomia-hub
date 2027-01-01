@@ -113,6 +113,7 @@ final class Hands
     private function members(): array
     {
         $wrote = $left = [];
+        /** @var CompanyGroupMember $m */
         foreach (CompanyGroupMember::query()->where('group_id', $this->group->id)->whereDate('from_day', '<=', $this->to)->orderBy('id')->get() as $m) {
             $in = $m->to() === null || $m->to() >= $this->from;
             if ($m->withdrawn_at !== null) {
@@ -180,7 +181,7 @@ final class Hands
             }
         }
 
-        return array_values($out);
+        return $out;
     }
 
     /**

@@ -269,7 +269,7 @@ final class PremierWorld
         \App\Support\Group\GroupDesk::act($owner, (string) $books->id, 'end', ['member' => $books->members()->where('is_head', false)->value('id'), 'to' => '2026-03-31', 'reason' => 'بيعت']);
         \App\Support\Group\Setups::save($owner, $books, ['currency' => 'KWD', 'flow_rate' => 'average', 'equity_rate' => 'joined', 'basis' => 'قولُ المدقّق', 'seen' => '0'], [], []);
         $live = \App\Support\Group\Statement::live($books, '2026-05-01', '2026-08-31');
-        $run = \App\Models\Group\GroupRun::query()->create(['group_id' => $books->id, 'from_day' => '2026-05-01', 'to_day' => '2026-08-31', 'state' => 'waiting', 'content' => $live['text'], 'hash' => $live['hash'], 'hands' => [(string) $reader->id], 'prepared_by' => $reader->id, 'prepared_at' => now()]);
+        $run = \App\Models\Group\GroupRun::query()->create(['group_id' => $books->id, 'from_day' => '2026-05-01', 'to_day' => '2026-08-31', 'state' => 'waiting', 'content' => $live['text'], 'hash' => $live['hash'], 'hands' => [(string) $reader->id => ['prepared']], 'prepared_by' => $reader->id, 'prepared_at' => now()]);
 
         foreach ($companies as $c) CompanyFeatures::set($owner, \App\Support\Group\Arrangements::FEATURE, $c, true, 'مسح');
         \App\Support\Group\Arrangements::write($owner, ['provider' => $co, 'receiver' => $companies[1], 'kind' => 'services', 'title' => 'إدارةٌ مشتركة', 'starts' => '2026-01-01', 'price_kind' => 'cost', 'price_basis' => 'بالوقت', 'amount' => '731', 'currency' => 'KWD', 'per' => 'month']);
