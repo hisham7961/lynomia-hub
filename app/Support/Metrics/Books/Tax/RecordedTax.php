@@ -3,6 +3,7 @@
 namespace App\Support\Metrics\Books\Tax;
 
 use App\Models\Mirror\OdooCompany;
+use App\Models\Mirror\OdooSyncCursor;
 use App\Support\Metrics\Books\AccountKinds;
 use App\Support\Metrics\Books\Books;
 use App\Support\Metrics\Books\Ledger;
@@ -12,7 +13,6 @@ use App\Support\Money\CurrencyCode;
 use App\Support\Money\Money;
 use App\Support\Platform\CompanyFeatures;
 use App\Support\Platform\Counted;
-use App\Support\Sources\Odoo\ReadModels;
 use Brick\Math\BigDecimal;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
@@ -26,6 +26,9 @@ use Illuminate\Support\Facades\DB;
 final class RecordedTax
 {
     public const FEATURE = 'books.recorded_tax';
+
+    /** نسخةُ قراءة الدفتر التي جاءت فيها حقولُ الضريبة */
+    private const SINCE_VERSION = 2;
     public const SHEET = 'recorded_tax';
     public const NAMED = 20;
     /** بادئةُ القسم في رابط سطوره */
@@ -130,9 +133,8 @@ final class RecordedTax
     {
         if (! hub_has_col('odoo_ledger_lines', 'tax_odoo_id')) return false;
         foreach ($b->ledger->sources as $s) {
-            $c = DB::table('odoo_sync_cursors')->where('connection_id', $s->connection_id)->whereIn('entity', ['ledger@' . $s->odoo_id, 'ledger'])->orderByDesc('entity')
-                ->first(['transform_version', 'cursor_write_utc', 'window_from_utc']);
-            if ($c === null || (int) $c->transform_version < ReadModels::version('ledger') || ($c->cursor_write_utc !== null && $c->window_from_utc === null)) return false;
+            $c = OdooSyncCursor::query()->where('connection_id', $s->connection_id)->whereIn('entity', ['ledger@' . $s->odoo_id, 'ledger'])->orderByDesc('entity')->first();
+            if ($c === null || ! $c->readAt(self::SINCE_VERSION)) return false;
         }
 
         return true;

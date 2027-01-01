@@ -200,7 +200,7 @@ final class MirrorMapper
             'tax_name' => OdooValue::string($r['tax_line_id'] ?? null),
             'tax_group_odoo_id' => OdooValue::id($r['tax_group_id'] ?? null),
             'tax_group_name' => OdooValue::string($r['tax_group_id'] ?? null),
-        ] : []);
+        ] : []) + (hub_has_col('odoo_ledger_lines', 'purchase_line_odoo_id') ? ['purchase_line_odoo_id' => OdooValue::id($r['purchase_line_id'] ?? null)] : []);
     }
 
     private function reconcile(array $r): array
@@ -342,7 +342,18 @@ final class MirrorMapper
 
         return ['invoice_id' => $parent['id'], 'move_odoo_id' => OdooValue::id($r['move_id']),
             'quantity' => OdooValue::decimal($r['quantity'] ?? null) ?? throw new RowRejected('bad_amount')]
+            + (hub_has_col('odoo_invoice_lines', 'sale_line_odoo_ids') ? self::orderLinesOf($r['sale_line_ids'] ?? null) : [])
             + $this->line($r, $parent, ['price_subtotal', 'price_total']);
+    }
+
+    /** سطورُ الأمر وراء البند: لم يقلها أودو (null)، أو قال لا شيء ('')، أو أرقامُها @return array{sale_line_odoo_ids: ?string, sale_line_odoo_id: ?int} */
+    private static function orderLinesOf(mixed $ids): array
+    {
+        if (! is_array($ids)) return ['sale_line_odoo_ids' => null, 'sale_line_odoo_id' => null];
+        $ids = array_values(array_unique(array_filter($ids, fn ($id) => is_int($id) && $id > 0)));
+        sort($ids);
+
+        return ['sale_line_odoo_ids' => implode(',', $ids), 'sale_line_odoo_id' => count($ids) === 1 ? $ids[0] : null];
     }
 
     private function line(array $r, array $parent, array $amounts): array

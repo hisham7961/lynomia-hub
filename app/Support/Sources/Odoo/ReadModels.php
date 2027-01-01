@@ -6,7 +6,8 @@ namespace App\Support\Sources\Odoo;
  * **ما يُقرأ من أودو، حقلاً حقلاً** — لا يُطلب نموذجٌ ولا حقلٌ خارج هذه القائمة.
  *
  * `required` غيابُه يوقف الكيانَ برسالةٍ تسمّيه. و`optional` يُطلب متى أعلنته القاعدةُ في `fields_get`
- * (‏`website_id` مثلاً يحتاج تطبيقَ المتجر). ومن الأطراف الاسمُ والبلدُ فقط.
+ * (‏`website_id` مثلاً يحتاج تطبيقَ المتجر). و`link` منها ما يربط السجلَّ بأمره: غيابُه يُحفظ على المؤشّر ليُقال، وظهورُه بعد
+ * غيابٍ يُعيد القراءةَ من أوّلها. ومن الأطراف الاسمُ والبلدُ فقط.
  *
  * و`area` مجالٌ في `MirrorScope::AREAS`: كيانُه يُقرأ لكلِّ شركةٍ مفعَّلةٍ فيه وحدَها وبمؤشّرٍ لها (`ledger@3`).
  * والكيانُ بلا مجالٍ من المبيعات، ويُقرأ لشركات الحساب معاً.
@@ -34,9 +35,10 @@ final class ReadModels
             'required' => ['id', 'name', 'company_id', 'partner_id', 'move_type', 'state', 'date', 'invoice_date', 'invoice_date_due', 'currency_id',
                 'amount_untaxed', 'amount_tax', 'amount_total', 'amount_residual', 'write_date'],
             'optional' => ['payment_state', 'amount_untaxed_signed', 'amount_total_signed', 'team_id', 'reversed_entry_id']],
-        'invoice_lines' => ['model' => 'account.move.line', 'table' => 'odoo_invoice_lines', 'label' => 'بنود الفواتير', 'parent' => 'invoices',
+        'invoice_lines' => ['model' => 'account.move.line', 'table' => 'odoo_invoice_lines', 'label' => 'بنود الفواتير', 'parent' => 'invoices', 'version' => 2, 'link' => 'sale_line_ids',
             'required' => ['id', 'move_id', 'product_id', 'quantity', 'price_subtotal', 'price_total', 'write_date'],
-            'optional' => ['display_type', 'exclude_from_invoice_tab']],
+            // `sale_line_ids` أمرُ البيع وراء البند، مع تطبيق المبيعات
+            'optional' => ['display_type', 'exclude_from_invoice_tab', 'sale_line_ids']],
         'products' => ['model' => 'product.product', 'table' => 'odoo_products', 'label' => 'الأصناف', 'version' => 4,
             'required' => ['id', 'name', 'write_date'],
             'optional' => ['default_code', 'barcode', 'categ_id', 'active', 'is_storable', 'detailed_type', 'type', 'uom_id']],
@@ -70,10 +72,10 @@ final class ReadModels
         'purchase_lines' => ['model' => 'purchase.order.line', 'table' => 'odoo_purchase_order_lines', 'label' => 'بنود أوامر الشراء', 'area' => 'purchases', 'parent' => 'purchases', 'version' => 2,
             'required' => ['id', 'order_id', 'company_id', 'product_id', 'product_qty', 'price_subtotal', 'write_date'],
             'optional' => ['qty_received', 'date_planned', 'display_type', 'product_uom_id', 'product_uom']],
-        'ledger' => ['model' => 'account.move.line', 'table' => 'odoo_ledger_lines', 'label' => 'سطور الدفتر', 'area' => 'books', 'page' => 1000, 'index' => 5000, 'version' => 2,
+        'ledger' => ['model' => 'account.move.line', 'table' => 'odoo_ledger_lines', 'label' => 'سطور الدفتر', 'area' => 'books', 'page' => 1000, 'index' => 5000, 'version' => 3, 'link' => 'purchase_line_id',
             'required' => ['id', 'move_id', 'company_id', 'account_id', 'date', 'debit', 'credit', 'parent_state', 'write_date'],
-            // نوعُ القيد على السطر منذ ١٦، وقبلها يُقرأ من القيد نفسِه (`MirrorSync::kindsOfMoves`)
-            'optional' => ['move_name', 'move_type', 'journal_id', 'partner_id', 'date_maturity', 'currency_id', 'amount_currency', 'tax_line_id', 'tax_group_id']],
+            // نوعُ القيد على السطر منذ ١٦، وقبلها يُقرأ من القيد نفسِه (`MirrorSync::kindsOfMoves`). و`purchase_line_id` مع تطبيق المشتريات
+            'optional' => ['move_name', 'move_type', 'journal_id', 'partner_id', 'date_maturity', 'currency_id', 'amount_currency', 'tax_line_id', 'tax_group_id', 'purchase_line_id']],
         'reconciles' => ['model' => 'account.partial.reconcile', 'table' => 'odoo_reconciles', 'label' => 'التسويات', 'area' => 'books', 'page' => 1000, 'index' => 5000,
             'required' => ['id', 'debit_move_id', 'credit_move_id', 'amount', 'company_id', 'write_date'],
             'optional' => ['max_date']],
@@ -96,7 +98,7 @@ final class ReadModels
     /** كياناتُ أرقام المبيعات: عمودُ شركةٍ فيها، وتُطابَق أرقامُها دوريّاً لكشف المحذوف */
     public const FIGURES = ['orders', 'order_lines', 'invoices', 'invoice_lines'];
 
-    /** @return array{model: string, table: string, label: string, required: list<string>, optional: list<string>, parent?: string, area?: string, page?: int, index?: int, version?: int, for?: string, whole?: bool} */
+    /** @return array{model: string, table: string, label: string, required: list<string>, optional: list<string>, parent?: string, area?: string, page?: int, index?: int, version?: int, for?: string, whole?: bool, link?: string} */
     public static function spec(string $entity): array
     {
         return self::SPECS[$entity] ?? self::ASIDE[$entity] ?? throw new \InvalidArgumentException("كيانٌ غيرُ معروف: {$entity}");
@@ -114,6 +116,8 @@ final class ReadModels
         // بلا عمود التكلفة تبقى النسخةُ السابقة: يُعاد الجلبُ حين تُشغَّل الهجرةُ لا قبلها
         if ($entity === 'order_lines' && ! hub_has_col('odoo_sales_order_lines', 'unit_cost')) return 2;
         if ($entity === 'ledger' && ! hub_has_col('odoo_ledger_lines', 'tax_odoo_id')) return 1;
+        if ($entity === 'ledger' && ! hub_has_col('odoo_ledger_lines', 'purchase_line_odoo_id')) return 2;
+        if ($entity === 'invoice_lines' && ! hub_has_col('odoo_invoice_lines', 'sale_line_odoo_ids')) return 1;
 
         return self::spec($entity)['version'] ?? 1;
     }

@@ -22,5 +22,6 @@
     @else<p class="sub">@if ($c['half'] !== null)نصفُ فواتير العملاء يُسدَّد في هذه المدة أو قبلها.@if ($c['most'] !== null) وأربعةُ أخماسها خلال {{ \App\Support\Metrics\DateRange::daysInWords($c['most']) }}.@endif @else لا تُعرف المدة بعد: يلزم {{ \App\Support\Metrics\Planning\Settling::COMPANY_MIN }} فواتير مسدَّدة، والمسدَّد {{ $c['settled'] }}.@endif
         ينتظر الآن <bdi dir="ltr">{{ $m($c['open']) }}</bdi> {{ $c['currency'] }}، والمتأخّر <bdi dir="ltr">{{ $m($c['overdue']) }}</bdi>@if ((float) $c['unapplied'] !== 0.0) قبل خصم ما دُفع ولم يُطابَق <bdi dir="ltr">{{ ltrim($m($c['unapplied']), "-−\u{200E}") }}</bdi>@endif. <a href="{{ route('companybooks.aging', ['company' => $company, 'side' => 'receivable', 'day' => $c['as_of']]) }}">الفواتير وأعمارها</a></p>
     <p class="wq-nil">من تسويات دفاتر أودو في آخر سنتين حتى {{ $c['as_of'] }}. والفاتورة غير المسدَّدة محسوبة بما مضى عليها.</p>@endif</section>@endif
+@include('processes._orders', ['ways' => $ways])
 @endif
 @endsection

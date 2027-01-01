@@ -6,6 +6,7 @@ use App\Http\Controllers\Web\WorthController;
 use App\Models\Strategy\Improvement;
 use App\Models\User;
 use App\Support\Insights\Strategy\Flow\FlowBook;
+use App\Support\Insights\Strategy\Flow\OrderFlows;
 use App\Support\Insights\Strategy\Flow\Stays;
 use App\Support\Insights\Strategy\SectionAccess;
 use App\Support\Insights\Strategy\Worth\Stage;
@@ -64,7 +65,7 @@ class MobileWorthController extends MobileSectionController
         $at = $this->chosen($r, $u);
         $days = self::days($r);
 
-        return $this->ok($at + self::window($days) + ['reads' => FlowBook::open($u, $at['company']) !== [], 'items' => array_map(self::process(...), FlowBook::all($u, $at['company'], $days))]);
+        return $this->ok($at + self::window($days) + ['reads' => FlowBook::open($u, $at['company']) !== [], 'items' => array_map(self::process(...), FlowBook::all($u, $at['company'], $days)), 'orders' => OrderFlows::of($u, $at['company'])]);
     }
 
     /** `GET ops/strategy/processes/{module}?company=&days=` */

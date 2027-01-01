@@ -429,20 +429,21 @@ final class MirrorSync
         $size = $this->pageOf($entity);
         if ($cur->cursor_write_utc === null) {
             // قراءةٌ أقدمُ من حقولها الحاليّة تُعاد من أوّلها، ويبقى المكتملُ مكتملاً حتى تنتهي
-            $again = $cur->complete_through_utc === null || (ReadModels::spec($entity)['whole'] ?? false) || (int) $cur->transform_version < ReadModels::version($entity);
+            $again = $cur->complete_through_utc === null || (ReadModels::spec($entity)['whole'] ?? false) || (int) $cur->transform_version < ReadModels::version($entity)
+                || $cur->lacks !== null && $this->lacks($entity) === null;
             $cur->forceFill([
                 'cursor_write_utc' => self::nowUtc(), 'cursor_odoo_id' => 0,
                 'window_from_utc' => $again ? null : self::back((string) $cur->complete_through_utc),
                 // نسخةُ من فتحها لا من يختمها: دورةٌ بدأت قبل ترقيةٍ قرأت بحقولٍ أقدم، فتُعاد بعد أن تنتهي
                 'transform_version' => ReadModels::version($entity),
-            ])->save();
+            ] + (hub_has_col('odoo_sync_cursors', 'complete_version') ? ['complete_version' => $cur->complete_version ?? ($cur->complete_through_utc === null ? null : $cur->transform_version)] : []))->save();
             $moves?->forceFill(['cursor_write_utc' => null])->save();
         }
         $this->retryHeld($entity, $run);
         $close = fn (?int $total = null) => [
             'complete_through_utc' => $cur->cursor_write_utc, 'cursor_write_utc' => null, 'cursor_odoo_id' => null, 'window_from_utc' => null,
             'first_completed_at' => $cur->first_completed_at ?? now()->format('Y-m-d H:i:s'), 'absent_at' => null,
-        ] + ($total === null ? [] : ['source_count' => $total]);
+        ] + (hub_has_col('odoo_sync_cursors', 'complete_version') ? ['complete_version' => $cur->transform_version, 'lacks' => $this->lacks($entity)] : []) + ($total === null ? [] : ['source_count' => $total]);
         if ($moves !== null && $moves->cursor_write_utc !== null) return $this->movedEntries($cur, $moves, $close, $run);
 
         do {
@@ -463,6 +464,14 @@ final class MirrorSync
         } while (! $last && ! $this->late());
 
         return $last && ($moves === null || ! $this->late() && $this->movedEntries($cur, $moves, $close, $run));
+    }
+
+    /** حقلُ الربط بالأمر إن لم تعلنه هذه القاعدة */
+    private function lacks(string $entity): ?string
+    {
+        $link = ReadModels::spec($entity)['link'] ?? null;
+
+        return $link === null || $this->reader->has($entity, $link) ? null : $link;
     }
 
     /**
