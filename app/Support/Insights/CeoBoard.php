@@ -8,8 +8,10 @@ use App\Support\Insights\Duties\DutyJudge;
 use App\Support\Insights\Sales\SalesScreen;
 use App\Support\Metrics\DateRange;
 use App\Support\Metrics\MetricRegistry;
+use App\Support\Metrics\SalesDays;
 use App\Support\Metrics\SalesMetrics;
 use App\Support\Metrics\SalesQuestion;
+use App\Support\Reports\Charts\SideBySide;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
@@ -205,7 +207,7 @@ class CeoBoard
      * كلُّ شركةٍ وحدَها بعملتها: لا يُجمع بينهما هنا. والمجهولُ يقول سببَه.
      *
      * @param  ?string  $only  الشركةُ المختارةُ في المبدّل
-     * @return array{rows: list<array{name: string, cards: list<array<string, mixed>>}>, more: int, period: string, before: string}
+     * @return array{rows: list<array{id: string, name: string, cards: list<array<string, mixed>>}>, more: int, period: string, before: string}
      */
     public static function sales(User $u, ?string $only = null): array
     {
@@ -215,7 +217,7 @@ class CeoBoard
         $rows = [];
         $range = SalesScreen::preset('month');
         foreach (array_slice($companies, 0, self::SALES_COMPANIES, true) as $id => $name) {
-            $rows[] = ['name' => $name, 'cards' => array_map(fn (string $metric) => SalesMetrics::compare($u,
+            $rows[] = ['id' => (string) $id, 'name' => $name, 'cards' => array_map(fn (string $metric) => SalesMetrics::compare($u,
                 new SalesQuestion($metric, $id, $range->from(), $range->to(), DateRange::PREVIOUS, null, 1, $range->kind))->toArray(), array_keys(MetricRegistry::all()))];
         }
 
@@ -225,6 +227,25 @@ class CeoBoard
         return ['rows' => $rows, 'more' => max(0, count($companies) - self::SALES_COMPANIES),
             'period' => $begun ? 'من أول الشهر إلى أمس' : $range->start->locale('ar')->translatedFormat('F Y') . ' كاملاً',
             'before' => $begun ? 'الشهر السابق للأيام نفسها' : 'الشهر الذي قبله كاملاً'];
+    }
+
+    /**
+     * مبيعاتُ كلِّ شركةٍ أسبوعاً أسبوعاً جنباً إلى جنب، من أيّام شاشة المبيعات نفسِها. وما لا يُعرف له يومٌ يُسمّى ولا يُرسم فارغاً.
+     *
+     * @return array{weeks: list<array{from: string, to: string}>, sets: list<array<string, mixed>>, silent: list<string>}|null  `sets` فارغةٌ لأقلَّ من شركتين، و`silent` تُقال مع ذلك
+     */
+    public static function weeks(User $u, ?string $only = null): ?array
+    {
+        if ($only !== null) return null;   // شركةٌ واحدةٌ لا تُقارَن
+        $metric = MetricRegistry::get(MetricRegistry::CONFIRMED);
+        $items = $silent = [];
+        foreach (array_slice(SalesScreen::companies($u), 0, self::SALES_COMPANIES, true) as $id => $name) {
+            $d = SalesDays::for($u, $id, $metric);
+            $d === null || array_filter($d['days'], fn ($v) => $v !== null) === [] ? $silent[] = $name : $items[] = ['key' => $id, 'name' => $name] + $d;
+        }
+        $drawn = SideBySide::of($items);
+
+        return $drawn === null && $silent === [] ? null : ($drawn ?? ['weeks' => [], 'sets' => []]) + ['silent' => $silent];
     }
 
     /**

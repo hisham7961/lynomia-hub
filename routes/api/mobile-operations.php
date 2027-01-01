@@ -12,6 +12,7 @@ use App\Http\Controllers\Api\MobileBooksController as Books;
 use App\Http\Controllers\Api\MobileBriefController as Brief;
 use App\Http\Controllers\Api\MobileCommerceController as Commerce;
 use App\Http\Controllers\Api\MobileConnectController as Connect;
+use App\Http\Controllers\Api\MobileDecisionsController as Decisions;
 use App\Http\Controllers\Api\MobileDutiesController as Duties;
 use App\Http\Controllers\Api\MobileFinanceController as Finance;
 use App\Http\Controllers\Api\MobileLawController as Law;
@@ -138,11 +139,21 @@ use Illuminate\Support\Facades\Route;
     });
     // الموظفون الرقميون: قراءةٌ وإيقافٌ، والعملُ (إسنادٌ وسحبٌ وقبولٌ وإعادة)، واعتمادُ الشروط
     Route::get('ops/workforce', [Workforce::class, 'overview'])->name('mobile.ops.workforce');
+    Route::get('ops/workforce/day', [Workforce::class, 'day'])->name('mobile.ops.workforce.day');
+    Route::get('ops/workforce/learning', [Workforce::class, 'learning'])->name('mobile.ops.workforce.learning');
+    Route::post('ops/workforce/plans', [Workforce::class, 'planAsk'])->name('mobile.ops.workforce.plans.ask');
+    Route::get('ops/workforce/plans/{plan}', [Workforce::class, 'plan'])->name('mobile.ops.workforce.plans.show');
+    Route::post('ops/workforce/plans/{plan}/{do}', [Workforce::class, 'planDo'])->where('do', 'playbook|model|give|drop')->name('mobile.ops.workforce.plans.do');
     Route::get('ops/workforce/tasks/{task}', [Workforce::class, 'task'])->name('mobile.ops.workforce.task');
+    Route::get('ops/workforce/voices/{module}/{record}', [Workforce::class, 'voices'])->where('module', 'decisions|meetings')->name('mobile.ops.workforce.voices');
+    Route::post('ops/workforce/voices/{module}/{record}', [Workforce::class, 'voicesAsk'])->where('module', 'decisions|meetings')->name('mobile.ops.workforce.voices.ask');
+    Route::post('ops/workforce/voices/{voice}/adopt', [Workforce::class, 'voiceAdopt'])->name('mobile.ops.workforce.voices.adopt');
+    Route::post('ops/workforce/{deployment}/mandate/withdraw', [Workforce::class, 'mandateWithdraw'])->name('mobile.ops.workforce.mandate_withdraw');
     Route::post('ops/workforce/holds', [Workforce::class, 'hold'])->name('mobile.ops.workforce.hold');
     Route::post('ops/workforce/holds/{hold}/lift', [Workforce::class, 'lift'])->name('mobile.ops.workforce.lift');
     Route::post('ops/workforce/runs/{run}/accept', [Workforce::class, 'accept'])->name('mobile.ops.workforce.accept');
     Route::post('ops/workforce/runs/{run}/return', [Workforce::class, 'giveBack'])->name('mobile.ops.workforce.return');
+    Route::post('ops/workforce/runs/{run}/review', [Workforce::class, 'review'])->name('mobile.ops.workforce.review');
     Route::post('ops/workforce/runs/{run}/again', [Workforce::class, 'again'])->name('mobile.ops.workforce.again');
     Route::post('ops/workforce/runs/{run}/followup', [Workforce::class, 'followUp'])->name('mobile.ops.workforce.followup');
     Route::post('ops/workforce/runs/{run}/followup/reject', [Workforce::class, 'followUpReject'])->name('mobile.ops.workforce.followup_reject');
@@ -185,3 +196,8 @@ use Illuminate\Support\Facades\Route;
     Route::get('ops/security', [Ops::class, 'security'])->name('mobile.ops.security');
     Route::put('ops/security/freeze/{key}', [Ops::class, 'freeze'])->name('mobile.ops.security.freeze');
     Route::delete('ops/security/sessions/{id}', [Ops::class, 'revokeSession'])->name('mobile.ops.security.revoke_session');
+
+    // لوحةُ الشركات جنباً إلى جنب (كلوحة CEO)، وقضيةُ القرار: قراءة
+    Route::get('ops/companies', [Decisions::class, 'companies'])->name('mobile.ops.companies');
+    Route::get('ops/decisions', [Decisions::class, 'decisions'])->name('mobile.ops.decisions');
+    Route::get('ops/decisions/{id}', [Decisions::class, 'decision'])->whereUuid('id')->name('mobile.ops.decisions.show');

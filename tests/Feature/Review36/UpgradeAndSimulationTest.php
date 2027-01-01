@@ -92,9 +92,9 @@ class UpgradeAndSimulationTest extends TestCase
         $this->waiting();
         $lead = $this->person(self::READ, null, ['matrix' => ['compliance' => ['v' => 1]], 'flags' => [AskPolicy::FLAG => 1]]);
         $read = function () use ($lead): string {
-            $as = Acting::identity($lead->fresh(), (string) $this->co->id, Roles::ALL['legal_officer']['skills']);
+            $as = Acting::identity($lead->fresh(), (string) $this->co->id, Roles::all()['legal_officer']['skills']);
             $steps = new \Illuminate\Database\Eloquent\Collection();
-            foreach (Roles::ALL['legal_officer']['plan'] as [$k, $a]) {
+            foreach (Roles::all()['legal_officer']['plan'] as [$k, $a]) {
                 $res = AskToolRegistry::current()->run($k, $a, $as);
                 $steps->push((new \App\Models\AiRunStep)->forceFill(['kind' => 'read', 'state' => 'done', 'skill' => $k, 'result' => $res, 'done_at' => now()]));
             }

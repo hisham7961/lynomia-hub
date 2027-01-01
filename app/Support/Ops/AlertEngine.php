@@ -231,6 +231,8 @@ class AlertEngine
                     $rule->mod, $ru)->pluck('id')->map(fn ($i) => (string) $i)->flip()->all();
             }
 
+            $flows = ! $this->dry && class_exists($model = '\\App\\Models\\' . $md['model']) && \App\Models\Flow::query()->where('enabled', true)->where('module', $rule->mod)->where('event', 'alert')->exists();
+
             foreach ($rows as $row) {
                 $canSee = $to->filter(fn ($ru) => isset($visible[$ru->id][(string) $row->id]));
                 if ($canSee->isEmpty()) continue;
@@ -281,6 +283,9 @@ class AlertEngine
                         'created_at'=> now(),
                     ])->id;
                 }
+
+                // المساراتُ وحدَها تسمع التنبيه: لا رابطَ صادرٌ يُنادى به
+                if ($flows && ($m = $model::query()->find($row->id)) !== null) \App\Support\Platform\FlowRunner::run('alert', (string) $rule->mod, $m);
 
                 // القناة المعتادة، ويفرضها التصعيد جميعاً — المشكلة المزمنة لا
                 // تُترَك حبيسةَ الجرس وحده حين تكفّ عن كونها روتيناً يومياً.

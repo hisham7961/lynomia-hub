@@ -28,8 +28,8 @@ class WhateverOrderFilesComeInTest extends TestCase
 
     private const SEEDS = '1-30';
 
-    /** أخطأت قبل أن يُصلح ما وجدته: ضاع في اثنتين بلا سؤال، وزاد أو نقص في الباقية بعد استرجاع */
-    private const ONCE_WRONG = [74, 1146, 573, 612, 1108, 1539];
+    /** ممّا أخطأ قبل إصلاحه: زاد بعد استرجاعٍ ونقص، وضاع حيث الخطوةُ نفسُها بكلامٍ آخر. والضائعُ في وسط اليوم في المدى نفسِه (5 و24) */
+    private const ONCE_WRONG = [69, 147, 564, 1195];
 
     /** @var array<string, int> */
     private array $many = ['silent' => 0, 'asked' => 0, 'undone' => 0, 'refused' => 0];
@@ -49,8 +49,36 @@ class WhateverOrderFilesComeInTest extends TestCase
 
         self::assertSame([], $wrong, count($wrong) . ' ' . json_encode($this->many) . "\n" . implode("\n", $wrong));
         // سؤالٌ عن كلِّ شيءٍ ورفضٌ لكلِّ استرجاعٍ لا يُثبتان شيئاً
-        self::assertGreaterThan($this->many['asked'], $this->many['silent'], (string) json_encode($this->many));
+        self::assertGreaterThan($this->many['asked'], $this->many['silent'] * 4, (string) json_encode($this->many));
         self::assertGreaterThan($this->many['refused'] * 2, $this->many['undone'], (string) json_encode($this->many));
+    }
+
+    /** وما يحضره الناسُ كلَّ أسبوع، أيّاماً كاملةً يعيد كلٌّ منها يومين ممّا قبله، لا يُسأل عنه: لا كشوفاً بلا أرقامٍ ولا جداولَ بأرصدتها ولا هذه بعد تلك */
+    #[Test]
+    public function ordinary_weeks_that_overlap_ask_nothing(): void
+    {
+        $asked = [];
+        foreach ([['statement'], ['down'], ['up'], ['statement', 'down']] as $nth => $ways) foreach ([1, 2] as $seed) {
+            $luck = new Randomizer(new Mt19937($seed));
+            [$lines, $balance] = [[], 100_000];
+            for ($day = 1; $day <= 20; $day++) for ($left = $luck->getInt(1, 4); $left > 0; $left--) {
+                $balance += $amount = [20_500, -20_500, 5_250, -250, 7_000][$luck->getInt(0, 4)];
+                $lines[] = ['day' => sprintf('2026-03-%02d', $day), 'amount' => self::figure($amount), 'balance' => self::figure($balance), 'words' => ['Rent', 'Invented payment'][$luck->getInt(0, 1)]];
+            }
+            $source = $this->fileSource($this->ours, name: "Ordinary {$nth} {$seed}");
+            $taken = [];
+            foreach ([1, 6, 11, 16] as $week => $from) {
+                $its = array_filter($lines, static fn (array $one): bool => $one['day'] >= sprintf('2026-03-%02d', max(1, $from - 2)) && $one['day'] < sprintf('2026-03-%02d', $from + 5));
+                $way = $ways[$week % count($ways)];
+                $import = $this->bring($source, "week{$week}." . ($way === 'statement' ? 'sta' : 'csv'), self::written($its, $way, $week + 1, false));
+                if (in_array('shape_needed', self::codes($import), true)) $import = $this->readAsProposed($import, ['amounts' => 'point']);
+                // الحسابُ المخترعُ واحدٌ لمصادرَ عدّةٍ هنا
+                foreach (array_diff(Looks::asked($import->found['findings'] ?? []), ['account_of_another_source']) as $one) $asked[] = implode('+', $ways) . " {$seed}/{$week}: {$one}";
+                $taken[] = [$this->takeFile($import), $its];
+                self::assertNull($this->wrong($source, $taken));
+            }
+        }
+        self::assertSame([], $asked);
     }
 
     /** @return list<string> ما خالف الحقيقة */
@@ -59,12 +87,13 @@ class WhateverOrderFilesComeInTest extends TestCase
         $luck = new Randomizer(new Mt19937($seed));
         $lines = self::timeline($luck);
         $source = $this->fileSource($this->ours, name: $account);
-        $isNumbered = $luck->getInt(1, 4) === 1;
+        // أكثرُها قصير: كشفان أو ثلاثةٌ تُقاس حين تدخل. والباقي ملفّاتٌ أكثرُ تدخل ثم تُسترجع
+        $isShort = $seed % 3 !== 0;
+        $isNumbered = ! $isShort && $luck->getInt(1, 6) === 1;
         $taken = $story = $said = [];
-        for ($nth = 0, $files = $luck->getInt(2, 4); $nth < $files; $nth++) {
-            $at = $luck->getInt(0, count($lines) - 1);
-            $its = array_slice($lines, $at, $luck->getInt(1, count($lines) - $at), true);
-            $way = ['statement', 'down', 'up', 'statement', 'down', 'up', 'plain'][$luck->getInt(0, 6)];
+        for ($nth = 0, $files = $isShort ? $luck->getInt(2, 3) : $luck->getInt(4, 7); $nth < $files; $nth++) {
+            $its = self::some($luck, $lines, array_column($taken, 1));
+            $way = ['statement', 'down', 'up', 'statement', 'down', 'up', 'plain'][$luck->getInt(1, 4) > ($isShort ? 1 : 3) ? 0 : $luck->getInt(0, 6)];
             $contents = self::written($its, $way, $nth + 1, $isNumbered);
             if (in_array($contents, $said, true)) continue;
             $said[] = $contents;
@@ -74,8 +103,9 @@ class WhateverOrderFilesComeInTest extends TestCase
             if (array_intersect(['shape_needed', 'headings_changed'], self::codes($import)) !== []) $import = $this->readAsProposed($import, ['amounts' => 'point']);
             $asked = Looks::asked($import->found['findings'] ?? []);
             $this->many[$asked === [] ? 'silent' : 'asked']++;
-            // حركةٌ دخلت برقم البنك وجاءت بلا رقم: سُئل عنها، ومن قال نعم عدّها مرّتين
-            if (in_array('stand_under_another_number', $asked, true)) {
+            // سُئل، ومن يعرف الحقيقةَ يرى أنّ ما سيدخل ليس ما فيه من جديد: لا يُدخله
+            $fresh = $import->found['seen']['datasets']['movements']['rows'] - $import->found['seen']['datasets']['movements']['there'];
+            if (in_array('stand_under_another_number', $asked, true) || ($asked !== [] && $fresh !== count(array_diff_key($its, ...array_column($taken, 1))))) {
                 app(Imports::class)->letGo($import, $this->owner);
                 array_pop($story);
 
@@ -85,39 +115,50 @@ class WhateverOrderFilesComeInTest extends TestCase
             $this->travel(1)->minutes();
             $taken[] = [$import, $its];
             $wrong = $this->wrong($source, $taken);
-            // سُئل، ومن أجاب بنعمٍ أخطأ: لا شيءَ يُقاس بعده
-            if ($wrong !== null && $asked !== []) return [];
-            if ($wrong !== null) return [self::told($seed, $lines, $story, "بلا سؤال: {$wrong}")];
+            // سُئل ووافق العددُ وحدَه: من أجاب بنعمٍ أخطأ، ولا شيءَ يُقاس بعده
+            if ($wrong !== null) return $asked !== [] ? [] : [self::told($seed, $lines, $story, "بلا سؤال: {$wrong}")];
         }
 
-        $gone = $luck->getInt(0, count($taken) - 1);
-        try {
-            $undone = $this->undoFile($taken[$gone][0]->refresh());
-            self::assertSame(ConnectImport::UNDONE, $undone->state);
-            $this->many['undone']++;
-            unset($taken[$gone]);
-            $story[] = "استُرجع {$gone}";
-        } catch (ImportRefused $why) {
-            self::assertSame(['others_say_one_like_it'], $why->problems);
-            $this->many['refused']++;
-            $story[] = "لم يُسترجع {$gone}";
+        // تُسترجع كلُّها واحداً بعد آخر، ويُقاس ما بقي بعد كلٍّ منها
+        foreach ($isShort ? [] : $luck->shuffleArray(array_keys($taken)) as $gone) {
+            if (! isset($taken[$gone])) continue;
+            $its = $taken[$gone][0];
+            try {
+                self::assertSame(ConnectImport::UNDONE, $this->undoFile($its->refresh())->state);
+                $this->many['undone']++;
+                unset($taken[$gone]);
+                $story[] = "استُرجع {$gone}";
+            } catch (ImportRefused $why) {
+                self::assertSame(['others_say_one_like_it'], $why->problems);
+                $this->many['refused']++;
+                self::assertNull($this->wrong($source, $taken), 'رُدّ ولم يمسّ شيئاً');
+                // أيُّها اختير يكفي
+                $ways = $its->refresh()->found['ways'];
+                self::assertNotSame([], $ways);
+                $with = $ways[($seed + $gone) % count($ways)];
+                self::assertSame(ConnectImport::UNDONE, $this->undoFile($its, with: $with)->state);
+                $taken = array_filter($taken, static fn (array $one): bool => $one[0]->id !== $its->id && ! in_array((int) $one[0]->id, $with, true));
+                $story[] = "استُرجع {$gone} ومعه " . count($with);
+            }
+            $wrong = $this->wrong($source, $taken);
+            if ($wrong !== null) return [self::told($seed, $lines, $story, $wrong)];
         }
-        $wrong = $this->wrong($source, $taken);
 
-        return $wrong === null ? [] : [self::told($seed, $lines, $story, $wrong)];
+        return [];
     }
 
-    /** @return list<array{day: string, amount: string, balance: string}> */
+    /** @return list<array{day: string, amount: string, balance: string, words: string}> */
     private static function timeline(Randomizer $luck): array
     {
         [$balance, $day, $lines, $seen] = [100_000, 2, [], []];
-        for ($left = $luck->getInt(4, 8); $left > 0; $left--) {
-            $day += $luck->getInt(0, 2) === 0 ? 1 : 0;
+        for ($left = $luck->getInt(5, 7); $left > 0; $left--) {
+            $day += $luck->getInt(0, 5) === 0 ? 1 : 0;
             foreach ($luck->shuffleArray([20_500, -20_500, 20_500, -20_500, 5_250]) as $amount) {
-                if (isset($seen["{$day} {$amount} " . $balance + $amount])) continue;
+                $words = $luck->getInt(1, 3) === 1 ? 'Rent' : 'Invented payment';
+                if (isset($seen["{$day} {$amount} {$words} " . $balance + $amount])) continue;
                 $balance += $amount;
-                $seen["{$day} {$amount} {$balance}"] = true;
-                $lines[] = ['day' => sprintf('2026-03-%02d', $day), 'amount' => self::figure($amount), 'balance' => self::figure($balance)];
+                $seen["{$day} {$amount} {$words} {$balance}"] = true;
+                $lines[] = ['day' => sprintf('2026-03-%02d', $day), 'amount' => self::figure($amount), 'balance' => self::figure($balance), 'words' => $words];
 
                 break;
             }
@@ -126,23 +167,59 @@ class WhateverOrderFilesComeInTest extends TestCase
         return $lines;
     }
 
-    /** @param  non-empty-array<int, array{day: string, amount: string, balance: string}>  $its */
+    /**
+     * أسطرٌ متتاليةٌ تكون ملفّاً. وأكثرُها ممّا يخدع: فيه جديدٌ يشبه ما دخل، وطرفٌ منه برصيد طرفِ
+     * ملفٍّ قبله وليس هو، فقد عاد الرصيدُ إلى ما كان.
+     *
+     * @param  list<array{day: string, amount: string, balance: string, words: string}>  $lines
+     * @param  list<array<int, array{day: string, amount: string, balance: string, words: string}>>  $before
+     * @return non-empty-array<int, array{day: string, amount: string, balance: string, words: string}>
+     */
+    private static function some(Randomizer $luck, array $lines, array $before): array
+    {
+        $balances = ['100.000', ...array_column($lines, 'balance')];
+        $all = $likely = [];
+        $said = array_replace([], ...$before);
+        // والخطوةُ نفسُها بكلامٍ آخر
+        $steps = static fn (array $one): string => "{$one['day']} {$one['amount']} {$one['balance']}";
+        $looks = static fn (array $one): string => "{$one['day']} {$one['amount']} {$one['words']}";
+        for ($from = 0; $from < count($lines); $from++) for ($to = $from + 1; $to <= count($lines); $to++) {
+            $all[] = [$from, $to];
+            $its = array_slice($lines, $from, $to - $from, true);
+            if (array_intersect(array_map($looks, array_diff_key($its, $said)), array_map($looks, $said)) === []) continue;
+            $isStep = array_intersect(array_map($steps, array_diff_key($its, $said)), array_map($steps, $said)) !== [];
+            foreach ($before as $one) foreach ([[(int) array_key_first($one), $from], [(int) array_key_last($one) + 1, $to]] as [$edge, $end]) {
+                if ($end !== $edge && $balances[$end] === $balances[$edge]) $likely[$isStep ? 1 : 0]["{$from}-{$to}"] = [$from, $to];
+            }
+        }
+        if ($likely !== [] && $luck->getInt(1, 4) > 1) $all = array_values($likely[$luck->getInt(0, 1)] ?? reset($likely));
+        [$from, $to] = $all[$luck->getInt(0, count($all) - 1)];
+
+        return array_slice($lines, $from, $to - $from, true);
+    }
+
+    /** @param  non-empty-array<int, array{day: string, amount: string, balance: string, words: string}>  $its */
     private static function written(array $its, string $way, int $number, bool $isNumbered): string
     {
         [$first, $last] = [reset($its), end($its)];
         if ($way === 'statement') {
             $opening = self::figure((int) str_replace('.', '', $first['balance']) - (int) str_replace('.', '', $first['amount']));
 
-            return self::mt940($first['day'], $opening, $last['day'], $last['balance'], array_map(static fn (array $one, int $at): array => [$one['day'], $one['amount'], $isNumbered ? "NO{$at}" : ''], $its, array_keys($its)), number: (string) $number);
+            $said = self::mt940($first['day'], $opening, $last['day'], $last['balance'], array_map(static fn (array $one, int $at): array => [$one['day'], $one['amount'], $isNumbered ? "NO{$at}" : ''], $its, array_keys($its)), number: (string) $number);
+            $words = array_column($its, 'words');
+
+            return (string) preg_replace_callback('/^:86:Invented payment/m', static function () use (&$words): string {
+                return ':86:' . array_shift($words);
+            }, $said);
         }
 
-        if ($way === 'plain') return "Date,Description,Amount\n" . implode('', array_map(static fn (array $one): string => "{$one['day']},Invented payment,{$one['amount']}\n", $its));
+        if ($way === 'plain') return "Date,Description,Amount\n" . implode('', array_map(static fn (array $one): string => "{$one['day']},{$one['words']},{$one['amount']}\n", $its));
 
-        return "Date,Description,Amount,Balance\n" . implode('', array_map(static fn (array $one): string => "{$one['day']},Invented payment,{$one['amount']},{$one['balance']}\n", $way === 'up' ? array_reverse($its) : $its));
+        return "Date,Description,Amount,Balance\n" . implode('', array_map(static fn (array $one): string => "{$one['day']},{$one['words']},{$one['amount']},{$one['balance']}\n", $way === 'up' ? array_reverse($its) : $its));
     }
 
     /**
-     * @param  array<int, array{ConnectImport, array<int, array{day: string, amount: string, balance: string}>}>  $taken
+     * @param  array<int, array{ConnectImport, array<int, array{day: string, amount: string, balance: string, words: string}>}>  $taken
      * @return ?string ما زاد وما نقص، وnull حيث قام ما تقوله الملفّاتُ لا غير
      */
     private function wrong(ConnectSource $source, array $taken): ?string
@@ -159,12 +236,12 @@ class WhateverOrderFilesComeInTest extends TestCase
     }
 
     /**
-     * @param  list<array{day: string, amount: string, balance: string}>  $lines
+     * @param  list<array{day: string, amount: string, balance: string, words: string}>  $lines
      * @param  list<string>  $story
      */
     private static function told(int $seed, array $lines, array $story, string $wrong): string
     {
-        return "{$seed}: {$wrong} [" . implode(' | ', array_map(static fn (array $one): string => substr($one['day'], 8) . " {$one['amount']}→{$one['balance']}", $lines)) . '] ' . implode('، ', $story);
+        return "{$seed}: {$wrong} [" . implode(' | ', array_map(static fn (array $one): string => substr($one['day'], 8) . " {$one['amount']}→{$one['balance']}" . ($one['words'] === 'Rent' ? ' Rent' : ''), $lines)) . '] ' . implode('، ', $story);
     }
 
     private static function figure(int $thousandths): string

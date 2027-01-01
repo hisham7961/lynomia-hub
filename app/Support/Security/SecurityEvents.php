@@ -3,6 +3,8 @@
 namespace App\Support\Security;
 
 use App\Support\Access\CompanyGrantDesk;
+use App\Support\Access\Recovery\Recoveries;
+use App\Support\Access\Sso\SsoLinks;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -34,6 +36,7 @@ final class SecurityEvents
         'MFA_DISABLED'            => ['إطفاء التحقق بخطوتين', 'high', ['إطفاء التحقق بخطوتين']],
         'MFA_RECOVERY_ISSUED'     => ['إصدار رموز استرداد', 'notice', [RecoveryCodes::AUDIT_ISSUED]],
         'MFA_RECOVERY_USED'       => ['استعمال رمز استرداد', 'high', [RecoveryCodes::AUDIT_USED]],
+        'ACCOUNT_RECOVERY'        => ['استرداد حساب ذي صلاحية', 'high', [Recoveries::OPENED, Recoveries::APPROVED, Recoveries::FINISHED, Recoveries::ENDED, Recoveries::TURNED_AWAY, Recoveries::FROM_SERVER]],
         'MALWARE_REFUSED'         => ['ملف مصاب رُفض عند رفعه', 'high', [Scanning\FileScans::AUDIT_DOOR]],
         'MALWARE_BLOCKED'         => ['ملف مخزَّن مصاب حُجب', 'high', [Scanning\FileScans::AUDIT_STORED]],
         'FILE_SCANNER_SILENT'     => ['فاحص الملفات لا يجيب', 'warning', [Scanning\FileScans::AUDIT_SILENT]],
@@ -47,13 +50,16 @@ final class SecurityEvents
         'PASSKEY_REGISTERED'      => ['تسجيل مفتاح مرور', 'notice', ['تسجيل مفتاح مرور']],
         'PASSKEY_REMOVED'         => ['حذف مفتاح مرور', 'notice', ['حذف مفتاح مرور']],
         'PASSKEY_FAILURE'         => ['فشل تحقّق مفتاح مرور', 'warning', ['فشل تحقّق مفتاح مرور']],
+        'SSO_LINK'                => ['حساب دخول خارجي', 'notice', [SsoLinks::LINKED, SsoLinks::UNLINKED]],
+        'SSO_REFUSED'             => ['ردّ دخول خارجي', 'warning', [SsoLinks::REFUSED]],
         'STEP_UP_SUCCESS'         => ['تصعيد مصادقة ناجح', 'info', ['تصعيد مصادقة ناجح', 'تصعيد مصادقة بمفتاح مرور']],
         // الفعلُ من `StepUp::AUDIT_FAILURE` لا نصّاً مكرّراً: كانت صياغتُه في الجوال
         // تختلف بحركةٍ واحدةٍ فلا يطابقها `whereIn` — فلا يصير الفشلُ حدثاً أمنيّاً.
         'STEP_UP_FAILURE'         => [\App\Support\Security\StepUp::AUDIT_FAILURE, 'warning', [\App\Support\Security\StepUp::AUDIT_FAILURE]],
         'ROLE_CHANGED'            => ['تغيير دور', 'high', ['@module:roles']],
         'PERMISSION_CHANGED'      => ['تغيير صلاحيات مستخدم', 'high', ['@module:users:تعديل', 'استعادة مستخدم', 'إيقاف حساب تبعاً للملف الوظيفي',
-            CompanyGrantDesk::GIVEN, CompanyGrantDesk::TAKEN_BACK, CompanyGrantDesk::LIFTED, \App\Support\Law\GrantDesk::GIVEN, \App\Support\Law\GrantDesk::TAKEN, \App\Support\Documents\Privilege::LIFTED]],
+            CompanyGrantDesk::GIVEN, CompanyGrantDesk::TAKEN_BACK, CompanyGrantDesk::LIFTED, CompanyGrantDesk::ALLOWED, CompanyGrantDesk::DISALLOWED, \App\Support\Access\CompanyReach::CONFIRMED,
+            \App\Support\Law\GrantDesk::GIVEN, \App\Support\Law\GrantDesk::TAKEN, \App\Support\Documents\Privilege::LIFTED]],
         'USER_CREATED'            => ['إنشاء حساب', 'notice', ['@module:users:إضافة', 'إنشاء حساب لموظف جديد', 'إنشاء ملف وظيفي مع حساب']],
         'USER_DELETED'            => ['حذف حساب', 'high', ['@module:users:حذف']],
         'SENSITIVE_EXPORT'        => ['تصدير كبير', 'high', ['تصدير كبير']],
@@ -197,7 +203,7 @@ final class SecurityEvents
     {
         $a = is_array($after) ? $after : (json_decode((string) $after, true) ?: []);
 
-        return (bool) array_intersect(array_keys($a), ['role_id', 'status', 'companies', 'clients', 'allowed_ips', 'expires_at', 'totp_enabled', 'locked_until']);
+        return (bool) array_intersect(array_keys($a), ['role_id', 'status', 'companies', 'company_reach', 'clients', 'allowed_ips', 'expires_at', 'totp_enabled', 'locked_until']);
     }
 
     /**

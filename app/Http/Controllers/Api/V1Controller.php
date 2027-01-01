@@ -112,6 +112,7 @@ class V1Controller extends ModuleController
             $r->validate($this->rules($def, true), [], $this->attrs($def));
             $this->guardProject($r, $module);
             $this->guardCompany($r, $module);
+            $this->guardClient($r, $module);      // كالويب: لا يُنشأ لعميلٍ ليس من عملائه
 
             $m = new $class;
             $this->fill($def, $r, $m);
@@ -147,6 +148,7 @@ class V1Controller extends ModuleController
         $r->validate($this->rules($def, false), [], $this->attrs($def));
         $this->guardProject($r, $module);
         $this->guardCompany($r, $module);
+        $this->guardClient($r, $module);
 
         $m = $this->findScoped($class, $module, $id);
         // القفلُ التفاؤليّ للـAPI: `If-Match: "n"` أو `_version` — تخالفٌ = 409 VERSION_CONFLICT
@@ -194,8 +196,8 @@ class V1Controller extends ModuleController
         }
         $r->validate($rules, [], $this->attrs($def));
         if (($pf = hub_project_field($module)) && in_array($pf['key'], $keys, true)) $this->guardProject($r, $module);
-        $cf = collect($def['fields'])->first(fn ($f) => ($f['type'] ?? '') === 'ref' && ($f['ref'] ?? '') === 'companies' && empty($f['multi']));
-        if ($cf && in_array($cf['key'], $keys, true)) $this->guardCompany($r, $module);
+        if (\App\Support\Platform\Modules\ModuleTenancy::namesCompany($module, $keys)) $this->guardCompany($r, $module);
+        $this->guardClient($r, $module);   // ما لم يُرسَل لا يُسأل عنه
 
         $m = $this->findScoped($class, $module, $id);
         \App\Support\Platform\Api::assertVersion($r, $m);
@@ -386,7 +388,8 @@ class V1Controller extends ModuleController
                 ['module' => $module, 'op' => $op]);
         }
         if (! hub_can(auth()->user(), $module, $op)) {
-            \App\Support\Platform\Api::abort(\App\Support\Platform\Api::FORBIDDEN, 403, 'لا تملك هذه الصلاحية على الوحدة', ['module' => $module, 'op' => $op]);
+            \App\Support\Platform\Api::abort(\App\Support\Platform\Api::FORBIDDEN, 403,
+                \App\Support\Access\CompanyAuthority::why(auth()->user(), $module, $op, 'لا تملك هذه الصلاحية على الوحدة'), ['module' => $module, 'op' => $op]);
         }
         if (! ModuleGate::isOn(auth()->user(), $module)) {
             \App\Support\Platform\Api::abort(\App\Support\Platform\Api::RESOURCE_NOT_FOUND, 404, 'هذه الوحدة غير مفعَّلة لأي من شركاتك', ['kind' => 'module', 'module' => $module]);
@@ -441,7 +444,7 @@ class V1Controller extends ModuleController
                 }
 
                 if ($row->response !== null) {
-                    return response($row->response, $row->code)
+                    return response(\App\Support\Platform\Idempotency::again($r, (string) $row->response, (string) $row->created_at, $row->rights ?? null), $row->code)
                         ->header('Content-Type', 'application/json')
                         ->header('X-Idempotent-Replay', 'true');
                 }
@@ -450,7 +453,7 @@ class V1Controller extends ModuleController
                 // الاحتياطيّ — يُعاد كما هو، ولا يُعدّ الحجزُ «يتيماً» فيُنفَّذ مرّةً ثانية
                 $fallback = $this->idempotentFallbackGet($tokenId, $ikey);
                 if ($fallback && hash_equals((string) ($fallback['fp'] ?? ''), $fp)) {
-                    return response($fallback['response'], $fallback['code'])
+                    return response(\App\Support\Platform\Idempotency::again($r, (string) $fallback['response'], (string) $row->created_at, $fallback['rights'] ?? null), $fallback['code'])
                         ->header('Content-Type', 'application/json')
                         ->header('X-Idempotent-Replay', 'true');
                 }
@@ -484,7 +487,8 @@ class V1Controller extends ModuleController
         try {
             \Illuminate\Support\Facades\DB::table('idempotency_keys')
                 ->where('token_id', $tokenId)->where('ikey', $ikey)
-                ->update(['code' => $resp->getStatusCode(), 'response' => $resp->getContent()]);
+                ->update(['code' => $resp->getStatusCode(), 'response' => $resp->getContent()]
+                    + (hub_has_col('idempotency_keys', 'rights') ? ['rights' => \App\Support\Platform\Idempotency::rights($r)] : []));
             \Illuminate\Support\Facades\DB::table('idempotency_keys')
                 ->where('created_at', '<', now()->subDays(2))->delete();
         } catch (\Throwable $e) {
@@ -493,7 +497,7 @@ class V1Controller extends ModuleController
             // دقيقة فيُستولى عليه. فيُحفظ الردُّ في مخزنٍ احتياطيّ (الكاش) يقرؤه idempotentBegin
             // قبل أيّ استيلاء — فتصير إعادةُ المحاولة إعادةَ ردٍّ لا تنفيذاً.
             report($e);
-            $this->idempotentFallbackPut($tokenId, $ikey, $this->fingerprintOf($r), $resp);
+            $this->idempotentFallbackPut($tokenId, $ikey, $this->fingerprintOf($r), $resp, \App\Support\Platform\Idempotency::rights($r));
         }
     }
 
@@ -504,11 +508,11 @@ class V1Controller extends ModuleController
     }
 
     /** حفظُ الردّ احتياطياً حين يفشل جدولُ idempotency_keys — بعمر تنظيف الجدول نفسِه (يومان) */
-    protected function idempotentFallbackPut(string $tokenId, string $ikey, string $fp, $resp): void
+    protected function idempotentFallbackPut(string $tokenId, string $ikey, string $fp, $resp, ?string $rights = null): void
     {
         try {
             \Illuminate\Support\Facades\Cache::put($this->idempotentFallbackKey($tokenId, $ikey), [
-                'fp' => $fp, 'code' => $resp->getStatusCode(), 'response' => $resp->getContent(),
+                'fp' => $fp, 'code' => $resp->getStatusCode(), 'response' => $resp->getContent(), 'rights' => $rights,
             ], now()->addDays(2));
         } catch (\Throwable $e) {
             report($e);   // المخزنان معطوبان معاً: يبقى الأثرُ في السجلّ على الأقلّ

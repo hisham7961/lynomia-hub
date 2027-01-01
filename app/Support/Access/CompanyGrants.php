@@ -24,9 +24,12 @@ final class CompanyGrants
     /** ما يُقال لمن لا شركةَ له الآن، ولا منحةَ له تبدأ لاحقاً (`none`) */
     public const NONE = 'لا شركة في نطاقك الآن: انتهت مدةُ ما مُنح لك أو سُحب. اطلب تجديده من مدير المستخدمين.';
 
+    /** ولمن لم تُكتب له شركةٌ قطّ (`CompanyReach`) */
+    public const UNSET = 'لم تُحدَّد لحسابك شركةٌ بعد، فلا يظهر لك سجلّ. اطلبها من مدير المستخدمين.';
+
     private const KEEP = 60;
 
-    /** @var array<string, array{begun: bool, open: list<array{string, int, int}>}>|null أبدأت له منحةٌ يوماً؟ و[الشركة، البداية، النهاية] لما لم ينتهِ */
+    /** @var array<string, array{begun: bool, open: list<array{string, int, int}>, acts: string}>|null أبدأت له منحةٌ يوماً؟ و[الشركة، البداية، النهاية] لما لم ينتهِ، وبصمةُ أفعاله في الشركات */
     private ?array $rows = null;
 
     private int $readAt = 0;
@@ -41,7 +44,7 @@ final class CompanyGrants
     {
         // هويّةٌ في الذاكرة (موظفٌ رقميّ بإذن صاحبه، قارئُ خطّة) محصورةٌ بما كُتب لها فلا تتّسع بمنحة صاحبها
         $given = $user instanceof User && $user->exists ? app(self::class)->standing((string) $user->getKey()) : null;
-        if ($given === null) return $lasting ?: null;
+        if ($given === null) return $lasting ?: (CompanyReach::none($user) ? [] : null);
 
         return array_values(array_unique([...$lasting, ...$given]));
     }
@@ -67,10 +70,18 @@ final class CompanyGrants
         return $mine[0] ?? null;
     }
 
+    /** أيُعرض عليه «جديد» في هذه الوحدة؟ من لا شركةَ له الآن يُردّ عند الحفظ (`ModuleTenancy::inheritCompany`)، فلا يُدعى إليه */
+    public static function mayAdd(?User $u, string $module): bool
+    {
+        return hub_can($u, $module, 'a') && ($module === 'companies' || ! hub_company_col($module) || hub_company_ids($u) !== []);
+    }
+
     /** ما يُقال لمن لا شركةَ له الآن: متى تُفتح له إن كان لها موعد، وإلا فلماذا أُغلقت */
     public static function none(?User $u): string
     {
         $next = $u === null ? null : self::next($u);
+
+        if ($next === null && $u !== null && ! (app(self::class)->rows()[(string) $u->getKey()]['begun'] ?? false) && self::written($u) === []) return self::UNSET;
 
         return $next === null ? self::NONE : 'لا شركة في نطاقك الآن. تُفتح لك شركةٌ يوم ' . $next->format('Y-m-d') . '.';
     }
@@ -89,19 +100,25 @@ final class CompanyGrants
     {
         $on = $u instanceof User ? app(self::class)->standing((string) $u->getKey()) : null;
 
-        return $on === null ? '' : '-g' . substr(hash('sha256', implode(',', self::listed($u) ?? [])), 0, 10);
+        return ($on === null ? '' : '-g' . substr(hash('sha256', implode(',', self::listed($u) ?? [])), 0, 10)) . str_replace(':', '-', $u instanceof User && $u->is(auth()->user()) ? OneCompany::key() : '');
+    }
+
+    /** أله فعلٌ في شركةٍ بعينها فوق دوره؟ من القراءة نفسِها، فلا استعلامَ لمن لا فعلَ له (`CompanyAuthority`) */
+    public static function holdsActs(User $u): bool
+    {
+        return (app(self::class)->rows()[(string) $u->getKey()]['acts'] ?? '') !== '';
     }
 
     /** يدخل في مفتاح كلِّ محفوظٍ يتبع الصلاحية: منحةٌ بدأت أو انتهت لا تُقدَّم بعدها شاشةٌ حُسبت قبلها. وبلا منحٍ فراغ */
     public static function epoch(): string
     {
         $all = app(self::class)->rows();
-        if ($all === []) return '';
+        if ($all === []) return OneCompany::key();
         $now = [];
-        foreach (array_keys($all) as $id) $now[] = $id . '=' . implode(',', app(self::class)->standing((string) $id) ?? ['*']);
+        foreach ($all as $id => $r) $now[] = $id . '=' . implode(',', app(self::class)->standing((string) $id) ?? ['*']) . $r['acts'];
         sort($now);
 
-        return ':g' . substr(hash('sha256', implode('|', $now)), 0, 12);
+        return ':g' . substr(hash('sha256', implode('|', $now)), 0, 12) . OneCompany::key();
     }
 
     /** المنحُ التي بدأت ولم يُرفع قيدُها — بها يصير صاحبُها مقيَّداً. وما سُحب قبل أن يبدأ لم يقع */
@@ -137,7 +154,7 @@ final class CompanyGrants
         return array_values(array_unique($on));
     }
 
-    /** @return array<string, array{begun: bool, open: list<array{string, int, int}>}> */
+    /** @return array<string, array{begun: bool, open: list<array{string, int, int}>, acts: string}> */
     private function rows(): array
     {
         $t = now()->getTimestamp();
@@ -147,13 +164,21 @@ final class CompanyGrants
 
         // استعلامٌ واحد: صفٌّ لكلِّ من بدأت له منحةٌ يوماً، ومعه ما لم ينتهِ من منحه — لا التاريخُ كلُّه
         $ever = self::begun()->distinct()
-            ->select('user_id', DB::raw('NULL as company_id'), DB::raw('NULL as starts_at'), DB::raw('NULL as ends_at'));
+            ->select('user_id', DB::raw('NULL as company_id'), DB::raw('NULL as starts_at'), DB::raw('NULL as ends_at'), DB::raw('0 as acts'));
         $open = DB::table('user_company_grants')->whereNull('lifted_at')->whereNull('revoked_at')->where('ends_at', '>=', now())
-            ->select('user_id', 'company_id', 'starts_at', 'ends_at');
+            ->select('user_id', 'company_id', 'starts_at', 'ends_at', DB::raw('0 as acts'));
+        $all = $ever->unionAll($open);
+        // وصفٌّ لكلِّ من له أفعالٌ في شركاتٍ بعينها: عددُها وآخرُها، وهي نفسُها تُقرأ لصاحبها وحدَه حين يُسأل
+        if (SchemaCache::hasTable('user_company_permissions')) {
+            $all->unionAll(DB::table('user_company_permissions')->whereNull('revoked_at')->where(fn (Builder $w) => $w->whereNull('ends_at')->orWhere('ends_at', '>=', now()))
+                ->groupBy('user_id')->select('user_id', DB::raw('NULL as company_id'), DB::raw('MAX(created_at) as starts_at'), DB::raw('NULL as ends_at'), DB::raw('COUNT(*) as acts')));
+        }
         $rows = [];
-        foreach ($ever->unionAll($open)->get() as $r) {
-            $rows[(string) $r->user_id] ??= ['begun' => false, 'open' => []];
-            if ($r->company_id === null) {
+        foreach ($all->get() as $r) {
+            $rows[(string) $r->user_id] ??= ['begun' => false, 'open' => [], 'acts' => ''];
+            if ((int) $r->acts > 0) {
+                $rows[(string) $r->user_id]['acts'] = '~' . $r->acts . '@' . $r->starts_at;
+            } elseif ($r->company_id === null) {
                 $rows[(string) $r->user_id]['begun'] = true;
             } else {
                 $rows[(string) $r->user_id]['open'][] = [(string) $r->company_id, Carbon::parse($r->starts_at)->getTimestamp(), Carbon::parse($r->ends_at)->getTimestamp()];

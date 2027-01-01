@@ -141,11 +141,13 @@ final class PremierWorld
         $more = $w->watched($reader, $co, $ids);
 
         // الموظفُ الرقميّ
-        $hire = Staff::create($reader, ['company' => $co, 'name' => 'سعد', 'role' => 'stock_watcher', 'responsible' => (string) $reader->id, 'skills' => ['hub_stock_cover'], 'level' => 1, 'run_cap' => '1', 'month_cap' => '5']);
+        $office = \App\Support\Ai\Workforce\Offices::open($reader, ['company' => $co, 'name' => 'مكتب المخزون', 'responsible' => (string) $reader->id])['office'];
+        $hire = Staff::create($reader, ['office' => $office->id, 'company' => $co, 'name' => 'سعد', 'role' => 'stock_watcher', 'responsible' => (string) $reader->id, 'skills' => ['hub_stock_cover'], 'level' => 1, 'run_cap' => '1', 'month_cap' => '5']);
         if (! $hire['ok']) throw new \RuntimeException((string) $hire['why']);
         $d = $hire['deployment']->fresh();
         Staff::approve($owner, $d, $d->versions()->firstOrFail());
         $job = Orders::give($reader, $d->fresh(['version']), 'ماذا سينفد قريباً؟');
+        $asked = \App\Support\Ai\Workforce\Plans::propose($reader, $co, 'ماذا سينفد من المخزون؟')['plan'];
         if (! $job['ok']) throw new \RuntimeException((string) $job['why']);
 
         SavedReports::save($reader, ReportRun::open($reader, 'profit', ['company' => $co]) ?? throw new \RuntimeException('التقرير'), 'ربحُ الشهر');
@@ -154,7 +156,7 @@ final class PremierWorld
 
         DB::table('audits')->where('id', '>', $last)->delete();   // قيودُ البناء تزاحم المزروعَ في صفحات السجلّ الأولى
 
-        return self::urls($co, (string) $p->id, (string) $review, (string) $d->id, (string) $job['task']->id, $w->src, (string) $plan->id, $ids) + self::lawUrls($co, $law, $ids) + $w->rules($law) + $more + [
+        return self::urls($co, (string) $p->id, (string) $review, (string) $d->id, (string) $job['task']->id, $w->src, (string) $plan->id, $ids) + self::lawUrls($co, $law, $ids) + $w->rules($law) + ['ai.workforce.plans.show' => ['/ai/workforce/plans/' . $asked->id], 'mobile.ops.workforce.plans.show' => ['/api/mobile/v1/ops/workforce/plans/' . $asked->id]] + $more + ['mobile.ops.workforce.voices' => ['/api/mobile/v1/ops/workforce/voices/decisions/' . $ids['decisions'][0], '/api/mobile/v1/ops/workforce/voices/meetings/' . $ids['meetings'][0]]] + [
             'connect.provider' => ['/admin/connect/catalogue/woocommerce'], 'connect.account' => ["/admin/connect/accounts/$account"], 'connect.source' => ["/admin/connect/sources/$store"],
             'mobile.ops.connect.account' => ["/api/mobile/v1/ops/connect/accounts/$account"], 'mobile.ops.connect.source' => ["/api/mobile/v1/ops/connect/sources/$store"],
         ];
@@ -262,7 +264,8 @@ final class PremierWorld
         $c = "company=$co";
         [$src, $connection] = [$odoo->id, $odoo->connection_id];
         $span = 'from=2026-08-01&to=2026-08-31';
-        $finding = (string) DB::table('books_findings')->where('company_id', $co)->orderBy('id')->value('id');
+        // ملاحظةٌ من كلِّ فحص، لا أوّلُ معرّف: المعرّفُ عشوائيّ، فكان ما يُفتح قرعةً
+        $findings = DB::table('books_findings')->where('company_id', $co)->orderBy('check_key')->orderBy('fingerprint')->get(['id', 'check_key'])->unique('check_key')->pluck('id')->all();
         $say = fn (string $u, array $of) => array_map(fn ($x) => sprintf($u, $x), $of);
         $sheets = [...array_keys(\App\Support\Insights\Books\BooksScreen::STATEMENTS), ...array_keys(KindTotals::SHEETS), RecordedTax::SHEET];
         $sides = array_keys(\App\Support\Metrics\Books\Aging::SIDES);
@@ -281,13 +284,13 @@ final class PremierWorld
             'companycustomers.index' => ["/company-customers?$c"], 'companycustomers.records' => $say("/company-customers/list?$c&list=%s", ['lapsed', 'all', 'loyal']),
             'companystock.index' => ["/company-stock?$c"], 'companystock.item' => ["/company-stock/item?$c&item=p:$connection:11"],
             'sources.quality' => ["/source-quality?$c"], 'sources.months' => $say("/source-quality/months?$c&figure=%s", array_keys(\App\Support\Sources\SourceMonths::FIGURES)),
-            'companybooks.audit' => $say("/company-books/audit?$c&state=%s", array_keys(\App\Support\Insights\Books\Audit\BooksFindings::STATES)), 'companybooks.finding' => ["/company-books/audit/$finding"],
+            'companybooks.audit' => $say("/company-books/audit?$c&state=%s", array_keys(\App\Support\Insights\Books\Audit\BooksFindings::STATES)), 'companybooks.finding' => array_map(fn ($id) => "/company-books/audit/$id", $findings),
             'companychanges.index' => ["/company-changes?$c"], 'companychanges.show' => $say("/company-changes/one?$c&what=%s", array_keys(ChangeCatalogue::ALL)),
             'closing.index' => ["/finance-closing?$c"], 'mobile.ops.closing' => ["$m/closing?$c"], 'mobile.ops.exchange_rates' => ["$m/exchange-rates"],
             'pricing' => ['/pricing', "/pricing?view=orders&$c&period=custom&from=2026-05-01&to=2026-08-31"],
             'companybooks.kinds' => ["/company-books/kinds?$c", "/company-books/kinds?$c&side=income"], 'mobile.ops.books.kinds' => ["$m/books/kinds?$c"],
             'mobile.ops.sources' => ["$m/sources?$c"], 'mobile.ops.sources.months' => ["$m/sources/months?$c"],
-            'mobile.ops.books.audit' => ["$m/books/audit?$c"], 'mobile.ops.books.audit.finding' => ["$m/books/audit/$finding"],
+            'mobile.ops.books.audit' => ["$m/books/audit?$c"], 'mobile.ops.books.audit.finding' => array_map(fn ($id) => "$m/books/audit/$id", $findings),
             'mobile.ops.changes' => ["$m/changes?$c"], 'mobile.ops.changes.one' => $say("$m/changes/one?$c&what=%s", array_keys(ChangeCatalogue::ALL)),
             'strategy.index' => ["/strategy?$c"], 'strategy.show' => ["/strategy/$plan"], 'strategy.edit' => ["/strategy/$plan/edit"], 'strategy.difference' => ["/strategy/$plan/difference"], 'strategy.review' => ["/strategy/$plan/review/$review"],
             'reportcenter.show' => $say("/report-center/%s?$c", $runs),

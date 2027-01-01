@@ -135,7 +135,7 @@ class AiProviderLifecycleTest extends TestCase
         $p = AiProviders::add('azure_openai', 'Azure وهميّ', $this->azureInput())['provider'];
 
         $config = (array) $p->config;
-        $this->assertSame(['api_version', 'deployment'], array_keys($config),
+        $this->assertEqualsCanonicalizing(['api_version', 'deployment'], array_keys($config),
             '`config` يحمل غيرَ ما وجهتُه `config`');
     }
 

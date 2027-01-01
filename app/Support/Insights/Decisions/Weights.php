@@ -4,6 +4,7 @@ namespace App\Support\Insights\Decisions;
 
 use App\Models\ScoreWeight;
 use App\Models\User;
+use App\Support\Access\CompanyAuthority;
 use App\Support\Insights\Strategy\ChanceScore;
 use App\Support\Platform\Approvals\ApprovalWords;
 use App\Support\Platform\TwoPeople;
@@ -43,7 +44,8 @@ final class Weights
 
     public static function mayPropose($user, string $model = self::MODEL): bool
     {
-        return hub_can($user, self::MODELS[$model][2], 'e') && hub_company_ids($user) === null && ! hub_scoped($user);
+        // الأوزانُ تسري على كلِّ الشركات، فلا يكفي لها تعديلٌ في شركةٍ بعينها
+        return CompanyAuthority::byRole($user, self::MODELS[$model][2], 'e') && hub_company_ids($user) === null && ! hub_scoped($user);
     }
 
     /** من اقترح لا يعتمد، ولو كان المالك */

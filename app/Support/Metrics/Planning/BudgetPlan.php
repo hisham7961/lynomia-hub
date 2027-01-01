@@ -7,6 +7,7 @@ use App\Models\Budget;
 use App\Models\BudgetMonth;
 use App\Models\BudgetVersion;
 use App\Models\User;
+use App\Support\Access\CompanyAuthority;
 use App\Support\Metrics\Books\Books;
 use App\Support\Money\CurrencyCode;
 use App\Support\Money\Money;
@@ -54,9 +55,9 @@ final class BudgetPlan
         };
     }
 
-    public static function mayWrite(?User $u): bool
+    public static function mayWrite(?User $u, string $companyId): bool
     {
-        return self::denied($u) === null && hub_can($u, 'budgets', 'a') && hub_can($u, 'budgets', 'e') && hub_field_mode($u, 'budgets', 'amount') === '';
+        return self::denied($u) === null && CompanyAuthority::in($u, 'budgets', 'a', $companyId) && CompanyAuthority::in($u, 'budgets', 'e', $companyId) && hub_field_mode($u, 'budgets', 'amount') === '';
     }
 
     /** لماذا لا يعتمدها هذا الحساب؟ المعتمِدُ من يملك الاعتمادَ وليس ممّن كتبها. والمالكُ مستثنى ويُدوَّن استثناؤه */
@@ -67,7 +68,7 @@ final class BudgetPlan
             self::denied($u) !== null => self::denied($u),
             hub_needs_approval($u, 'budgets', 'e') => 'تعديلُك للميزانيات يمرّ بالموافقات، فلا تعتمد من هنا',
             hub_is_owner($u) => null,
-            ! hub_can($u, 'budgets', 'approve') && ! hub_approver($u) => 'لا تملك اعتمادَ الميزانيات',
+            ! hub_approver($u) && ! CompanyAuthority::may($u, 'budgets', 'approve', (string) $v->budget_id) => 'لا تملك اعتمادَ الميزانيات',
             in_array((string) $u->id, self::authors($v), true) => TwoPeople::WHY,
             ($one = TwoPeople::oneOf($u, self::authors($v))) !== null => ApprovalWords::of($one),
             default => null,
@@ -187,7 +188,7 @@ final class BudgetPlan
      */
     public static function save(User $u, string $companyId, string $basis, string $year, string $currency, array $rows, ?string $note, ?string $seen = null): BudgetVersion
     {
-        abort_unless(self::mayWrite($u), 403, 'كتابةُ الموازنة تحتاج إضافةَ الميزانيات وتعديلَها');
+        abort_unless(self::mayWrite($u, $companyId), 403, 'كتابةُ الموازنة تحتاج إضافةَ الميزانيات وتعديلَها');
         abort_unless(Basis::known($basis) && self::isYear($year), 404);
         $clean = self::clean($basis, $year, $currency, $rows);
 
@@ -208,7 +209,7 @@ final class BudgetPlan
 
     public static function submit(User $u, Budget $b, ?string $seen = null): void
     {
-        abort_unless(self::mayWrite($u), 403);
+        abort_unless(self::mayWrite($u, (string) $b->company_id), 403);
         self::writing(function () use ($u, $b, $seen) {
             $v = self::lockedOpen($b, BudgetVersion::DRAFT, 'لا مسودةَ تُرسَل');
             self::asSeen($b, $v, $seen, 'تبدّلت المسودةُ بعد أن فتحتَ الصفحة. راجعها ثم أرسلها.');

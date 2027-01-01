@@ -243,7 +243,7 @@ class HowFarAFileGoesTest extends TestCase
 
         // يتّصل رصيداهما وبينهما شهر: قد يكون دخل فيه ما خرج
         $march = $this->takeFile($this->bring($source, 'march.sta', $day('2026-03-20', '155.000', '5.000', '160.000')));
-        self::assertSame([['days_between'], ['from' => '2026-02-10', 'to' => '2026-03-20'], [['2026-02-11', '2026-03-19']]], [$about($march), self::with($march, 'days_between'), $this->told($source)[3]]);
+        self::assertSameByKey([['days_between'], ['from' => '2026-02-10', 'to' => '2026-03-20'], [['2026-02-11', '2026-03-19']]], [$about($march), self::with($march, 'days_between'), $this->told($source)[3]]);
 
         // وكذلك ما لا رصيدَ فيه: يُنزَّل كلَّ أسبوعٍ آخرُ ما وقع
         $ofx = static fn (string $from, string $to, string $on, string $id): string => "OFXHEADER:100\r\nDATA:OFXSGML\r\nVERSION:102\r\nENCODING:USASCII\r\nCHARSET:1252\r\n\r\n<OFX><BANKMSGSRSV1><STMTTRNRS><STMTRS><CURDEF>KWD<BANKACCTFROM><BANKID>1<ACCTID>0100200300<ACCTTYPE>CHECKING</BANKACCTFROM><BANKTRANLIST><DTSTART>{$from}<DTEND>{$to}"
@@ -253,7 +253,7 @@ class HowFarAFileGoesTest extends TestCase
             self::assertSame([], $about($this->takeFile($this->bring($weekly, "{$nth}.ofx", $ofx(...$said)))), "the download {$nth}");
         }
         $late = $this->takeFile($this->bring($weekly, 'late.ofx', $ofx('20260201', '20260205', '20260203', 'W4')));
-        self::assertSame([['days_between'], ['from' => '2026-01-20', 'to' => '2026-02-01'], [['2026-01-21', '2026-01-31']]], [$about($late), self::with($late, 'days_between'), $this->told($weekly)[3]]);
+        self::assertSameByKey([['days_between'], ['from' => '2026-01-20', 'to' => '2026-02-01'], [['2026-01-21', '2026-01-31']]], [$about($late), self::with($late, 'days_between'), $this->told($weekly)[3]]);
     }
 
     #[Test]

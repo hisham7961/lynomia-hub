@@ -1,7 +1,7 @@
 @extends('layouts.app')
 @section('title', 'الأصناف بحصّتها من المبيعات')
 @section('content')
-@php $names = \App\Support\Metrics\Commerce\AbcRanking::CLASSES; $m = fn (?string $v) => $v === null ? '—' : \App\Support\Money\Money::group($v); $url = fn (string $c) => route('companysales.classes', ['company' => $company, 'class' => $c]); @endphp
+@php $names = \App\Support\Metrics\Commerce\AbcRanking::CLASSES; $m = \App\Support\Money\Figure::digits(...); $url = fn (string $c) => route('companysales.classes', ['company' => $company, 'class' => $c]); @endphp
 <div class="lx-head" style="--mh:var(--azure)">
     <span class="lx-ico" aria-hidden="true">🧾</span><div><h2>أيُّ الأصناف يصنع المبيعات</h2><p>{{ $companyName }}@if ($c['window'])، من {{ $c['window']['from'] }} إلى {{ $c['window']['to'] }}@endif</p></div>
     <div class="spacer"></div><a class="btn ghost sm" href="{{ route('companysales.index', ['company' => $company]) }}">مبيعات الشركة</a>

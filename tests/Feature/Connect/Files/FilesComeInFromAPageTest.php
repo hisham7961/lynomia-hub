@@ -107,6 +107,48 @@ class FilesComeInFromAPageTest extends TestCase
         self::assertStringNotContainsString('Rent from Noor', (string) AuditEntry::query()->get()->toJson());
     }
 
+    /** ملفّاتٌ يمنع بعضُها استرجاعَ بعض: تسمّيها الصفحة، وتُسترجع معاً بسببٍ وهويّةٍ مؤكَّدة */
+    #[Test]
+    public function files_that_go_only_together_are_named_and_taken_back_together(): void
+    {
+        $source = $this->fileSource($this->ours);
+        $plain = "Date,Description,Amount\n2026-03-02,Invented payment,20.500\n";
+        $taken = [];
+        foreach (['whole.csv' => "Date,Description,Amount,Balance\n2026-03-02,Invented payment,20.500,120.500\n2026-03-02,Invented payment,20.500,141.000\n", 'first.csv' => $plain, 'second.csv' => "{$plain}2026-03-05,Rent,-1.000\n"] as $name => $said) {
+            $import = $this->bring($source, $name, $said);
+            $taken[$name] = $this->takeFile(array_intersect(['shape_needed', 'headings_changed'], self::codes($import)) === [] ? $import : $this->readAsProposed($import, ['amounts' => 'point']));
+        }
+        [$whole, $first, $second] = array_values($taken);
+        $undo = $this->to($whole, 'undo');
+
+        $this->confirmed();
+        $page = $this->actingAs($this->banker)->get($this->at($whole))->assertOk()->assertDontSee('name="with[]"', false);
+        $this->post($undo, self::filled($page, $undo, ['why' => 'The wrong files.']))->assertSessionHasErrors(['why' => Sentences::problem('others_say_one_like_it')]);
+        $page = $this->get($this->at($whole))->assertSee('فلا يُسترجع وحده')->assertSee('first.csv')->assertSee('second.csv')->assertSee('استرجع الملفات معاً');
+        // يختار أحدَهما: لا يُختار عنه، ويُقال ما يذهب مع كلٍّ منهما ولا خلافَ فيه
+        self::assertSame(2, substr_count((string) $page->getContent(), 'type="radio" name="with[]"'));
+        self::assertStringNotContainsString(' checked', self::section((string) $page->getContent()));
+        $page->assertSeeInOrder(['first.csv', 'وليس فيه غير ما يشبه ما في هذا الملف', 'second.csv', 'ويُزال معه مما لا خلاف فيه: حركة واحدة', 'يجب إحضاره مرة أخرى']);
+        $this->post($undo, ['_token' => 'x', 'why' => 'The wrong files.'])->assertSessionHasErrors('why');
+        $this->post($undo, ['_token' => 'x', 'why' => 'The wrong files.', 'with' => ['1 or 1']])->assertSessionHasErrors('with.0');
+
+        $sent = ['_token' => 'x', 'why' => 'The wrong files.', 'with' => [(string) $first->id, (string) $second->id]];
+        $this->post($undo, ['why' => ''] + $sent)->assertSessionHasErrors(['why' => Sentences::problem('without_a_reason')]);
+        $this->confirmed(false);
+        $this->post($undo, $sent)->assertRedirect();
+        self::assertSame(ConnectImport::TAKEN, $whole->refresh()->state);
+        $this->confirmed();
+        $this->act($whole, 'undo', $sent)->assertSee('استُرجعت الملفات معاً.');
+        self::assertSame([ConnectImport::UNDONE], ConnectImport::query()->distinct()->pluck('state')->all());
+        self::assertSame([], $this->standing($source, 'movements'));
+        $this->get($this->at($first))->assertOk()->assertSee('The wrong files.');
+    }
+
+    private static function section(string $page): string
+    {
+        return substr($page, (int) strpos($page, 'aria-labelledby="sf-u"'));
+    }
+
     /** لا تُرسَل الاستمارةُ إلا كاملة، وعن الجدول الذي عُرض، وبعد أن تُرى كلماتُ كلِّ عمودٍ اختير */
     #[Test]
     public function what_the_columns_mean_is_taken_only_as_it_was_shown(): void

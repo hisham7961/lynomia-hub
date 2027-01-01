@@ -347,7 +347,8 @@ final class AiReleaseCheck
              'hub_sales_forecast', 'hub_cash_ahead', 'hub_what_if',
              'hub_waiting', 'hub_proposals', 'hub_competitors', 'hub_impact', 'hub_data_quality', 'hub_file', 'hub_sources_health', 'hub_stores_ordered', 'hub_source_cases',
              'hub_rivals', 'hub_watched_pages', 'hub_market_entry', 'hub_presence', 'hub_improvements', 'hub_processes',
-             'hub_source_check', 'hub_books_findings', 'hub_company_changes', 'hub_closed_periods', 'hub_exchange_rates']));
+             'hub_source_check', 'hub_books_findings', 'hub_company_changes', 'hub_closed_periods', 'hub_exchange_rates',
+             'hub_office_knowledge', 'hub_decision_case', 'hub_meeting']));
 
         return $extra === []
             ? self::pass('أدواتُ الكتابةِ مغلقة', count(AskTools::names()) . ' أداةً قارئةً مُراجَعة ولا أداةَ تكتب')

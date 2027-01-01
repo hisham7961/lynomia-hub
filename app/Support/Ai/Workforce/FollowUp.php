@@ -64,7 +64,7 @@ final class FollowUp implements ActionProposal, JudgedTogether
 
     public function canAct(User $u, AiProposal $p): bool
     {
-        return self::may($u) && ($r = self::run($p)) !== null && Drafts::readable($u, $r);
+        return self::may($u) && ($r = self::run($p)) !== null && Drafts::readable($u, $r) && Reviews::unchecked([$r]) === [];
     }
 
     /** اعتمادُها إنشاءُ مهمّة: من يمرّ إنشاؤه بالموافقات لا يلتفّ عليها من هنا */
@@ -91,7 +91,7 @@ final class FollowUp implements ActionProposal, JudgedTogether
         if (! self::may($u)) return [];
         $of = $ps->mapWithKeys(fn (AiProposal $p) => [(string) $p->id => self::draft($p)['run']]);
         $runs = AiRun::query()->tap(fn ($q) => $q->whereIn('id', $of->unique()->values()))->get()->filter(fn (AiRun $r) => self::gone($r) === null);
-        $ok = Drafts::readableAmong($u, $runs);
+        $ok = array_diff_key(Drafts::readableAmong($u, $runs), Reviews::unchecked($runs));
 
         return array_values($of->filter(fn (string $run) => isset($ok[$run]))->keys()->map(fn ($id) => (string) $id)->all());
     }
@@ -147,11 +147,19 @@ final class FollowUp implements ActionProposal, JudgedTogether
      */
     public static function ofTask(User $u, string $taskId): array
     {
+        return self::ofTasks($u, [$taskId]);
+    }
+
+    /** @param list<string> $taskIds @return array<string, array{title:string, why:string, state:string, state_label:string, task_id:?string, can_decide:bool}> بمعرّف الجولة */
+    public static function ofTasks(User $u, array $taskIds): array
+    {
+        $all = $taskIds === [] || ! ProposalService::ready() ? collect() : AiProposal::query()->where('kind', self::KIND)->tap(fn ($q) => $q->whereIn('record_id', $taskIds))->oldest('created_at')->oldest('id')->get();
+        $to = Drafts::tasks($u, $all->where('status', 'applied')->pluck('applied_value')->map(strval(...)));
         $out = [];
-        foreach (! ProposalService::ready() ? [] : AiProposal::query()->where('kind', self::KIND)->where('record_id', $taskId)->oldest('created_at')->oldest('id')->get() as $p) {
+        foreach ($all as $p) {
             $d = self::draft($p);
-            $to = $p->status === 'applied' ? Drafts::task($u, (string) $p->applied_value) : null;
-            $out[$d['run']] = ['title' => $d['title'], 'why' => $d['why'], 'state' => (string) $p->status, 'state_label' => self::STATES[$p->status] ?? (string) $p->status, 'task_id' => $to === null ? null : (string) $to->id,
+            $t = $p->status === 'applied' ? $to[(string) $p->applied_value] ?? null : null;
+            $out[$d['run']] = ['title' => $d['title'], 'why' => $d['why'], 'state' => (string) $p->status, 'state_label' => self::STATES[$p->status] ?? (string) $p->status, 'task_id' => $t === null ? null : (string) $t->id,
                 'can_decide' => self::live($p) && ProposalService::canAct($u, $p)];
         }
 

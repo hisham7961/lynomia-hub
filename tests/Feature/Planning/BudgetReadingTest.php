@@ -68,7 +68,7 @@ class BudgetReadingTest extends PlanningCase
         $this->assertSame(['current', null], [$r['months'][8]['state'], $r['months'][8]['actual']]);
         $this->assertStringContainsString('ما حصل في 2026-09 حتى الآن غيرُ معلوم: ينقصه سعرُ صرف', Outlook::verdict($r));
         $page = $this->page($this->owner);
-        $this->assertStringContainsString('2026-09 لم يكتمل 1,000.000 —', $page);
+        $this->assertStringContainsString('2026-09 لم يكتمل 1,000.000 غير معلوم', $page);
         $this->assertStringNotContainsString('المتبقّي', $page);
     }
 

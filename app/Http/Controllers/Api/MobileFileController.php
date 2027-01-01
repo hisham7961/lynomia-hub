@@ -27,7 +27,7 @@ use Symfony\Component\HttpFoundation\Response;
  *    بموافقةٍ صريحة (`consent=true`)، دفعاتٌ (`Tracking::BATCH_MAX`)، منعُ تكرارٍ
  *    بنيويّ + تسلسلٌ في `Tracking::ingest`، ثم إنهاءٌ صريح — لا تتبّعٌ خفيٌّ دائم.
  *  • **الـIdempotency (F.1/F.4):** `idempotentBegin/Finish/Release` الموروثة، بمالكِ
- *    الجوال (`Idempotency::owner` ⇒ `mobile_session->id` · Critic F1) — لدفعةِ النقاط
+ *    الجوال (`Idempotency::owner` ⇒ `mobile_session->family_id` · Critic F1) — لدفعةِ النقاط
  *    (F.4) وإتمامِ الرفع (F.1) كي لا تُضاعف إعادةُ المحاولة نقاطاً أو مرفقاً.
  *
  * **جوهرُ الملفّات (F.1/F.2):** يُعاد استعمالُ `App\Support\Collaboration\AttachmentService` — لا

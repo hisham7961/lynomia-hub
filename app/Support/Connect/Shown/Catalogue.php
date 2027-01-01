@@ -46,8 +46,17 @@ final readonly class Catalogue
 
         return self::short($one) + ($manifest === null ? ['connect' => null] : [
             'connect' => self::connect($manifest), 'version' => $manifest->version, 'evidence' => $one->evidence, 'gaps' => array_values((array) ($manifest->told['gaps']['ar'] ?? [])), 'a_day' => $manifest->limits['a_day'] ?? null,
-            'costs' => $manifest->costs(), 'documents' => array_filter((array) ($manifest->told['api']['documents'] ?? []), static fn (mixed $at): bool => is_string($at) && str_starts_with($at, 'https://')), 'read_on' => $manifest->told['api']['read_on'] ?? null,
+            'costs' => $manifest->costs(), 'documents' => self::documents((array) ($manifest->told['api']['documents'] ?? [])), 'read_on' => $manifest->told['api']['read_on'] ?? null,
         ]);
+    }
+
+    /** @param array<array-key, mixed> $told @return list<array{name: string, at: string}> */
+    private static function documents(array $told): array
+    {
+        $out = [];
+        foreach ($told as $of => $at) if (is_string($at) && str_starts_with($at, 'https://')) $out[] = ['name' => Said::of('documents', (string) $of), 'at' => $at];
+
+        return $out;
     }
 
     /** @return array<string, list<string>> أسماءُ الحقول التي لا يقولها المزوّد، باسم نوعها. تبقى مجهولةً ولا تُحسب صفراً */

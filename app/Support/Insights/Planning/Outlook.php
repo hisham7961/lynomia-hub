@@ -86,7 +86,7 @@ final class Outlook
 
         return ['company' => $companyId, 'basis' => $basis, 'bases' => $bases, 'budgets_on' => CompanyFeatures::on(self::BUDGETS, $companyId), 'forecast_on' => $ahead, 'currency_label' => $currency === null ? null : CurrencyCode::label($currency),
             'reach' => $reach, 'cash' => $now, 'cash_trial' => $trial, 'levers' => $x->toArray(), 'lever_words' => $x->isZero() ? [] : $x->inWords((string) $currency), 'lever_error' => $bad,
-            'trials' => $ahead && $currency !== null ? Trials::of($u, $companyId, $currency) : [], 'can' => ['floor' => $now !== null && $now['state'] === 'ok' && CashFloor::maySet($u), 'write' => BudgetPlan::mayWrite($u)],
+            'trials' => $ahead && $currency !== null ? Trials::of($u, $companyId, $currency) : [], 'can' => ['floor' => $now !== null && $now['state'] === 'ok' && CashFloor::maySet($u), 'write' => BudgetPlan::mayWrite($u, $companyId)],
             'verdict' => self::verdict($reach), 'cash_verdict' => $now === null ? null : self::cashVerdict($now), 'todo' => self::todo($reach, $now)];
     }
 

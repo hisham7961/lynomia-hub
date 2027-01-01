@@ -15,6 +15,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property string $name
  * @property string $role_key
  * @property string $company_id
+ * @property ?string $office_id
  * @property string $state
  * @property ?string $version_id
  * @property ?string $responsible_user_id
@@ -22,6 +23,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property-read ?AiDeploymentVersion $version
  * @property-read ?User $responsible
  * @property-read ?Company $company
+ * @property-read ?AiOffice $office
  */
 class AiDeployment extends Model
 {
@@ -48,6 +50,11 @@ class AiDeployment extends Model
     public function responsible(): BelongsTo
     {
         return $this->belongsTo(User::class, 'responsible_user_id');
+    }
+
+    public function office(): BelongsTo
+    {
+        return $this->belongsTo(AiOffice::class, 'office_id');
     }
 
     public function company(): BelongsTo

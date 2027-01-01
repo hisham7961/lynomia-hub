@@ -1,7 +1,7 @@
 @extends('layouts.app')
 @section('title', 'ماذا سينفد ومتى')
 @section('content')
-@php $n = fn (?string $v) => $v === null ? '—' : \App\Support\Money\Money::group($v); $abc = \App\Support\Metrics\Commerce\AbcRanking::CLASSES; @endphp
+@php $n = \App\Support\Money\Figure::digits(...); $abc = \App\Support\Metrics\Commerce\AbcRanking::CLASSES; @endphp
 <div class="lx-head" style="--mh:var(--azure)">
     <span class="lx-ico" aria-hidden="true">📦</span><div><h2>ماذا سينفد ومتى</h2><p>من مخزون أودو وأوامر بيعه وشرائه، للقراءة. لا يُنشأ من هنا أمرُ شراء</p></div>
     @if ($company !== '')<div class="spacer"></div><a class="btn ghost sm" href="{{ route('companysales.index', ['company' => $company]) }}">مبيعات الشركة</a>@endif

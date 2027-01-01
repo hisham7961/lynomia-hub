@@ -56,10 +56,10 @@ final class BackupReturn
 
     /** مفاتيحُ دخولٍ وجلساتٌ وقواعدُ حظر: ما هو قائمٌ هنا أصدقُ ممّا في النسخة (رمزٌ أُبطل، وهاتفٌ أُخرج، ورابطٌ استُهلك) */
     private const AS_HERE = [
-        'api_tokens', 'share_links', 'webauthn_credentials', 'user_devices', 'mobile_installations', 'mobile_sessions', 'mobile_stepup_grants',
+        'api_tokens', 'share_links', 'webauthn_credentials', 'sso_identities', 'user_devices', 'mobile_installations', 'mobile_sessions', 'mobile_stepup_grants',
         'push_tokens', 'account_activations', 'enrollment_tokens', 'endpoint_nonces', 'ip_rules',
         'outward_decisions',   // سجلٌّ يُضاف إليه ولا يُكتب فوقه
-        'client_memberships', 'user_company_grants',   // عضويّةٌ أُوقفت، وشركةٌ سُحبت
+        'client_memberships', 'user_company_grants', 'user_company_permissions',   // عضويّةٌ أُوقفت، وشركةٌ أو صلاحيةٌ فيها سُحبت
         'legal_entity_grants',   // ووصولٌ إلى ملفٍّ قانونيٍّ سُحب، أو أُعطي بعدها
         'law_qualified',   // وتأهيلُ مراجعٍ سُحب
         // وما قُرّر في القواعد بعدها: توقيعٌ أو اعتمادٌ أو نهايةٌ أو نظرٌ. ومصدرُها معها، فبصمتُها عليه
@@ -71,7 +71,7 @@ final class BackupReturn
 
     /** ما يفتح الحسابَ أو يوسّع ما يراه */
     private const DOORS = [
-        'password' => 'كلمة المرور', 'totp_secret_cipher' => 'التحقق بخطوتين', 'totp_enabled' => 'التحقق بخطوتين', 'role_id' => 'الدور', 'companies' => 'الشركات',
+        'password' => 'كلمة المرور', 'totp_secret_cipher' => 'التحقق بخطوتين', 'totp_enabled' => 'التحقق بخطوتين', 'role_id' => 'الدور', 'companies' => 'الشركات', 'company_reach' => 'الشركات',
         'clients' => 'العملاء', 'account_type' => 'نوع الحساب', 'allowed_ips' => 'العناوين المسموحة', 'expires_at' => 'تاريخ الانتهاء',
     ];
 

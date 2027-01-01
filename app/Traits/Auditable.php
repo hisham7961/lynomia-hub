@@ -9,6 +9,8 @@ use Illuminate\Support\Facades\Request;
 /** يسجّل كل إضافة/تعديل/حذف مع صورة قبل وبعد وسبب التعديل والجهاز والـIP */
 trait Auditable
 {
+    use CompanyGate;
+
     protected static function bootAuditable(): void
     {
         static::created(fn ($m) => $m->writeAudit('إضافة', null, $m->auditable()));

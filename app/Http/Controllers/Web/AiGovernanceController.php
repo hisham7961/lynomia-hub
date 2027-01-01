@@ -14,6 +14,7 @@ use App\Support\Ai\Governance\AiBudgets;
 use App\Support\Ai\Governance\AiCost;
 use App\Support\Ai\Governance\AiLedger;
 use App\Support\Ai\Governance\AiPolicy;
+use App\Support\Ai\Governance\BudgetSight;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -132,9 +133,12 @@ class AiGovernanceController extends Controller
     {
         AiAccess::gateCost();
 
-        $rows = AiBudget::query()->orderBy('scope_type')->orderBy('key')->orderBy('id')->get();
+        $all = AiBudget::query()->tap(fn ($q) => $q->orderBy('scope_type')->orderBy('key')->orderBy('id'))->get();
+        $seen = BudgetSight::among(auth()->user(), $all);
+        $rows = $all->filter(fn (AiBudget $b) => isset($seen[(string) $b->id]))->values();
 
         return view('ai.budgets', [
+            'offices'   => \App\Support\Ai\Workforce\Offices::visible(auth()->user())->pluck('name', 'id')->all(),
             'sections'  => AiAccess::sections(),
             'section'   => 'budgets',
             'budgets'   => $rows,
@@ -149,8 +153,7 @@ class AiGovernanceController extends Controller
         if ($resp = $this->gateWrite()) return $resp;
 
         $data = $r->validate([
-            'key'            => ['required', 'string', 'max:80', 'regex:/^[a-z0-9._-]+$/',
-                                 'unique:ai_budgets,key'],
+            'key'            => ['required', 'string', 'max:80', 'regex:/^[a-z0-9._-]+$/', 'not_regex:/^order-/'],
             'label'          => ['required', 'string', 'max:191'],
             'scope_type'     => ['required', 'in:' . implode(',', AiBudgets::SCOPES)],
             'scope_id'       => ['nullable', 'string', 'max:80'],
@@ -160,12 +163,23 @@ class AiGovernanceController extends Controller
             'limit_tokens'   => ['nullable', 'integer', 'min:1'],
             'enforce'        => ['nullable', 'boolean'],
             'notes'          => ['nullable', 'string', 'max:1000'],
-        ]);
+        ], ['key.not_regex' => 'ما يبدأ بـorder- لسقوف المهام، ويُكتب سقف المهمة عند إسنادها']);
 
         if ($data['scope_type'] !== 'global' && trim((string) ($data['scope_id'] ?? '')) === '') {
             return back()->withInput()->withErrors([
                 'scope_id' => 'نطاقٌ غيرُ عامٍّ بلا معرّفٍ لا يحكم شيئاً']);
         }
+
+        // ما لا وجودَ له لا يُسقَف: يبدو السقفُ قائماً ولا يمنع شيئاً. وما لا يراه يُجاب عنه بالجواب نفسِه، فلا يُعرف من الردّ أنه موجود
+        if (! BudgetSight::reaches($r->user(), $data['scope_type'], (string) ($data['scope_id'] ?? ''))) {
+            return back()->withInput()->withErrors(['scope_id' => in_array($data['scope_type'], ['global', 'role', 'purpose'], true) ? 'هذا السقف يشمل كل الشركات، فيضعه من يراها كلها' : 'لا يوجد ' . AiBudgets::SCOPE_WORDS[$data['scope_type']] . ' بهذا المعرّف فيما تراه']);
+        }
+
+        // بعد حقِّه في النطاق لا قبله: ما على هذا النطاق يراه كلُّه، فلا يقول الردُّ شيئاً عن سقفٍ محجوب
+        $global = $data['scope_type'] === 'global';
+        $id = $global ? AiBudget::EVERYTHING : (string) $data['scope_id'];
+        $taken = fn () => back()->withInput()->withErrors(['key' => 'لا يصلح هذا المفتاح لهذا النطاق. اختر غيره']);
+        if (AiBudget::withTrashed()->where('scope_type', $data['scope_type'])->when(! $global, fn ($q) => $q->where('scope_id', $id))->where('key', $data['key'])->exists()) return $taken();
 
         // **ميزانيّةٌ بلا سقفٍ واحدٍ لا تحكم شيئاً** — وتبدو حارساً وهي ليست كذلك
         if (($data['limit_amount'] ?? null) === null && ($data['limit_requests'] ?? null) === null
@@ -174,38 +188,53 @@ class AiGovernanceController extends Controller
                 'limit_amount' => 'ميزانيّةٌ بلا سقفِ مالٍ ولا طلباتٍ ولا رموزٍ لا تمنع شيئاً']);
         }
 
-        $b = AiBudget::create([
-            'key'            => $data['key'],
-            'label'          => $data['label'],
-            'scope_type'     => $data['scope_type'],
-            'scope_id'       => $data['scope_id'] ?? null,
-            'period'         => $data['period'],
-            // **المالُ يُحوَّل إلى عددٍ صحيحٍ عند الحدّ** — ولا يدخل كسرٌ عائمٌ إلى عدّادٍ متسابق
-            'limit_micro'    => AiCost::toMicro($data['limit_amount'] === null
-                ? null : (float) $data['limit_amount']),
-            'limit_requests' => $data['limit_requests'] ?? null,
-            'limit_tokens'   => $data['limit_tokens'] ?? null,
-            'currency'       => AiCost::CURRENCY,
-            'enforce'        => (bool) ($data['enforce'] ?? true),
-            'enabled'        => true,
-            'notes'          => $data['notes'] ?? null,
-        ]);
+        try {
+            $b = AiBudget::create([
+                'key'            => $data['key'],
+                'label'          => $data['label'],
+                'scope_type'     => $data['scope_type'],
+                'scope_id'       => $id,
+                'period'         => $data['period'],
+                // **المالُ يُحوَّل إلى عددٍ صحيحٍ عند الحدّ** — ولا يدخل كسرٌ عائمٌ إلى عدّادٍ متسابق
+                'limit_micro'    => AiCost::toMicro($data['limit_amount'] === null
+                    ? null : (float) $data['limit_amount']),
+                'limit_requests' => $data['limit_requests'] ?? null,
+                'limit_tokens'   => $data['limit_tokens'] ?? null,
+                'currency'       => AiCost::CURRENCY,
+                'enforce'        => (bool) ($data['enforce'] ?? true),
+                'enabled'        => true,
+                'notes'          => $data['notes'] ?? null,
+            ]);
+        } catch (\Illuminate\Database\UniqueConstraintViolationException) {
+            return $taken();   // ضغطتان معاً، أو الهجرةُ لم تُشغَّل بعد
+        }
 
         return redirect()->route('ai.budgets.index')
             ->with('ok', 'أُضيفت الميزانيّة «' . $b->label . '».');
     }
 
-    public function toggleBudget(AiBudget $budget)
+    /** الحقُّ والتأكيدُ قبل البحث، والمحجوبُ والمعدومُ جوابٌ واحد: فلا يُربط السجلُّ في المسار */
+    private static function seen(string $id): AiBudget
+    {
+        $b = AiBudget::query()->find($id);
+        abort_if($b === null || ! BudgetSight::sees(auth()->user(), $b), 404);
+
+        return $b;
+    }
+
+    public function toggleBudget(string $budget)
     {
         if ($resp = $this->gateWrite()) return $resp;
+        $budget = self::seen($budget);
         $budget->update(['enabled' => ! $budget->enabled]);
 
         return back()->with('ok', $budget->enabled ? 'فُعِّلت الميزانيّة.' : 'عُطِّلت الميزانيّة.');
     }
 
-    public function destroyBudget(AiBudget $budget)
+    public function destroyBudget(string $budget)
     {
         if ($resp = $this->gateWrite()) return $resp;
+        $budget = self::seen($budget);
         $label = (string) $budget->label;
         $budget->delete();
 

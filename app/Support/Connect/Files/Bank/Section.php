@@ -59,7 +59,7 @@ final class Section
 
     private bool $isOneCurrency = true;
 
-    /** @var array<string, list<string>> مبالغُ أوّل أيّامه وآخرها بترتيبها، ولو زادت واحدةً على ما يُحفظ */
+    /** @var array<string, list<array{string, ?string}>> مبالغُ أوّل أيّامه وآخرها وكلامُها بترتيبها، ولو زادت واحدةً على ما يُحفظ */
     private array $ofItsEnds = [];
 
     /** أوّلُ يومٍ تحرّك فيه شيءٌ كما كُتب الكشف، وآخرُه: من البنوك من يبدأ بالأحدث */
@@ -84,8 +84,11 @@ final class Section
         $this->moved = BigDecimal::zero();
     }
 
-    /** @param  array<string, mixed>  $said  رصيدٌ أو حركةٌ كما في {@see Said} */
-    public function hear(array $said): void
+    /**
+     * @param  array<string, mixed>  $said  رصيدٌ أو حركةٌ كما في {@see Said}
+     * @param  ?string  $words  كلامُ حركةٍ لا رقمَ لها ({@see Steps::wordsOf()})
+     */
+    public function hear(array $said, ?string $words = null): void
     {
         if ($said['what'] === Said::REFUSED) {
             $this->refused++;
@@ -129,7 +132,7 @@ final class Section
             $this->moved = $this->moved->plus((string) $said['amount']);
             $this->movedOn[$day] = ($this->movedOn[$day] ?? BigDecimal::zero())->plus((string) $said['amount']);
             [$this->firstSaid, $this->lastSaid] = [$this->firstSaid ?? $day, $day];
-            if (count($this->ofItsEnds[$day] ?? []) <= Steps::MOST) $this->ofItsEnds[$day][] = (string) $said['amount'];
+            if (count($this->ofItsEnds[$day] ?? []) <= Steps::MOST) $this->ofItsEnds[$day][] = [(string) $said['amount'], $words];
             if (count($this->ofItsEnds) > 2) $this->ofItsEnds = array_intersect_key($this->ofItsEnds, [min(array_keys($this->ofItsEnds)) => true, max(array_keys($this->ofItsEnds)) => true]);
         } else {
             $this->pending++;

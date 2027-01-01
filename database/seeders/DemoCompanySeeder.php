@@ -96,7 +96,7 @@ class DemoCompanySeeder extends Seeder
         return $this->u[$key] = User::create([
             'name' => $name, 'email' => $email, 'password' => 'Demo!2026x',
             'role_id' => $role->id, 'status' => 'نشط', 'account_type' => $type,
-            'password_changed_at' => now()->subDays(40), 'companies' => $companies,
+            'password_changed_at' => now()->subDays(40), 'companies' => $companies, 'company_reach' => $companies ? 'listed' : 'all',
         ]);
     }
 

@@ -19,6 +19,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property string $came_from
  * @property ?string $asked_by
  * @property ?string $period_key
+ * @property ?string $flow_id
+ * @property ?int $heard_until
  * @property string $state
  * @property ?string $why
  * @property ?string $note
@@ -35,6 +37,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property ?string $decided_by
  * @property ?\Illuminate\Support\Carbon $decided_at
  * @property ?string $decision_note
+ * @property ?string $mandate_id التفويضُ الذي أخذت منه مكانَها
+ * @property ?string $fault نوعُ العيب في ما أُعيد (`Reviews::FAULTS`)
  * @property ?\Illuminate\Support\Carbon $created_at
  * @property-read ?AiDeployment $deployment
  * @property-read ?Task $task

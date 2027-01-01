@@ -57,7 +57,8 @@ class PasswordResetController extends Controller
      */
     public static function eligible(User $u): bool
     {
-        if (! $u->isActive()) return false;
+        // والحسابُ المغلقُ لاسترداده يستعيد كلمتَه: لا تُدخله، ورابطُ الاسترداد يسأله عنها
+        if (! $u->isActive() && ! ($u->isRecovering() && $u->status === User::STATUS_ACTIVE)) return false;
         if ($u->expires_at && now()->toDateString() > substr((string) $u->expires_at, 0, 10)) return false;
         if ($u->isClientAccount() && $u->password_changed_at === null) return false;
 

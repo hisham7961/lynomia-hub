@@ -242,7 +242,7 @@ class MobileAuthController extends Controller
         }
 
         $res = MobileSessionService::rotate(
-            $plain, $r->ip(), $r->input('app_version'), $r->input('platform')
+            $plain, $r->ip(), $r->input('app_version'), $r->input('platform'), hub_str($r->input('attempt'))
         );
 
         if (($res['result'] ?? null) === 'reuse') {
@@ -600,7 +600,7 @@ class MobileAuthController extends Controller
     private function accountGate(User $user, Request $r)
     {
         if ($user->isSuspended()) {   // AUTH-3: الحكمُ الموحّد لا مقارنةُ حالةٍ حرفيّة
-            return Api::error(Api::ACCOUNT_RESTRICTED, 403, 'الحساب موقوف — راجع مالك النظام',
+            return Api::error(Api::ACCOUNT_RESTRICTED, 403, $user->isRecovering() ? 'حسابك مغلق حتى يكتمل استرداده. افتح الرابط الذي وصل بريدك.' : 'الحساب موقوف — راجع مالك النظام',
                 ['reason' => 'account_suspended']);
         }
         if ($user->expires_at && now()->toDateString() > substr((string) $user->expires_at, 0, 10)) {
@@ -644,25 +644,10 @@ class MobileAuthController extends Controller
             ->orderBy('id')->first();
 
         if ($installation) {
-            $handoff = $installation->user_id !== $user->id;
-            $installation->forceFill($meta + [
-                'user_id'        => $user->id,   // إعادةُ ربطٍ عند التسليم — والمستخدمُ مُصادَقٌ سلفاً
-                'last_seen_at'   => now(),
-                'revoked_at'     => null,        // إعادةُ التسجيل تُحيي تنصيباً مُبطَلاً
-                'revoked_reason' => null,
-            ])->save();
-
-            if ($handoff) {
-                // الجهازُ انتقل ليدٍ أخرى — تُبطَل جلساتُ المالكِ السابقِ الحيّةُ عليه
-                MobileSession::where('installation_id', $installation->id)
-                    ->where('user_id', '!=', $user->id)
-                    ->whereNull('revoked_at')
-                    ->update([
-                        'revoked_at'     => now(),
-                        'revoked_reason' => hub_fit('انتقلَ التنصيبُ لمستخدمٍ آخر', 160),
-                        'updated_at'     => now(),
-                    ]);
-            }
+            // إعادةُ ربطٍ عند التسليم — والمستخدمُ مُصادَقٌ سلفاً. وإعادةُ التسجيل تُحيي تنصيباً مُبطَلاً
+            $as = $meta + ['user_id' => $user->id, 'last_seen_at' => now(), 'revoked_at' => null, 'revoked_reason' => null];
+            if ($installation->user_id !== $user->id) MobileSessionService::handOver($installation, $user, $as);
+            else $installation->forceFill($as)->save();
 
             return $installation;
         }

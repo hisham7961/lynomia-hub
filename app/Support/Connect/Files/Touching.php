@@ -89,9 +89,11 @@ final class Touching
             $its = self::toldOf($section);
             $next = [...$this->beyond($its, $all, 'opening', 'from', 'closing', 'to'), ...$this->beyond($its, $all, 'closing', 'to', 'opening', 'from')];
             $said = array_filter($this->others($all), static fn (array $one): bool => $day >= $one['from'] && $day <= $one['to'] && ! in_array($one['id'], $next, true));
-            $agree = array_map(static fn (array $one): ?bool => $one['its'] === null ? null : (self::meet($its, $one['its']) === true && ! self::isOneOfTheOther($its, $one['its'], $day) ? null : self::meet($its, $one['its'])), $said);
+            $agree = array_map(fn (array $one): ?bool => $one['its'] === null ? null : (self::meet($its, $one['its']) === true && ! self::isOneOfTheOther($its, $one['its'], $day, $one['format'] !== $this->import->format) ? null : self::meet($its, $one['its'])), $said);
             if ($agree === [] || in_array(null, $agree, true)) continue;
             if (! in_array(true, $agree, true)) return false;
+            // يوافق أحدَها ولا يلقى آخر: ما قاله ذاك من يومه لا يُعرف أهو في هذا
+            if (in_array(false, $agree, true)) continue;
             $isKnown = true;
         }
 
@@ -194,16 +196,19 @@ final class Touching
      *
      * @param  Told  $one
      * @param  Told  $other
+     * @param  bool  $isOtherwiseWritten  بصيغةٍ غيرِ صيغة الآخر
      */
-    private static function isOneOfTheOther(array $one, array $other, string $day): bool
+    private static function isOneOfTheOther(array $one, array $other, string $day, bool $isOtherwiseWritten): bool
     {
         foreach ([$one, $other] as $its) if (! in_array($day, [$its['from'], $its['to']], true)) return true;
-        $after = CarbonImmutable::parse($day)->addDay()->toDateString();
-        if (self::hasMoved($one, $day) && self::before($one, $day)->isEqualTo(self::before($other, $day)) && self::before($one, $after)->isEqualTo(self::before($other, $after))) return true;
-
         [$its, $their] = array_map(static fn (array $of): ?array => $of['steps'][$day === $of['from'] ? 'from' : 'to'] ?? null, [$one, $other]);
+        if ($its !== null && $their !== null && (Bank\Steps::areWithin($its, $their) || Bank\Steps::areWithin($their, $its))) return true;
 
-        return $its !== null && $their !== null && (array_diff($its, $their) === [] || array_diff($their, $its) === []);
+        // يبدآن اليومَ وينهيانه معاً، ولكلِّ صيغةٍ ترتيبُها في اليوم: المبالغُ نفسُها هي هي. وما لم تُحفظ خطواتُه يكفيه طرفاه
+        $after = CarbonImmutable::parse($day)->addDay()->toDateString();
+        if (! self::hasMoved($one, $day) || ! self::before($one, $day)->isEqualTo(self::before($other, $day)) || ! self::before($one, $after)->isEqualTo(self::before($other, $after))) return false;
+
+        return $its === null || $their === null || ($isOtherwiseWritten && Bank\Steps::areOfOneMoney($its, $their));
     }
 
     /** @param  Told  $its  رصيدُه قبل أن يبدأ اليوم */

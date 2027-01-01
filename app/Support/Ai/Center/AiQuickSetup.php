@@ -6,6 +6,8 @@ use App\Models\AiBudget;
 use App\Models\AiModel;
 use App\Models\AiProfile;
 use App\Models\AiProfileModel;
+use App\Models\User;
+use App\Support\Ai\Governance\BudgetSight;
 use App\Support\Ai\Routing\AiProfiles;
 use App\Support\Platform\Settings;
 use App\Support\Platform\Tri;
@@ -44,7 +46,7 @@ final class AiQuickSetup
      * @return array{profiles: list<array{key:string, label:string, state:string, models:list<string>, why:?string}>,
      *               budget: ?array{usd:int}, brain: bool}
      */
-    public static function plan(int $monthlyUsd = self::SUGGESTED_MONTHLY_USD): array
+    public static function plan(int $monthlyUsd = self::SUGGESTED_MONTHLY_USD, ?User $by = null): array
     {
         AiProfiles::seed();
         $out = ['profiles' => [], 'budget' => null, 'brain' => false];
@@ -59,7 +61,8 @@ final class AiQuickSetup
             $out['profiles'][] = ['key' => $key, 'label' => (string) $p->label, 'state' => $picks ? 'fill' : 'none', 'models' => $picks,
                 'why' => $picks ? null : 'لا نموذجَ مُفعَّلاً في البوّابة يصلح لهذا الغرض — أضِف مزوّداً أو اكتشف نماذجَه أوّلاً'];
         }
-        if (! AiBudget::query()->exists() && $monthlyUsd > 0) $out['budget'] = ['usd' => $monthlyUsd];
+        // السقفُ العامّ لمن يضعه في «الميزانيّات» (`BudgetSight`)، ومن لا يراه لا يُقال له أهو قائم. و`$by` غائبٌ في سطر الأوامر
+        if (($by === null || BudgetSight::reaches($by, 'global', '')) && ! AiBudget::query()->where('scope_type', '!=', 'order')->exists() && $monthlyUsd > 0) $out['budget'] = ['usd' => $monthlyUsd];
         $out['brain'] = collect($out['profiles'])->contains(fn ($x) => $x['key'] === 'embedding' && $x['state'] !== 'none');
 
         return $out;
@@ -70,9 +73,9 @@ final class AiQuickSetup
      *
      * @return array{attached: int, budget: bool, brain: bool, plan: array}
      */
-    public static function apply(int $monthlyUsd = self::SUGGESTED_MONTHLY_USD, bool $enableBrain = false): array
+    public static function apply(int $monthlyUsd = self::SUGGESTED_MONTHLY_USD, bool $enableBrain = false, ?User $by = null): array
     {
-        $plan = self::plan($monthlyUsd);
+        $plan = self::plan($monthlyUsd, $by);
         $attached = 0;
         foreach ($plan['profiles'] as $row) {
             if ($row['state'] !== 'fill') continue;

@@ -7,6 +7,7 @@ use App\Models\Attachment;
 use App\Models\HubNotification;
 use App\Models\SignRequest;
 use App\Models\User;
+use App\Support\Access\CompanyAuthority;
 use App\Support\Platform\ApprovalResult;
 use App\Support\Platform\ApprovalService;
 use App\Support\Platform\BusinessDate;
@@ -315,7 +316,7 @@ final class ApprovalLife
         if ($step === null && ($a->isPending() || ! in_array($a->status, ['معتمد', 'مرفوض'], true))) return 'not_decided';
         if (self::expired($a)) return 'expired';
         if (! TwoPeople::isPerson($by)) return 'not_active';
-        $mine = ($step ?? (string) $a->decided_by) === (string) $by->id && hub_approver($by) && ! TwoPeople::blocks($by, $a)
+        $mine = ($step ?? (string) $a->decided_by) === (string) $by->id && CompanyAuthority::approves($by, $a) && ! TwoPeople::blocks($by, $a)
             && hub_scope(DB::table('approvals')->where('id', $a->id), 'approvals', $by)->exists();
         if (! $mine && ! hub_is_owner($by)) return 'not_yours_to_take_back';
         if ($a->mod) return $a->status === 'معتمد' ? 'was_executed' : 'was_refused';

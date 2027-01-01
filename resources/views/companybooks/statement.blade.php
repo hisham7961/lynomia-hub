@@ -32,5 +32,6 @@
     @if ($s['notes'])<ul class="sl-notes">@foreach ($s['notes'] as $n)<li>{{ $n }}</li>@endforeach</ul>@endif
 </section>
 @foreach ($charts as $c)@include('partials.charts.' . $c['type'], ['company' => $f['company']])@endforeach
+@if ($tiles)@include('partials.charts.tiles', ['c' => $tiles, 'question' => 'أيُّ الحسابات أخذ أكثرَ المصروف؟', 'url' => fn (?array $open) => \App\Support\Insights\Books\BooksScreen::linesUrl($f['company'], $open)])@endif
 @include('companybooks._source', ['of' => [$s]])
 @endsection

@@ -130,6 +130,29 @@ class AccountTakeoverTest extends TestCase
         }
     }
 
+    /** وما زِيد له في شركةٍ بعينها كما في دوره: من لا يملكه هناك لا يأخذ الحسابَ به */
+    public function test_an_account_with_an_act_in_one_company_is_not_taken_over(): void
+    {
+        $admin = $this->admin();
+        $give = fn (User $u, Company $c) => \App\Models\UserCompanyPermission::create(['user_id' => $u->id, 'company_id' => $c->id, 'module' => 'fin', 'ops' => ['e'],
+            'starts_at' => now(), 'reason' => 'محاسب الشركة الأولى', 'granted_by' => $this->owner->id]);
+        $kid = function (string $name, bool $given) use ($give): User {
+            $u = $this->person($name, ['fin' => ['v' => 1]], [$this->a, $this->b]);
+            if ($given) $give($u, $this->a);
+
+            return $u;
+        };
+        $this->assertCount(4, $this->opened($admin, $kid('plain-reader', false)));
+        $this->assertSame([], $this->opened($admin, $one = $kid('company-writer', true)));
+
+        // ومن يملكه في شركةٍ أخرى لا يكفيه، ومن يملكه فيها يكفيه
+        $peer = $this->person('peer', ['fin' => ['v' => 1]], [$this->a, $this->b], ['users' => 1]);
+        $give($peer, $this->b);
+        $this->assertSame([], $this->opened($peer, $one));
+        $give($peer, $this->a);
+        $this->assertCount(4, $this->opened($peer, $kid('second-writer', true)));
+    }
+
     /** ملفٌّ مربوطٌ بحسابٍ واسمُه وبريدُه غيرُ ما في الحساب */
     private function drifted(string $name, array $matrix = ['tasks' => ['v' => 1]], bool $named = true): Employee
     {

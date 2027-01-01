@@ -8,7 +8,7 @@ use App\Models\ReportExport;
 use App\Models\SavedView;
 use App\Support\Documents\Sealing\KeptFile;
 use App\Support\Insights\Sales\SalesScreen;
-use App\Support\Money\Money;
+use App\Support\Money\Figure;
 use App\Support\Platform\SchemaCache;
 use App\Support\Reports\MetricTile;
 use App\Support\Reports\ReportCatalogue;
@@ -52,7 +52,7 @@ class ReportCenterController extends Controller
 
         return view('reportcenter.show', ['run' => $run, 'd' => $run->def, 'a' => $run->answer(), 'f' => $run->filters->f, 'keep' => $run->filters->link(),
             'rows' => (new LengthAwarePaginator($rows, $total, self::PER_PAGE, $page))->withPath($run->def->url())->appends($run->filters->link()),
-            'boards' => $run->answer()['headline'] === null ? [] : MetricTile::boards($r->user()), 'export' => ReportExporter::allowed($r->user(), $run->def), 'money' => fn (?string $v, bool $sign = false) => $v === null ? '—' : Money::group($v, $sign)]);
+            'boards' => $run->answer()['headline'] === null ? [] : MetricTile::boards($r->user()), 'export' => ReportExporter::allowed($r->user(), $run->def), 'money' => Figure::digits(...)]);
     }
 
     public function store(Request $r, string $key): RedirectResponse

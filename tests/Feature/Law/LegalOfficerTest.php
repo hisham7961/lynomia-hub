@@ -75,7 +75,7 @@ class LegalOfficerTest extends AskReadyCase
     /** @param array<string, mixed> $x @return array<string, mixed> */
     private function terms(array $x = []): array
     {
-        return $x + ['company' => (string) $this->co->id, 'name' => 'متابع', 'role' => 'legal_officer', 'responsible' => (string) $this->lead->id, 'skills' => Roles::ALL['legal_officer']['skills'], 'level' => 1, 'run_cap' => '1', 'month_cap' => '5'];
+        return $x + ['company' => (string) $this->co->id, 'name' => 'متابع', 'role' => 'legal_officer', 'responsible' => (string) $this->lead->id, 'skills' => Roles::all()['legal_officer']['skills'], 'level' => 1, 'run_cap' => '1', 'month_cap' => '5'];
     }
 
     private function hired(): AiDeployment
@@ -130,7 +130,7 @@ class LegalOfficerTest extends AskReadyCase
 
     public function test_it_carries_reading_only_and_never_beyond_its_company(): void
     {
-        $as = Acting::identity($this->lead, (string) $this->co->id, Roles::ALL['legal_officer']['skills']);
+        $as = Acting::identity($this->lead, (string) $this->co->id, Roles::all()['legal_officer']['skills']);
         $this->assertTrue(EntityScope::reaches($as, (string) $this->firm->id));
         $this->assertSame([false, false, false, false, false], [RuleScope::writes($as), RuleScope::approves($as), EntityScope::seesPrivate($as, $this->firm), EntityScope::mayWrite($as, $this->firm), hub_can($as, 'compliance', 'e')]);
 

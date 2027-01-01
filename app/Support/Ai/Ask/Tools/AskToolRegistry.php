@@ -31,7 +31,7 @@ final class AskToolRegistry
         SalesForecastTool::class, CashAheadTool::class, WhatIfTool::class,
         WaitingTool::class, ProposalsTool::class, CompetitorsTool::class, ImpactTool::class, DataQualityTool::class, ReadAttachment::class, SourcesHealthTool::class, StoresOrderedTool::class, SourceCasesTool::class,
         RivalsTool::class, WatchedPagesTool::class, MarketEntryTool::class, PresenceTool::class, ImprovementsTool::class, ProcessesTool::class,
-        SourceCheckTool::class, BooksFindingsTool::class, CompanyChangesTool::class, ClosedPeriodsTool::class, ExchangeRateTool::class,
+        SourceCheckTool::class, BooksFindingsTool::class, CompanyChangesTool::class, ClosedPeriodsTool::class, ExchangeRateTool::class, OfficeKnowledgeTool::class, DecisionMatterTool::class, MeetingMatterTool::class,
         LawEntitiesTool::class, LawVerdictsTool::class, LawFilingsTool::class, LawContractsTool::class, LawChangesTool::class];
 
     public const MAX_ARG_CHARS = 120;
@@ -65,6 +65,12 @@ final class AskToolRegistry
     public function has(string $key): bool
     {
         return isset($this->tools[$key]);
+    }
+
+    /** وحداتٌ تلزم رؤيتُها كلُّها. وأداةٌ غيرُ قائمةٍ لا وحداتِ لها @return list<string> */
+    public function modules(string $key): array
+    {
+        return isset($this->tools[$key]) ? $this->tools[$key]->modules() : [];
     }
 
     /**
@@ -141,7 +147,7 @@ final class AskToolRegistry
         if ($t === null) return false;
         if ($t instanceof AskOwnInput) return $t->stillVisible($u, $seen);
         $catalog = AskTools::catalog($u);
-        if ($this->schemaFor($t, $u, $catalog) === null) return false;
+        if ($t instanceof AskOnlyDigital ? array_diff($t->modules(), array_keys($catalog)) !== [] : $this->schemaFor($t, $u, $catalog) === null) return false;
         foreach ($t->modules() as $m) {
             if (array_diff((array) ($fields[$m] ?? []), $catalog[$m]['fields'] ?? []) !== []) return false;
         }

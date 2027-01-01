@@ -3,7 +3,7 @@
 @php
     $fmDef = hub_mod($flow->module);
     $fmLive = $flow->enabled && $flow->last_run_at && $flow->last_run_at->gt(now()->subDay());
-    $fmAct = ['notify' => '🔔 إشعار', 'tg' => '📨 تلجرام', 'mail' => '✉️ بريد', 'task' => '✅ إنشاء مهمة', 'set' => '✏️ تعيين حقل'];
+    $fmAct = ['notify' => '🔔 إشعار', 'tg' => '📨 تلجرام', 'mail' => '✉️ بريد', 'task' => '✅ إنشاء مهمة', 'set' => '✏️ تعيين حقل', 'digital' => '🤖 عمل لموظف رقمي'];
     $fmOps = ['eq' => '=', 'has' => 'يحوي', 'gt' => '>', 'lt' => '<'];
 @endphp
 <div class="flowmap {{ $flow->enabled ? ($fmLive ? 'live' : '') : 'off' }}" role="group" aria-label="خريطة المسار {{ $flow->name }}" tabindex="0">

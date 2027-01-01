@@ -77,7 +77,7 @@ class LegalOfficerRaceTest extends AskReadyCase
     /** @param array<string, mixed> $x @return array<string, mixed> */
     private function terms(array $x = []): array
     {
-        return $x + ['company' => (string) $this->co->id, 'name' => 'متابع', 'role' => 'legal_officer', 'responsible' => (string) $this->lead->id, 'skills' => Roles::ALL['legal_officer']['skills'], 'level' => 1, 'run_cap' => '1', 'month_cap' => '5'];
+        return $x + ['company' => (string) $this->co->id, 'name' => 'متابع', 'role' => 'legal_officer', 'responsible' => (string) $this->lead->id, 'skills' => Roles::all()['legal_officer']['skills'], 'level' => 1, 'run_cap' => '1', 'month_cap' => '5'];
     }
 
     /** @param array<string, mixed> $x */

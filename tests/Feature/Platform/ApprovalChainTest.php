@@ -511,7 +511,7 @@ class ApprovalChainTest extends TestCase
             'أُوقف حسابُه' => [fn () => $this->first->update(['status' => 'موقوف']), fn () => $this->first->update(['status' => 'نشط'])],
             'سُحب حقُّ الاعتماد' => [fn () => $role->update(['flags' => []]), fn () => $role->update(['flags' => ['approve' => 1]])],
             'حُجبت عنه الوحدة' => [fn () => $role->update(['matrix' => ['approvals' => []] + $role->matrix]), fn () => $role->update(['matrix' => ['approvals' => ['v' => 1, 'a' => 1, 'e' => 1, 'd' => 1]] + $role->matrix])],
-            'خرج من نطاقه' => [fn () => $this->first->update(['companies' => [\App\Models\Company::create(['name_ar' => 'أخرى'])->id]]), fn () => $this->first->update(['companies' => null])],
+            'خرج من نطاقه' => [fn () => $this->first->update(['companies' => [\App\Models\Company::create(['name_ar' => 'أخرى'])->id]]), fn () => $this->first->update(['companies' => null, 'company_reach' => 'all'])],
         ] as $why => [$out, $back]) {
             $out();
             $this->assertSame($all, $lists($this->owner), $why);

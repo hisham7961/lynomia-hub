@@ -373,7 +373,7 @@ return [
             'title_ar' => 'الموظفون الرقميون', 'title_en' => 'Digital Workforce', 'status' => 'ENABLED', 'per_company' => true,
             'desc_ar' => 'موظف رقمي بدور وشروط يعتمدها إنسان، يعمل على مهمة من لوحة المهام بحقّ شخص مسؤول عنه، ويكتب مسودة تُقبل أو تُعاد. كلفته من ميزانية الذكاء وتحت سقف في شروطه.',
             'limitations' => 'يقرأ ويكتب مسودة ويقترح مهمة. لا يكتب في أودو ولا يراسل أحداً خارج المنشأة ولا يعتمد. أدواره اليوم: متابع مبيعات، ومتابع ذمم، ومراقب مخزون.',
-            'web_routes' => ['ai.workforce', 'ai.workforce.show'], 'docs' => 'docs/integration/premier/batches/09-workforce3.md'],
+            'web_routes' => ['ai.workforce', 'ai.workforce.show', 'ai.workforce.plans.show'], 'docs' => 'docs/integration/premier/batches/09-workforce3.md'],
         'strategy.plans' => ['domain' => 'platform', 'category' => 'governance',
             'title_ar' => 'الخطة الاستراتيجية', 'title_en' => 'Strategic Plans', 'status' => 'ENABLED', 'per_company' => true,
             'desc_ar' => 'خطةٌ للشركة بنسخٍ يعتمدها شخصٌ ثانٍ: تحليلٌ بدليله، وأهدافٌ من سجل الأهداف، ومؤشراتٌ ماليّةٌ مقيسة، ومبادراتٌ ومشاريعها، ومراجعاتٌ تبقى أرقامُها كما كانت. ومعها أوراقُ جدوى الأفكار ودرجاتُها. يراها من يرى الأهداف.',

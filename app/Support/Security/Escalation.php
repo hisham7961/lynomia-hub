@@ -10,6 +10,7 @@ use App\Models\Client;
 use App\Models\ClientMembership;
 use App\Models\Role;
 use App\Models\User;
+use App\Support\Access\CompanyAuthority;
 use Illuminate\Support\Collection;
 
 /**
@@ -111,7 +112,8 @@ final class Escalation
 
         return self::beyondFlags($actor, $role, [...RoleController::RISKY_FLAGS, ...self::GUARDED_FLAGS])
             ?? self::beyondCells($actor, $role, self::GUARDED, $idle)
-            ?? ($idle('hr') ? null : self::beyondPay($actor, $target));
+            ?? ($idle('hr') ? null : self::beyondPay($actor, $target))
+            ?? self::beyondActs($actor, $target);
     }
 
     /** أتجمعهما شركة؟ حسابٌ لا يجمعه شيءٌ بالمدير المحصور لا يعدّله ولا يحذفه */
@@ -254,6 +256,21 @@ final class Escalation
         return null;
     }
 
+    /** ما زِيد للحساب في شركةٍ بعينها (`CompanyAuthority`) من الأفعال المقيسة نفسِها، والفاعلُ لا يملكه هناك. بلا استعلامٍ لمن لا منحةَ له */
+    private static function beyondActs(User $actor, User $target): ?string
+    {
+        foreach (CompanyAuthority::added($target) as $module => $ops) {
+            $asked = [...is_array(self::GUARDED[$module] ?? []) ? self::GUARDED[$module] ?? [] : array_keys($ops), ...self::GUARDED['*']];
+            foreach (array_intersect_key($ops, array_flip($asked)) as $op => $companies) {
+                if (self::holds($actor, $module, $op) || array_diff($companies, CompanyAuthority::companies($actor, $module, $op)) === []) continue;
+
+                return '«' . self::opLabel($op) . '» في ' . (hub_mod($module)['label'] ?? $module);
+            }
+        }
+
+        return null;
+    }
+
     /** حقولُ الراتب والهويّة في ملفّات الموظفين: يراها الحسابُ أو يكتبها، والفاعلُ لا */
     private static function beyondPay(User $actor, User $target): ?string
     {
@@ -290,16 +307,25 @@ final class Escalation
         return array_diff($theirs, $mine) ? 'شركاتٌ لا تراها' : null;
     }
 
-    private static function holds(User $actor, string $module, string $op): bool
+    /** أله هذا الفعلُ في كلِّ ما يراه: بخانته أو بما يشملها؟ وما زِيد له في شركةٍ بعينها ليس منه (`CompanyAuthority`) */
+    public static function holds(User $actor, string $module, string $op): bool
     {
-        if (hub_can($actor, $module, $op)) return true;
+        if (CompanyAuthority::byRole($actor, $module, $op)) return true;
         // خانتُه في دوره وحُجبت عنه لأن حسابَه مقيَّدٌ بعملاء: حدُّ الحساب يُقاس وحدَه (`beyondReach`)، لا في الدور
         $cells = self::arr($actor->role?->matrix);
         if (! empty(hub_mod($module)['whole']) && ! empty($cells[$module][$op]) && (($also = hub_mod($module)['also'] ?? null) === null || ! empty($cells[$also[0]][$also[1]]))) return true;
         $by = self::IMPLIED_BY[$op] ?? null;
         if ($by === null) return false;
 
-        return str_starts_with($by, 'flag:') ? hub_flag($actor, substr($by, 5)) : hub_can($actor, $module, $by);
+        return str_starts_with($by, 'flag:') ? hub_flag($actor, substr($by, 5)) : CompanyAuthority::byRole($actor, $module, $by);
+    }
+
+    /** الفعلُ على الوحدة نفسِها الذي يشمل هذا، إن وُجد: من يعدّل الأصلَ يُسند عهدتَه */
+    public static function master(string $op): ?string
+    {
+        $by = self::IMPLIED_BY[$op] ?? 'flag:';
+
+        return str_starts_with($by, 'flag:') ? null : $by;
     }
 
     /**
@@ -335,7 +361,7 @@ final class Escalation
         return is_array($v) ? $v : (json_decode((string) ($v ?? '[]'), true) ?: []);
     }
 
-    private static function opLabel(string $op): string
+    public static function opLabel(string $op): string
     {
         return config('hub_roles.ops')[$op] ?? (string) (hub_fine_perms()[$op]['label'] ?? $op);
     }

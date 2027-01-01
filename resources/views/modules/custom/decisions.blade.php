@@ -17,7 +17,7 @@
     $say = fn ($v) => $v === null ? '—' : trim($num($v) . ' ' . $unit);
     $day = fn ($d) => $d?->translatedFormat('j F Y');
     $chosen = $rd?->chosen_option_id;
-    $states = ['draft' => 'قيد الدراسة', 'agreed' => 'نافذ', 'judged' => 'سُجّلت نتيجته', 'replaced' => 'حلّت محلها جولة أحدث'];
+    $states = DecisionCase::STATES;
     $due = $rd?->state === 'agreed' && $rd->review_on->lte(today());
     $execName = $row->exec_id && hub_field_mode(auth()->user(), 'decisions', 'execId') !== 'hide' ? $row->exec?->name : null;
 @endphp
@@ -176,3 +176,4 @@
 @endif
 </section>
 @endif
+@include('ai.workforce._voices', ['module' => 'decisions'])

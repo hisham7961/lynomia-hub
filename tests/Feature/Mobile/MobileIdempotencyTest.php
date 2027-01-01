@@ -76,10 +76,10 @@ class MobileIdempotencyTest extends TestCase
         $data = $this->mobileLogin($this->owner, 'inst-idem-inflight-1');
         $h = $this->bearer($data['access_token']) + ['Idempotency-Key' => 'inflight-key'];
 
-        // حجزٌ يتيمٌ حديثٌ بمالكِ هذه الجلسة (token_id = session_id) بلا ردٍّ بعد ⇒ «قيد المعالجة»
+        // حجزٌ يتيمٌ حديثٌ بمالكِ هذه الجلسة (token_id = عائلةُ الجلسة) بلا ردٍّ بعد ⇒ «قيد المعالجة»
         DB::table('idempotency_keys')->insert([
             'id'         => (string) \Illuminate\Support\Str::uuid(),
-            'token_id'   => $data['session_id'],   // المالكُ = معرّفُ جلسة الجوال (F1)
+            'token_id'   => \App\Models\MobileSession::whereKey($data['session_id'])->value('family_id'),   // المالكُ = الدخولُ كلُّه مهما دُوّر رمزُه
             'ikey'       => 'inflight-key',
             'fingerprint' => null,                 // بلا بصمةٍ ⇒ لا فحصَ إعادةِ استعمال، يمرّ لفرع «جارٍ»
             'code'       => null,

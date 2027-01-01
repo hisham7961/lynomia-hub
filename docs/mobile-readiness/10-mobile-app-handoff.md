@@ -67,7 +67,7 @@ POST auth/refresh { refresh_token }
 ---
 
 <!-- routes:begin (مولَّد: php artisan hub:mobile-handoff --write — لا يُحرَّر باليد) -->
-## 4) خريطةُ النقاط الكاملة (٢٧٧ مساراً · كلُّها في `routes/api.php`)
+## 4) خريطةُ النقاط الكاملة (٢٩٣ مساراً · كلُّها في `routes/api.php`)
 
 مولَّدةٌ من المسارات الحيّة — العامّةُ بلا رمز وصول (`public`)، والباقي خلف `mobile.session` + `mobile.portal` + `mobile.context`.
 
@@ -161,6 +161,7 @@ POST auth/refresh { refresh_token }
 | files | `DELETE attachments/{id}` | `mobile.files.destroy` | مُصادَقة |
 | files | `POST files/attach` | `mobile.files.attach` | مُصادَقة |
 | files | `POST files/upload-session` | `mobile.files.upload_session` | مُصادَقة |
+| files | `POST files/upload-session/{id}/chunk` | `mobile.files.upload_chunk` | مُصادَقة |
 | files | `PUT files/upload-session/{id}/chunk` | `mobile.files.upload_chunk` | مُصادَقة |
 | files | `POST files/upload-session/{id}/complete` | `mobile.files.upload_complete` | مُصادَقة |
 | files | `GET files/{id}/download` | `mobile.files.download` | مُصادَقة |
@@ -209,6 +210,7 @@ POST auth/refresh { refresh_token }
 | operations | `GET ops/changes/one` | `mobile.ops.changes.one` | مُصادَقة |
 | operations | `GET ops/closing` | `mobile.ops.closing` | مُصادَقة |
 | operations | `POST ops/closing` | `mobile.ops.closing.act` | مُصادَقة |
+| operations | `GET ops/companies` | `mobile.ops.companies` | مُصادَقة |
 | operations | `GET ops/compliance` | `mobile.ops.compliance` | مُصادَقة |
 | operations | `GET ops/compliance/risks` | `mobile.ops.compliance.risks` | مُصادَقة |
 | operations | `GET ops/compliance/{module}/{id}` | `mobile.ops.compliance.record` | مُصادَقة |
@@ -226,6 +228,8 @@ POST auth/refresh { refresh_token }
 | operations | `POST ops/customers/followup` | `mobile.ops.customers.followup` | مُصادَقة |
 | operations | `POST ops/customers/followup/reject` | `mobile.ops.customers.followup_reject` | مُصادَقة |
 | operations | `GET ops/customers/list` | `mobile.ops.customers.list` | مُصادَقة |
+| operations | `GET ops/decisions` | `mobile.ops.decisions` | مُصادَقة |
+| operations | `GET ops/decisions/{id}` | `mobile.ops.decisions.show` | مُصادَقة |
 | operations | `GET ops/exchange-rates` | `mobile.ops.exchange_rates` | مُصادَقة |
 | operations | `GET ops/flows` | `mobile.ops.flows.index` | مُصادَقة |
 | operations | `GET ops/flows/{id}` | `mobile.ops.flows.show` | مُصادَقة |
@@ -237,6 +241,7 @@ POST auth/refresh { refresh_token }
 | operations | `POST ops/law/acts/{id}` | `mobile.ops.law.minute.act` | مُصادَقة |
 | operations | `GET ops/law/cases/{id}` | `mobile.ops.law.case` | مُصادَقة |
 | operations | `POST ops/law/cases/{id}/cost` | `mobile.ops.law.case.cost` | مُصادَقة |
+| operations | `GET ops/law/changes` | `mobile.ops.law.changes` | مُصادَقة |
 | operations | `GET ops/law/companies/{id}` | `mobile.ops.law.company` | مُصادَقة |
 | operations | `POST ops/law/entities` | `mobile.ops.law.start` | مُصادَقة |
 | operations | `GET ops/law/entities/new` | `mobile.ops.law.new` | مُصادَقة |
@@ -244,6 +249,7 @@ POST auth/refresh { refresh_token }
 | operations | `POST ops/law/entities/{id}` | `mobile.ops.law.act` | مُصادَقة |
 | operations | `GET ops/law/entities/{id}/access` | `mobile.ops.law.access` | مُصادَقة |
 | operations | `GET ops/law/entities/{id}/edit` | `mobile.ops.law.edit` | مُصادَقة |
+| operations | `GET ops/law/entities/{id}/rules` | `mobile.ops.law.rules` | مُصادَقة |
 | operations | `GET ops/law/letters/{id}` | `mobile.ops.law.letter` | مُصادَقة |
 | operations | `GET ops/law/papers/{of}/{id}` | `mobile.ops.law.paper` | مُصادَقة |
 | operations | `POST ops/law/papers/{of}/{id}` | `mobile.ops.law.paper.act` | مُصادَقة |
@@ -298,16 +304,26 @@ POST auth/refresh { refresh_token }
 | operations | `POST ops/strategy/value/{id}/attest` | `mobile.ops.strategy.attest` | مُصادَقة |
 | operations | `GET ops/team` | `mobile.ops.team` | مُصادَقة |
 | operations | `GET ops/workforce` | `mobile.ops.workforce` | مُصادَقة |
+| operations | `GET ops/workforce/day` | `mobile.ops.workforce.day` | مُصادَقة |
 | operations | `POST ops/workforce/holds` | `mobile.ops.workforce.hold` | مُصادَقة |
 | operations | `POST ops/workforce/holds/{hold}/lift` | `mobile.ops.workforce.lift` | مُصادَقة |
+| operations | `GET ops/workforce/learning` | `mobile.ops.workforce.learning` | مُصادَقة |
+| operations | `POST ops/workforce/plans` | `mobile.ops.workforce.plans.ask` | مُصادَقة |
+| operations | `GET ops/workforce/plans/{plan}` | `mobile.ops.workforce.plans.show` | مُصادَقة |
+| operations | `POST ops/workforce/plans/{plan}/{do}` | `mobile.ops.workforce.plans.do` | مُصادَقة |
 | operations | `POST ops/workforce/runs/{run}/accept` | `mobile.ops.workforce.accept` | مُصادَقة |
 | operations | `POST ops/workforce/runs/{run}/again` | `mobile.ops.workforce.again` | مُصادَقة |
 | operations | `POST ops/workforce/runs/{run}/followup` | `mobile.ops.workforce.followup` | مُصادَقة |
 | operations | `POST ops/workforce/runs/{run}/followup/reject` | `mobile.ops.workforce.followup_reject` | مُصادَقة |
 | operations | `POST ops/workforce/runs/{run}/return` | `mobile.ops.workforce.return` | مُصادَقة |
+| operations | `POST ops/workforce/runs/{run}/review` | `mobile.ops.workforce.review` | مُصادَقة |
 | operations | `GET ops/workforce/tasks/{task}` | `mobile.ops.workforce.task` | مُصادَقة |
 | operations | `POST ops/workforce/tasks/{task}/take` | `mobile.ops.workforce.take` | مُصادَقة |
+| operations | `GET ops/workforce/voices/{module}/{record}` | `mobile.ops.workforce.voices` | مُصادَقة |
+| operations | `POST ops/workforce/voices/{module}/{record}` | `mobile.ops.workforce.voices.ask` | مُصادَقة |
+| operations | `POST ops/workforce/voices/{voice}/adopt` | `mobile.ops.workforce.voices.adopt` | مُصادَقة |
 | operations | `GET ops/workforce/{deployment}` | `mobile.ops.workforce.show` | مُصادَقة |
+| operations | `POST ops/workforce/{deployment}/mandate/withdraw` | `mobile.ops.workforce.mandate_withdraw` | مُصادَقة |
 | operations | `POST ops/workforce/{deployment}/tasks` | `mobile.ops.workforce.give` | مُصادَقة |
 | operations | `POST ops/workforce/{deployment}/terms/{terms_id}` | `mobile.ops.workforce.terms` | مُصادَقة |
 | operations | `POST ops/{what}/followup` | `mobile.ops.duties.followup` | مُصادَقة |

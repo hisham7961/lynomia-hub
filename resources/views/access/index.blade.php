@@ -65,6 +65,15 @@
     <div class="ax-h"><h3>الصلاحيّة الفعّالة بالوحدات</h3><span class="ax-lg" aria-hidden="true"><span class="h-sky">عرض</span><span class="h-teal">إضافة</span><span class="h-amber">تعديل</span><span class="h-coral">حذف</span></span></div>
     @include('access._matrix')
 
+    @if ($added)
+    <div class="ax-h"><h3>ما زِيد له في شركاتٍ بعينها</h3><small>فوق دوره، وليس في غيرها</small></div>
+    <ul class="ax-f">
+        @foreach ($added as $g)
+            <li class="on"><div><b>{{ $g['ops'] }}</b> <span class="sub">في {{ $g['module_label'] }}</span><small>«{{ $g['company'] }}» {{ $g['until'] }}، منحه {{ $g['by'] }}</small></div></li>
+        @endforeach
+    </ul>
+    @endif
+
     {{-- معاينة التنقّل (§60): مرئيّ مقابل مخفيّ بسببه --}}
     <div class="ax-h"><h3>ما يظهر في قائمته</h3><small>مرئيّ {{ count($nav['visible']) }}، مخفيّ {{ count($nav['hidden']) }}</small></div>
     <div class="ax-chips">

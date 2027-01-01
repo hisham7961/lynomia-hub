@@ -2,7 +2,7 @@
 @php $g = \App\Support\Insights\Planning\RangeChart::of($points); @endphp
 @if ($g)
 <figure class="olk-fig" role="img" aria-label="{{ $say }}">
-    <div class="olk-y" aria-hidden="true">@foreach ($g['ticks'] as $t)<span style="--y:{{ $t['y'] }}%"><bdi dir="ltr">{{ $t['text'] }}</bdi></span>@endforeach</div>
+    <div class="olk-y" aria-hidden="true">@foreach ($g['ticks'] as $t)<span style="--y:{{ $t['y'] }}%">{{ $t['text'] }}</span>@endforeach</div>
     <svg viewBox="0 0 {{ \App\Support\Insights\Planning\RangeChart::W }} {{ \App\Support\Insights\Planning\RangeChart::H }}" preserveAspectRatio="none" aria-hidden="true">
         @foreach ($g['ticks'] as $t)<line class="g" x1="0" x2="{{ \App\Support\Insights\Planning\RangeChart::W }}" y1="{{ $t['y'] * 3 }}" y2="{{ $t['y'] * 3 }}"/>@endforeach
         @if ($g['range'])<polygon class="r" points="{{ $g['range'] }}"/>@endif

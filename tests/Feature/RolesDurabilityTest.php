@@ -91,7 +91,8 @@ class RolesDurabilityTest extends TestCase
         ])->assertRedirect();
 
         $role = Role::where('name', 'محاسب محدود')->firstOrFail();
-        $this->assertSame([], $role->flags ?? [], 'القالب أعاد رايات أزالها المالك عمداً');
+        // `combine` تُكتب صفراً صراحةً: غيابُها يعني «كما كان» (D-016)
+        $this->assertSame([], array_filter($role->flags ?? []), 'القالب أعاد رايات أزالها المالك عمداً');
         $this->assertSame(['fin'], array_keys($role->matrix ?? []),
             'القالب أعاد وحداتٍ أزالها المالك عمداً');
     }

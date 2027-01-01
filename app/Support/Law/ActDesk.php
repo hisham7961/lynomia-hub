@@ -9,6 +9,7 @@ use App\Models\GovernanceAct;
 use App\Models\LegalDividendPayment;
 use App\Models\LegalEntityFact;
 use App\Models\User;
+use App\Support\Access\CompanyAuthority;
 use App\Support\Platform\Approvals\ApprovalContent;
 use App\Support\Platform\Approvals\ApprovalLife;
 use App\Support\Platform\Approvals\ApprovalWords;
@@ -110,7 +111,7 @@ final class ActDesk
     public static function whyNotAsk(User $u, GovernanceAct $a): ?string
     {
         return match (true) {
-            ! hub_can($u, 'acts', 'e') => 'يطلب ذلك من يكتب المحاضر',
+            ! CompanyAuthority::may($u, 'acts', 'e', $a) => 'يطلب ذلك من يكتب المحاضر',
             ! self::readsState($u) => 'حالُ المحضر لا تظهر لحسابك، فيطلب ذلك من يراها',
             ! self::readsAll($u, $a) => 'في المحضر ما لا يظهر لحسابك، فيطلب ذلك من يقرؤه كاملاً',
             default => null,
@@ -120,14 +121,14 @@ final class ActDesk
     /** لماذا لا يردُّ هذا الحسابُ الطلب؟ */
     public static function whyNotReject(User $u, Approval $p): ?string
     {
-        return self::whyNotDecide($u) ?? (TwoPeople::blocks($u, $p) ? TwoPeople::WHY : null);
+        return self::whyNotDecide($u, (string) $p->record_id) ?? (TwoPeople::blocks($u, $p) ? TwoPeople::WHY : null);
     }
 
     /** لماذا لا يحسم هذا الحسابُ في المحاضر أصلاً؟ يُسأل قبل أن يُعرف أينتظر طلب */
-    private static function whyNotDecide(User $u): ?string
+    private static function whyNotDecide(User $u, GovernanceAct|string $a): ?string
     {
         return match (true) {
-            ! TwoPeople::isPerson($u) || ! hub_can($u, 'acts', 'e') || ! (hub_approver($u) || hub_can($u, 'acts', 'approve')) => 'اعتمادُ المحاضر لحامل إذنه',
+            ! TwoPeople::isPerson($u) || ! CompanyAuthority::may($u, 'acts', 'e', $a) || ! (hub_approver($u) || CompanyAuthority::may($u, 'acts', 'approve', $a)) => 'اعتمادُ المحاضر لحامل إذنه',
             ! self::readsState($u) => 'حالُ المحضر لا تظهر لحسابك، فيحسمه من يراها',
             default => null,
         };
@@ -218,7 +219,7 @@ final class ActDesk
     public static function decide(User $by, GovernanceAct $act, bool $approves, string $seen, string $note = '', string $asked = ''): string
     {
         return self::alone($act, function (GovernanceAct $a) use ($by, $approves, $seen, $note, $asked) {
-            $why = self::whyNotDecide($by);
+            $why = self::whyNotDecide($by, $a);
             abort_if($why !== null, 403, (string) $why);
             $now = self::pending($a);
             self::refuse($now === null, 'do', 'لا طلبَ ينتظر الحسمَ على هذا المحضر.');
