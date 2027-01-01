@@ -267,7 +267,7 @@ final class PremierWorld
     {
         $deal = Contract::query()->whereIn('id', $ids['contracts'])->where('company_id', $this->co->id)->orderBy('id')->firstOrFail();
         $sum = hash('sha256', 'عقد');
-        $file = Attachment::create(['module' => 'contracts', 'record_id' => $deal->id, 'disk' => 'local', 'path' => 'hub/att/deal.txt', 'original_name' => 'عقد.txt', 'size' => 6, 'checksum' => $sum, 'av_status' => 'clean']);
+        $file = Attachment::create(['module' => 'contracts', 'record_id' => $deal->id, 'disk' => 'local', 'path' => 'hub/att/deal.txt', 'original_name' => 'deal.txt', 'size' => 6, 'checksum' => $sum, 'av_status' => 'clean']);
         $its = ['contract_id' => $deal->id, 'attachment_id' => $file->id, 'file_sum' => $sum, 'currency' => 'KWD', 'is_matched' => true, 'state' => 'verified', 'written_by' => $this->owner->id, 'decided_by' => $this->owner->id];
         ContractTerm::create($its + ['kind' => 'price', 'label' => 'سعر العقد', 'amount' => '7', 'tax' => 'in', 'quote' => 'قيمة العقد سبعة دنانير', 'quote_sum' => $sum]);
         $part = ContractTerm::create($its + ['kind' => 'instalment', 'label' => 'دفعة التوقيع', 'amount' => '7', 'tax' => 'in', 'due_on' => '2026-01-05', 'quote' => 'تدفع سبعة دنانير عند التوقيع', 'quote_sum' => $sum]);

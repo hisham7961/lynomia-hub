@@ -80,6 +80,15 @@ class ChartsTellTheTruthTest extends BooksCase
         $this->assertStringNotContainsString('صنف سرّي', (string) $this->actingAs($far)->get($ask)->getContent());
     }
 
+    /** حسابٌ لم يُعرف مبلغُه: لا «مجموعَ» يُقسم على بلاطه، فلا يُرسم شيء */
+    public function test_an_unknown_amount_leaves_no_tiles_of_a_wrong_total(): void
+    {
+        $tiles = new \ReflectionMethod(\App\Http\Controllers\Web\CompanyBooksController::class, 'tiles');
+        $line = fn (string $k, ?string $v) => ['key' => $k, 'label' => $k, 'section' => 'expense', 'kind' => 'expense', 'type' => 'expense', 'amounts' => ['amount' => $v], 'open' => null];
+        $this->assertNotNull($tiles->invoke(null, ['lines' => [$line('a', '30.000'), $line('b', '20.000')]]));
+        $this->assertNull($tiles->invoke(null, ['lines' => [$line('a', '30.000'), $line('b', '20.000'), $line('c', null)]]));
+    }
+
     public function test_a_part_is_never_all_of_it_and_a_step_reached_by_one_has_a_bar(): void
     {
         $t = Tiles::of([['key' => 'a', 'label' => 'أ', 'value' => '99990.000', 'open' => null], ['key' => 'b', 'label' => 'ب', 'value' => '30.000', 'open' => null]]);
