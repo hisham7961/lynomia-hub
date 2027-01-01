@@ -64,6 +64,8 @@ class EffectsAskTheirCompanyTest extends TestCase
         'app/Support/Fabric/Keep/Clearing.php' => [2, 'كذلك'],
         'app/Support/Fabric/Keep/FactsReturn.php' => [4, 'كذلك'],
         'app/Support/Fabric/Keep/Forget.php' => [1, 'كذلك'],
+        'app/Http/Controllers/Web/OutsideReadingController.php' => [2, 'حدودُ القراءة من الإنترنت، للمالك وحده'],
+        'app/Support/Research/Statistics/OfficialNumbers.php' => [5, 'أرقامُ دولٍ منشورة، لا وحدة'],
         'app/Support/Law/EntityDesk.php' => [1, 'سطورُ الكيان: مكتبُه يسأل عن شركته'],
         'app/Support/Sources/Odoo/ConnectionPurge.php' => [1, 'مرآةُ أودو، لا وحدة'],
         'app/Support/Sources/Odoo/ConnectionRestore.php' => [2, 'كذلك'],

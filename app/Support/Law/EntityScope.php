@@ -72,7 +72,7 @@ final class EntityScope
         $mine = hub_company_ids($u);
         if ($only !== null) $mine = $mine === null ? array_values($only) : array_values(array_intersect($mine, $only));
 
-        return Company::whereIn('id', CompanyFeatures::onlyEnabled(self::FEATURE, $mine))->orderBy('id')->pluck('id')->map('strval')->all();
+        return CompanyFeatures::onlyEnabled(self::FEATURE, $mine);
     }
 
     /** ما يقرأ الخاصَّ من ملفِّه منها @param list<string>|null $only @return list<string> */
@@ -211,7 +211,7 @@ final class EntityScope
     {
         $ids = $e->verified()->orderBy('company_id')->pluck('company_id')->map('strval')->all();
 
-        return $ids === [] ? [] : Company::whereIn('id', CompanyFeatures::onlyEnabled(self::FEATURE, $ids))->orderBy('id')->pluck('id')->map('strval')->all();
+        return $ids === [] ? [] : CompanyFeatures::onlyEnabled(self::FEATURE, $ids);
     }
 
     /** أيصله هذا الحسابُ من واحدةٍ منها؟ @param list<string> $companies */
