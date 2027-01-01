@@ -19,6 +19,13 @@ class SignRequest extends Model
                         'expires_at' => 'datetime', 'opts' => 'array',
                         'sent_at' => 'datetime', 'cancelled_at' => 'datetime'];
 
+    /** تشغيلُه قرارُ إرسال، ويُسجَّل باسم من شغّله (`Outward`) */
+    protected static function booted(): void
+    {
+        static::created(fn (self $m) => \App\Support\Platform\Outward\Outward::settled($m, true));
+        static::updated(fn (self $m) => \App\Support\Platform\Outward\Outward::settled($m, false));
+    }
+
     public function signers()
     {
         return $this->hasMany(ContractSigner::class, 'request_id')->orderBy('order');

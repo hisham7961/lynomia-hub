@@ -16,6 +16,11 @@ class Role extends Model
     protected $guarded = ['id'];
     protected $casts = ['flags' => 'array', 'matrix' => 'array', 'is_owner' => 'boolean', 'field_rules' => 'array'];
 
+    protected static function booted(): void
+    {
+        static::updated(\App\Support\Access\CompanyGrantDesk::afterRole(...));
+    }
+
     public function users()
     {
         return $this->hasMany(\App\Models\User::class, 'role_id');

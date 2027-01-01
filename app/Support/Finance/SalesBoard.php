@@ -29,7 +29,7 @@ class SalesBoard
 
     public static function data(): array
     {
-        return hub_screen('sales.dash', 120, function () {
+        return hub_screen('sales.reach', 120, function () {
             $see = self::sees();
             $q = fn () => hub_scope(Quote::whereNull('deleted_at'), 'quotes');
             $rows = (clone $q())->get([
@@ -72,8 +72,16 @@ class SalesBoard
                 return $d->gte(now()->startOfDay()) && $d->lte(now()->addDays(7)->endOfDay());
             })->count();
 
+            // كم بلغ كلَّ خطوة، لا كم يقف عندها: المقبولُ أُرسل، والمرفوضُ رآه العميل، وما انتهى أو أُلغي أُرسل إن خُتم إرسالُه
+            $reached = $rows->filter(fn ($r) => $r->sent_at !== null || in_array($r->status, [...self::SENT, ...self::ACCEPTED, 'مرفوض'], true));
+            $built = $accepted->filter(fn ($r) => ! empty(((array) $r->meta)['project_id']));
+            $reach = [];
+            foreach (['made' => ['كُتبت', $rows], 'sent' => ['أُرسلت إلى العميل', $reached], 'accepted' => ['قُبلت', $accepted], 'built' => ['صارت مشروعاً', $built]] as $k => [$name, $of]) {
+                $reach[] = ['key' => $k, 'name' => $name, 'value' => $of->count(), 'money' => $see['total'] ? self::byCur($of) : null];
+            }
+
             return [
-                'see' => $see,
+                'see' => $see, 'reach' => $reach,
                 'counts' => [
                     'draft' => $draft->count(), 'sent' => $sent->count(),
                     'accepted' => $accepted->count(), 'lost' => $lost->count(),

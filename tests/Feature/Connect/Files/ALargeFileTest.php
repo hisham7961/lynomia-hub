@@ -62,9 +62,17 @@ class ALargeFileTest extends TestCase
         self::assertSame([self::LINES, self::LINES, 0], [$import->rows_read, $import->rows_fresh, $import->rows_refused]);
         self::assertSame(self::LINES, DB::table('fabric_movements')->where('company_id', $this->ours->id)->whereNull('gone_at')->count());
 
+        // وصفحتُه تعدّ ما وقع منه في فترةٍ مقفلة، والاسترجاعُ يعدّه وهو يذهب
+        $this->artisan('hub:set', ['key' => 'finance.closed_through', 'value' => '2026-06-30'])->assertSuccessful();
+        $began = hrtime(true);
+        $this->actingAs($this->owner)->get(route('sources.files.show', $import->id))->assertOk()->assertSee('أُقفلت دفاترها');
+        $this->told['its page'][] = [(hrtime(true) - $began) / 1e9, memory_get_peak_usage(true) / 1048576];
+        self::assertLessThan(15, $this->told['its page'][0][0]);
+
         $imports->undo($import, $this->owner, 'It was the wrong file.');
         $this->carry('taken back', $import, ConnectImport::UNDONE);
         self::assertSame(0, DB::table('fabric_movements')->where('company_id', $this->ours->id)->whereNull('gone_at')->count());
+        self::assertSame(count(array_filter(range(1, self::LINES), static fn (int $at): bool => 1 + $at % 11 <= 6)), $import->found['closed']['rows']);
 
         foreach ($this->told as $what => $runs) fwrite(STDERR, sprintf("\n%s: %d تشغيل، %s", $what, count($runs), implode('، ', array_map(static fn (array $one): string => sprintf('%.1f ث و%.0f م.ب', ...$one), $runs))));
         fwrite(STDERR, sprintf("\n%s، والحمل %.1f\n", DB::getDriverName(), sys_getloadavg()[0]));

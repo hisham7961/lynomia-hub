@@ -245,6 +245,7 @@ class WithoutAModelTest extends AskReadyCase
         $t = AskThread::query()->sole();
         $this->actingAs($this->asker)->get(route('ask.index', ['thread' => $t->id]))->assertSee('QWXZ-MINE');
         $theirs = Project::query()->where('company_id', $this->beta->id)->orderBy('id')->firstOrFail();
+        $this->actingAs($this->owner);      // ينقله من له الشركتان، لا هو
         $task->update(['company_id' => $this->beta->id, 'project_id' => $theirs->id]);
         $this->actingAs($this->asker)->get(route('ask.index', ['thread' => $t->id]))->assertOk()->assertDontSee('QWXZ-MINE')->assertSee('أُخفي الجواب');
     }

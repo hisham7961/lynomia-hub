@@ -26,6 +26,10 @@ use App\Support\Security\SecurityPosture;
 use App\Support\Security\Sessions;
 use App\Support\Sources\MirrorScope;
 use App\Support\Workforce\TeamDirectory;
+use App\Models\User;
+use App\Support\Metrics\SalesDays;
+use App\Support\Money\Money;
+use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Symfony\Component\HttpFoundation\Response;
@@ -54,7 +58,7 @@ class MobileOperationsController extends MobileWorkflowController
             'books'        => MirrorScope::areaCompanies('books', $u) !== [],
             'outlook'      => \App\Support\Insights\Planning\Outlook::companies($u) !== [],
             'workforce'    => \App\Support\Ai\Workforce\Door::open($u),
-        ] + MobileCommerceController::access($u) + MobileStrategyController::access($u) + MobileDutiesController::access($u) + MobileFinanceController::access($u) + MobileBriefController::access($u) + MobileConnectController::access($u) + MobileSourcesController::access($u) + MobileSectionController::access($u) + MobileLawController::access($u);
+        ] + MobileCommerceController::access($u) + MobileStrategyController::access($u) + MobileDutiesController::access($u) + MobileFinanceController::access($u) + MobileBriefController::access($u) + MobileConnectController::access($u) + MobileSourcesController::access($u) + MobileSectionController::access($u) + MobileLawController::access($u) + MobileDecisionsController::access($u);
     }
 
     private function gate(Request $r, string $section): ?Response
@@ -346,7 +350,21 @@ class MobileOperationsController extends MobileWorkflowController
             'currency_label' => $a->currency === null ? null : CurrencyCode::label($a->currency),
             'answer' => array_diff_key($a->toArray(), ['source_link' => 1]),
             'followup' => self::followUpShape(SalesFollowUp::state($u, $a), $pick['f']['company']),
-        ]);
+        ] + self::days($u, $a->current === null ? null : $pick['f']['company'], $pick['f']['metric']));
+    }
+
+    /** آخرُ ١٣ أسبوعاً يوماً يوماً بقارئ تقويم الويب وشرطِه: لا أيّامَ حيث لا رقمَ في الرأس. واليومُ الذي لم يصل `null` لا صفر */
+    private static function days(User $u, ?string $company, string $metric): array
+    {
+        $d = $company === null ? null : SalesDays::for($u, $company, MetricRegistry::get($metric));
+        if ($d === null) return ['days' => [], 'days_gap' => null];
+        $out = [];
+        for ($day = CarbonImmutable::parse($d['from'], 'UTC'); ($k = $day->toDateString()) <= $d['to']; $day = $day->addDay()) {
+            $v = $d['days'][$k] ?? null;
+            $out[] = ['day' => $k, 'value' => $v === null ? null : Money::of($v, $d['currency'])->toString(), 'open' => $v === null ? null : ['company' => $company, 'metric' => $metric, 'from' => $k, 'to' => $k]];
+        }
+
+        return ['days' => $out, 'days_gap' => $d['gap']];
     }
 
     /** `GET ops/sales/evidence` — المستنداتُ خلف الرقم، ٥٠ للصفحة */

@@ -48,7 +48,7 @@ class CompanyOutlookController extends Controller
         $open = $b === null ? null : BudgetPlan::open($b);
         $rows = $open === null ? BudgetPlan::inForce($b) : BudgetPlan::rows($open);
         $spread = null;
-        if (($total = SalesScreen::word($r->query(), 'total')) !== '' && $t->isOk() && BudgetPlan::mayWrite($u)) {
+        if (($total = SalesScreen::word($r->query(), 'total')) !== '' && $t->isOk() && BudgetPlan::mayWrite($u, $company)) {
             try {
                 $spread = BudgetPlan::spread($year, $total, $r->query('how') === 'last_year' ? 'last_year' : 'even', $t);
             } catch (ValidationException $e) {
@@ -60,7 +60,7 @@ class CompanyOutlookController extends Controller
             'rows' => $rows, 'spread' => $spread, 'spread_bad' => $bad ?? null, 'reading' => $t->isOk() ? Outlook::reach($u, $t, false, null, $year) : null,
             'versions' => $versions = $b === null ? collect() : BudgetVersion::where('budget_id', $b->id)->where('state', BudgetVersion::APPROVED)->orderByDesc('number')->get(), 'version_rows' => BudgetPlan::rowsOf($versions->pluck('id')->map('strval')->all()),
             'people' => User::query()->whereIn('id', $b === null ? [] : BudgetVersion::where('budget_id', $b->id)->get(['created_by', 'submitted_by', 'decided_by'])->flatMap(fn ($v) => [$v->created_by, $v->submitted_by, $v->decided_by])->filter()->unique()->all())->pluck('name', 'id'),
-            'may_write' => BudgetPlan::mayWrite($u), 'no_decide' => $open === null ? null : BudgetPlan::mayNotDecide($u, $open), 'seen' => $open === null ? '' : BudgetPlan::fingerprint($b, $open)]);
+            'may_write' => BudgetPlan::mayWrite($u, $company), 'no_decide' => $open === null ? null : BudgetPlan::mayNotDecide($u, $open), 'seen' => $open === null ? '' : BudgetPlan::fingerprint($b, $open)]);
     }
 
     public function saveBudget(Request $r)

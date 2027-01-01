@@ -9,7 +9,7 @@ use Illuminate\Support\Facades\Route;
  *  مسارٍ يحمله — تعريفٌ بلا تطبيق: عميلٌ جامح كان يضرب بلا سقف. */
 // throttle قبل ApiAuth: المحدِّد يفرز بـ bearerToken()/ip() لا بالمستخدم المُحلَّل،
 // فبهذا الترتيب يُحَدُّ المهاجمُ غير المُصادَق (رمزٌ خاطئ) قبل أن يقصّه ApiAuth بـ401.
-Route::prefix('v1')->middleware(['throttle:api', ApiAuth::class, 'files.scan'])->group(function () {
+Route::prefix('v1')->middleware(['throttle:api', ApiAuth::class, 'one.company', 'files.scan'])->group(function () {
     Route::get('me', [V1Controller::class, 'me']);
     Route::get('modules', [V1Controller::class, 'modules']);
     // مواصفةُ OpenAPI مولَّدةٌ من سجل الوحدات — مقصورةً على ما يراه صاحبُ المفتاح (قبل {module} كي لا تبتلعها)
@@ -137,9 +137,9 @@ Route::prefix('mobile/v1')->group(function () {
     // سكّةُ `AccountActivation` الويبية نفسُها (لا محرّكَ ثانٍ)؛ الخطوتان مدموجتان
     // ذرّيّاً لغياب جلسة الويب. المجهولُ/المُستهلَك 404 (لا كشفَ وجود).
     Route::get('activation/{token}', [\App\Http\Controllers\Api\MobileActivationController::class, 'show'])
-        ->middleware('throttle:12,1')->name('mobile.activation.show');
+        ->middleware(['throttle:12,1', 'by.link:activate'])->name('mobile.activation.show');
     Route::post('activation/{token}/complete', [\App\Http\Controllers\Api\MobileActivationController::class, 'complete'])
-        ->middleware('throttle:6,1')->name('mobile.activation.complete');
+        ->middleware(['throttle:6,1', 'by.link:activate'])->name('mobile.activation.complete');
 });
 
 // المجموعةُ المُصادَقة: الخنقُ قبل المصادقة (نمطُ v1)، ثم `mobile.session` (تُرسي
@@ -147,7 +147,7 @@ Route::prefix('mobile/v1')->group(function () {
 // تخويلاً · SF-4 · C). الترتيبُ مقصود: السياقُ يقرأ المستخدمَ الذي أرسته الجلسة.
 // `mobile.portal` (سياجُ حساب العميل — قائمةٌ بيضاءُ فوق المصفوفة، نظيرُ PortalGuard
 // الويبيّ) بعد `mobile.session` (يحتاج الهويّةَ) وقبل `mobile.context` والمتحكّمات.
-Route::prefix('mobile/v1')->middleware(['throttle:api', 'mobile.session', 'mobile.portal', 'mobile.context', 'files.scan'])->group(function () {
+Route::prefix('mobile/v1')->middleware(['throttle:api', 'mobile.session', 'mobile.portal', 'mobile.context', 'one.company', 'files.scan'])->group(function () {
     Route::post('auth/logout', [\App\Http\Controllers\Api\MobileAuthController::class, 'logout'])->name('mobile.auth.logout');
     Route::post('auth/logout-all', [\App\Http\Controllers\Api\MobileAuthController::class, 'logoutAll'])->name('mobile.auth.logout_all');
     Route::get('auth/sessions', [\App\Http\Controllers\Api\MobileAuthController::class, 'sessions'])->name('mobile.auth.sessions.index');
@@ -326,7 +326,8 @@ Route::prefix('mobile/v1')->middleware(['throttle:api', 'mobile.session', 'mobil
     // F.1 — الرفعُ المقطَّع (جلسة ← قطعة ← إتمام) + الرفعُ المفرد. حرفيّاتٌ:
     // `files/upload-session*` و`files/attach` قبل الـcatch-all (F9).
     Route::post('files/upload-session', [\App\Http\Controllers\Api\MobileFileController::class, 'uploadSession'])->name('mobile.files.upload_session');
-    Route::put('files/upload-session/{id}/chunk', [\App\Http\Controllers\Api\MobileFileController::class, 'uploadChunk'])->name('mobile.files.upload_chunk');
+    // وPOST أيضاً: PHP قبل 8.4 لا يقرأ جسمَ multipart في PUT
+    Route::match(['put', 'post'], 'files/upload-session/{id}/chunk', [\App\Http\Controllers\Api\MobileFileController::class, 'uploadChunk'])->name('mobile.files.upload_chunk');
     Route::post('files/upload-session/{id}/complete', [\App\Http\Controllers\Api\MobileFileController::class, 'uploadComplete'])->name('mobile.files.upload_complete');
     Route::post('files/attach', [\App\Http\Controllers\Api\MobileFileController::class, 'attach'])->name('mobile.files.attach');
 

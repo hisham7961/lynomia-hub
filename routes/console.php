@@ -181,6 +181,8 @@ Schedule::command('hub:official-numbers')->hourlyAt(48)->withoutOverlapping(30)
 // تسجيلٌ صوتيٌّ مات طلبُه قبل أن يمحوه
 Schedule::command('hub:voice-sweep')->hourlyAt(9)->withoutOverlapping(20)
     ->onFailure(fn () => hub_schedule_failed('hub:voice-sweep', 'QUEUE', 'ERROR'));
+Schedule::command('hub:law-sources')->hourlyAt(47)->withoutOverlapping(30)
+    ->onFailure(fn () => hub_schedule_failed('hub:law-sources', 'QUEUE', 'ERROR'));
 Schedule::command('hub:strategy-watch')->dailyAt('08:25')->withoutOverlapping(60)
     ->onFailure(fn () => hub_schedule_failed('hub:strategy-watch', 'QUEUE', 'ERROR'));
 Schedule::command('hub:compliance-watch')->dailyAt('08:45')->withoutOverlapping(60)

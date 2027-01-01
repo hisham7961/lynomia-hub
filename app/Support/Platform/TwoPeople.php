@@ -4,6 +4,7 @@ namespace App\Support\Platform;
 
 use App\Models\User;
 use App\Support\Access\AccountHands;
+use App\Support\Access\CompanyAuthority;
 use Illuminate\Database\Eloquent\Model;
 
 /**
@@ -71,17 +72,20 @@ final class TwoPeople
      * فإن دخل الحسابين واحدٌ، هو أحدُهما أو ثالثٌ غيرُهما، فليسا شخصين.
      * ومن فتح مالكُ النظام حسابَه شخصٌ ثانٍ: المالكُ يفتح أكثرَ الحسابات.
      *
+     * ومن فتح الحسابَ يُسأل عنه حيث يطلبه الإعداد (`approval.makers_apart`). و`$makers` يسأل عنه دائماً، ومعه من فتح
+     * حسابَ من فتحه: لما يُسلِّم حساباً، فلا يُترك لإعدادٍ يخصّ الاعتماد (`Recoveries`).
+     *
      * @param  list<string>  $others
      * @param  array<string, User>|null  $people
      */
-    public static function samePerson(User $u, array $others, ?array $people = null): ?string
+    public static function samePerson(User $u, array $others, ?array $people = null, bool $makers = false): ?string
     {
         $me = (string) $u->id;
         $others = array_values(array_unique(array_diff(array_map('strval', $others), [$me])));
         if ($others === [] || ! hub_has_col('users', 'password_set_by')) return null;
-        $people ??= AccountHands::people([...$others, $me]);
-        $made = (string) setting('approval.makers_apart', '0') === '1';
-        [$mine, $in, $found] = [$people[$me] ?? null, AccountHands::of($me, $people), []];
+        $people ??= AccountHands::people([...$others, $me], $makers);
+        $made = $makers || (string) setting('approval.makers_apart', '0') === '1';
+        [$mine, $in, $found] = [$people[$me] ?? null, AccountHands::of($me, $people, $makers), []];
         foreach ($others as $id) {
             if (($o = $people[$id] ?? null) === null) continue;
             $found += array_filter([
@@ -91,7 +95,7 @@ final class TwoPeople
                 'you_set_their_password' => $o->password_set_by === $me,
                 'they_wrote_your_address' => $mine !== null && in_array($id, AccountHands::byMail($mine), true),
                 'you_wrote_their_address' => in_array($me, AccountHands::byMail($o), true),
-                'one_hand' => array_intersect($in, AccountHands::of($id, $people)) !== [],
+                'one_hand' => array_intersect($in, AccountHands::of($id, $people, $makers)) !== [],
             ]);
         }
 
@@ -143,7 +147,7 @@ final class TwoPeople
         if (in_array((string) $row->getOriginal('status'), self::PAST_DECISION[$module] ?? [], true)) return true;
         if (hub_is_owner($u)) return true;
 
-        return (hub_can($u, $module, 'approve') || hub_approver($u)) && $row->exists && self::whyNot($u, $row) === null
+        return (CompanyAuthority::may($u, $module, 'approve', $row) || hub_approver($u)) && $row->exists && self::whyNot($u, $row) === null
             && ! $row->isDirty(self::SUBSTANCE[$module] ?? ['id']);   // ولا يكتب المبلغَ ويعتمده في حفظةٍ واحدة
     }
 

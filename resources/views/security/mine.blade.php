@@ -83,6 +83,22 @@
     </ul>
 </section>
 
+@php $sso = \App\Support\Access\Sso\Provider::on(); @endphp
+@if ($sso || $links->isNotEmpty())
+<section class="se-sec">
+    <header><h3>الدخول بحسابٍ خارجي</h3><p>{{ $sso ? 'اربط حسابك عند «' . \App\Support\Access\Sso\Provider::name() . '» لتدخل به بدل كلمة المرور. والتحقق بخطوتين يبقى كما هو.' : 'الدخول به متوقف الآن من الإعدادات.' }}</p>
+        @if ($sso && $links->isEmpty())<form method="POST" action="{{ route('mysec.sso.link') }}">@csrf<button class="btn p sm">اربط حسابي</button></form>@endif</header>
+    <ol class="se-mini">
+        @forelse ($links as $l)
+            <li><b><bdi>{{ $l->hint ?: parse_url($l->issuer, PHP_URL_HOST) }}</bdi></b><span>{{ $l->last_used_at ? 'استُخدم ' . $l->last_used_at->diffForHumans() : 'لم يُستخدم بعد' }} · رُبط {{ $l->created_at?->format('Y-m-d') }}</span>
+                <form method="POST" action="{{ route('mysec.sso.unlink', $l->id) }}">@csrf @method('DELETE')<button class="btn ghost xs dn" data-confirm="فكّ هذا الحساب؟ لا يُدخَل حسابك به بعدها.">فكّ الربط</button></form></li>
+        @empty
+            <li class="se-calm">لا حسابَ مربوط</li>
+        @endforelse
+    </ol>
+</section>
+@endif
+
 @if ((string) setting('auth.passkeys_on', '1') === '1')
 {{-- مفاتيح المرور (Passkeys): بصمة/وجه/مفتاح أمان — دخولٌ بلا كلمة سر ومقاومٌ للتصيّد --}}
 <section class="se-sec">

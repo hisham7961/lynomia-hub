@@ -24,7 +24,7 @@ html[data-theme=dark]{
 }
 body{font:400 14px/1.7 var(--font);background:var(--page);font-variant-numeric:tabular-nums}
 /* الرقمُ (`Money\Figure`) وشارةُ تغيّره (`partials/change`): العملةُ أهدأُ من الرقم، والمجهولُ كلامٌ لا رقم */
-:where(.fig,.chg){font-variant-numeric:tabular-nums}:where(.fig) bdi,:where(.chg) bdi{white-space:nowrap}:where(.fig,.chg) small{font-size:.82em;font-weight:500;color:var(--text-2)}:where(.fig.nil){color:var(--text-2);font-weight:400}
+:where(.fig,.chg){font-variant-numeric:tabular-nums}:where(.fig) bdi,:where(.chg) bdi{white-space:nowrap}:where(.fig,.chg) small{font-size:.82em;font-weight:500;color:var(--text-2)}:where(.fig.sh) .ex{display:block;font-size:14px;font-weight:500;line-height:1.6}:where(.fig.nil){color:var(--text-2);font-weight:400}
 :where(.chg) i{font-style:normal;font-size:.8em}.chg.ok{color:var(--good)!important}.chg.bad{color:var(--critical)!important}
 /* من يقول السببَ نفسَه تحت سطره الواحد (`partials/_also`) */
 .also{margin-top:6px;font-size:13.5px}.also summary{cursor:pointer;display:inline-flex;align-items:center;min-height:36px;text-decoration:underline;text-underline-offset:4px}.also ul{list-style:none;margin:4px 0 8px;padding:0;padding-inline-start:16px;border-inline-start:3px solid var(--rest);display:grid;gap:8px}.also>ul>li{display:block;padding:0;border:0;overflow-wrap:anywhere;line-height:1.75}.also small{display:block;font-size:13px}@media(pointer:coarse){.also summary{min-height:44px}}

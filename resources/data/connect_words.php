@@ -569,4 +569,33 @@ return [
         'refused' => 'مرفوض',
         'ended' => 'انتهى',
     ],
+    // أسماءُ صفحات وثائق المزوّد كما في `api.documents` من بيانه
+    'documents' => [
+        'access' => 'الوصول', 'account' => 'الحساب', 'accounts' => 'الحسابات', 'actions' => 'الإجراءات', 'ad' => 'الإعلان', 'address' => 'العنوان', 'addresses' => 'العناوين',
+        'ads' => 'الإعلانات', 'answer' => 'شكل الردّ', 'asking' => 'كيف يُسأل', 'authentication' => 'إثبات الهوية', 'authorization' => 'الإذن', 'balances' => 'الأرصدة', 'before' => 'قبل أن تبدأ',
+        'bills' => 'الفواتير', 'budget' => 'الميزانية', 'campaign' => 'الحملة', 'campaigns' => 'الحملات', 'changes' => 'التغييرات', 'charge_types' => 'أنواع الرسوم', 'charges' => 'الرسوم',
+        'codes' => 'الرموز', 'columns' => 'الأعمدة', 'contract' => 'وصف الواجهة', 'conversions' => 'التحويلات', 'costs' => 'التكاليف', 'costs_and_usage' => 'التكاليف والاستهلاك', 'counts' => 'الأعداد',
+        'coupons' => 'قسائم الخصم', 'creatives' => 'مواد الإعلان', 'currencies' => 'العملات', 'customers' => 'العملاء', 'databases' => 'قواعد البيانات', 'days' => 'الأيام', 'description' => 'وصف الواجهة',
+        'discounts' => 'الخصومات', 'disks' => 'الأقراص', 'disputes' => 'الاعتراضات', 'domains' => 'النطاقات', 'earnings' => 'الأرباح', 'errors' => 'الأخطاء', 'everything' => 'الواجهة كلها',
+        'export' => 'التصدير', 'exports' => 'الملفات المصدّرة', 'fields' => 'الحقول', 'files' => 'الملفات', 'finances' => 'المالية', 'fresh' => 'متى يتجدّد', 'from_outside' => 'السؤال من خارجه',
+        'functions' => 'الدوال', 'groups' => 'المجموعات', 'headers' => 'ترويسات الطلب', 'history' => 'السجل السابق', 'hosts' => 'العناوين التي تُسأل', 'ids' => 'المعرّفات', 'insights' => 'أرقام الأداء',
+        'integration' => 'الربط', 'issues' => 'الأعطال', 'issues_and_changes' => 'الأعطال والتغييرات', 'key' => 'المفتاح', 'keys' => 'المفاتيح', 'kinds_of_charges' => 'أنواع الرسوم', 'kinds_of_items' => 'أنواع البنود',
+        'levels' => 'المستويات', 'limits' => 'حدود السؤال', 'lines' => 'البنود', 'list' => 'القائمة', 'listings' => 'المعروضات', 'milestones' => 'المراحل', 'models' => 'النماذج',
+        'money' => 'المبالغ', 'movements' => 'الحركات', 'names' => 'الأسماء', 'numbers' => 'الأرقام', 'one_number' => 'رقم واحد', 'order' => 'الطلب', 'orders' => 'الطلبات',
+        'own_application' => 'تطبيقك الخاص', 'pages' => 'الصفحات', 'parcels' => 'الشحنات', 'payout_items' => 'بنود التحويل إليك', 'payouts' => 'التحويلات إليك', 'permissions' => 'الصلاحيات', 'plans' => 'الباقات',
+        'price_of_asking' => 'كلفة السؤال', 'private_app' => 'التطبيق الخاص', 'private_developer' => 'المطوّر الخاص', 'products' => 'المنتجات', 'projects' => 'المشاريع', 'promotions' => 'العروض', 'property' => 'الموقع المقيس',
+        'questions' => 'الأسئلة', 'rates' => 'الأسعار', 'reductions' => 'الحسومات', 'refund' => 'المرتجع', 'refunds' => 'المرتجعات', 'releases' => 'الإصدارات', 'report' => 'التقرير',
+        'reports' => 'التقارير', 'repositories' => 'المستودعات', 'resources' => 'الموارد', 'restricted' => 'المفتاح المقيّد', 'returns' => 'المرتجعات', 'right' => 'الصلاحية', 'rights' => 'الصلاحيات',
+        'roles' => 'الأدوار', 'runs' => 'التشغيلات', 'scopes' => 'نطاق الإذن', 'search' => 'البحث', 'searching' => 'كيف يُبحث', 'second_step' => 'الخطوة الثانية', 'servers' => 'الخوادم',
+        'service' => 'الخدمة', 'service_accounts' => 'حسابات الخدمة', 'sets' => 'المجموعات الإعلانية', 'settlements' => 'التسويات', 'signature' => 'التوقيع', 'signing_in' => 'الدخول', 'sites' => 'المواقع',
+        'squads' => 'المجموعات الإعلانية', 'state' => 'الحالة', 'statement' => 'كشف الحساب', 'states' => 'الحالات', 'steps' => 'الخطوات', 'stock' => 'المخزون', 'store' => 'المتجر',
+        'subscription' => 'الاشتراك', 'subscriptions' => 'الاشتراكات', 'system_users' => 'مستخدمو النظام', 'team' => 'الفريق', 'terms' => 'الشروط', 'token' => 'الرمز', 'tokens' => 'الرموز',
+        'transactions' => 'العمليات', 'types' => 'الأنواع', 'up' => 'هل يعمل', 'uptime_kuma' => 'مراقب Uptime Kuma', 'usage' => 'الاستهلاك', 'variants' => 'أصناف المنتج', 'versions' => 'النسخ',
+        'warehouses' => 'المستودعات', 'webhooks' => 'الإشعارات الفورية', 'what_costs_hold' => 'ما تشمله التكاليف', 'when' => 'متى', 'who' => 'من صاحب المفتاح', 'words' => 'معاني الكلمات',
+    ],
+    // خيارُ حقلٍ قيمتُه رمزٌ من عنوان المزوّد
+    'choices' => [
+        'api' => 'الكويت والبحرين والأردن وعُمان (api)', 'api-sa' => 'السعودية (api-sa)', 'api-ae' => 'الإمارات (api-ae)', 'api-qa' => 'قطر (api-qa)', 'api-eg' => 'مصر (api-eg)',
+        'us.sentry.io' => 'الولايات المتحدة (us.sentry.io)', 'de.sentry.io' => 'الاتحاد الأوروبي (de.sentry.io)', 'api.tabby.ai' => 'الإمارات (api.tabby.ai)', 'api.tabby.sa' => 'السعودية (api.tabby.sa)',
+    ],
 ];

@@ -40,6 +40,8 @@ class AppServiceProvider extends ServiceProvider
         $this->callAfterResolving('filesystem', fn ($files) => $files->extend('sealed', \App\Support\Documents\Sealing\SealedDisk::build(...)));
         // منحُ الشركات المؤرَّخة: تُقرأ مرّةً في الطلب، وتُنسى مع كلِّ طلبٍ وكلِّ عملٍ في الطابور
         $this->app->scoped(\App\Support\Access\CompanyGrants::class);
+        $this->app->scoped(\App\Support\Access\OneCompany::class);
+        $this->app->scoped(\App\Support\Access\CompanyAuthority::class);
         // وتفضيلاتُ من تصلهم الإشعارات كذلك
         $this->app->scoped(\App\Support\Collaboration\NotificationChannels::class);
         // وما عُرض من سجلّاتٍ يُسجَّل من قرأها، حتى يكتمل الردّ
@@ -78,6 +80,9 @@ class AppServiceProvider extends ServiceProvider
         \Illuminate\Support\Facades\Event::listen(\Illuminate\Foundation\Http\Events\RequestHandled::class,
             fn ($e) => \App\Support\Access\RecordReads::settle($e->response));
 
+        // عملُ الطابور لا يعمل باسم أحد: لا يبقى فيه من دخل قبله. وما يُنفَّذ في الطلب نفسِه (sync) يبقى باسم صاحبه، فلا بابَ به
+        \Illuminate\Support\Facades\Queue::before(fn ($e) => $e->connectionName === 'sync' ? null : \Illuminate\Support\Facades\Auth::forgetUser());
+
         // خريطةُ الأعمدة المخبوءة تُفرَّغ مع كلِّ DDL ومع نهاية الهجرات (PERF-05) — لا تكذب بعد migrate
         \App\Support\Platform\SchemaCache::register();
         \App\Support\Finance\Closing\PeriodLock::register();
@@ -91,6 +96,9 @@ class AppServiceProvider extends ServiceProvider
         // `@money($مبلغ, $عملة, $لماذا؟)` ⇐ الرقمُ بمنازل عملته معزولَ الاتجاه، والمجهولُ بسببه لا صفراً (`Money\Figure`)
         \Illuminate\Support\Facades\Blade::directive('money',
             fn (string $e) => "<?php echo \\App\\Support\\Money\\Figure::amount({$e})->toHtml(); ?>");
+        // `@card(…)` بالوسائط نفسِها، للبطاقة وحدَها: المبلغُ مختصراً وكاملُه تحته
+        \Illuminate\Support\Facades\Blade::directive('card',
+            fn (string $e) => "<?php echo \\App\\Support\\Money\\Figure::amount({$e})->card()->toHtml(); ?>");
 
         if ($this->app->environment('production')) {
             URL::forceScheme('https');

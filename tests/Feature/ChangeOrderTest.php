@@ -120,4 +120,32 @@ class ChangeOrderTest extends TestCase
         $this->actingAs($this->owner)->get('/m/changeorders')->assertOk();
         $this->actingAs($this->owner)->get('/m/changeorders/create')->assertOk();
     }
+
+    /** ما لا يقبل عمودُه الفراغَ يُطلب باسمه، ولا يسقط الحفظُ بخطأ خادم ولا يُكتب صفرٌ لم يقله أحد */
+    public function test_an_order_without_days_value_or_status_is_asked_for_them(): void
+    {
+        $this->seedCore();
+        $p = $this->projectWithBaseline();
+        $full = ['title' => 'نطاقٌ إضافيّ', 'projectId' => $p->id, 'valueDelta' => 5, 'timelineDays' => 0, 'status' => 'مسودة'];
+        $api = ['Authorization' => 'Bearer ' . $this->apiToken($this->owner, '*')];
+
+        foreach (['timelineDays' => 'أثر الجدول (أيام ±)', 'valueDelta' => 'تغيّر القيمة التعاقدية (±)', 'status' => 'الحالة'] as $k => $label) {
+            $less = array_diff_key($full, [$k => 1]);
+            foreach ([$less, [$k => ''] + $less] as $form) {
+                $this->actingAs($this->owner)->post(route('m.store', 'changeorders'), $form)->assertRedirect()->assertSessionHasErrors($k);
+                $this->assertStringContainsString($label, session('errors')->first($k));
+                $this->withHeaders($api)->postJson('/api/v1/changeorders', $form)->assertStatus(422);
+            }
+        }
+        $this->assertSame(0, ChangeOrder::count());
+
+        // والصفرُ المكتوبُ جوابٌ، والتعديلُ لا يفرّغ ما كُتب
+        $this->post(route('m.store', 'changeorders'), $full)->assertSessionHasNoErrors();
+        $this->withHeaders($api)->postJson('/api/v1/changeorders', ['timelineDays' => 9] + $full)->assertSuccessful();
+        $co = ChangeOrder::where('timeline_days', 9)->sole();
+        $this->put(route('m.update', ['changeorders', $co->id]), ['timelineDays' => ''] + $full)->assertSessionHasErrors('timelineDays');
+        $this->withHeaders($api)->patchJson('/api/v1/changeorders/' . $co->id, ['timelineDays' => null])->assertStatus(422);
+        $this->withHeaders($api)->patchJson('/api/v1/changeorders/' . $co->id, ['title' => 'اسمٌ آخر'])->assertSuccessful();
+        $this->assertSame([9, 'اسمٌ آخر'], [$co->fresh()->timeline_days, $co->fresh()->title]);
+    }
 }

@@ -65,7 +65,7 @@
             @endif
             @if ($nPend && hub_approver() && ! $record->mod)
                 @include('partials._approval_decide', ['row' => $record, 'confirm' => 'اعتماد هذا الطلب؟'])
-            @elseif ($nPend && hub_approver())
+            @elseif ($nPend && \App\Support\Access\CompanyAuthority::approves($nU, $record))
                 <p class="tk-hint">عمليةٌ محمية: افتحها لترى الفروق قبل الحسم.</p>
             @elseif ($nPend)
                 <p class="tk-hint">ينتظر قرارَ معتمِد.</p>

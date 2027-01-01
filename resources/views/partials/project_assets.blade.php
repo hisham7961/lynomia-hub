@@ -9,7 +9,7 @@
     $paU = auth()->user();
     // 16.3 — القارئُ المحصورُ بشركاتٍ يرى تخصيصاتِ أصولِ شركاتِه (أو العالميّةَ بلا شركة) فقط
     $paActive = $paSvc->activeForProject((string) $row->id, 200, $paU);
-    $paCanAssign = ! hub_is_client($paU) && hub_can($paU, 'assets', 'e') && hub_can($paU, 'projects', 'v');
+    $paCanAssign = ! hub_is_client($paU) && \App\Support\Access\CompanyAuthority::byRole($paU, 'assets', 'e') && hub_can($paU, 'projects', 'v');
     $paCo = ($full ?? $row)->company_id;   // حدُّ الاختيار لا يُطبَع: فيبقى ولو حُجبت شركةُ المشروع
     $paNo = fn (string $k) => FieldMask::hidden('assets', $k);
     FieldMask::rows('assets', $paActive->pluck('asset')->filter());

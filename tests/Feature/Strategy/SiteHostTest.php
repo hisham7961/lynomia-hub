@@ -101,7 +101,8 @@ class SiteHostTest extends TestCase
         });
         $this->add('https://race.example.test/')->assertSessionHasErrors('url');
         $this->assertStringContainsString('باسم «سبق غيرَه»', (string) session('errors')->first('url'));
-        $this->assertSame(1, Website::where('site_host', 'race.example.test')->count());
+        // فعلُ من تحدّه شركةٌ معاملةٌ تُردّ كلُّها، والسابقُ هنا كُتب بداخلها فيذهب معها؛ وفي الواقع كتبه اتصالٌ آخر. والمهمّ أن الثاني لم يُحفظ
+        $this->assertSame(0, Website::where('site_host', 'race.example.test')->where('name', '!=', 'سبق غيرَه')->count());
     }
 
     public function test_المكرَّرُ_القائم_يبقى_ويُعدَّل(): void

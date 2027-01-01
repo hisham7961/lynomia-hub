@@ -11,6 +11,7 @@
     $mx = $role ? (is_array($role->matrix) ? $role->matrix : (json_decode($role->matrix ?? '[]', true) ?: [])) : [];
     $rfFlags = $role ? (is_array($role->flags) ? $role->flags : (json_decode($role->flags ?? '[]', true) ?: [])) : [];
     $fr = $role ? (is_array($role->field_rules) ? $role->field_rules : (json_decode($role->field_rules ?? '[]', true) ?: [])) : [];
+    if ($role) $rfFlags += [\App\Support\Access\OneCompany::FLAG => 1];   // دورٌ كُتب قبل الراية يجمع كما كان
     if (old('matrix_submitted')) $mx = (array) old('matrix', []);
     if (old('flags_submitted')) $rfFlags = (array) old('flags', []);
     if (old('fr_submitted')) {

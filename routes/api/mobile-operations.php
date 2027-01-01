@@ -12,6 +12,7 @@ use App\Http\Controllers\Api\MobileBooksController as Books;
 use App\Http\Controllers\Api\MobileBriefController as Brief;
 use App\Http\Controllers\Api\MobileCommerceController as Commerce;
 use App\Http\Controllers\Api\MobileConnectController as Connect;
+use App\Http\Controllers\Api\MobileDecisionsController as Decisions;
 use App\Http\Controllers\Api\MobileDutiesController as Duties;
 use App\Http\Controllers\Api\MobileFinanceController as Finance;
 use App\Http\Controllers\Api\MobileLawController as Law;
@@ -117,6 +118,8 @@ use Illuminate\Support\Facades\Route;
         Route::post('entities', [Law::class, 'start'])->name('.start');
         Route::get('entities/{id}', [Law::class, 'entity'])->name('.entity');
         Route::post('entities/{id}', [Law::class, 'act'])->name('.act');
+        Route::get('entities/{id}/rules', [Law::class, 'verdicts'])->name('.rules');
+        Route::get('changes', [Law::class, 'changes'])->name('.changes');
         Route::get('entities/{id}/edit', [Law::class, 'identity'])->name('.edit');
         Route::get('entities/{id}/access', [Law::class, 'accessTo'])->name('.access');
         Route::get('companies/{id}', [Law::class, 'company'])->name('.company');
@@ -192,3 +195,8 @@ use Illuminate\Support\Facades\Route;
     Route::get('ops/security', [Ops::class, 'security'])->name('mobile.ops.security');
     Route::put('ops/security/freeze/{key}', [Ops::class, 'freeze'])->name('mobile.ops.security.freeze');
     Route::delete('ops/security/sessions/{id}', [Ops::class, 'revokeSession'])->name('mobile.ops.security.revoke_session');
+
+    // لوحةُ الشركات جنباً إلى جنب (كلوحة CEO)، وقضيةُ القرار: قراءة
+    Route::get('ops/companies', [Decisions::class, 'companies'])->name('mobile.ops.companies');
+    Route::get('ops/decisions', [Decisions::class, 'decisions'])->name('mobile.ops.decisions');
+    Route::get('ops/decisions/{id}', [Decisions::class, 'decision'])->whereUuid('id')->name('mobile.ops.decisions.show');

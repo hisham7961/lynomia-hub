@@ -72,7 +72,7 @@ class Wave2CleanupTest extends TestCase
     public function test_import_runs_inside_a_transaction_with_final_cleanup(): void
     {
         $src = \Tests\Support\Source::read(\App\Http\Controllers\Web\ImportController::class);
-        $this->assertStringContainsString('DB::transaction', $src,
+        $this->assertStringContainsString('OneWrite::seeing(', $src,      // معاملةٌ كما كانت، وترى ما يودعه غيرُها أثناءها
             'الاستيراد صفاً صفاً بلا معاملة — عطلٌ في المنتصف يترك استيراداً جزئياً والإعادة تكرر');
         $this->assertStringContainsString('} finally {', $src,
             'الملف والجلسة لا يُنظفان عند العطل — فيتراكم الخام وتُعاد الجلسة الميتة');

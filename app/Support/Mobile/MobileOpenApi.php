@@ -127,7 +127,8 @@ class MobileOpenApi
             $op = [
                 'tags' => [$meta['tag'] ?? 'mobile'],
                 'summary' => $meta['summary'] ?? ($verb . ' ' . $route->uri()),
-                'operationId' => $name !== '' ? str_replace('.', '_', $name) : ($verb . '_' . md5($route->uri())),
+                // بابٌ يقبل فعلين: للثاني اسمٌ يخصّه
+                'operationId' => $name !== '' ? str_replace('.', '_', $name) . ($out === [] ? '' : '_' . $verb) : ($verb . '_' . md5($route->uri())),
             ];
             if ($name !== '') $op['x-route-name'] = $name;
 
@@ -311,7 +312,8 @@ class MobileOpenApi
             'mobile.auth.refresh' => [
                 'tag' => 'auth', 'bodyRequired' => false,
                 'summary' => 'تدويرُ الجلسة برمز التحديث (لمرّة — إعادةُ استعمالِ رمزٍ مُدوَّرٍ تُبطِل العائلةَ)',
-                'body' => $obj(['refresh_token' => ['type' => 'string', 'description' => 'أو في ترويسة Authorization: Bearer'], 'app_version' => $strN, 'platform' => $strN]),
+                'body' => $obj(['refresh_token' => ['type' => 'string', 'description' => 'أو في ترويسة Authorization: Bearer'],
+                    'attempt' => ['type' => 'string', 'minLength' => 32, 'maxLength' => 128, 'nullable' => true, 'description' => 'سرٌّ عشوائيٌّ يولّده الهاتفُ لكلِّ تدوير، ويحفظه مع الرموز قبل الإرسال حتى يصل الردّ. إن ضاع الردُّ أُعيد الطلبُ بالرمز والسرِّ نفسيهما خلال ٢٤ ساعةً فيُصدر زوجٌ جديد. وبلا السرِّ تُعدّ الإعادةُ هجوماً'], 'app_version' => $strN, 'platform' => $strN]),
                 'ok' => $env($ref('SessionTokens')),
                 'errors' => ['401', '403'],
             ],
@@ -370,7 +372,7 @@ class MobileOpenApi
                 'ok' => $env($obj([
                     'schema_version' => $str,
                     'feature_flags' => $obj(['can_approve' => $bool, 'can_monitor' => $bool, 'can_secrets' => $bool,
-                        'mfa_enrolled' => $bool, 'restricted_company' => $bool, 'restricted_client' => $bool,
+                        'mfa_enrolled' => $bool, 'restricted_company' => $bool, 'restricted_client' => $bool, 'one_company' => $bool,
                         'is_client' => $bool, 'can_ask' => $bool, 'can_ask_waiting' => $bool, 'collab_typing' => $bool, 'collab_presence' => $bool]),
                     'ia' => $obj(['surfaces' => ['type' => 'array'], 'domains' => ['type' => 'array']]),
                 ])), 'errors' => []],
@@ -531,8 +533,9 @@ class MobileOpenApi
                     'trace' => ['type' => 'array', 'nullable' => true, 'maxItems' => 200, 'items' => ['type' => 'string', 'maxLength' => 1000]],
                     'screen' => ['type' => 'string', 'nullable' => true, 'maxLength' => 400, 'description' => 'مسارُ الشاشة بلا معرّف سجلّ'],
                     'release' => ['type' => 'string', 'nullable' => true, 'maxLength' => 40], 'platform' => ['type' => 'string', 'nullable' => true, 'enum' => ['android', 'ios', null]],
-                    'os' => ['type' => 'string', 'nullable' => true, 'maxLength' => 40]], ['kind']),
-                'ok' => $env($obj(['kept' => $bool, 'stop' => $bool])), 'errors' => ['422']],
+                    'os' => ['type' => 'string', 'nullable' => true, 'maxLength' => 40],
+                    'native' => MobileCrashSpec::native()]),
+                'ok' => $env($obj(['kept' => $bool, 'stop' => $bool])), 'errors' => ['413', '422']],
             'mobile.push.admin.status' => ['tag' => 'push', 'summary' => 'حالةُ الدفعِ (للمالك) — صادقةٌ بلا سرّ (NOT_CONFIGURED)',
                 'ok' => $env($obj(['push' => $ref('PushStatus')])), 'errors' => ['403']],
             'mobile.push.admin.test' => ['tag' => 'push', 'summary' => 'اختبارُ الدفعِ (للمالك) — يقول not_configured بلا اعتماد (لا نجاحٌ مُزيَّف)',
@@ -550,13 +553,13 @@ class MobileOpenApi
                 'ok' => $env($obj(['session' => $str, 'chunk_size' => $int, 'max_parts' => $int, 'max_bytes' => $int, 'module' => $str, 'record_id' => $str])),
                 'errors' => ['403', '404', '413', '422']],
             'mobile.files.upload_chunk' => ['tag' => 'files', 'bodyRequired' => true, 'bodyType' => 'multipart/form-data',
-                'summary' => 'إلحاقُ قطعةٍ بالترتيب (i صفريّ) — من مجلّد صاحبها',
+                'summary' => 'إلحاقُ قطعةٍ بالترتيب (i صفريّ) — من مجلّد صاحبها. أرسِلها POST: PHP قبل 8.4 لا يقرأ multipart في PUT',
                 'body' => $obj(['i' => $int, 'chunk' => ['type' => 'string', 'format' => 'binary']], ['i', 'chunk']),
                 'ok' => $env($obj(['session' => $str, 'received' => $int, 'next' => $int])), 'errors' => ['413', '422']],
-            'mobile.files.upload_complete' => ['tag' => 'files', 'bodyRequired' => false,
+            'mobile.files.upload_complete' => ['tag' => 'files', 'bodyRequired' => true,
                 'summary' => 'تجميعُ القطع وإرفاقُها (Idempotency) — الجوهرُ المشترك: validateUpload+guardRecord+attach',
                 'params' => ['Idempotency-Key'],
-                'body' => $obj(['parts' => ['type' => 'integer', 'nullable' => true], 'filename' => $strN, 'kind' => $strN]),
+                'body' => $obj(['module' => $str, 'record_id' => $str, 'parts' => ['type' => 'integer', 'nullable' => true], 'filename' => $strN, 'kind' => $strN], ['module', 'record_id']),
                 'ok' => $env($ref('AttachmentsResult')), 'errors' => ['403', '404', '422']],
             'mobile.files.attach' => ['tag' => 'files', 'bodyRequired' => true, 'bodyType' => 'multipart/form-data',
                 'summary' => 'رفعٌ مفردٌ (multipart) — لا base64 ولا رابطٌ عامّ، Idempotency',

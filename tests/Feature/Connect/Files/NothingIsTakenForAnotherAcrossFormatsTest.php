@@ -198,7 +198,7 @@ class NothingIsTakenForAnotherAcrossFormatsTest extends TestCase
     {
         [$first, $second, $head] = ["2026-03-02,Invented payment,20.500,120.500\n", "2026-03-02,Invented payment,20.500,141.000\n", "Date,Description,Amount,Balance\n"];
         $this->takeFile($whole = $this->read($this->source, 'whole.csv', $head . $first . $second));
-        $this->takeFile($this->read($this->source, 'second.csv', $head . $second));
+        $this->takeFile($second = $this->read($this->source, 'second.csv', $head . $second));
         $plain = $this->bring($this->source, 'plain.csv', "Date,Description,Amount\n2026-03-02,Invented payment,20.500\n");
         $this->takeFile($plain = $this->readAsProposed($plain, ['amounts' => 'point']));
 
@@ -208,6 +208,7 @@ class NothingIsTakenForAnotherAcrossFormatsTest extends TestCase
 
         // وبلا ما لا يقول رصيدَه يُعرف
         self::assertSame([(int) $plain->id], $whole->found['only_with']);
+        self::assertSame([[(int) $plain->id], [(int) $second->id]], $whole->found['ways']);
         $this->undoFile($plain->refresh());
         self::assertRefused('looked_at_meanwhile', fn () => $this->undoFile($whole->refresh(), with: [(int) $plain->id]));
         $this->undoFile($whole->refresh());
@@ -235,7 +236,9 @@ class NothingIsTakenForAnotherAcrossFormatsTest extends TestCase
         } else {
             self::assertRefused('others_say_one_like_it', fn () => $this->undoFile($whole->refresh()));
         }
-        self::assertSame($others, $whole->refresh()->found['only_with']);
+        // يكفي أن يبقى منها واحدٌ يُعرف: أيُّها يبقى يختاره شخص
+        [$one, $two, $three] = $others;
+        self::assertEqualsCanonicalizing([[$one, $two], [$one, $three], [$two, $three]], $whole->refresh()->found['ways']);
         self::assertCount(4, $this->told());
         self::assertRefused('looked_at_meanwhile', fn () => $this->undoFile($whole, with: [(int) $whole->id + 1_000]));
 
@@ -247,6 +250,48 @@ class NothingIsTakenForAnotherAcrossFormatsTest extends TestCase
         $this->travel(1)->hours();
         $this->takeFile($plain('kept.csv', "2026-03-06,Gift,3.000\n"));
         self::assertSame(['2026-03-02 20.500000', '2026-03-06 3.000000'], $this->told());
+    }
+
+    /** أيُّها اختير يكفي: يبقى الآخرُ وما يقوله، ولا يذهب ما لم يُختر */
+    #[Test]
+    #[TestWith([0])]
+    #[TestWith([1])]
+    public function taking_back_either_one_of_two_is_enough_and_the_other_stays(int $chosen): void
+    {
+        $plain = fn (string $name, string $more): ConnectImport => $this->takeFile($this->read($this->source, $name, "Date,Description,Amount\n2026-03-02,Invented payment,20.500\n{$more}"));
+        $this->takeFile($whole = $this->read($this->source, 'whole.csv', "Date,Description,Amount,Balance\n2026-03-02,Invented payment,20.500,120.500\n2026-03-02,Invented payment,20.500,141.000\n"));
+        $others = [$plain('first.csv', "2026-03-04,Rent,-1.000\n"), $plain('second.csv', "2026-03-05,Rent,-2.000\n2026-03-06,Rent,-3.000\n")];
+        self::assertRefused('others_say_one_like_it', fn () => $this->undoFile($whole->refresh()));
+        self::assertSame(array_map(static fn (ConnectImport $one): array => [(int) $one->id], $others), $whole->refresh()->found['ways']);
+
+        $this->undoFile($whole, with: [(int) $others[$chosen]->id]);
+        self::assertSame([ConnectImport::UNDONE, ConnectImport::TAKEN], [$others[$chosen]->refresh()->state, $others[1 - $chosen]->refresh()->state]);
+        self::assertSame([['2026-03-02 20.500000', '2026-03-05 -2.000000', '2026-03-06 -3.000000'], ['2026-03-02 20.500000', '2026-03-04 -1.000000']][$chosen], $this->told());
+        // وما بقي يُسترجع وحدَه
+        $this->undoFile($others[1 - $chosen]);
+        self::assertSame([], $this->told());
+    }
+
+    /** أحدُهما يجرّ غيرَه والآخرُ لا يجرّ شيئاً: يُعرض الأقلُّ أوّلاً، ولا يُعرض ما فيه زيادة */
+    #[Test]
+    public function the_least_that_is_enough_comes_first_and_nothing_is_offered_that_holds_more_than_needed(): void
+    {
+        $head = "Date,Description,Amount,Balance\n";
+        $plain = fn (string $name, string $said): int => (int) $this->takeFile($this->read($this->source, $name, "Date,Description,Amount\n{$said}"))->id;
+        $this->takeFile($whole = $this->read($this->source, 'whole.csv', "{$head}2026-03-02,Invented payment,20.500,120.500\n2026-03-02,Invented payment,20.500,141.000\n"));
+        $this->takeFile($this->read($this->source, 'later.csv', "{$head}2026-03-09,Gift,3.000,144.000\n2026-03-09,Gift,3.000,147.000\n"));
+        $pulls = $plain('pulls.csv', "2026-03-02,Invented payment,20.500\n2026-03-09,Gift,3.000\n");
+        $alone = $plain('alone.csv', "2026-03-02,Invented payment,20.500\n");
+        $gift = $plain('gift.csv', "2026-03-09,Gift,3.000\n");
+        self::assertRefused('others_say_one_like_it', fn () => $this->undoFile($whole->refresh()));
+
+        $ways = $whole->refresh()->found['ways'];
+        self::assertSame([$alone], $ways[0]);
+        self::assertContains([$pulls, $gift], $ways);
+        self::assertNotContains([$pulls], $ways);
+        foreach ($ways as $at => $one) foreach ($ways as $other => $its) if ($at !== $other) self::assertNotSame([], array_diff($one, $its));
+        $this->undoFile($whole, with: $ways[0]);
+        self::assertSame(['2026-03-02 20.500000', '2026-03-09 3.000000', '2026-03-09 3.000000'], $this->told());
     }
 
     /** انقطع بعد أن ذهب بعضُها: يُقال عن كلٍّ منها، ومن طلبه ثانيةً أتمّه */

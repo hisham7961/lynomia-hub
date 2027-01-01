@@ -14,6 +14,13 @@ class Webhook extends Model
                         'paused_until' => 'datetime', 'last_at' => 'datetime',
                         'secret' => \App\Casts\EncryptedOrPlain::class];   // مشفَّرٌ في القاعدة كسائر الاعتمادات (v2.399)
 
+    /** تشغيلُه قرارُ إرسال، ويُسجَّل باسم من شغّله (`Outward`) */
+    protected static function booted(): void
+    {
+        static::created(fn (self $m) => \App\Support\Platform\Outward\Outward::settled($m, true));
+        static::updated(fn (self $m) => \App\Support\Platform\Outward\Outward::settled($m, false));
+    }
+
     public function deliveries()
     {
         return $this->hasMany(WebhookDelivery::class);

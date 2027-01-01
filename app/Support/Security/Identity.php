@@ -8,6 +8,7 @@ use App\Models\PhoneNumber;
 use App\Models\Product;
 use App\Models\RecordIdentifier;
 use App\Models\StockItem;
+use App\Support\Access\CompanyAuthority;
 use Illuminate\Support\Str;
 
 /**
@@ -272,6 +273,8 @@ class Identity
     public static function merge(Product $dupe, Product $into): array
     {
         return \Illuminate\Support\Facades\DB::transaction(function () use ($dupe, $into) {
+            // قطعةٌ لشركةٍ أخرى على المنتج نفسِه لا يحرّكها من ليست له
+            if (CompanyAuthority::bounded()) foreach (Asset::where('product_id', $dupe->id)->orderBy('id')->pluck('id') as $id) CompanyAuthority::touching('assets', (string) $id);
             $moved = Asset::where('product_id', $dupe->id)->update(['product_id' => $into->id]);
 
             $ids = RecordIdentifier::where('module', 'products')->where('record_id', $dupe->id)->get();

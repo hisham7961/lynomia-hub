@@ -17,7 +17,7 @@ class TrialTest extends DigitalCase
     private function counted(): array
     {
         $out = [];
-        foreach (Schema::getTableListing(schemaQualified: false) as $t) $out[$t] = DB::table($t)->count();
+        foreach (Schema::getTableListing(Schema::getCurrentSchemaListing(), false) as $t) $out[$t] = DB::table($t)->count();
         ksort($out);
 
         return $out;

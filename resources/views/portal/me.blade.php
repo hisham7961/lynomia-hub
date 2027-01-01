@@ -51,7 +51,9 @@
             @foreach ($kinds as $k => $n)<a href="{{ route('portal.me') }}?k={{ $k }}" @if ($filter === $k) aria-current="true" @endif>{{ $kindIcons[$k] ?? '•' }} {{ $kindLabels[$k] ?? $k }} {{ $n }}</a>@endforeach
         </nav>
     @endif</header>
-    @if (count($shown))
+    @if (\App\Support\Access\OneCompany::unpicked())
+        <p class="sub">اختر الشركة من الشريط لترى ما ينتظرك فيها. دورُك يعرض شركةً واحدةً في كلِّ مرّة.</p>
+    @elseif (count($shown))
     <div class="pe-shelves">
     {{-- وما حُجب موعدُه رفٌّ وحدَه: «بلا موعد» ليست حقيقتَه --}}
     @foreach (collect($shown)->groupBy(fn ($i) => empty($i['veil']) ? $i['bucket'] : 5)->sortKeys() as $bk => $its)

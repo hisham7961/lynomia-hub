@@ -260,6 +260,7 @@ class ReportsController extends Controller
                 ->with('ok', 'هذا المعوّق مُحوَّلٌ سلفاً — هذا بلاغُه');
         }
 
+        \App\Support\Access\CompanyAuthority::touching('updates', $id);   // يُختم عليه خاماً أدناه، ويُسأل قبل أن يُنشأ البلاغ
         $days = max(1, (int) setting('issues.blocker_due_days', 7));
         $mgr  = $w->project_id
             ? \Illuminate\Support\Facades\DB::table('projects')->where('id', $w->project_id)->value('manager_id')

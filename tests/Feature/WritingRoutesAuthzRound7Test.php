@@ -31,6 +31,7 @@ use App\Support\Insights\Strategy\ChanceScore;
 use App\Support\Insights\Strategy\PlanAccess;
 use App\Support\Insights\Strategy\PlanDesk;
 use App\Support\Law\EntityScope;
+use App\Support\Law\Rules\RuleScope;
 use App\Support\Platform\CompanyFeatures;
 use App\Support\Sources\MirrorScope;
 use Illuminate\Routing\Middleware\ThrottleRequests;
@@ -111,7 +112,7 @@ class WritingRoutesAuthzRound7Test extends TestCase
     private function real(): array
     {
         $co = Company::create(['name_ar' => 'شركةُ الواحة', 'country' => 'الكويت', 'status' => 'نشطة'])->id;
-        foreach ([DutyBook::FEATURE, PlanBook::FEATURE, PlanAccess::FEATURE, FactScope::FEATURE, MirrorScope::FEATURE, EntityScope::FEATURE] as $f) CompanyFeatures::set($this->owner, $f, $co, true, 'تجربة');
+        foreach ([DutyBook::FEATURE, PlanBook::FEATURE, PlanAccess::FEATURE, FactScope::FEATURE, MirrorScope::FEATURE, EntityScope::FEATURE, RuleScope::FEATURE] as $f) CompanyFeatures::set($this->owner, $f, $co, true, 'تجربة');
         $at = fn (string $model, array $a) => $model::create($a + ['company_id' => $co]);
         $plan = PlanDesk::start($this->owner, $co, 'خطةُ النمو', '2026-01-01', '2026-12-31');
         $said = Comment::create(['module' => 'clients', 'record_id' => $c = Client::create(['name' => 'عميلُ الواحة'])->id, 'user_id' => $this->owner->id, 'body' => 'قولُ المالك', 'created_at' => now()]);
@@ -133,6 +134,8 @@ class WritingRoutesAuthzRound7Test extends TestCase
             'law.act' => [route('law.act', $entity->id), ['do' => 'save', 'name_ar' => 'غيرُ اسمه', 'country' => 'KW']],
             'law.case.cost' => [route('law.case.cost', $at(LegalCase::class, ['title' => 'دعوى', 'kind' => 'دعوى', 'status' => 'قيد النظر'])->id), ['do' => 'add', 'kind' => 'ترجمة', 'amount' => '5', 'currency' => 'د.ك', 'spent_on' => today()->toDateString()]],
             'law.minute' => [route('law.minute', $at(GovernanceAct::class, ['title' => 'محضر', 'kind' => 'أخرى'])->id), ['do' => 'ask']],
+            'law.rules.act' => [route('law.rules.act'), ['do' => 'pack', 'country' => 'KW']],
+            'law.rules.ask' => [route('law.rules.ask', $entity->id), []],
             'law.paper' => [route('law.paper', ['document', $at(Document::class, ['name' => 'مذكرةُ المكتب', 'doc_status' => 'فعال'])->id]), ['do' => 'mark', 'reason' => 'رأيُ المحامي في النزاع']],
             'law.fact.save' => [route('law.fact.save', ['entity', $entity->id]), ['do' => 'new', 'key' => 'branch', 'value' => ['label' => 'فرعُ حولي'], 'from' => '2026-01-01']],
             'compliance.proof' => [route('compliance.proof', ['compliance', $at(ComplianceItem::class, ['title' => 'رخصة', 'kind' => 'ضريبة', 'status' => 'مطلوب إجراء'])->id]), ['do' => 'link', 'link' => route('m.show', ['clients', $c])]],
@@ -148,6 +151,13 @@ class WritingRoutesAuthzRound7Test extends TestCase
             'comments.resolve' => [route('comments.resolve', $said->id), []],
             'acks.remind' => [route('acks.remind', ['decisions', $at(Decision::class, ['title' => 'قرارٌ يُقرّ', 'status' => 'مقترح'])->id]), []],
             'approvals.withdraw' => [route('approvals.withdraw', \App\Models\Approval::create(['title' => 'طلبُ المالك', 'type' => 'مصروف', 'status' => 'معلّق', 'requested_by' => $this->owner->id])->id), []],
+            'users.grants.store' => [route('users.grants.store', $this->owner->id), []],
+            'users.grants.lift' => [route('users.grants.lift', $this->owner->id), []],
+            'users.grants.allow' => [route('users.grants.allow', $this->owner->id), []],
+            'users.wide.confirm' => [route('users.wide.confirm', $this->owner->id), []],
+            'users.recovery.open' => [route('users.recovery.open', $this->owner->id), []],
+            'users.recovery.approve' => [route('users.recovery.approve', [$this->owner->id, $back = \App\Models\AccountRecovery::create(['user_id' => $this->owner->id, 'state' => 'stopped', 'email' => 'x@example.test', 'reason' => 'سبب', 'checked' => 'سبب'])->id]), []],
+            'users.recovery.end' => [route('users.recovery.end', [$this->owner->id, $back]), []],
             'users.unlock' => [route('users.unlock', $this->owner->id), []],
             'users.destroy' => [route('users.destroy', $this->owner->id), []],
             'leaves.decide' => [route('leaves.decide', $leave->id), ['decision' => 'approve']],

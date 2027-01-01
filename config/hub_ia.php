@@ -519,8 +519,8 @@ return [
                     ['type' => 'module', 'module' => 'acts', 'importance' => 'secondary', 'synonyms' => ['minutes', 'محضر', 'جمعية', 'مجلس الإدارة', 'أرباح', 'توزيعات', 'رأس المال', 'نقل حصص']],
                     ['type' => 'center', 'center' => 'compb', 'importance' => 'primary'],
                     ['type' => 'center', 'center' => 'lawc', 'importance' => 'primary',
-                        'route_prefix' => 'law', 'routes' => ['law.index', 'law.create', 'law.entity', 'law.edit', 'law.company', 'law.fact'],
-                        'synonyms' => ['legal entity', 'كيان', 'كيان قانوني', 'ملاك', 'مساهمون', 'مدير', 'رأس المال', 'سجل تجاري', 'مستفيد نهائي']],
+                        'route_prefix' => 'law', 'routes' => ['law.index', 'law.create', 'law.entity', 'law.edit', 'law.company', 'law.fact', 'law.rules.packs', 'law.rules.pack', 'law.rules.version', 'law.rules.edit', 'law.rules.people', 'law.rules.entity'],
+                        'synonyms' => ['legal entity', 'كيان', 'كيان قانوني', 'ملاك', 'مساهمون', 'مدير', 'رأس المال', 'سجل تجاري', 'مستفيد نهائي', 'قواعد قانونية', 'قانون', 'legal rules']],
                 ]],
             ],
         ],
@@ -664,7 +664,7 @@ return [
                 'users' => ['label' => 'المستخدمون والوصول', 'order' => 5, 'destinations' => [
                     // users — يتيمٌ ADMIN_ONLY؛ الحارسُ من hub_admin_links['users']['ok'] = hub_flag(users)
                     ['type' => 'admin', 'admin' => 'users', 'importance' => 'primary', 'module' => 'users',
-                        'route_prefix' => 'users', 'routes' => ['users.index', 'users.create', 'users.edit'], 'tag' => 'ADMIN_ONLY'],
+                        'route_prefix' => 'users', 'routes' => ['users.index', 'users.create', 'users.edit', 'users.wide', 'users.recovery'], 'tag' => 'ADMIN_ONLY'],
                     ['type' => 'admin', 'admin' => 'roles', 'importance' => 'primary', 'route_prefix' => 'roles',
                         'routes' => ['roles.index', 'roles.create', 'roles.edit']],
                     // تشخيصُ الوصول — شرحُ الصلاحيّة الفعّالة (§22/§59)؛ الحارسُ owner عبر hub_admin_links['access']
@@ -690,7 +690,7 @@ return [
                 'portal.document', 'portal.engagements', 'portal.invoices', 'portal.invoice',
                 'portal.projects', 'portal.project']],
         'public' => ['label' => 'مداخل عامّة', 'prefixes' => ['sign', 'share'],
-            'routes' => ['login', 'login.otp', 'activate.show', 'password.request', 'password.reset',
+            'routes' => ['login', 'login.otp', 'activate.show', 'password.request', 'password.reset', 'recover.show', 'recover.stop', 'login.sso.back',
                 'sign.verify', 'sign.verify.doc',
                 'custody.code', 'stations.code', 'products.code']],
         'utility' => ['label' => 'مولّدات ووثائق', 'prefixes' => ['att', 'quotes'],

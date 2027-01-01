@@ -2,6 +2,8 @@
 
 namespace App\Models;
 
+use App\Support\Access\OneWrite;
+use App\Support\Platform\SchemaCache;
 use App\Traits\Auditable;
 use App\Traits\HasUuid;
 use App\Traits\HasVersions;
@@ -11,6 +13,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Support\Facades\DB;
 
 /** عروض الأسعار — والعروضُ المهنيّة للمشاريع (بنودٌ مهيكلة ومراحل ومدفوعات). */
 class Quote extends Model
@@ -46,7 +49,7 @@ class Quote extends Model
     {
         // ترقيمٌ تلقائيّ للعرض إن تُرك doc_no فارغاً — نمطُ العقد حرفياً
         static::creating(function (self $q) {
-            if (! $q->doc_no) $q->doc_no = self::nextDocNo();
+            if (! $q->doc_no) $q->doc_no = self::takeDocNo();
         });
         // المجموعُ عمودٌ إلزاميّ بلا افتراضي: نموذجٌ بلا بنود كان يسقط بـ500 (v2.399) — يُحسب من المبلغ والضريبة
         static::saving(function (self $q) {
@@ -135,6 +138,13 @@ class Quote extends Model
      */
     public function save(array $options = []): bool
     {
+        // الرقمُ يُؤخذ بقفلٍ يبقى حتى يُودَع السجلّ، فيلزمه معاملة
+        return $this->exists || $this->doc_no ? $this->write($options) : OneWrite::seeing(fn () => $this->write($options));
+    }
+
+    /** @param array<string, mixed> $options */
+    private function write(array $options): bool
+    {
         for ($attempt = 0; ; $attempt++) {
             try {
                 return parent::save($options);
@@ -151,8 +161,25 @@ class Quote extends Model
             && str_contains(mb_strtolower($e->getMessage()), 'doc_no');
     }
 
+    /**
+     * رقمٌ لا يأخذه اثنان: من يُرقَّم يمسك صفَّ العدّاد حتى يُودِع، ومن بعده ينتظره ثم يقرأ ما أخذ. ولا فهرسَ فريداً على
+     * الرقم، فقد يكون في القائم مكرَّر. وقبل الهجرة: بلا قفلٍ كما كان.
+     */
+    private static function takeDocNo(): string
+    {
+        if (! SchemaCache::hasTable('quote_numbers')) return self::nextDocNo();
+        // الصفُّ يُصنع قبل القفل لا بعده: قفلُ صفٍّ غيرِ موجود يتعاطل فيه اثنان
+        if (! DB::table('quote_numbers')->where('id', 1)->exists()) DB::table('quote_numbers')->upsert(['id' => 1], ['id'], ['id']);   // يقفل الصفَّ كاملاً، و«تجاهل» يقفله مشتركاً فيتعاطلان
+        $last = DB::table('quote_numbers')->where('id', 1)->lockForUpdate()->first(['last']);
+        // وما أخذه من سبقنا يُقرأ من العدّاد: قد لا تراه معاملةٌ أوسعُ بدأت قبله
+        $no = self::nextDocNo((string) ($last->last ?? ''));
+        DB::table('quote_numbers')->where('id', 1)->update(['last' => $no]);
+
+        return $no;
+    }
+
     /** الرقم التالي: صيغةٌ من الإعداد (QT-{YEAR}-{SEQ})، مسحُ سنةٍ بأقصى تسلسل */
-    public static function nextDocNo(): string
+    public static function nextDocNo(string $taken = ''): string
     {
         $fmt = (string) setting('quotes.doc_no_format', 'QT-{YEAR}-{SEQ}');
         // **قالبٌ بلا `{SEQ}` كان يُعلّق الحفظَ أبداً** (#٣٥أ · §٤ط): المرشَّحُ
@@ -165,6 +192,7 @@ class Quote extends Model
         $last = static::withTrashed()->where('doc_no', 'like', $prefix . '%')
             ->orderByDesc('doc_no')->value('doc_no');
         $n = $last ? ((int) preg_replace('/\D/', '', substr((string) $last, strlen($prefix))) + 1) : 1;
+        if (str_starts_with($taken, $prefix)) $n = max($n, (int) preg_replace('/\D/', '', substr($taken, strlen($prefix))) + 1);
 
         // (الجولة 1 · F20) **مصدرُ ترقيمٍ ظاهرٌ واحد**: أرقامٌ قديمة أُدخلت يدوياً بصيغة
         // `Q-{سنة}-{تسلسل}` كانت تترك المولّدَ يفتح عدّاداً موازياً من 0001 — فيتجاور

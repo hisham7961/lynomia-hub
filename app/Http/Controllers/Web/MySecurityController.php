@@ -52,7 +52,7 @@ class MySecurityController extends Controller
             ? \App\Models\WebauthnCredential::where('user_id', $u->id)->orderByDesc('created_at')->get()
             : collect();
 
-        return view('security.mine', compact('sessions', 'phones', 'devices', 'risk', 'passkeys'));
+        return view('security.mine', compact('sessions', 'phones', 'devices', 'risk', 'passkeys') + ['links' => \App\Support\Access\Sso\SsoLinks::of($u)]);
     }
 
     /** (WP-4.4) عبر سكّة `Sessions` الواحدة — ختمُ الأثر (revoked_at/by/reason) والتدوير معاً */
@@ -71,8 +71,8 @@ class MySecurityController extends Controller
     /** جلسةُ التطبيق على هاتفٍ من هواتفه: يخرج، وتسكت إشعاراتُه */
     private function revokePhone(string $id): \Illuminate\Http\RedirectResponse
     {
-        $s = MobileSession::where('user_id', auth()->id())->whereNull('revoked_at')->findOrFail($id);
-        MobileSessionService::revokeSession($s, 'إنهاء ذاتي لجلسة');
+        $s = MobileSession::where('user_id', auth()->id())->findOrFail($id);
+        abort_unless(MobileSessionService::revokeSession($s, 'إنهاء ذاتي لجلسة'), 404);
         hub_audit('إنهاء جلستي', null, null, 'التطبيق: ' . ($s->last_ip ?: 'بلا عنوان'));
 
         return back()->with('ok', '🔌 أُنهيت جلسةُ التطبيق — يخرج هاتفُها عند أول طلب، وتسكت إشعاراتُه');

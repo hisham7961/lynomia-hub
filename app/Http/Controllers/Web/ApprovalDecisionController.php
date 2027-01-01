@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Web;
 
+use App\Support\Access\CompanyAuthority;
 use App\Support\Platform\ApprovalResult;
 use App\Support\Platform\Approvals\ApprovalLife;
 use App\Support\Platform\ApprovalService;

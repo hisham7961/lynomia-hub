@@ -47,6 +47,8 @@ class MessagingController extends Controller
 
         return view('integrations.messaging', [
             'grid'       => $grid,
+            'heldBack'   => \App\Support\Platform\Outward\OutwardRelease::waiting(),
+            'outward'    => \App\Support\Platform\Outward\OutwardBook::last(),
             'queue'      => OutboxMessage::queue(),   // «بالانتظار» وما أُجّل منه إلى نهاية الهدوء
             'quiet'      => QuietHours::window(),
             'quietUntil' => QuietHours::until(),
@@ -187,5 +189,18 @@ class MessagingController extends Controller
             $n === 0 ? 'لا رسائل فاشلة تُعاد'
                 : ($left ? "أُعيدت {$n} — بقيت {$left} فاشلة: أسبابُها في الجدول أدناه"
                     : "أُعيدت {$n} رسالة وسُلّمت كلُّها ✅"));
+    }
+
+    /** يفرج المالكُ عمّا أُوقف لأنه تغيّر بغير يدٍ معروفة، بعد أن قرأ ما سيخرج وإلى أين */
+    public function release(Request $r)
+    {
+        $this->gate();
+        if ($resp = hub_require_ops_stepup()) return $resp;
+        $d = $r->validate(['kind' => ['required', 'in:webhooks,flows,sign_requests,outbox'], 'id' => ['required', 'string', 'max:40'], 'seen' => ['required', 'string', 'size:64']]);
+        if (! \App\Support\Platform\Outward\OutwardRelease::release($r->user(), $d['kind'], $d['id'], $d['seen'])) {
+            return redirect()->to(route('integrations.messaging') . '#held')->with('err', 'تغيّر منذ قرأتَه، أو لم يعد موقوفاً. اقرأه كما هو الآن ثم قرّر.');
+        }
+
+        return redirect()->to(route('integrations.messaging') . '#held')->with('ok', 'أُفرج عنه بقرارك، ويُرسل ما انتظر في الدورة التالية.');
     }
 }

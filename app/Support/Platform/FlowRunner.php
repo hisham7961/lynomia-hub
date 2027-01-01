@@ -56,7 +56,7 @@ class FlowRunner
                     // إجراء واحد لا يوقف البقية — لكن عطله يُبلَّغ لا يُبتلع
                     $type = (string) ($a['type'] ?? '?');
                     try {
-                        self::act($a + ['_flow' => (string) $flow->name, '_by' => $flow->created_by], $def, $module, $m);
+                        self::act($a + ['_flow' => (string) $flow->name, '_by' => $flow->created_by, '_outward' => in_array($type, ['tg', 'mail'], true) ? \App\Support\Platform\Outward\Outward::of($flow) : []], $def, $module, $m);
                         $ok++; $steps[] = ['type' => $type, 'ok' => true] + ($type === \App\Support\Ai\Workforce\Heard::ACTION ? ['deployment' => (string) ($a['deployment'] ?? '')] : []);
                     } catch (\Throwable $e) {
                         report($e);
@@ -314,7 +314,7 @@ class FlowRunner
             case 'tg':
                 OutboxMessage::create([
                     'urgent' => \App\Support\Collaboration\NotificationUrgency::is('flow', $severity),
-                    'kind' => 'flow', 'channel' => 'tg', 'text' => hub_fit($text, hub_col_max('outbox', 'text') ?? 790),
+                    'kind' => 'flow', 'channel' => 'tg', ...($a['_outward'] ?? []), 'text' => hub_fit($text, hub_col_max('outbox', 'text') ?? 790),
                     'state' => 'queued', 'created_at' => now(),
                 ]);
                 break;
@@ -322,7 +322,7 @@ class FlowRunner
             case 'mail':
                 OutboxMessage::create([
                     'urgent' => \App\Support\Collaboration\NotificationUrgency::is('flow', $severity),
-                    'kind' => 'flow', 'channel' => 'mail',
+                    'kind' => 'flow', 'channel' => 'mail', ...($a['_outward'] ?? []),
                     'target' => hub_fit((string) ($a['to_email'] ?? ''), hub_col_max('outbox', 'target') ?? 290),
                     'text' => hub_fit($text, hub_col_max('outbox', 'text') ?? 790),
                     'state' => 'queued', 'created_at' => now(),

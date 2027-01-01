@@ -21,7 +21,7 @@
 @else
 @if (count($names) > 1)
 <form method="GET" action="{{ route('connect.index') }}" class="sl-ask" aria-label="اختيار الشركة">
-    <label>الشركة <select class="inp" name="company" data-submit-on-change><option value="">كل الشركات</option>@foreach ($names as $id => $n)<option value="{{ $id }}" @selected($id === $pick)>{{ $n }}</option>@endforeach</select></label>
+    <label>الشركة <select class="inp" name="company" data-submit-on-change><option value="">{{ \App\Support\Access\OneCompany::all() }}</option>@foreach ($names as $id => $n)<option value="{{ $id }}" @selected($id === $pick)>{{ $n }}</option>@endforeach</select></label>
     <button class="btn">اعرض</button>
 </form>
 @endif

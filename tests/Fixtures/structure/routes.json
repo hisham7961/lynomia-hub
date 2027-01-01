@@ -8,6 +8,7 @@
             "api",
             "throttle:api",
             "App\\Http\\Middleware\\ApiAuth",
+            "one.company",
             "files.scan"
         ]
     },
@@ -20,6 +21,7 @@
             "api",
             "throttle:api",
             "App\\Http\\Middleware\\ApiAuth",
+            "one.company",
             "files.scan"
         ]
     },
@@ -32,6 +34,7 @@
             "api",
             "throttle:api",
             "App\\Http\\Middleware\\ApiAuth",
+            "one.company",
             "files.scan"
         ]
     },
@@ -44,6 +47,7 @@
             "api",
             "throttle:api",
             "App\\Http\\Middleware\\ApiAuth",
+            "one.company",
             "files.scan"
         ]
     },
@@ -56,6 +60,7 @@
             "api",
             "throttle:api",
             "App\\Http\\Middleware\\ApiAuth",
+            "one.company",
             "files.scan"
         ]
     },
@@ -68,6 +73,7 @@
             "api",
             "throttle:api",
             "App\\Http\\Middleware\\ApiAuth",
+            "one.company",
             "files.scan"
         ]
     },
@@ -80,6 +86,7 @@
             "api",
             "throttle:api",
             "App\\Http\\Middleware\\ApiAuth",
+            "one.company",
             "files.scan"
         ]
     },
@@ -92,6 +99,7 @@
             "api",
             "throttle:api",
             "App\\Http\\Middleware\\ApiAuth",
+            "one.company",
             "files.scan"
         ]
     },
@@ -104,6 +112,7 @@
             "api",
             "throttle:api",
             "App\\Http\\Middleware\\ApiAuth",
+            "one.company",
             "files.scan"
         ]
     },
@@ -116,6 +125,7 @@
             "api",
             "throttle:api",
             "App\\Http\\Middleware\\ApiAuth",
+            "one.company",
             "files.scan"
         ]
     },
@@ -128,6 +138,7 @@
             "api",
             "throttle:api",
             "App\\Http\\Middleware\\ApiAuth",
+            "one.company",
             "files.scan"
         ]
     },
@@ -140,6 +151,7 @@
             "api",
             "throttle:api",
             "App\\Http\\Middleware\\ApiAuth",
+            "one.company",
             "files.scan"
         ]
     },
@@ -152,6 +164,7 @@
             "api",
             "throttle:api",
             "App\\Http\\Middleware\\ApiAuth",
+            "one.company",
             "files.scan"
         ]
     },
@@ -164,6 +177,7 @@
             "api",
             "throttle:api",
             "App\\Http\\Middleware\\ApiAuth",
+            "one.company",
             "files.scan"
         ]
     },
@@ -176,6 +190,7 @@
             "api",
             "throttle:api",
             "App\\Http\\Middleware\\ApiAuth",
+            "one.company",
             "files.scan"
         ]
     },
@@ -188,6 +203,7 @@
             "api",
             "throttle:api",
             "App\\Http\\Middleware\\ApiAuth",
+            "one.company",
             "files.scan"
         ]
     },
@@ -200,6 +216,7 @@
             "api",
             "throttle:api",
             "App\\Http\\Middleware\\ApiAuth",
+            "one.company",
             "files.scan"
         ]
     },
@@ -212,6 +229,7 @@
             "api",
             "throttle:api",
             "App\\Http\\Middleware\\ApiAuth",
+            "one.company",
             "files.scan"
         ]
     },
@@ -224,6 +242,7 @@
             "api",
             "throttle:api",
             "App\\Http\\Middleware\\ApiAuth",
+            "one.company",
             "files.scan"
         ]
     },
@@ -236,6 +255,7 @@
             "api",
             "throttle:api",
             "App\\Http\\Middleware\\ApiAuth",
+            "one.company",
             "files.scan"
         ]
     },
@@ -248,6 +268,7 @@
             "api",
             "throttle:api",
             "App\\Http\\Middleware\\ApiAuth",
+            "one.company",
             "files.scan"
         ]
     },
@@ -260,6 +281,7 @@
             "api",
             "throttle:api",
             "App\\Http\\Middleware\\ApiAuth",
+            "one.company",
             "files.scan"
         ]
     },
@@ -272,6 +294,7 @@
             "api",
             "throttle:api",
             "App\\Http\\Middleware\\ApiAuth",
+            "one.company",
             "files.scan"
         ]
     },
@@ -284,6 +307,7 @@
             "api",
             "throttle:api",
             "App\\Http\\Middleware\\ApiAuth",
+            "one.company",
             "files.scan"
         ]
     },
@@ -430,7 +454,8 @@
         "action": "App\\Http\\Controllers\\Api\\MobileActivationController@show",
         "middleware": [
             "api",
-            "throttle:12,1"
+            "throttle:12,1",
+            "by.link:activate"
         ]
     },
     {
@@ -440,7 +465,8 @@
         "action": "App\\Http\\Controllers\\Api\\MobileActivationController@complete",
         "middleware": [
             "api",
-            "throttle:6,1"
+            "throttle:6,1",
+            "by.link:activate"
         ]
     },
     {
@@ -454,6 +480,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -468,6 +495,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -482,6 +510,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -496,6 +525,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -510,6 +540,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -524,6 +555,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -538,6 +570,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -552,6 +585,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -566,6 +600,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -580,6 +615,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -594,6 +630,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -608,6 +645,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -622,6 +660,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -636,6 +675,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -650,6 +690,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -664,6 +705,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -678,6 +720,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -692,6 +735,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -706,6 +750,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan",
             "throttle:20,1,ask"
         ]
@@ -721,6 +766,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -735,6 +781,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -749,6 +796,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -763,6 +811,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -777,6 +826,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -791,6 +841,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -805,6 +856,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -819,6 +871,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -833,6 +886,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -847,6 +901,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -861,6 +916,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -875,6 +931,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -889,6 +946,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -903,6 +961,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -917,6 +976,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -931,6 +991,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -945,6 +1006,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -959,6 +1021,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -973,6 +1036,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -987,6 +1051,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -1001,6 +1066,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -1015,6 +1081,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -1029,6 +1096,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -1043,6 +1111,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -1057,6 +1126,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -1071,6 +1141,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -1085,6 +1156,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -1099,6 +1171,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -1113,6 +1186,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -1127,6 +1201,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -1141,6 +1216,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -1155,6 +1231,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -1169,6 +1246,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -1183,6 +1261,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -1197,6 +1276,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -1211,6 +1291,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -1225,6 +1306,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -1239,6 +1321,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -1253,6 +1336,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -1267,6 +1351,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan",
             "throttle:20,1"
         ]
@@ -1282,6 +1367,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -1296,6 +1382,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -1310,6 +1397,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -1324,6 +1412,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -1338,6 +1427,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -1352,6 +1442,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -1366,6 +1457,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -1380,6 +1472,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -1394,6 +1487,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -1408,6 +1502,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -1422,6 +1517,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -1436,6 +1532,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -1450,6 +1547,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -1464,11 +1562,12 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
     {
-        "methods": "PUT",
+        "methods": "PUT|POST",
         "uri": "api/mobile/v1/files/upload-session/{id}/chunk",
         "name": "mobile.files.upload_chunk",
         "action": "App\\Http\\Controllers\\Api\\MobileFileController@uploadChunk",
@@ -1478,6 +1577,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -1492,6 +1592,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -1506,6 +1607,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -1520,6 +1622,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -1534,6 +1637,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -1548,6 +1652,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -1562,6 +1667,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -1576,6 +1682,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -1590,6 +1697,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -1604,6 +1712,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -1618,6 +1727,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan",
             "throttle:20,1"
         ]
@@ -1633,6 +1743,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -1647,6 +1758,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan",
             "throttle:20,1"
         ]
@@ -1662,6 +1774,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -1676,6 +1789,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan",
             "throttle:30,1"
         ]
@@ -1691,6 +1805,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan",
             "throttle:30,1"
         ]
@@ -1706,6 +1821,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan",
             "throttle:60,1"
         ]
@@ -1721,6 +1837,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan",
             "throttle:60,1"
         ]
@@ -1736,6 +1853,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan",
             "throttle:60,1"
         ]
@@ -1751,6 +1869,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan",
             "throttle:60,1"
         ]
@@ -1766,6 +1885,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan",
             "throttle:60,1"
         ]
@@ -1781,6 +1901,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan",
             "throttle:60,1"
         ]
@@ -1796,6 +1917,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan",
             "throttle:60,1"
         ]
@@ -1811,6 +1933,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan",
             "throttle:30,1"
         ]
@@ -1826,6 +1949,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan",
             "throttle:30,1"
         ]
@@ -1841,6 +1965,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan",
             "throttle:30,1"
         ]
@@ -1856,6 +1981,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -1870,6 +1996,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -1884,6 +2011,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -1898,6 +2026,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -1912,6 +2041,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -1926,6 +2056,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -1940,6 +2071,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -1954,6 +2086,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -1968,6 +2101,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -1982,6 +2116,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan",
             "throttle:60,1"
         ]
@@ -1997,6 +2132,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -2011,6 +2147,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -2025,6 +2162,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -2039,6 +2177,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan",
             "throttle:30,1"
         ]
@@ -2054,6 +2193,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan",
             "throttle:30,1"
         ]
@@ -2069,6 +2209,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan",
             "throttle:30,1"
         ]
@@ -2084,6 +2225,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan",
             "throttle:30,1"
         ]
@@ -2099,6 +2241,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan",
             "throttle:20,1,ask"
         ]
@@ -2114,6 +2257,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -2128,6 +2272,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -2142,6 +2287,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -2156,6 +2302,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -2170,6 +2317,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -2184,6 +2332,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan",
             "throttle:4,10,brief"
         ]
@@ -2199,6 +2348,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -2213,6 +2363,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -2227,6 +2378,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -2241,6 +2393,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -2255,6 +2408,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -2269,6 +2423,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -2283,6 +2438,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -2297,6 +2453,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -2311,6 +2468,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -2325,6 +2483,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -2339,6 +2498,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -2353,6 +2513,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -2367,6 +2528,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -2381,6 +2543,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -2395,6 +2558,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -2409,6 +2573,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -2423,6 +2588,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -2437,6 +2603,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -2451,6 +2618,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -2465,6 +2633,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -2479,6 +2648,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -2493,6 +2663,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -2507,6 +2678,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -2521,6 +2693,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -2535,6 +2708,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -2549,6 +2723,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -2563,6 +2738,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -2577,6 +2753,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -2591,6 +2768,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -2605,6 +2783,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -2619,6 +2798,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -2633,6 +2813,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -2647,6 +2828,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -2661,6 +2843,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -2675,6 +2858,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -2689,6 +2873,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -2703,6 +2888,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -2717,6 +2903,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -2731,6 +2918,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -2745,6 +2933,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -2759,6 +2948,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -2773,6 +2963,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -2787,6 +2978,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -2801,6 +2993,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -2815,6 +3008,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -2829,6 +3023,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -2843,6 +3038,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -2857,6 +3053,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -2871,6 +3068,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -2885,6 +3083,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -2899,6 +3098,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -2913,6 +3113,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -2927,6 +3128,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -2941,6 +3143,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -2955,6 +3158,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -2969,6 +3173,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -2983,6 +3188,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -2997,6 +3203,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -3011,6 +3218,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -3025,6 +3233,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -3039,6 +3248,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -3053,6 +3263,37 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
+        "uri": "api/mobile/v1/ops/law/entities/{id}/rules",
+        "name": "mobile.ops.law.rules",
+        "action": "App\\Http\\Controllers\\Api\\MobileLawController@verdicts",
+        "middleware": [
+            "api",
+            "throttle:api",
+            "mobile.session",
+            "mobile.portal",
+            "mobile.context",
+            "one.company",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
+        "uri": "api/mobile/v1/ops/law/changes",
+        "name": "mobile.ops.law.changes",
+        "action": "App\\Http\\Controllers\\Api\\MobileLawController@changes",
+        "middleware": [
+            "api",
+            "throttle:api",
+            "mobile.session",
+            "mobile.portal",
+            "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -3067,6 +3308,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -3081,6 +3323,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -3095,6 +3338,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -3109,6 +3353,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -3123,6 +3368,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -3137,6 +3383,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -3151,6 +3398,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -3165,6 +3413,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -3179,6 +3428,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -3193,6 +3443,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -3207,6 +3458,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -3221,6 +3473,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -3235,6 +3488,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -3249,6 +3503,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -3263,6 +3518,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -3277,6 +3533,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -3291,6 +3548,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -3305,6 +3563,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -3319,6 +3578,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -3333,6 +3593,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -3347,6 +3608,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -3361,6 +3623,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -3375,6 +3638,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -3389,6 +3653,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -3403,6 +3668,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -3417,6 +3683,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -3431,6 +3698,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -3445,6 +3713,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -3459,6 +3728,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -3473,6 +3743,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -3487,6 +3758,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -3501,6 +3773,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -3515,6 +3788,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -3529,6 +3803,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -3543,6 +3818,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -3557,6 +3833,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -3571,6 +3848,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -3585,6 +3863,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -3599,6 +3878,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -3613,6 +3893,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -3627,6 +3908,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -3641,6 +3923,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -3655,6 +3938,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -3669,6 +3953,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -3683,6 +3968,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -3697,6 +3983,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -3711,6 +3998,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -3725,6 +4013,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -3739,6 +4028,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -3753,6 +4043,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -3767,6 +4058,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -3781,6 +4073,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -3795,6 +4088,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -3809,6 +4103,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -3823,6 +4118,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -3837,6 +4133,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -3851,6 +4148,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -3865,6 +4163,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -3879,6 +4178,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -3893,6 +4193,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -3907,6 +4208,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -3921,6 +4223,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -3935,6 +4238,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -3949,6 +4253,52 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
+        "uri": "api/mobile/v1/ops/companies",
+        "name": "mobile.ops.companies",
+        "action": "App\\Http\\Controllers\\Api\\MobileDecisionsController@companies",
+        "middleware": [
+            "api",
+            "throttle:api",
+            "mobile.session",
+            "mobile.portal",
+            "mobile.context",
+            "one.company",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
+        "uri": "api/mobile/v1/ops/decisions",
+        "name": "mobile.ops.decisions",
+        "action": "App\\Http\\Controllers\\Api\\MobileDecisionsController@decisions",
+        "middleware": [
+            "api",
+            "throttle:api",
+            "mobile.session",
+            "mobile.portal",
+            "mobile.context",
+            "one.company",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
+        "uri": "api/mobile/v1/ops/decisions/{id}",
+        "name": "mobile.ops.decisions.show",
+        "action": "App\\Http\\Controllers\\Api\\MobileDecisionsController@decision",
+        "middleware": [
+            "api",
+            "throttle:api",
+            "mobile.session",
+            "mobile.portal",
+            "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -3963,6 +4313,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -3977,6 +4328,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -3991,6 +4343,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan",
             "throttle:30,1"
         ]
@@ -4006,6 +4359,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan",
             "throttle:30,1"
         ]
@@ -4021,6 +4375,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan",
             "throttle:60,1"
         ]
@@ -4036,6 +4391,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -4050,6 +4406,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -4064,6 +4421,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan",
             "throttle:60,1"
         ]
@@ -4079,6 +4437,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan",
             "throttle:60,1"
         ]
@@ -4094,6 +4453,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -4108,6 +4468,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -4122,6 +4483,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -4136,6 +4498,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan",
             "throttle:120,1"
         ]
@@ -4151,6 +4514,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan",
             "throttle:120,1"
         ]
@@ -4166,6 +4530,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan",
             "throttle:120,1"
         ]
@@ -4181,6 +4546,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan",
             "throttle:120,1"
         ]
@@ -4196,6 +4562,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -4210,6 +4577,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan",
             "throttle:60,1"
         ]
@@ -4225,6 +4593,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -4239,6 +4608,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -4253,6 +4623,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -4267,6 +4638,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -4281,6 +4653,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -4295,6 +4668,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -4309,6 +4683,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -4323,6 +4698,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -4337,6 +4713,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -4351,6 +4728,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -4365,6 +4743,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -4379,6 +4758,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "one.company",
             "files.scan"
         ]
     },
@@ -4405,7 +4785,8 @@
         "name": "share.show",
         "action": "App\\Http\\Controllers\\Web\\DataRoomController@show",
         "middleware": [
-            "web"
+            "web",
+            "by.link:share"
         ]
     },
     {
@@ -4415,7 +4796,8 @@
         "action": "App\\Http\\Controllers\\Web\\DataRoomController@unlock",
         "middleware": [
             "web",
-            "throttle:10,1"
+            "throttle:10,1",
+            "by.link:share"
         ]
     },
     {
@@ -4424,7 +4806,8 @@
         "name": "share.file",
         "action": "App\\Http\\Controllers\\Web\\DataRoomController@file",
         "middleware": [
-            "web"
+            "web",
+            "by.link:share"
         ]
     },
     {
@@ -4537,6 +4920,17 @@
         ]
     },
     {
+        "methods": "POST",
+        "uri": "login/sso",
+        "name": "login.sso",
+        "action": "App\\Http\\Controllers\\Web\\SsoController@start",
+        "middleware": [
+            "web",
+            "guest",
+            "throttle:60,1"
+        ]
+    },
+    {
         "methods": "GET|HEAD",
         "uri": "password/forgot",
         "name": "password.request",
@@ -4581,13 +4975,24 @@
         ]
     },
     {
+        "methods": "GET|HEAD",
+        "uri": "login/sso/back",
+        "name": "login.sso.back",
+        "action": "App\\Http\\Controllers\\Web\\SsoController@back",
+        "middleware": [
+            "web",
+            "throttle:60,1"
+        ]
+    },
+    {
         "methods": "POST",
         "uri": "hook/{token}",
         "name": "hook.receive",
         "action": "App\\Http\\Controllers\\Web\\InboundHookController@receive",
         "middleware": [
             "web",
-            "throttle:hook"
+            "throttle:hook",
+            "by.link:hook"
         ]
     },
     {
@@ -4617,7 +5022,8 @@
         "action": "App\\Http\\Controllers\\Web\\ActivationController@show",
         "middleware": [
             "web",
-            "throttle:10,1"
+            "throttle:10,1",
+            "by.link:activate"
         ]
     },
     {
@@ -4627,7 +5033,8 @@
         "action": "App\\Http\\Controllers\\Web\\ActivationController@otp",
         "middleware": [
             "web",
-            "throttle:10,1"
+            "throttle:10,1",
+            "by.link:activate"
         ]
     },
     {
@@ -4637,7 +5044,52 @@
         "action": "App\\Http\\Controllers\\Web\\ActivationController@set",
         "middleware": [
             "web",
-            "throttle:10,1"
+            "throttle:10,1",
+            "by.link:activate"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
+        "uri": "recover/{token}",
+        "name": "recover.show",
+        "action": "App\\Http\\Controllers\\Web\\AccountRecoveryController@link",
+        "middleware": [
+            "web",
+            "throttle:20,1",
+            "by.link:recover"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "recover/{token}",
+        "name": "recover.finish",
+        "action": "App\\Http\\Controllers\\Web\\AccountRecoveryController@finish",
+        "middleware": [
+            "web",
+            "throttle:20,1",
+            "by.link:recover"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
+        "uri": "recover/{token}/stop",
+        "name": "recover.stop",
+        "action": "App\\Http\\Controllers\\Web\\AccountRecoveryController@stopPage",
+        "middleware": [
+            "web",
+            "throttle:20,1",
+            "by.link:recover"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "recover/{token}/stop",
+        "name": "recover.stop.do",
+        "action": "App\\Http\\Controllers\\Web\\AccountRecoveryController@stop",
+        "middleware": [
+            "web",
+            "throttle:20,1",
+            "by.link:recover"
         ]
     },
     {
@@ -4646,7 +5098,8 @@
         "name": "sign.show",
         "action": "App\\Http\\Controllers\\Web\\EsignController@show",
         "middleware": [
-            "web"
+            "web",
+            "by.link:sign"
         ]
     },
     {
@@ -4656,6 +5109,7 @@
         "action": "App\\Http\\Controllers\\Web\\EsignController@sendOtp",
         "middleware": [
             "web",
+            "by.link:sign",
             "throttle:6,10"
         ]
     },
@@ -4665,7 +5119,8 @@
         "name": "sign.unlock",
         "action": "App\\Http\\Controllers\\Web\\EsignController@unlock",
         "middleware": [
-            "web"
+            "web",
+            "by.link:sign"
         ]
     },
     {
@@ -4674,7 +5129,8 @@
         "name": "sign.sign",
         "action": "App\\Http\\Controllers\\Web\\EsignController@sign",
         "middleware": [
-            "web"
+            "web",
+            "by.link:sign"
         ]
     },
     {
@@ -4683,7 +5139,8 @@
         "name": "sign.decline",
         "action": "App\\Http\\Controllers\\Web\\EsignController@decline",
         "middleware": [
-            "web"
+            "web",
+            "by.link:sign"
         ]
     },
     {
@@ -4692,7 +5149,8 @@
         "name": "sign.doc",
         "action": "App\\Http\\Controllers\\Web\\EsignController@clientDoc",
         "middleware": [
-            "web"
+            "web",
+            "by.link:sign"
         ]
     },
     {
@@ -4701,7 +5159,8 @@
         "name": "sign.cert",
         "action": "App\\Http\\Controllers\\Web\\EsignController@clientCertificate",
         "middleware": [
-            "web"
+            "web",
+            "by.link:sign"
         ]
     },
     {
@@ -4710,7 +5169,8 @@
         "name": "sign.pdf",
         "action": "App\\Http\\Controllers\\Web\\EsignController@clientPdf",
         "middleware": [
-            "web"
+            "web",
+            "by.link:sign"
         ]
     },
     {
@@ -9577,6 +10037,96 @@
     },
     {
         "methods": "GET|HEAD",
+        "uri": "law/entities/{id}/rules",
+        "name": "law.rules.entity",
+        "action": "App\\Http\\Controllers\\Web\\LawRuleController@ask",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "law/entities/{id}/rules",
+        "name": "law.rules.ask",
+        "action": "App\\Http\\Controllers\\Web\\LawRuleController@ask",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan",
+            "throttle:60,1,law"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
+        "uri": "law/rules",
+        "name": "law.rules.packs",
+        "action": "App\\Http\\Controllers\\Web\\LawRuleController@index",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "law/rules",
+        "name": "law.rules.act",
+        "action": "App\\Http\\Controllers\\Web\\LawRuleController@act",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan",
+            "throttle:60,1,law"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
+        "uri": "law/rules/people",
+        "name": "law.rules.people",
+        "action": "App\\Http\\Controllers\\Web\\LawRuleController@people",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
+        "uri": "law/rules/packs/{id}",
+        "name": "law.rules.pack",
+        "action": "App\\Http\\Controllers\\Web\\LawRuleController@pack",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
+        "uri": "law/rules/versions/{id}",
+        "name": "law.rules.version",
+        "action": "App\\Http\\Controllers\\Web\\LawRuleController@version",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
+        "uri": "law/rules/versions/{id}/edit",
+        "name": "law.rules.edit",
+        "action": "App\\Http\\Controllers\\Web\\LawRuleController@edit",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
         "uri": "odoo/projects/{id}",
         "name": "odoo.project",
         "action": "App\\Http\\Controllers\\Web\\OdooController@project",
@@ -10530,6 +11080,29 @@
         ]
     },
     {
+        "methods": "POST",
+        "uri": "my/security/sso",
+        "name": "mysec.sso.link",
+        "action": "App\\Http\\Controllers\\Web\\SsoController@link",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan",
+            "throttle:20,1"
+        ]
+    },
+    {
+        "methods": "DELETE",
+        "uri": "my/security/sso/{id}",
+        "name": "mysec.sso.unlink",
+        "action": "App\\Http\\Controllers\\Web\\SsoController@unlink",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan"
+        ]
+    },
+    {
         "methods": "GET|HEAD",
         "uri": "my/security",
         "name": "mysec.index",
@@ -10607,6 +11180,28 @@
         ]
     },
     {
+        "methods": "GET|HEAD",
+        "uri": "admin/users/all-companies",
+        "name": "users.wide",
+        "action": "App\\Http\\Controllers\\Web\\UserController@wide",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "admin/users/{user}/all-companies",
+        "name": "users.wide.confirm",
+        "action": "App\\Http\\Controllers\\Web\\UserController@confirmWide",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan"
+        ]
+    },
+    {
         "methods": "POST",
         "uri": "admin/users",
         "name": "users.store",
@@ -10673,6 +11268,50 @@
         ]
     },
     {
+        "methods": "GET|HEAD",
+        "uri": "admin/users/{user}/recovery",
+        "name": "users.recovery",
+        "action": "App\\Http\\Controllers\\Web\\AccountRecoveryController@show",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "admin/users/{user}/recovery",
+        "name": "users.recovery.open",
+        "action": "App\\Http\\Controllers\\Web\\AccountRecoveryController@open",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "admin/users/{user}/recovery/{recovery}/approve",
+        "name": "users.recovery.approve",
+        "action": "App\\Http\\Controllers\\Web\\AccountRecoveryController@approve",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "admin/users/{user}/recovery/{recovery}/end",
+        "name": "users.recovery.end",
+        "action": "App\\Http\\Controllers\\Web\\AccountRecoveryController@end",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan"
+        ]
+    },
+    {
         "methods": "POST",
         "uri": "admin/users/{user}/unlock",
         "name": "users.unlock",
@@ -10710,6 +11349,28 @@
         "uri": "admin/users/{user}/grants/{grant}/take-back",
         "name": "users.grants.takeback",
         "action": "App\\Http\\Controllers\\Web\\UserGrantController@takeBack",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "admin/users/{user}/acts",
+        "name": "users.grants.allow",
+        "action": "App\\Http\\Controllers\\Web\\UserGrantController@allow",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "admin/users/{user}/acts/{given}/take-back",
+        "name": "users.grants.disallow",
+        "action": "App\\Http\\Controllers\\Web\\UserGrantController@disallow",
         "middleware": [
             "web",
             "auth",
@@ -11208,6 +11869,17 @@
         "uri": "admin/integrations/messaging/retry",
         "name": "integrations.messaging.retry",
         "action": "App\\Http\\Controllers\\Web\\MessagingController@retry",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "admin/integrations/messaging/release",
+        "name": "integrations.messaging.release",
+        "action": "App\\Http\\Controllers\\Web\\MessagingController@release",
         "middleware": [
             "web",
             "auth",

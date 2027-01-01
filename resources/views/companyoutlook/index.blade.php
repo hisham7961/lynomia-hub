@@ -1,7 +1,7 @@
 @extends('layouts.app')
 @section('title', 'إلى أين نتجه')
 @section('content')
-@php $on = fn (string $d) => new \Illuminate\Support\HtmlString('<bdi dir="ltr">' . e($d) . '</bdi>'); $dated = fn (string $t) => new \Illuminate\Support\HtmlString(preg_replace('/\d{4}-\d{2}(-\d{2})?/', '<bdi dir="ltr">$0</bdi>', e($t))); $money = fn (?string $v, bool $sign = false) => $v === null ? '—' : \App\Support\Money\Money::group($v, $sign); $cur = $o['currency_label'] ?? ''; @endphp
+@php $on = fn (string $d) => new \Illuminate\Support\HtmlString('<bdi dir="ltr">' . e($d) . '</bdi>'); $dated = fn (string $t) => new \Illuminate\Support\HtmlString(preg_replace('/\d{4}-\d{2}(-\d{2})?/', '<bdi dir="ltr">$0</bdi>', e($t))); $money = \App\Support\Money\Figure::digits(...); $cur = $o['currency_label'] ?? ''; @endphp
 <div class="lx-head" style="--mh:var(--azure)">
     <span class="lx-ico" aria-hidden="true">🧭</span><div><h2>إلى أين نتجه</h2><p>هل نصل، ومتى يضيق النقد، وماذا أفعل. ما حصل من أودو، وما نتوقعه موسومٌ بأساسه</p></div>
 </div>

@@ -54,8 +54,14 @@ class User extends Authenticatable
         'password_changed_at' => 'datetime',
         'email_settled_at' => 'datetime',
         'last_login_at' => 'datetime',
+        'company_reach_at' => 'datetime',
+        'recovering_until' => 'datetime',
+        'company_reach_ok_at' => 'datetime',
         'password' => 'hashed',
     ];
+
+    /** الكلمةُ التي تُحفظ الآن من رابطٍ وصل بريدَه، لا من داخل حسابه */
+    private bool $fromOutside = false;
 
     /** حسابٌ جديد يجد ملفَّه الوظيفي الذي ينتظره — البريد هو الهوية */
     protected static function booted(): void
@@ -78,6 +84,8 @@ class User extends Authenticatable
             if (! $u->isDirty('made_by') && auth()->id() !== null && hub_has_col('users', 'made_by')) $u->made_by = (string) auth()->id();
         });
         static::saving(AccountHands::mark(...));
+        static::saving(\App\Support\Access\CompanyReach::mark(...));
+        static::saving(\App\Support\Access\Recovery\RecoveryTerms::guard(...));
 
         // سجلُّ كلمات المرور (بندُ الدَّين #15 · AUTH-08): كلُّ كتابةٍ على `password`
         // — من أيِّ مسار — تُدوَّن تجزيئاً هنا لا في كلِّ متحكّمٍ على حدة، فلا مسارَ ينساه.
@@ -92,8 +100,16 @@ class User extends Authenticatable
         // حسابٌ أُوقف أو حُذف — من أيِّ مسار — يُغلق كلُّ ما فُتح باسمه، فلا يعود حيّاً إن أُعيد تفعيله
         static::updated(function (self $u): void {
             if ($u->wasChanged('status') && ! $u->isActive()) \App\Support\Security\Sessions::closeAll($u, 'إيقافُ الحساب');
+            // كلمةٌ جاءت من خارج الحساب: ما رُبط به قبلها قد يكون لمن أُخرج منه
+            if ($u->wasChanged('password') && ($u->fromOutside || $u->password_set_by !== null)) \App\Support\Access\Sso\SsoLinks::endAll($u);
+            // شركةٌ نُزعت من قائمته، أو دورٌ تبدّل، أو حسابٌ أُوقف: ينتهي ما زِيد له في شركاته
+            \App\Support\Access\CompanyGrantDesk::afterAccount($u);
         });
-        static::deleted(fn (self $u) => \App\Support\Security\Sessions::closeAll($u, 'حذفُ الحساب'));
+        static::updating(\App\Support\Access\CompanyGrantDesk::beforeReach(...));
+        static::deleted(function (self $u): void {
+            \App\Support\Security\Sessions::closeAll($u, 'حذفُ الحساب');
+            \App\Support\Access\CompanyGrantDesk::afterAccount($u);
+        });
     }
 
     /* ────────── الحالة: تطبيعٌ عند الكتابة وحكمٌ موحّد عند القراءة (F31) ────────── */
@@ -125,12 +141,20 @@ class User extends Authenticatable
      */
     public function isActive(): bool
     {
-        return $this->status === null || self::normalizeStatus((string) $this->status) === self::STATUS_ACTIVE;
+        // ومن فُتح استردادُ حسابه مغلقٌ حتى يكتمل أو يُوقف: على كلِّ بابٍ يسأل هنا (`Recoveries`)
+        return ! $this->isRecovering() && ($this->status === null || self::normalizeStatus((string) $this->status) === self::STATUS_ACTIVE);
+    }
+
+    public function isRecovering(): bool
+    {
+        return $this->recovering_until?->isFuture() === true;
     }
 
     /** كلمةٌ اختارها صاحبُ الحساب، فلا يُطلب منه تبديلُها: `$inside` من داخل حسابه بكلمته الحالية، وإلا فمن رابطٍ وصل بريدَه */
     public function choosePassword(string $plain, bool $inside = false): static
     {
+        $this->fromOutside = ! $inside;
+
         return $this->forceFill(['password' => $plain, 'password_changed_at' => now(), 'must_change_password' => false] + AccountHands::chosen($this, $inside));
     }
 

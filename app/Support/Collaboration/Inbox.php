@@ -2,11 +2,13 @@
 
 namespace App\Support\Collaboration;
 
+use App\Support\Access\OneCompany;
 use App\Support\Insights\Duties\DutyBook;
 use App\Support\Insights\Duties\DutyJudge;
 use App\Support\Insights\Strategy\PlanPage;
 use App\Support\Ops\ErrorLog;
 use App\Support\Platform\Modules\FieldMask;
+use App\Support\Platform\RecordCompany;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -87,9 +89,10 @@ class Inbox
         $user = $user ?? auth()->user();
         if (! $user) return ['items' => [], 'failed' => [], 'full' => []];
 
-        return hub_cached('inbox:read:' . ($user->role_id ?? '0') . ':' . $user->id
+        // شارتُه على كلِّ صفحة، فمن لا يجمع بين شركاته لا تجمعها له صفحةٌ لا تسأله عن شركته
+        return OneCompany::strictly(fn () => hub_cached('inbox:read:' . ($user->role_id ?? '0') . ':' . $user->id
             . hub_data_stamp(self::TABLES),
-            self::TTL, (bool) request()->query('fresh'), fn () => self::build($user));
+            self::TTL, (bool) request()->query('fresh'), fn () => self::build($user)));
     }
 
     protected static function build($user): array
@@ -148,6 +151,12 @@ class Inbox
 
     /* ────────── المصادر ────────── */
 
+    /** ما هو باسمه يصله أينما كان. ومن لا يجمع بين شركاته يصله ما في المختارة */
+    private static function inOne(string $module, $q, $u)
+    {
+        return OneCompany::combines($u) ? $q : hub_scope($q, $module, $u);
+    }
+
     /** الصفوفُ كما يراها صاحبُ الصندوق: بلا قيم ما حُجب عنه، وعنوانُها مقنَّعٌ إن حُجب */
     private static function seen(string $module, $rows, $u)
     {
@@ -205,6 +214,7 @@ class Inbox
 
         return DB::table('sign_requests')
             ->where('created_by', $u->id)->where('status', 'بانتظار التوقيع')
+            ->when(! OneCompany::combines($u), fn ($q) => $q->where(fn ($w) => $w->whereIn('company_id', hub_company_ids($u) ?? [])->when(! OneCompany::unpicked(), fn ($x) => $x->orWhereNull('company_id'))))
             ->orderBy('created_at')->limit(20)
             ->get(['id', 'title', 'signer_name', 'created_at', 'opens'])
             ->map(fn ($s) => [
@@ -292,7 +302,7 @@ class Inbox
     {
         if (! Schema::hasTable('internal_requests') || ! hub_can($u, 'requests', 'v')) return [];
 
-        return DB::table('internal_requests')->whereNull('deleted_at')
+        return self::inOne('requests', DB::table('internal_requests')->whereNull('deleted_at'), $u)
             ->where('reviewer_id', $u->id)
             ->where(fn ($w) => $w->whereNull('decision')->orWhere('decision', ''))
             ->tap(fn ($q) => hub_open_scope($q))
@@ -338,7 +348,7 @@ class Inbox
     {
         if (! Schema::hasTable('tasks') || ! hub_can($u, 'tasks', 'v')) return [];
 
-        return hub_open_scope(DB::table('tasks')->whereNull('deleted_at')->where('assignee_id', $u->id))
+        return self::inOne('tasks', hub_open_scope(DB::table('tasks')->whereNull('deleted_at')->where('assignee_id', $u->id)), $u)
             ->orderByRaw('due IS NULL, due')->limit(30)
             ->get(['id', 'title', 'due', 'priority', 'progress', 'status'])
             ->pipe(fn ($x) => self::seen('tasks', $x, $u))
@@ -393,7 +403,10 @@ class Inbox
     /** إقرارات تنتظرني: محضرٌ لم أعتمده، عهدةٌ لم أستلمها، قرارٌ لم أُقرّ به */
     protected static function acks($u): array
     {
-        return collect(\App\Support\Collaboration\Acks::pending($u))->map(fn ($a) => [
+        $ids = OneCompany::combines($u) ? null : hub_company_ids($u);
+
+        return collect(\App\Support\Collaboration\Acks::pending($u))
+            ->filter(fn ($a) => $ids === null || ($ids !== [] && in_array(RecordCompany::of($a['module'], (string) $a['id']), [null, ...$ids], true)))->map(fn ($a) => [
             'kind' => 'ack', 'icon' => '🖊️', 'label' => $a['label'],
             'title' => $a['title'], 'due' => null, 'why' => $a['why'],
             'url' => route('m.show', [$a['module'], $a['id']]),

@@ -8,7 +8,7 @@
 @else
 @if (count($companies) > 1)
 <form method="GET" action="{{ route('strategy.index') }}" class="sl-ask" aria-label="اختيار الشركة"><input type="hidden" name="all" value="1">
-    <label>الشركة <select class="inp" name="company" data-submit-on-change><option value="">كل الشركات</option>@foreach ($companies as $id => $c)<option value="{{ $id }}" @selected($id === $company)>{{ $c }}</option>@endforeach</select></label><button class="btn">عرض</button></form>
+    <label>الشركة <select class="inp" name="company" data-submit-on-change><option value="">{{ \App\Support\Access\OneCompany::all() }}</option>@foreach ($companies as $id => $c)<option value="{{ $id }}" @selected($id === $company)>{{ $c }}</option>@endforeach</select></label><button class="btn">عرض</button></form>
 @endif
 @forelse ($plans as $p)@php $n = $now[$p->id] ?? null; @endphp
 <section class="sl-why"><header><h3><a href="{{ route('strategy.show', $p->id) }}">{{ $p->name }}</a></h3></header>

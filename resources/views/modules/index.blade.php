@@ -5,6 +5,7 @@
 @includeIf('modules.notice.' . $module)
 {{-- ترويسة هوية الوحدة: أيقونة ولون مجموعتها + العدد الحي --}}
 @php
+    $canAdd = \App\Support\Access\CompanyGrants::mayAdd(auth()->user(), $module);
     $look = hub_mod_look($module);
     $stHid = in_array(hub_status_col($module), \App\Support\Platform\Modules\FieldMask::columns($module), true);
 @endphp
@@ -39,10 +40,10 @@
             <a class="btn ghost sm" href="{{ route('m.export', ['module' => $module] + request()->query()) }}"
                @if ($xNight) title="{{ 'نقل الملفات ممنوع خارج وقت العمل — يعود متاحاً مع بداية الدوام' }}" @endif>📤 CSV @if ($xNight)🌙@endif</a>
         @endif
-        @if (! $trash && hub_can(auth()->user(), $module, 'a') && ! hub_scoped(auth()->user()))
+        @if (! $trash && $canAdd && ! hub_scoped(auth()->user()))
             <a class="btn ghost sm" href="{{ route('m.import', $module) }}">📥 استيراد</a>
         @endif
-        @if (! $trash && hub_can(auth()->user(), $module, 'a'))
+        @if (! $trash && $canAdd)
             <a class="btn p sm" id="newbtn" href="{{ route('m.create', $module) }}">＋ جديد <span class="kbd">n</span></a>
         @endif
     </div>
@@ -178,6 +179,7 @@
         $canBulk = $bulkStatus || $bulkDelete || $bulkExport;
         $statusOpts = $bulkStatus ? (hub_status_field($module)['options'] ?? []) : [];
         $bulkStatus = $bulkStatus && count($statusOpts) > 0;
+        $mayOn = \App\Support\Access\CompanyAuthority::among($module, $rows->items());     // وأدواتُ الصفّ بشركته
     @endphp
     @if ($face && count($rows))
         <div class="fx-bar">
@@ -229,8 +231,8 @@
                             <form method="POST" action="{{ route('m.restore', [$module, $row->id]) }}" class="inline" hx-boost="false">@csrf<button class="lx-ib" type="submit" title="استعادة" aria-label="استعادة السجل">↩</button></form>
                         @else
                             @php $shut = \App\Support\Platform\Modules\RecordDesk::settled($module, $row); @endphp
-                            @if (! $shut && hub_can(auth()->user(), $module, 'e'))<a class="lx-ib" hx-boost="false" href="{{ route('m.edit', [$module, $row->id]) }}" title="تعديل" aria-label="تعديل السجل">✎</a>@endif
-                            @if (! $shut && hub_can(auth()->user(), $module, 'd'))
+                            @if (! $shut && $mayOn('e', $row))<a class="lx-ib" hx-boost="false" href="{{ route('m.edit', [$module, $row->id]) }}" title="تعديل" aria-label="تعديل السجل">✎</a>@endif
+                            @if (! $shut && $mayOn('d', $row))
                                 {{-- hx-boost="false" إلزاميّة هنا (الجولة 1 · F8): داخل #tblzone المعزَّز كان
                                      htmx يعترض الإرسال بمستمعٍ على النموذج نفسه ويطلق الحذف غيرَ عابئٍ
                                      بـpreventDefault الذي يوقفه مسلِّحُ data-confirm — فحُذف السجل بنقرةٍ
@@ -244,7 +246,7 @@
                 <tr><td colspan="{{ count($columns) + 1 + ($canBulk ? 1 : 0) }}" class="empty">
                     <span class="big">{{ $trash ? '🗑' : '📄' }}</span>
                     {{ $trash ? 'السلة فارغة' : (hub_str(request('q')) !== '' ? 'لا نتائج للبحث' : 'لا سجلات بعد') }}
-                    @if (! $trash && hub_str(request('q')) === '' && hub_can(auth()->user(), $module, 'a'))<div style="margin-top:10px"><a class="btn p sm" hx-boost="false" href="{{ route('m.create', $module) }}">أضف أول سجل</a></div>@endif
+                    @if (! $trash && hub_str(request('q')) === '' && $canAdd)<div style="margin-top:10px"><a class="btn p sm" hx-boost="false" href="{{ route('m.create', $module) }}">أضف أول سجل</a></div>@endif
                 </td></tr>
             @endforelse
             </tbody>

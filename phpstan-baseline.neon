@@ -1296,7 +1296,6 @@ parameters:
 			count: 1
 			path: app/Support/Security/PermissionInspector.php
 
-
 		-
 			message: '#^Dead catch \- Throwable is never thrown in the try block\.$#'
 			identifier: catch.neverThrown

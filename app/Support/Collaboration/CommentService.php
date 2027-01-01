@@ -229,7 +229,7 @@ class CommentService
         if ($postCompany === null) return self::userNames();
 
         return User::whereNull('deleted_at')->with('role:id,is_owner')
-            ->orderBy('name')->get(['id', 'name', 'role_id', 'companies'])
+            ->orderBy('name')->get(\App\Support\Access\CompanyReach::columns(['id', 'name', 'role_id', 'companies']))
             ->filter(function (User $u) use ($postCompany) {
                 $uc = hub_company_ids($u);   // غيرُ المقيَّدِ يرى الكلَّ، والمقيَّدُ إن شارك الشركة
 

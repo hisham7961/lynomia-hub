@@ -164,7 +164,7 @@
                     @foreach ($roles as $rid => $rn)<option value="{{ $rid }}" @selected(request('role') === (string) $rid)>{{ $rn }}</option>@endforeach
                 </select>
                 <select class="inp" name="company" aria-label="الشركة">
-                    <option value="">كل الشركات</option>
+                    <option value="">{{ \App\Support\Access\OneCompany::all() }}</option>
                     @foreach ($companies as $cid => $cn)<option value="{{ $cid }}" @selected(request('company') === (string) $cid)>{{ $cn }}</option>@endforeach
                 </select>
                 <select class="inp" name="project" aria-label="المشروع">

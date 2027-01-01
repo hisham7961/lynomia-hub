@@ -13,8 +13,9 @@ use App\Support\Metrics\Books\LedgerEvidence;
 use App\Support\Metrics\Books\Receipts;
 use App\Support\Metrics\Books\Statements;
 use App\Support\Money\CurrencyCode;
-use App\Support\Money\Money;
+use App\Support\Money\Figure;
 use App\Support\Reports\Charts\MoneyCharts;
+use App\Support\Reports\Charts\Tiles;
 use App\Support\Sources\MirrorScope;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
@@ -42,7 +43,15 @@ class CompanyBooksController extends Controller
         $s = Statements::of($p['books'], $kind, $p['range'], $p['f']['compare']);
 
         // «ما الذي أكل الإيراد» في الشاشة الأولى تحت الربح
-        return view('companybooks.statement', $p + ['kind' => $kind, 'named' => $named, 'sorts' => isset(KindTotals::SHEETS[$kind]) ? KindTotals::SHEETS[$kind] : null, 's' => $s, 'charts' => array_filter(MoneyCharts::of($s), fn (array $c) => $c['key'] !== 'falls'), 'export' => BooksExport::allowed()]);
+        return view('companybooks.statement', $p + ['kind' => $kind, 'named' => $named, 'sorts' => isset(KindTotals::SHEETS[$kind]) ? KindTotals::SHEETS[$kind] : null, 's' => $s, 'charts' => array_filter(MoneyCharts::of($s), fn (array $c) => $c['key'] !== 'falls'), 'tiles' => $kind === 'expense_kinds' ? self::tiles($s) : null, 'export' => BooksExport::allowed()]);
+    }
+
+    /** حساباتُ المصروف بلاطاً، من سطور القائمة نفسِها @param array<string, mixed> $s @return array<string, mixed>|null */
+    private static function tiles(array $s): ?array
+    {
+        $rows = array_map(fn (array $l) => ['key' => $l['key'], 'label' => $l['label'], 'value' => $l['amounts']['amount'] ?? null, 'open' => $l['open']], array_values(array_filter($s['lines'], fn (array $l) => $l['level'] === 'account')));
+
+        return in_array(null, array_column($rows, 'value'), true) ? null : Tiles::of($rows);   // حسابٌ مجهولٌ مبلغُه: لا «مجموعَ» يُقسم
     }
 
     public function aging(Request $r)
@@ -123,7 +132,7 @@ class CompanyBooksController extends Controller
         return $pick + ['companies' => $companies, 'books' => $b, 'cur' => $b === null || $b->stop !== null ? '' : CurrencyCode::label($b->currency),
             // ما يحمله كلُّ رابطٍ داخل الشاشة كي تبقى الفترةُ والمقارنة
             'keep' => ['company' => $f['company'], 'period' => $f['period'], 'compare' => $f['compare']] + ($f['period'] === 'custom' ? ['from' => $f['from'], 'to' => $f['to'], 'span' => $f['span']] : []),
-            'money' => fn (?string $v, bool $sign = false) => $v === null ? '—' : Money::group($v, $sign)];
+            'money' => Figure::digits(...)];
     }
 
     /** @return array<string, mixed> */
