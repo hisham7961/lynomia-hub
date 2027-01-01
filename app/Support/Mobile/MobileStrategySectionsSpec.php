@@ -2,6 +2,8 @@
 
 namespace App\Support\Mobile;
 
+use App\Support\Insights\Strategy\Capital\CapitalDesk;
+use App\Support\Insights\Strategy\Capital\CapitalTies;
 use App\Support\Insights\Strategy\Entry\EntryBook;
 use App\Support\Insights\Strategy\Entry\Facts;
 use App\Support\Insights\Strategy\Entry\Partners;
@@ -88,7 +90,7 @@ final class MobileStrategySectionsSpec
     /** @return array<string, mixed> */
     public static function opMeta(): array
     {
-        [$s, $sN, $b, $i, , $obj, $arr, $enum] = self::shapes();
+        [$s, $sN, $b, $i, $iN, $obj, $arr, $enum] = self::shapes();
         $company = ['name' => 'company', 'in' => 'query', 'schema' => ['type' => 'string'], 'description' => 'معرّفُ الشركة، والأولى إن لم يُرسل'];
         $days = ['name' => 'days', 'in' => 'query', 'schema' => ['type' => 'integer', 'enum' => array_keys(FlowBook::DAYS)], 'description' => 'المدةُ التي يُقاس ما خرج فيها، و90 إن لم تُرسل'];
         $op = fn (string $sum, array $ok, array $err = ['403', '404'], array $more = []) => ['tag' => 'operations', 'summary' => $sum, 'errors' => $err, 'ok' => ['type' => 'object', 'properties' => ['data' => $ok, 'request_id' => $sN]]] + $more;
@@ -109,6 +111,13 @@ final class MobileStrategySectionsSpec
                 $writes(['amount' => $s + ['description' => 'نصٌّ عشريّ'], 'currency' => ['type' => 'string', 'enum' => RivalDesk::CURRENCIES], 'seen_on' => $s, 'price_url' => $s, 'kind' => $enum(PriceBeside::KINDS), 'tax' => $enum(PriceBeside::TAXES), 'starts_on' => $sN, 'ends_on' => $sN, 'note' => $sN], ['amount', 'currency', 'seen_on', 'price_url'])),
             'mobile.ops.strategy.pages' => $list('صفحاتٌ يكتب عناوينَها إنسانٌ وتُقرأ في موعدها: ما تغيّر، وما تعذّرت قراءتُه', ['text_hidden' => $b + ['description' => 'ما تغيّر نصّاً محجوبٌ عمّن لا يقرأ الأسعار'], 'items' => $arr($page), 'may_read' => $b]),
             'mobile.ops.strategy.page_read' => $op('قُرئ ما تغيّر حتى هذا الخبر (Idempotency). وما جاء بعده يبقى منتظراً', $page, ['403', '404', '422'], $writes(['change' => $i + ['description' => '`news[].id` لأحدث ما رآه']], ['change'], false)),
+            'mobile.ops.strategy.capital' => $op('أين نضع المال: خياراتُ شركاته مرتّبةً بكم سنةً يعود ما وُضع، وصلاتُها، وشركاتُ كلِّ مجموعةٍ من آخر قوائم اعتُمدت. ومن لا يرى شركةً لا يُذكر له أثرُها',
+                $obj(['money_hidden' => $b, 'currency' => $s, 'currency_label' => $s, 'total' => $sN + ['description' => '`null` = لا يُجمع، وأسبابُه في `missing`'], 'missing' => $arr($s), 'left' => $sN + ['description' => 'ما يبقى من `available`'],
+                    'options' => $arr($obj(['id' => $s, 'company' => $s, 'act' => $enum(CapitalDesk::ACTS), 'act_label' => $s, 'title' => $s, 'what' => $sN, 'basis' => $enum(CapitalDesk::BASES), 'basis_label' => $s, 'source' => $s, 'need' => $sN, 'yearly_return' => $sN + ['description' => '`null` = لا يُعرف'], 'currency' => $s,
+                        'rank' => $iN, 'years' => $sN, 'need_shown' => $sN + ['description' => 'بعملة العرض'], 'why' => $sN + ['description' => 'لماذا لا رتبة'], 'fits' => $b + ['nullable' => true], 'ties' => $arr($obj(['kind' => $enum(CapitalTies::KINDS), 'said' => $s, 'note' => $sN]))])),
+                    'groups' => $arr($obj(['name' => $s, 'run' => $s, 'from' => $s, 'to' => $s, 'currency' => $s, 'changed' => $arr($s) + ['description' => 'ما تبدّل تحت القوائم منذ أُعدّت'], 'rows' => $arr($obj(['name' => $s, 'whole' => $b + ['description' => 'المجموعةُ بعد استبعاد ما بينها'], 'income' => $s, 'profit' => $s, 'assets' => $s, 'equity' => $s, 'margin' => $sN, 'grew' => $sN,
+                        'options' => $obj(['count' => $i, 'need' => $sN, 'why' => $sN, 'of_equity' => $sN]) + ['nullable' => true, 'description' => 'ما تطلبه خياراتُها المطروحة. و`null` = المبالغُ محجوبة']]))]))]), ['403', '404', '422'],
+                ['params' => [['name' => 'available', 'in' => 'query', 'schema' => ['type' => 'string'], 'description' => 'المتاحُ لها كلِّها، نصٌّ عشريّ'], ['name' => 'currency', 'in' => 'query', 'schema' => ['type' => 'string'], 'description' => 'عملةُ العرض']]]),
             'mobile.ops.strategy.markets' => $list('الأسواقُ التي ندرسها: كم لا نعرف منها، وأين وقفت ورقتُها', ['items' => $arr(self::ref('OpsMarket')), 'more' => $i, 'places' => $arr($obj(['country' => $s, 'name' => $s, 'again' => $sN + ['description' => 'رُدّ من قبل وظهر سببٌ من نوعٍ آخر'], 'reasons' => $arr($obj(['kind' => $enum(['customers' => 1, 'rivals' => 1, 'pages' => 1]), 'label' => $s, 'said' => $s, 'source' => $s, 'url' => $sN, 'on' => $s]))])) + ['description' => 'بلادٌ قد تُدرس، كلُّ سببٍ بمصدره ويومه. ليست توصية']]),
             'mobile.ops.strategy.entry' => $op('سوقٌ وورقةُ دخوله: ما لا نعرفه أولاً، ثم المفترضُ موسوماً، ثم ما نعرفه بمصدره ويومه', self::ref('OpsMarketEntry')),
             'mobile.ops.strategy.decide' => $op('قرارٌ في آخر نسخةٍ من الورقة (Idempotency). و`go` يطلب تأكيدَ الهوية بالغرض `action:competitors:enter_market`، ولا يكتبه من كتب الورقة', self::ref('OpsMarketEntry'), ['403', '404', '422', '428'],

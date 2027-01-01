@@ -322,7 +322,7 @@ final class PremierWorld
 
         return [
             'entitytaxes.index' => ["/entity-taxes?entity={$entity->id}&month=2026-06"],
-            'capital.index' => ["/capital?company=$co&available=9000"],
+            'capital.index' => ["/capital?company=$co&available=9000"], 'mobile.ops.strategy.capital' => ["$m/strategy/capital?available=9000"],
             'intercompany.index' => ["/intercompany?company=$co&from=2026-05&to=2026-08"],
             'companygroups.index' => ['/company-groups'], 'companygroups.show' => ["/company-groups/{$group->id}"],
             'mobile.ops.groups' => ["$m/groups"], 'mobile.ops.groups.run' => ["$m/groups/runs/{$run->id}"],

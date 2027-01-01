@@ -196,6 +196,7 @@ use Illuminate\Support\Facades\Route;
     Route::get('ops/strategy/value', [Worth::class, 'improvements'])->name('mobile.ops.strategy.value');
     Route::get('ops/strategy/value/{id}', [Worth::class, 'improvement'])->name('mobile.ops.strategy.improvement');
     Route::post('ops/strategy/value/{id}/attest', [Worth::class, 'attest'])->name('mobile.ops.strategy.attest');
+    Route::get('ops/strategy/capital', [\App\Http\Controllers\Api\MobileCapitalController::class, 'capital'])->name('mobile.ops.strategy.capital');
     Route::get('ops/strategy/processes', [Worth::class, 'processes'])->name('mobile.ops.strategy.processes');
     Route::get('ops/strategy/processes/{module}', [Worth::class, 'flow'])->name('mobile.ops.strategy.process');
 

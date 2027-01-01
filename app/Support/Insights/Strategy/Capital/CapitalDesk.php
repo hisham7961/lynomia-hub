@@ -28,7 +28,7 @@ final class CapitalDesk
 
     public const BASES = ['verified' => 'أرقامٌ مؤكَّدة', 'quoted' => 'عرضُ سعر', 'estimated' => 'تقدير'];
 
-    public const STATES = [CapitalOption::OPEN => 'مطروح', 'taken' => 'أُخذ به', 'declined' => 'لم يُؤخذ به', 'withdrawn' => 'سُحب'];
+    public const STATES = [CapitalOption::OPEN => 'مطروح', 'taken' => 'أُخذ به', 'declined' => 'لم يُؤخذ به', 'withdrawn' => 'سُحب', 'replaced' => 'كُتب غيرُه بدلَه'];
 
     /** سجلّاتُ الاستراتيجية القائمةُ التي يُربط بها */
     public const RECORDS = ['okrs' => 'هدف', 'ideas' => 'فكرة', 'projects' => 'مشروع'];
@@ -38,8 +38,28 @@ final class CapitalDesk
         return SchemaCache::hasTable('strategic_capital_options');
     }
 
+    /** كاتبُ الخيار يكتب غيرَه بدلَه، فلا يقع قرارٌ على ما تبدّل: القديمُ يُغلق، وصلاتُه تنتقل @param array<string, mixed> $in */
+    public static function rewrite(User $u, string $id, array $in): CapitalOption
+    {
+        abort_unless(CapitalTies::areReady(), 404);
+
+        return DB::transaction(function () use ($u, $id, $in) {
+            CapitalOption::query()->whereKey($id)->lockForUpdate()->value('id');
+            $o = CapitalOption::query()->findOr($id, fn () => abort(404));
+            SectionAccess::demandWrite(SectionAccess::GROUP, $u, $o->company_id);
+            abort_unless((string) $o->made_by === (string) $u->id, 403, 'يعدّله من كتبه');
+            GroupDesk::must($o->state === CapitalOption::OPEN, 'title', 'قُرّر في هذا الخيار من قبل.');
+            $new = self::write($u, $o->company_id, $in, $id);
+            $o->update(['state' => 'replaced', 'closed_by' => $u->id, 'closed_at' => now()]);
+            CapitalTies::move($id, (string) $new->id, $u);
+            self::log($o, self::STATES['replaced']);
+
+            return $new;
+        }, 3);
+    }
+
     /** @param array<string, mixed> $in */
-    public static function write(User $u, string $company, array $in): CapitalOption
+    public static function write(User $u, string $company, array $in, ?string $replaces = null): CapitalOption
     {
         SectionAccess::demandWrite(SectionAccess::GROUP, $u, $company);
         abort_unless(PlanAccess::seesMoney($u), 403, 'مبالغُ الخطط محجوبةٌ عن دورك');
@@ -59,9 +79,9 @@ final class CapitalDesk
         [$module, $record] = explode(':', (string) ($in['on'] ?? ''), 2) + [1 => ''];
         if ($module !== '') GroupDesk::must(isset(self::records($u, $company)["$module:$record"]), 'on', 'اختر السجلَّ من القائمة.');
 
-        return DB::transaction(function () use ($u, $company, $act, $title, $what, $currency, $need, $back, $basis, $source, $module, $record) {
+        return DB::transaction(function () use ($u, $company, $act, $title, $what, $currency, $need, $back, $basis, $source, $module, $record, $replaces) {
             $o = CapitalOption::query()->create(['company_id' => $company, 'act' => $act, 'title' => $title, 'what' => $what ?: null, 'currency' => $currency, 'need' => $need, 'yearly_return' => $back, 'basis' => $basis, 'source' => $source,
-                'module' => $module ?: null, 'record_id' => $module === '' ? null : $record, 'state' => CapitalOption::OPEN, 'made_by' => $u->id]);
+                'module' => $module ?: null, 'record_id' => $module === '' ? null : $record, 'state' => CapitalOption::OPEN, 'made_by' => $u->id] + ($replaces === null ? [] : ['replaces' => $replaces]));
             self::log($o, 'كُتب');
 
             return $o;
@@ -77,19 +97,21 @@ final class CapitalDesk
         return ($one = TwoPeople::samePerson($u, [(string) $o->made_by])) === null ? null : ApprovalWords::of($one);
     }
 
-    /** @param 'taken'|'declined'|'withdrawn' $to */
-    public static function close(User $u, string $id, string $to, mixed $reason): CapitalOption
+    /** @param 'taken'|'declined'|'withdrawn' $to  و`$seen` بصمةُ الصلات التي كانت أمام من قرّر */
+    public static function close(User $u, string $id, string $to, mixed $reason, string $seen = ''): CapitalOption
     {
         abort_unless(in_array($to, ['taken', 'declined', 'withdrawn'], true), 404);
         $why = GroupDesk::text($reason, 'reason', 'اكتب السبب.', 500);
 
-        return DB::transaction(function () use ($u, $id, $to, $why) {
-            CapitalOption::query()->whereKey($id)->lockForUpdate()->value('id');
+        return DB::transaction(function () use ($u, $id, $to, $why, $seen) {
+            // ومعه ما يرتبط به: قراران معاً في بديلين لا يمرّان معاً
+            CapitalOption::query()->whereIn('id', CapitalTies::around($id))->orderBy('id')->lockForUpdate()->pluck('id');
             $o = CapitalOption::query()->findOr($id, fn () => abort(404));
             SectionAccess::demandWrite(SectionAccess::GROUP, $u, $o->company_id);
             GroupDesk::must($o->state === CapitalOption::OPEN, 'reason', 'قُرّر في هذا الخيار من قبل.');
             $no = $to === 'withdrawn' ? ((string) $o->made_by === (string) $u->id ? null : 'يسحبه من كتبه') : self::whyNotDecide($u, $o);
             abort_if($no !== null, 403, (string) $no);
+            GroupDesk::must($to === 'withdrawn' || hash_equals(CapitalTies::print($o, CapitalTies::of(SectionAccess::companyIds(SectionAccess::GROUP, $u))), $seen), 'reason', 'تغيّر ما يرتبط بهذا الخيار بعد أن فتحت الصفحة. اقرأه ثم قرّر.');
             $o->update(['state' => $to, 'closed_by' => $u->id, 'closed_at' => now(), 'close_reason' => $why]);
             self::log($o, self::STATES[$to]);
 

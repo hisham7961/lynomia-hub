@@ -28,7 +28,7 @@ abstract class MobileSectionController extends MobileWorkflowController
     /** ما يُعلن في `ops/overview`: القسمُ مفعَّلٌ في إحدى شركاته ويقرؤه @return array<string, bool> */
     public static function access(?User $u): array
     {
-        return array_map(fn (string $feature) => $u !== null && SectionAccess::companyIds($feature, $u) !== [], ['market' => SectionAccess::MARKET, 'presence' => SectionAccess::PRESENCE, 'value' => SectionAccess::VALUE]);
+        return array_map(fn (string $feature) => $u !== null && SectionAccess::companyIds($feature, $u) !== [], ['market' => SectionAccess::MARKET, 'presence' => SectionAccess::PRESENCE, 'value' => SectionAccess::VALUE, 'capital' => SectionAccess::GROUP]);
     }
 
     /** @return array{companies: list<array{key: string, label: string}>, company: string} */
