@@ -33,7 +33,7 @@ final class DataQualityTool implements AskTool
     {
         if (SourceQuality::companies($u) === []) return null;
 
-        return ['description' => 'حالُ ما استُورد من أودو (أوامر البيع، الفواتير، الدفتر، الدفعات، المخزون، المشتريات): آخرُ ما وصل كاملاً، ومن أيّ يومٍ يبدأ، وما ينقصه، وهل طابق أودو. '
+        return ['description' => 'حالُ ما استُورد من أودو (أوامر البيع، الفواتير، الدفتر، الدفعات، المخزون، المشتريات، الأصناف، العملاء): آخرُ ما وصل كاملاً، ومن أيّ يومٍ يبدأ، وما ينقصه، وهل طابق أودو. '
             . '**استعملها لكلِّ سؤالٍ عن آخر مزامنةٍ أو حداثةِ البيانات أو اكتمالها.**',
             'properties' => ['company' => ['type' => 'string', 'description' => 'اسمُ شركةٍ بعينها؛ وبلاه شركاتُه كلُّها']]];
     }
@@ -61,9 +61,10 @@ final class DataQualityTool implements AskTool
             }
             $on = array_filter($parts, fn (array $p) => $p['on']);
             $ok = count(array_filter($on, fn (array $p) => $p['tone'] === 'ok'));
+            $bad = count(array_filter($on, fn (array $p) => in_array($p['tone'], ['wn', 'bad'], true)));   // وما لم يُثبَّت في أودو ليس نقصاً
             $link = route('sources.quality', ['company' => (string) $id]);
             $measured[] = new MeasuredValue("{$name}: مجالاتٌ مكتملة", (string) $ok, 'count', null, $link, 'اكتمل استيرادُها ولا نقصَ معروفاً فيها', null, null);
-            $measured[] = new MeasuredValue("{$name}: مجالاتٌ تحتاج نظراً", (string) (count($on) - $ok), 'count', null, $link, 'متأخرةٌ أو ناقصةٌ أو لا تطابق أودو', null, null);
+            $measured[] = new MeasuredValue("{$name}: مجالاتٌ تحتاج نظراً", (string) $bad, 'count', null, $link, 'متأخرةٌ أو ناقصةٌ أو لا تطابق أودو', null, null);
         }
 
         return AskToolResult::ok($rows, $measured, [], self::NOTE, false, ['companies' => array_map('strval', array_keys($all)), 'parts' => SourceQuality::parts($u)]);
