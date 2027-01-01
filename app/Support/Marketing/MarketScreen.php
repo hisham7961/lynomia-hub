@@ -25,14 +25,14 @@ final class MarketScreen
         $money = CampaignMoney::of($u, $all);
 
         return ['campaigns' => array_map(fn (MarketingCampaign $c) => self::head($c) + self::sums($c, $money[(string) $c->id]), $all),
-            'experiments' => array_values(array_map(self::short(...), MarketingExperiment::query()->tap($cut)->get()->all())), 'page' => $page, 'pages' => $pages, 'may' => MarketScope::mayWrite($u)];
+            'experiments' => array_values(array_map(self::short(...), MarketingExperiment::query()->tap($cut)->get()->all())), 'page' => $page, 'pages' => $pages, 'may' => MarketScope::mayWrite($u, $company)];
     }
 
     /** @return array<string, mixed> */
     public static function campaign(User $u, MarketingCampaign $c, string $no = ''): array
     {
         $m = CampaignMoney::of($u, [$c])[(string) $c->id];
-        $may = MarketScope::mayWrite($u);
+        $may = MarketScope::mayWrite($u, (string) $c->company_id);
         $reads = TermInvoices::reads($u);
         $offer = fn (string $side) => $may && $reads ? array_map(TermCheck::doc(...), CampaignMoney::offered($u, $c, $side, $no)) : [];
         $offered = ['cost' => $offer('cost'), 'sale' => $offer('sale')];
@@ -53,7 +53,7 @@ final class MarketScreen
         return self::short($e) + ['question' => $e->question, 'changed' => $e->changed, 'control' => $e->control, 'control_label' => MarketDesk::CONTROLS[$e->control] ?? '', 'control_how' => $e->control_how, 'left_out_percent' => $e->left_out_percent,
             'planned_until' => $e->planned_until?->toDateString(), 'ended_early' => $e->planned_until !== null && $e->ends_on->lessThan($e->planned_until), 'ended_late' => $e->planned_until !== null && $e->ends_on->greaterThan($e->planned_until), 'counts' => ['shown_people' => $e->shown_people, 'shown_results' => $e->shown_results, 'out_people' => $e->out_people, 'out_results' => $e->out_results], 'conclusion' => $e->conclusion,
             'written_by' => $e->written_by === null ? null : ($names[$e->written_by] ?? 'حسابٌ حُذف'), 'read_by' => $e->read_by === null ? null : ($names[$e->read_by] ?? 'حسابٌ حُذف'),
-            'campaign' => $c === null ? null : ['id' => (string) $c->id, 'name' => $c->name], 'seen' => $e->lock_version, 'may' => MarketScope::mayWrite($u)];
+            'campaign' => $c === null ? null : ['id' => (string) $c->id, 'name' => $c->name], 'seen' => $e->lock_version, 'may' => MarketScope::mayWrite($u, (string) $e->company_id)];
     }
 
     /** أحدثُ حملات الشركة لقائمة الاختيار، ومعها ما اختير من قبل @param ?array{id: string, name: string} $keep @return array<string, string> */

@@ -45,7 +45,7 @@ class CompanyBooksController extends Controller
             abort_unless(\Illuminate\Support\Str::isUuid($id), 404);
             HeldCash::end($r->user(), $company, $id);
         } else {
-            abort_unless(HeldCash::mayWrite($r->user()), 403);
+            abort_unless(HeldCash::mayWrite($r->user(), $company), 403);
             $d = $r->validate(['amount' => ['required'], 'reason' => ['required', \Illuminate\Validation\Rule::in(array_keys(HeldCash::REASONS))], 'note' => ['required', 'string', 'max:300'],
                 'from' => ['required', 'date_format:Y-m-d', 'after:2000-01-01', 'before:2100-01-01'], 'until' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:from', 'before:2100-01-01']],
                 ['amount.required' => 'اكتب المبلغ', 'reason.*' => 'اختر السبب', 'note.*' => 'اكتب لماذا وأين، في 300 حرف', 'from.*' => 'اختر أوّلَ يوم', 'until.after_or_equal' => 'آخرُ يومٍ قبل أوّله', 'until.*' => 'آخرُ يومٍ غيرُ صحيح']);

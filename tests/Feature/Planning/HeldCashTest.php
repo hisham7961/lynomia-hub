@@ -131,4 +131,17 @@ class HeldCashTest extends PlanningCase
         $this->assertSame('1000.000', $r['weeks'][0]['recorded']);
         $this->assertStringNotContainsString('محجوزٌ لا يُصرف', implode(' ', $r['notes']));
     }
+
+    public function test_من_له_البنوك_في_شركة_بمنحة_يحجز_فيها_وحدها(): void
+    {
+        $far = (string) \App\Models\Company::create(['name_ar' => 'أخرى'])->id;
+        $u = $this->keeper(['v' => 1, 'fieldsec' => 1]);
+        $this->actingAs($u)->post(route('companybooks.hold'), $this->form())->assertForbidden();
+        \App\Models\UserCompanyPermission::create(['user_id' => $u->id, 'company_id' => $this->co->id, 'module' => 'banks', 'ops' => ['e'], 'starts_at' => now(), 'reason' => 'أمين نقدها', 'granted_by' => $this->owner->id]);
+        $this->app->forgetInstance(\App\Support\Access\CompanyAuthority::class);
+        $this->post(route('companybooks.hold'), $this->form())->assertSessionHasNoErrors()->assertRedirect();
+        $this->get(route('companybooks.index', ['company' => $this->co->id]))->assertOk()->assertSee('احجز المبلغ');
+        $this->assertFalse(\App\Support\Metrics\Books\HeldCash::mayWrite($u->fresh(), $far));
+        $this->assertSame(1, CashHold::query()->count());
+    }
 }

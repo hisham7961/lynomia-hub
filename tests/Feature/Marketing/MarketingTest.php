@@ -103,10 +103,17 @@ class MarketingTest extends MarketingCase
         $this->send(['do' => 'cost', 'id' => $c->id, 'spent_on' => '2027-03-10', 'amount' => '5', 'note' => 'كشف الإعلان'])->assertSessionHasErrors('note');
         $this->tie($c, $this->paper('فاتورة مبيعات', '50'), 'sale');
         $l = MarketingLink::query()->sole();
+        // والحملةُ على مستوى الشركة: من حُصر بمشاريع لا يفتحها، ولا يفكّ منها
         $narrow = $this->person([], null, ['scope' => 'proj']);
-        $html = (string) $this->actingAs($narrow)->get(route('marketing.campaign', $c->id))->assertOk()->assertSee('فاتورةٌ لا تظهر لحسابك')->getContent();
+        $this->actingAs($narrow)->get(route('marketing.campaign', $c->id))->assertForbidden();
+        $this->send(['do' => 'unlink', 'id' => $c->id, 'link' => $l->id], $narrow)->assertForbidden();
+        // وفاتورةٌ صارت لشركةٍ لا يراها لا تُسمّى له ولا يفكّها
+        $this->actingAs($this->owner);
+        \App\Models\FinDocument::query()->whereKey($l->fin_document_id)->update(['company_id' => $this->other->id]);
+        $html = (string) $this->actingAs($this->writer)->get(route('marketing.campaign', $c->id))->assertOk()->assertSee('فاتورةٌ لا تظهر لحسابك')->getContent();
         $this->assertStringNotContainsString('value="unlink"', $html);
-        $this->send(['do' => 'unlink', 'id' => $c->id, 'link' => $l->id], $narrow)->assertSessionHasErrors('link');
+        $this->send(['do' => 'unlink', 'id' => $c->id, 'link' => $l->id])->assertSessionHasErrors('link');
+        \App\Models\FinDocument::query()->whereKey($l->fin_document_id)->update(['company_id' => $this->co->id]);
         $this->assertNull($l->fresh()->removed_at);
 
         $d = $this->paper('فاتورة مبيعات', '70');

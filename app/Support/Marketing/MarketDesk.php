@@ -73,6 +73,7 @@ final class MarketDesk
         $c = $s('id') === '' ? null : self::lockCampaign($u, $s('id'));
         $co = $c === null ? $s('company') : (string) $c->company_id;
         abort_unless(isset(MarketScope::companies($u)[$co]), 404);
+        self::writes($u, $co);
         if ($c !== null) self::fresh($c->lock_version, $s('seen'));
         self::refuse(mb_strlen($s('name')) < 3, 'name', 'سمِّ الحملة.');
         [$from, $to] = [self::day($s('starts_on'), 'starts_on', 'اكتب أوّلَ يوم.'), $s('ends_on') === '' ? null : self::day($s('ends_on'), 'ends_on', 'اكتب آخرَ يومٍ تاريخاً صحيحاً.')];
@@ -159,6 +160,7 @@ final class MarketDesk
         $e = $s('id') === '' ? null : self::lockExperiment($u, $s('id'));
         $co = $e === null ? $s('company') : (string) $e->company_id;
         abort_unless(isset(MarketScope::companies($u)[$co]), 404);
+        self::writes($u, $co);
         if ($e !== null) {
             self::refuse($e->state !== 'draft', 'id', 'بدأت التجربة، فلا تتغيّر خطّتُها.');
             self::fresh($e->lock_version, $s('seen'));
@@ -252,18 +254,30 @@ final class MarketDesk
 
     // ── داخلي ──
 
+    /** بعد أن عُرفت شركتُه: من له الفعلُ في شركةٍ لا يكتب في أخرى يقرؤها */
+    private static function writes(User $u, string $company): void
+    {
+        abort_unless(MarketScope::mayWrite($u, $company), 403, 'لا تكتب في التسويق لهذه الشركة');
+    }
+
     private static function lockCampaign(User $u, string $id): MarketingCampaign
     {
         MarketingCampaign::query()->whereKey($id)->lockForUpdate()->value('id');
 
-        return MarketScope::campaign($u, $id) ?? abort(404);
+        $c = MarketScope::campaign($u, $id) ?? abort(404);
+        self::writes($u, (string) $c->company_id);
+
+        return $c;
     }
 
     private static function lockExperiment(User $u, string $id): MarketingExperiment
     {
         MarketingExperiment::query()->whereKey($id)->lockForUpdate()->value('id');
 
-        return MarketScope::experiment($u, $id) ?? abort(404);
+        $e = MarketScope::experiment($u, $id) ?? abort(404);
+        self::writes($u, (string) $e->company_id);
+
+        return $e;
     }
 
     private static function fresh(int $now, string $seen): void

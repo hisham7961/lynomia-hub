@@ -1,6 +1,6 @@
 {{-- النقدُ المحجوز: يُقرأ مع النقد، ويكتبه من يحرّر البنوك --}}
 @use('App\Support\Metrics\Books\HeldCash')
-@php $may = HeldCash::mayWrite(auth()->user()); $bad = $errors->hasAny(['amount', 'reason', 'note', 'from', 'until']); @endphp
+@php $may = HeldCash::mayWrite(auth()->user(), (string) $f['company']); $bad = $errors->hasAny(['amount', 'reason', 'note', 'from', 'until']); @endphp
 @if ($c['holds'] || $may)
 <details class="sl-table" @if ($bad) open @endif><summary>النقد المحجوز</summary>
     @if ($c['holds'])<ul class="dfr-top">@foreach ($c['holds'] as $h)<li><span>{{ $h['reason'] }}، {{ $h['note'] }}<small class="sub"> من {{ $on($h['from']) }}@if ($h['until']) إلى {{ $on($h['until']) }}@endif{{ $h['now'] ? '' : '، لم يبدأ' }}@if ($h['ended'])، أُنهي في {{ $on($h['ended']) }}@endif</small></span>

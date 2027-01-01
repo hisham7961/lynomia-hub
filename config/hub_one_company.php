@@ -33,6 +33,7 @@ return [
         'purchases.doc' => ['purchases', 'id'], 'quotes.doc' => ['quotes', 'id'], 'quotes.pdf' => ['quotes', 'id'], 'quotes.diff' => ['quotes', 'id'],
         'reports.projects.show' => ['projects', 'id'], 'odoo.project' => ['projects', 'id'], 'custody.label' => ['assets', 'id'], 'custody.spec' => ['assets', 'id'], 'journey' => ['clients', 'id'],
         'approvals.approve' => ['approvals', 'id'], 'approvals.reject' => ['approvals', 'id'],
+        'terms.show' => ['contracts', 'id'], 'terms.act' => ['contracts', 'id'], 'mobile.ops.contract_terms.show' => ['contracts', 'id'], 'mobile.ops.contract_terms.act' => ['contracts', 'id'],
         'law.company' => ['companies', 'id'], 'law.case.cost' => ['cases', 'id'], 'law.minute' => ['acts', 'id'],
         'mobile.ops.law.company' => ['companies', 'id'], 'mobile.ops.law.case' => ['cases', 'id'], 'mobile.ops.law.case.cost' => ['cases', 'id'],
         'mobile.ops.law.minute' => ['acts', 'id'], 'mobile.ops.law.minute.act' => ['acts', 'id'], 'mobile.ops.law.letter' => ['letters', 'id'],

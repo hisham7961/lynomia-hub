@@ -48,11 +48,11 @@ final class TermScreen
         $seen = array_fill_keys(array_map(fn (array $t) => (string) $t['term']->id, $terms), true);
         $x = TermCheck::of($u, $c, $terms);
         $who = User::withTrashed()->whereIn('id', array_values(array_unique(array_filter(array_merge(...array_map(fn (array $t) => [$t['term']->written_by, $t['term']->decided_by, $t['term']->closed_by], $terms ?: [['term' => new ContractTerm]]))))))->pluck('name', 'id')->all();
-        $may = TermScope::mayWrite($u);
+        $may = TermScope::mayWrite($u, (string) $c->company_id);
         $link = $may && TermInvoices::mayLink($u);
         $offered = $link ? TermInvoices::offered($u, $c) : [];
 
-        return ['contract' => self::head($u, $c), 'terms' => array_map(fn (array $t) => ['replaces' => isset($seen[(string) $t['term']->replaces_id]) ? $t['term']->replaces_id : null] + self::term($u, $t['term'], $t['file'], $who, $x['facts'][(string) $t['term']->id] ?? null), $terms),
+        return ['contract' => self::head($u, $c), 'terms' => array_map(fn (array $t) => ['replaces' => isset($seen[(string) $t['term']->replaces_id]) ? $t['term']->replaces_id : null] + self::term($u, (string) $c->company_id, $t['term'], $t['file'], $who, $x['facts'][(string) $t['term']->id] ?? null), $terms),
             'findings' => array_map(self::said(...), $x['findings']), 'gaps' => $x['gaps'], 'links' => $x['links'], 'side' => TermInvoices::word($u, $c), 'reads_invoices' => TermInvoices::reads($u), 'may' => $may, 'may_link' => $link,
             'files' => $may ? array_values(array_map(fn (Attachment $a) => ['id' => (string) $a->id, 'name' => (string) $a->original_name], TermScope::papers($u, $c))) : [], 'offered' => array_map(TermCheck::doc(...), $offered)];
     }
@@ -74,7 +74,7 @@ final class TermScreen
     }
 
     /** @param array<string, string> $who @param ?array<string, mixed> $facts @return array<string, mixed> */
-    private static function term(User $u, ContractTerm $t, Attachment $a, array $who, ?array $facts): array
+    private static function term(User $u, string $company, ContractTerm $t, Attachment $a, array $who, ?array $facts): array
     {
         $name = fn (?string $id) => $id === null ? null : ($who[$id] ?? 'حسابٌ حُذف');
         $says = ['amount' => 'المبلغ', 'days' => 'عددُ الأيام', 'due_on' => 'التاريخ'];
@@ -86,6 +86,6 @@ final class TermScreen
             'file' => ['id' => (string) $a->id, 'name' => (string) $a->original_name, 'is_whole' => ! $a->trashed() && (string) $a->checksum === (string) $t->file_sum],
             'lacks' => array_map(fn (string $k) => $says[$k], Passage::lacks((string) $t->quote, $t->amount === null ? null : (string) $t->amount, $t->days, $t->due_on?->toDateString())),
             'written_by' => $name($t->written_by), 'decided_by' => $name($t->decided_by), 'closed_by' => $name($t->closed_by), 'closed_reason' => $t->closed_reason, 'written_at' => $t->created_at?->toIso8601String(),
-            'invoiced' => $facts['invoiced'] ?? null, 'invoices' => $facts['count'] ?? null, 'may_verify' => $waits && TermDesk::whyNotVerify($u, $t) === null, 'why' => $waits ? TermDesk::whyNotVerify($u, $t) : null];
+            'invoiced' => $facts['invoiced'] ?? null, 'invoices' => $facts['count'] ?? null, 'may_verify' => $waits && TermDesk::whyNotVerify($u, $t, $company) === null, 'why' => $waits ? TermDesk::whyNotVerify($u, $t, $company) : null];
     }
 }

@@ -7,6 +7,7 @@ use App\Models\Company;
 use App\Models\Contract;
 use App\Models\ContractTerm;
 use App\Models\User;
+use App\Support\Access\CompanyAuthority;
 use App\Support\Documents\DocumentPolicy;
 use App\Support\Platform\CompanyFeatures;
 use App\Support\Platform\SchemaCache;
@@ -50,10 +51,10 @@ final class TermScope
         return $on === [] ? null : hub_scope(Contract::query(), 'contracts', $u)->whereIn('company_id', $on)->find($id);
     }
 
-    /** يكتبها ويتحقّق منها من يعدّل العقدَ ومبلغَه بلا موافقةٍ مسبقة */
-    public static function mayWrite(User $u): bool
+    /** يكتبها ويتحقّق منها من يعدّل العقدَ ومبلغَه في شركته بلا موافقةٍ مسبقة. وبلا شركةٍ: في واحدةٍ على الأقلّ */
+    public static function mayWrite(User $u, ?string $company = null): bool
     {
-        return self::denied($u) === null && hub_can($u, 'contracts', 'e') && ! hub_needs_approval($u, 'contracts', 'e')
+        return self::denied($u) === null && CompanyAuthority::inAny($u, 'contracts', 'e', $company) && ! hub_needs_approval($u, 'contracts', 'e')
             && array_filter(self::MONEY, fn (string $f) => hub_field_mode($u, 'contracts', $f) !== '') === [];
     }
 

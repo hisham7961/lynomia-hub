@@ -6,7 +6,9 @@ use App\Models\Company;
 use App\Models\MarketingCampaign;
 use App\Models\MarketingExperiment;
 use App\Models\User;
+use App\Support\Access\CompanyAuthority;
 use App\Support\Platform\CompanyFeatures;
+use App\Support\Platform\Modules\ModuleGate;
 use App\Support\Platform\SchemaCache;
 
 /** **من يقرأ الحملاتِ والتجاربَ ومن يكتبها**: من يرى المنشوراتِ وما صُرف عليها. والفواتيرُ يقرؤها منها من يقرأ المالية */
@@ -21,6 +23,7 @@ final class MarketScope
             $u === null || hub_is_client($u) => 'هذا القسمُ لفريق المنشأة',
             ! hub_can($u, 'posts', 'v') => 'لا تملك رؤيةَ المنشورات',
             hub_field_mode($u, 'posts', 'spend') === 'hide' => 'ما صُرف على الإعلان محجوبٌ عن حسابك',
+            ! ModuleGate::isWhole($u) => 'حسابُك محدودٌ بعملاءَ أو مشاريع، والحملاتُ على مستوى الشركة',
             default => null,
         };
     }
@@ -49,8 +52,9 @@ final class MarketScope
         return $on === [] ? null : MarketingExperiment::query()->tap(fn ($q) => $q->whereIn('company_id', $on))->find($id);
     }
 
-    public static function mayWrite(User $u): bool
+    /** في هذه الشركة، وبلا شركةٍ: في واحدةٍ على الأقلّ. بدوره، أو بمنحته فيها */
+    public static function mayWrite(User $u, ?string $company = null): bool
     {
-        return self::denied($u) === null && hub_can($u, 'posts', 'e') && ! hub_needs_approval($u, 'posts', 'e') && hub_field_mode($u, 'posts', 'spend') === '';
+        return self::denied($u) === null && CompanyAuthority::inAny($u, 'posts', 'e', $company) && ! hub_needs_approval($u, 'posts', 'e') && hub_field_mode($u, 'posts', 'spend') === '';
     }
 }

@@ -166,6 +166,13 @@ final class CompanyAuthority
         return $user instanceof User && app(self::class)->holds($user, $module, $op, $companyId, self::companies($user, $module, $op));
     }
 
+    /** كـ`in`، وبلا شركةٍ بعينها: أله الفعلُ في شركةٍ ما؟ لبابٍ يُسأل قبل أن تُعرف شركتُه، ثم يُسأل ثانيةً بها */
+    public static function inAny(mixed $user, string $module, string $op, ?string $companyId): bool
+    {
+        return $companyId !== null ? self::in($user, $module, $op, $companyId)
+            : self::byRole($user, $module, $op) || ($user instanceof User && self::companies($user, $module, $op) !== []);
+    }
+
     /**
      * لصفوف قائمة: أيُّ الصفوف له فيها الفعل. بلا استعلامٍ لمن دورُه يجيب، وباستعلامٍ واحدٍ على الأكثر لمن سواه.
      *

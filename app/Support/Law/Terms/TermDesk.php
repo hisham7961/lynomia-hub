@@ -51,12 +51,13 @@ final class TermDesk
     /** @param array<string, mixed> $in @return string ما تمّ */
     public static function act(User $u, Contract $c, string $do, array $in): string
     {
-        abort_unless(TermScope::mayWrite($u), 403, 'بنودُ العقد يكتبها من يعدّل العقدَ ومبلغَه');
+        abort_unless(TermScope::mayWrite($u, (string) $c->company_id), 403, 'بنودُ العقد يكتبها من يعدّل العقدَ ومبلغَه');
         $s = fn (string $k) => trim(hub_str($in[$k] ?? null));
 
         return DB::transaction(function () use ($u, $c, $do, $s) {
             Contract::query()->whereKey($c->id)->lockForUpdate()->value('id');   // كاتبٌ واحدٌ للعقد في الوقت الواحد
             $c = TermScope::contract($u, (string) $c->id) ?? abort(404);
+            abort_unless(TermScope::mayWrite($u, (string) $c->company_id), 403, 'بنودُ العقد يكتبها من يعدّل العقدَ ومبلغَه');   // وقد نُقل إلى شركةٍ أخرى
 
             return match ($do) {
                 'write' => self::write($u, $c, $s),
@@ -71,9 +72,9 @@ final class TermDesk
     }
 
     /** لماذا لا يتحقّق منه هذا الحساب؟ null = يتحقّق */
-    public static function whyNotVerify(User $u, ContractTerm $t): ?string
+    public static function whyNotVerify(User $u, ContractTerm $t, string $company): ?string
     {
-        if (! TermScope::mayWrite($u)) return 'يتحقّق من البند من يعدّل العقدَ ومبلغَه';
+        if (! TermScope::mayWrite($u, $company)) return 'يتحقّق من البند من يعدّل العقدَ ومبلغَه';
 
         return TwoPeople::whyNot($u, self::hands($t)) === null ? null : (TwoPeople::blocks($u, self::hands($t)) ? 'لا يتحقّق أحدٌ من بندٍ كتبه. يتحقّق منه زميلٌ غيرُه' : TwoPeople::whyNot($u, self::hands($t)));
     }
@@ -135,7 +136,7 @@ final class TermDesk
     private static function verify(User $u, Contract $c, string $id): string
     {
         ['term' => $t, 'file' => $a] = self::find($u, $c, $id, 'waiting');
-        self::refuse(($why = self::whyNotVerify($u, $t)) !== null, 'term', $why . '.');
+        self::refuse(($why = self::whyNotVerify($u, $t, (string) $c->company_id)) !== null, 'term', $why . '.');
         self::refuse($a->trashed() || (string) $a->checksum !== (string) $t->file_sum, 'term', 'الملفُّ الذي أُخذ منه المقطعُ حُذف أو تبدّل. رُدّ البندَ واكتبه من الملفّ القائم.');
         $seen = TermScope::terms($u, [(string) $c->id])[(string) $c->id] ?? [];
         $old = $t->replaces_id === null ? null : ContractTerm::query()->where('contract_id', $c->id)->where('state', 'verified')->find($t->replaces_id);

@@ -49,7 +49,7 @@ class MobileContractTermsController extends MobileWorkflowController
         if ($deny = $this->door($r)) return $deny;
         $c = TermScope::contract($r->user(), $id);
         if ($c === null) return Api::error(Api::RESOURCE_NOT_FOUND, 404, 'غير موجود');
-        if (! TermScope::mayWrite($r->user())) return Api::error(Api::FORBIDDEN, 403, 'بنودُ العقد يكتبها من يعدّل العقدَ ومبلغَه');
+        if (! TermScope::mayWrite($r->user(), (string) $c->company_id)) return Api::error(Api::FORBIDDEN, 403, 'بنودُ العقد يكتبها من يعدّل العقدَ ومبلغَه');
         $in = $r->validate(TermDesk::rules());
 
         return $this->idempotent($r, fn (): Response => $this->ok(['message' => TermDesk::act($r->user(), $c, $in['do'], $in)]));

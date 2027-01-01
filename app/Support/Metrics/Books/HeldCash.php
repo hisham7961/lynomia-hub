@@ -5,6 +5,7 @@ namespace App\Support\Metrics\Books;
 use App\Models\CashHold;
 use App\Models\Company;
 use App\Models\User;
+use App\Support\Access\CompanyAuthority;
 use App\Support\Metrics\Planning\BudgetPlan;
 use App\Support\Money\CurrencyCode;
 use App\Support\Platform\TwoPeople;
@@ -29,9 +30,9 @@ final class HeldCash
 
     public const AUDIT_ENDED = 'إنهاء حجز نقد';
 
-    public static function mayWrite(?User $u): bool
+    public static function mayWrite(?User $u, string $companyId): bool
     {
-        return $u !== null && TwoPeople::isPerson($u) && Books::seesCash($u) && hub_can($u, 'banks', 'e');
+        return $u !== null && TwoPeople::isPerson($u) && Books::seesCash($u) && CompanyAuthority::in($u, 'banks', 'e', $companyId);
     }
 
     /**
@@ -66,7 +67,7 @@ final class HeldCash
     /** @param array{amount: mixed, reason: string, note: string, from: string, until: ?string} $in */
     public static function hold(User $u, string $companyId, array $in): CashHold
     {
-        abort_unless(self::mayWrite($u), 403, 'حجزُ النقد لمن يحرّر البنوك ويرى أرصدتها');
+        abort_unless(self::mayWrite($u, $companyId), 403, 'حجزُ النقد لمن يحرّر البنوك ويرى أرصدتها');
         $b = Books::for($u, $companyId);
         if ($b->stop !== null) throw ValidationException::withMessages(['amount' => 'لا دفترَ متاحاً لهذه الشركة يُحجز منه']);
         $v = BudgetPlan::number($in['amount'], 'المبلغ', 'amount');
@@ -90,7 +91,7 @@ final class HeldCash
 
     public static function end(User $u, string $companyId, string $id): void
     {
-        abort_unless(self::mayWrite($u), 403, 'حجزُ النقد لمن يحرّر البنوك ويرى أرصدتها');
+        abort_unless(self::mayWrite($u, $companyId), 403, 'حجزُ النقد لمن يحرّر البنوك ويرى أرصدتها');
         DB::transaction(function () use ($u, $companyId, $id) {
             $h = CashHold::query()->tap(fn ($q) => $q->whereKey($id)->where('company_id', $companyId)->orderBy('id')->lockForUpdate())->first();
             abort_if($h === null, 404);

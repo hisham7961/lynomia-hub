@@ -30,7 +30,7 @@ class ContractTermsController extends Controller
     public function act(Request $r, string $id)
     {
         $c = $this->find($r, $id);
-        abort_unless(TermScope::mayWrite($r->user()), 403, 'بنودُ العقد يكتبها من يعدّل العقدَ ومبلغَه');
+        abort_unless(TermScope::mayWrite($r->user(), (string) $c->company_id), 403, 'بنودُ العقد يكتبها من يعدّل العقدَ ومبلغَه');
         $in = $r->validate(TermDesk::rules());
 
         return redirect()->route('terms.show', $c->id)->with('ok', TermDesk::act($r->user(), $c, $in['do'], $in));
