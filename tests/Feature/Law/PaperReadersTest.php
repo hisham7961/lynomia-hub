@@ -96,6 +96,8 @@ class PaperReadersTest extends TestCase
             'app/Support/Ops/AlertEngine.php' => 2,
         ],
         self::NAMELESS => [
+            // أوامرُ البيع والشراء وفواتيرُها وتسوياتُها من مرآة أودو (`MirrorScope`)، واسمُ الجدول من ثابتين: أعدادٌ وأيّامٌ لا ورقةَ فيها
+            'app/Support/Insights/Strategy/Flow/OrderFlows.php' => 5,
             'app/Http/Controllers/Web/AuditController.php' => 2, 'app/Http/Controllers/Web/QualityController.php' => 1, 'app/Support/Apps/AppsProjects.php' => 1, 'app/Support/Collaboration/ChatCommands.php' => 3,
             'app/Support/Collaboration/CommentActions.php' => 2, 'app/Support/Documents/DocumentPolicy.php' => 1, 'app/Support/Documents/Privilege.php' => 1, 'app/Support/Insights/Duties/Proof.php' => 2,
             'app/Support/Insights/Ownership.php' => 1, 'app/Support/Insights/Strategy/PlanView.php' => 1, 'app/Support/Ops/Integrations.php' => 1, 'app/Support/Ops/Metrics.php' => 1, 'app/Support/Ops/Remediation.php' => 1,

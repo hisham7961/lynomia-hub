@@ -4,8 +4,11 @@ namespace App\Http\Controllers\Web;
 
 use App\Http\Controllers\Controller;
 use App\Support\Connect\Files\ClosedPeriod;
+use App\Support\Finance\Closing\ClosingBalances;
 use App\Support\Finance\Closing\Closings;
+use App\Support\Finance\Closing\PeriodLock;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 
 /** إقفالُ الفترات: يطلبه من يحرّر القيود ويعتمده شخصٌ ثانٍ. الحكمُ كلُّه في `Closings` */
@@ -19,6 +22,26 @@ class ClosingController extends Controller
         [, $company] = CompanyCustomersController::choose($r, $companies);
 
         return view('closing', ['companies' => $companies, 'company' => $company, 's' => Closings::state($r->user(), $company), 'changed' => ClosedPeriod::changed($r->user(), $company)]);
+    }
+
+    /** الأرصدةُ التي أُقفلت عليها، وما تبدّل منها في أودو بعدها */
+    public function balances(Request $r, string $id)
+    {
+        abort_if(($why = Closings::denied($r->user())) !== null, 403, (string) $why);
+        $companies = Closings::companies($r->user());
+        $company = self::ownerOf($companies, $id);
+        $p = $company === null ? null : ClosingBalances::page($r->user(), $company, $id);
+        abort_if($p === null, 404);
+
+        return view('closing_balances', ['p' => $p, 'company' => $company, 'name' => $companies[$company]]);
+    }
+
+    /** شركةُ هذا الإقفال من شركاته. للويب والجوال @param array<string, string> $companies */
+    public static function ownerOf(array $companies, string $id): ?string
+    {
+        $of = (string) DB::table(PeriodLock::TABLE)->where('id', $id)->value('company_id');
+
+        return isset($companies[$of]) ? $of : null;
     }
 
     public function act(Request $r)

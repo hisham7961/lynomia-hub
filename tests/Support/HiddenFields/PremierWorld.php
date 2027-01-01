@@ -96,7 +96,7 @@ final class PremierWorld
         $last = (int) DB::table('audits')->max('id');
         $w->co = Company::findOrFail($ids['companies'][0]);
         $co = (string) $w->co->id;
-        foreach ([MirrorScope::FEATURE, BooksAudit::FEATURE, ChangeCatalogue::FEATURE, GivenKinds::FEATURE, \App\Support\Metrics\Books\Choices\TaxKinds::FEATURE, \App\Support\Metrics\Books\Choices\AccountRoles::FEATURE, OrderMargins::FEATURE, Closings::FEATURE, RecordedTax::FEATURE, PlanAccess::FEATURE, Judge::FEATURE, DutyBook::FEATURE, TermScope::FEATURE, MarketScope::FEATURE, PlanBook::FEATURE, SalesWatch::FEATURE, BooksWatch::FEATURE, FactScope::FEATURE, 'planning.budgets', 'planning.forecast', SectionAccess::MARKET, SectionAccess::PRESENCE, SectionAccess::VALUE] as $f) CompanyFeatures::set($owner, $f, $co, true, 'مسح');
+        foreach ([MirrorScope::FEATURE, BooksAudit::FEATURE, ChangeCatalogue::FEATURE, GivenKinds::FEATURE, \App\Support\Metrics\Books\Choices\TaxKinds::FEATURE, \App\Support\Metrics\Books\Choices\AccountRoles::FEATURE, OrderMargins::FEATURE, Closings::FEATURE, \App\Support\Finance\Closing\ClosingBalances::FEATURE, RecordedTax::FEATURE, PlanAccess::FEATURE, Judge::FEATURE, DutyBook::FEATURE, TermScope::FEATURE, MarketScope::FEATURE, PlanBook::FEATURE, SalesWatch::FEATURE, BooksWatch::FEATURE, FactScope::FEATURE, 'planning.budgets', 'planning.forecast', SectionAccess::MARKET, SectionAccess::PRESENCE, SectionAccess::VALUE] as $f) CompanyFeatures::set($owner, $f, $co, true, 'مسح');
 
         // الملفُّ القانوني لشركات العالَم كلِّها: قضاياها ومحاضرُها ومراسلاتُها وراءه
         foreach ($ids['companies'] as $c) foreach ([EntityScope::FEATURE, RuleScope::FEATURE] as $f) CompanyFeatures::set($owner, $f, $c, true, 'مسح');
@@ -315,12 +315,18 @@ final class PremierWorld
         $goal = \App\Models\Objective::query()->where('company_id', $co)->orderBy('id')->value('id');
         \App\Support\Insights\Strategy\Capital\CapitalDesk::write($reader, $co, ['act' => 'start', 'title' => 'مخزنٌ ثانٍ', 'need' => '9300', 'yearly_return' => '3100', 'currency' => 'KWD', 'basis' => 'quoted', 'source' => 'عرضُ المقاول', 'on' => $goal === null ? '' : "okrs:$goal"]);
 
+        // إقفالٌ بأرصدته
+        $closing = (string) \Illuminate\Support\Str::uuid();
+        DB::table('books_closings')->insert(['id' => $closing, 'company_id' => $co, 'through' => '2026-06-30', 'state' => 'reopened', 'asked_by' => $reader->id, 'asked_at' => now(), 'decided_by' => $owner->id, 'decided_at' => now(), 'created_at' => now(), 'updated_at' => now()]);
+        \App\Support\Finance\Closing\ClosingBalances::take($closing, $co, '2026-06-30');
+
         CompanyFeatures::set($owner, \App\Support\Law\Tax\TaxDesk::FEATURE, $co, true, 'مسح');
         $entity = LegalEntity::query()->where('registration_no', '77')->orderBy('id')->firstOrFail();
         $tax = \App\Support\Law\Tax\TaxDesk::open($owner, $entity, ['name' => 'ضريبةُ الدخل', 'authority' => 'إدارةُ الضريبة', 'currency' => 'KWD'], []);
         foreach (['due' => '8431', 'paid' => '2217'] as $kind => $v) \App\Support\Law\Tax\TaxDesk::record($owner, $entity, (string) $tax->id, ['kind' => $kind, 'from' => '2026-01-01', 'to' => '2026-03-31', 'on' => '2026-04-30', 'amount' => $v, 'source' => 'إيصال'], [$co]);
 
         return [
+            'closing.balances' => ["/finance-closing/$closing/balances"], 'mobile.ops.closing.balances' => ["$m/closing/$closing/balances"],
             'entitytaxes.index' => ["/entity-taxes?entity={$entity->id}&month=2026-06"],
             'capital.index' => ["/capital?company=$co&available=9000"],
             'intercompany.index' => ["/intercompany?company=$co&from=2026-05&to=2026-08"],

@@ -169,6 +169,7 @@ use Illuminate\Support\Facades\Route;
     });
     // إقفالُ الفترات بتوقيع شخصين. الحارسُ `Closings::denied`، والقفلُ نفسُه على النموذج في `PeriodLock`
     Route::get('finance-closing', [\App\Http\Controllers\Web\ClosingController::class, 'index'])->name('closing.index');
+    Route::get('finance-closing/{id}/balances', [\App\Http\Controllers\Web\ClosingController::class, 'balances'])->whereUuid('id')->name('closing.balances');
     Route::post('finance-closing', [\App\Http\Controllers\Web\ClosingController::class, 'act'])->middleware('throttle:30,1')->name('closing.act');
     // الحملاتُ بكلفتها وفواتيرها، والتجارب. الحارسُ `MarketScope`
     Route::controller(\App\Http\Controllers\Web\MarketingController::class)->prefix('marketing')->name('marketing.')->group(function () {

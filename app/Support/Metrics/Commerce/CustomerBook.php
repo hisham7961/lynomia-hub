@@ -233,11 +233,45 @@ final class CustomerBook
     private function activity(DateRange $range): array
     {
         $out = [];
-        // الفرعُ يُضمّ إلى أصله قبل العدّ: يومٌ اشترى فيه فرعان زيارةٌ واحدة. والأوامرُ من الفهرس وحدَه
-        foreach ($this->kept->rows('activity', $range, fn () => $this->facts->joinCustomer($this->facts->documents($range)->whereNotNull('d.partner_odoo_id'))
-            ->selectRaw('d.connection_id as g_connection, ' . SalesFacts::CUSTOMER . ' as g_id, count(*) as n, count(distinct d.order_day) as v, min(d.order_day) as a, max(d.order_day) as z')
-            ->groupBy('g_connection', 'g_id')->orderBy('g_connection')->orderBy('g_id')->get()) as $r) {
+        foreach ($this->kept->rows('activity', $range, fn () => $this->visits($range)) as $r) {
             $out["c:{$r->g_connection}:{$r->g_id}"] = ['orders' => (int) $r->n, 'visits' => (int) $r->v, 'first' => substr((string) $r->a, 0, 10), 'last' => substr((string) $r->z, 0, 10)];
+        }
+
+        return $out;
+    }
+
+    /**
+     * يُعدّ لكلِّ طرفٍ من الفهرس، ثم يُضمّ الفرعُ إلى أصله. ومن له أكثرُ من طرفٍ تُقرأ أيّامُه: يومٌ اشترى فيه فرعان زيارةٌ واحدة.
+     *
+     * @return Collection<int, \stdClass>
+     */
+    private function visits(DateRange $range): Collection
+    {
+        $by = [];
+        foreach ($this->sources as $s) {
+            $branches = $this->facts->branches((string) $s->connection_id);
+            foreach ($this->facts->documents($range)->where('d.odoo_company_id', $s->id)->whereNotNull('d.partner_odoo_id')->groupBy('d.partner_odoo_id')->orderBy('d.partner_odoo_id')
+                ->selectRaw('d.partner_odoo_id as p, count(*) as n, count(distinct d.order_day) as v, min(d.order_day) as a, max(d.order_day) as z')->get() as $r) {
+                $by[(string) $s->connection_id][$branches[(int) $r->p] ?? (int) $r->p][] = [(string) $s->id, $r];
+            }
+        }
+        ksort($by);
+        $many = $days = [];
+        foreach ($by as $c => $of) foreach ($of as $id => $rows) if (count($rows) > 1) foreach ($rows as [$source, $r]) $many[$source][(int) $r->p] = "{$c}:{$id}";
+        foreach ($many as $source => $of) {
+            foreach (array_chunk(array_keys($of), 10000) as $some) {
+                foreach ($this->facts->documents($range)->where('d.odoo_company_id', $source)->whereIn('d.partner_odoo_id', $some)->groupBy('d.partner_odoo_id', 'd.order_day')->orderBy('d.partner_odoo_id')->orderBy('d.order_day')
+                    ->selectRaw('d.partner_odoo_id as p, d.order_day as day')->get() as $r) $days[$of[(int) $r->p]][substr((string) $r->day, 0, 10)] = true;
+            }
+        }
+        $out = collect();
+        foreach ($by as $c => $of) {
+            ksort($of);
+            foreach ($of as $id => $rows) {
+                $r = array_column($rows, 1);
+                $out->push((object) ['g_connection' => $c, 'g_id' => $id, 'n' => array_sum(array_map(fn ($x) => (int) $x->n, $r)), 'v' => count($r) > 1 ? count($days["{$c}:{$id}"] ?? []) : (int) $r[0]->v,
+                    'a' => min(array_map(fn ($x) => (string) $x->a, $r)), 'z' => max(array_map(fn ($x) => (string) $x->z, $r))]);
+            }
         }
 
         return $out;
@@ -250,9 +284,7 @@ final class CustomerBook
         $prev = [];
         foreach (array_chunk($keys, 2000) as $some) {
             $ids = array_map(fn (string $k) => (int) substr((string) strrchr($k, ':'), 1), $some);
-            $rows = $this->kept->rows('gaps:' . implode(',', $ids), $range, fn () => $this->facts->joinCustomer($this->facts->documents($range))->whereIn(DB::raw(SalesFacts::CUSTOMER), $ids)
-                ->selectRaw('d.connection_id as g_connection, ' . SalesFacts::CUSTOMER . ' as g_id, d.order_day as g_day')
-                ->groupBy('g_connection', 'g_id', 'g_day')->orderBy('g_connection')->orderBy('g_id')->orderBy('g_day')->get());
+            $rows = $this->kept->rows('gaps:' . implode(',', $ids), $range, fn () => $this->bought($range, $ids));
             foreach ($rows as $r) {
                 $key = "c:{$r->g_connection}:{$r->g_id}";
                 if (! isset($out[$key])) continue;   // المعرّفُ نفسُه في حسابٍ آخر ليس مرشَّحاً
@@ -260,6 +292,31 @@ final class CustomerBook
                 if (isset($prev[$key])) $out[$key] = max($out[$key], self::between($prev[$key], $day));
                 $prev[$key] = $day;
             }
+        }
+
+        return $out;
+    }
+
+    /** أيّامُ الشراء لهؤلاء وفروعهم، متفرّقةً ومرتّبة @param list<int> $ids @return Collection<int, \stdClass> */
+    private function bought(DateRange $range, array $ids): Collection
+    {
+        $ask = array_fill_keys($ids, true);
+        $days = [];
+        foreach ($this->sources as $s) {
+            $branches = $this->facts->branches((string) $s->connection_id);
+            $partners = array_values(array_unique([...$ids, ...array_keys(array_filter($branches, fn (int $of) => isset($ask[$of])))]));
+            foreach (array_chunk($partners, 10000) as $some) {
+                foreach ($this->facts->documents($range)->where('d.odoo_company_id', $s->id)->whereIn('d.partner_odoo_id', $some)->groupBy('d.partner_odoo_id', 'd.order_day')->orderBy('d.partner_odoo_id')->orderBy('d.order_day')
+                    ->selectRaw('d.partner_odoo_id as p, d.order_day as day')->get() as $r) {
+                    $id = $branches[(int) $r->p] ?? (int) $r->p;
+                    if (isset($ask[$id])) $days[(string) $s->connection_id][$id][substr((string) $r->day, 0, 10)] = true;
+                }
+            }
+        }
+        $out = collect();
+        foreach ($days as $c => $of) foreach ($of as $id => $on) {
+            ksort($on);
+            foreach (array_keys($on) as $day) $out->push((object) ['g_connection' => $c, 'g_id' => $id, 'g_day' => $day]);
         }
 
         return $out;

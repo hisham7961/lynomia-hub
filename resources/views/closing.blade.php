@@ -47,6 +47,7 @@
 <div class="tblwrap sl-docs"><table class="tbl"><caption class="vh">ما أُقفل وما أُعيد فتحُه</caption><thead><tr><th scope="col">حتى</th><th scope="col">الحال</th><th scope="col">من وقّع</th></tr></thead>
     <tbody>@foreach ($s['history'] as $h)<tr><th scope="row"><bdi dir="ltr">{{ $h['through'] }}</bdi></th><td><span class="bdg {{ $h['state'] === 'closed' ? 'ok' : 'g' }}">{{ $h['label'] }}</span></td>
         <td>طلبه {{ $h['asked_by'] }}@if ($h['decided_by'] && $h['state'] !== 'withdrawn')، و{{ $h['state'] === 'refused' ? 'رفضه' : 'اعتمده' }} {{ $h['decided_by'] }}@endif <small class="sub"><bdi dir="ltr">{{ $on($h['decided_at'] ?? $h['asked_at']) }}</bdi></small>
+            @if ($h['version'] && \App\Support\Sources\MirrorScope::deniedArea('books', auth()->user()) === null)<small class="sub"><a href="{{ route('closing.balances', $h['id']) }}">الأرصدةُ التي أُقفلت عليها@if ($h['version'] > 1)، النسخة {{ $h['version'] }}@endif</a></small>@endif
             @if ($h['decision_reason'])<small class="sub">«{{ $h['decision_reason'] }}»</small>@endif
             @if ($h['reopened_by'])<small class="sub">أعاد فتحَها {{ $h['reopened_by'] }}، {{ $on($h['reopened_at']) }}: «{{ $h['reopen_reason'] }}»</small>@endif</td></tr>@endforeach</tbody></table></div>
 @endif

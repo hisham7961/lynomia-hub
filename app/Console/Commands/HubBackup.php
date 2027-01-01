@@ -142,6 +142,7 @@ class HubBackup extends Command
         'remediation_links',
         'payment_watch_limits',   // حدُّ الدفعة الكبيرة لكلِّ شركة، كتبه المالك
         'books_closings',   // من أقفل الفترةَ ومن أعاد فتحَها
+        'books_closing_versions', 'books_closing_balances',   // الأرصدةُ التي أُقفلت عليها: لا تُستخرج من أودو ثانيةً
         'books_account_kinds',   // نوعُ كلِّ حسابٍ كما قاله إنسان
         'books_confirmed_choices',   // تصنيفُ الضرائب وأدوارُ الحسابات كما قالها شخصٌ واعتمدها ثانٍ
         'books_findings',   // قرارُ إنسانٍ في ملاحظة دفاتر، وسببُه

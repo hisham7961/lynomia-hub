@@ -90,7 +90,7 @@ final class Exceptions
         'أرقامُ القوائم من مرآة أودو وحدَها، والنِّسبُ من سجلِّ الملّاك، لا من حقول الوحدات (`Statement::denied`)' => ['companygroups.statement', 'companygroups.run', 'companygroups.setup', 'companygroups.entries', 'mobile.ops.groups', 'mobile.ops.groups.run'],
         'من مرآة أودو وحدَها، لا من حقول الوحدات، وبابُها حقُّ المبالغ والكميّات (`MirrorScope`)' => [
             'companysales.classes', 'companybooks.export', 'companycustomers.index', 'companycustomers.records', 'companystock.index',
-            'companybooks.kinds', 'mobile.ops.books.kinds', 'companybooks.choices', 'mobile.ops.books.choices', 'sources.months', 'mobile.ops.sources.months', 'companychanges.show',
+            'companybooks.kinds', 'mobile.ops.books.kinds', 'companybooks.choices', 'mobile.ops.books.choices', 'closing.balances', 'mobile.ops.closing.balances', 'sources.months', 'mobile.ops.sources.months', 'companychanges.show',
             'mobile.ops.customers', 'mobile.ops.customers.list', 'mobile.ops.stock',
         ],
         'حساباتُ المزوّدين وما قُرئ منها: من جداول المحرّك وبياناته، لا من حقول وحدة' => [

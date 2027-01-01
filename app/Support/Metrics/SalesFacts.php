@@ -63,12 +63,18 @@ final class SalesFacts
     /** مجموعُ الفترة: بنودُ الأوامر للمؤكّدة، ورؤوسُ المستندات للمفوترة */
     public function total(DateRange $range): MoneySum
     {
-        $q = $this->documents($range);
-        $summed = $this->summed($range);
-        if (! $this->invoiced() && ! $summed) $this->joinLines($q);
+        $known = $this->summed[$at = $range->from() . $range->to()] ?? null;
+        $day = $this->invoiced() ? 'd.invoice_day' : 'd.order_day';
+        // بالعملة واليوم كما هما لا بتعبيرٍ منهما: الفهرسُ يكفيه. ومعه يُعرف أبقي أمرٌ بلا مجموع، فلا يُمسح الفهرسُ مرّتين
+        $read = fn (string $amount, Builder $q): Collection => $q->groupBy('d.currency_code', $day)->orderBy('d.currency_code')->orderBy($day)
+            ->selectRaw("d.currency_code as g_currency, {$day} as g_day, " . $this->signedSum($amount) . ' as g_amount, sum(case when ' . $amount . ' is null then 1 else 0 end) as untold')->get();
+        if ($this->invoiced() || $known !== false) {
+            $rows = $read($this->invoiced() ? 'd.amount_untaxed' : 'd.lines_subtotal', $this->documents($range));
+            if (! $this->invoiced()) $known = $this->summed[$at] = (int) $rows->sum('untold') === 0;
+        }
+        if (! $this->invoiced() && $known === false) $rows = $read('l.price_subtotal', $this->joinLines($this->documents($range)));
 
-        return $this->fold($this->sums($q, $this->invoiced() ? 'd.amount_untaxed' : ($summed ? 'd.lines_subtotal' : 'l.price_subtotal')))[self::NONE]
-            ?? new MoneySum($this->currency, $this->converter);
+        return $this->fold($rows)[self::NONE] ?? new MoneySum($this->currency, $this->converter);
     }
 
     /** مجموعُ كلِّ يومٍ بكلِّ عملة، بالجمع نفسِه الذي يجمع به `total` @return Collection<int, \stdClass> (day, currency, amount) */
@@ -113,11 +119,39 @@ final class SalesFacts
     private function customers(Builder $q, ?string $only, string $amount): Collection
     {
         if ($only !== null) $this->narrow($this->joinCustomer($q), 'customer', $only);
+        $out = collect();
+        // عملةُ العرض لا تُحوَّل، فتُجمع لكلِّ شركةِ مصدرٍ بالطرف وحدَه. المعرّفُ النصيُّ والتعبيرُ في التجميع كانا أكثرَ زمنه
+        foreach ($only !== null ? [] : $this->sources as $s) {
+            $branches = $this->branches((string) $s->connection_id);
+            $foreign = false;
+            foreach ((clone $q)->where('d.odoo_company_id', $s->id)->groupBy('d.partner_odoo_id', 'd.currency_code')->orderBy('d.partner_odoo_id')->orderBy('d.currency_code')
+                ->selectRaw('d.partner_odoo_id as p, d.currency_code as g_currency, ' . $this->signedSum($amount) . ' as g_amount')->get() as $r) {
+                if ((string) $r->g_currency !== $this->currency) {
+                    $foreign = true;
+                    continue;
+                }
+                $out->push((object) ['g_connection' => (string) $s->connection_id, 'g_kind' => $r->p === null ? '' : 'c', 'g_id' => $r->p === null ? null : ($branches[(int) $r->p] ?? (int) $r->p), 'g_currency' => $r->g_currency, 'g_day' => null, 'g_amount' => $r->g_amount]);
+            }
+            $any = ($any ?? false) || $foreign;
+        }
+        if ($only === null && ! ($any ?? false)) return $out;
+        // وما بعملةٍ أخرى يُفصَّل بيومه، ويُجمع للعميل قبل تحويله فلا يُقرَّب مرّتين
+        if ($only === null) $q->where('d.currency_code', '<>', $this->currency);
         $by = $this->sums($q, $amount, 'd.connection_id as connection_id, d.partner_odoo_id as partner_odoo_id', ['d.connection_id', 'd.partner_odoo_id'], true);
 
         return DB::query()->fromSub($by, 'd')->leftJoin('odoo_partners as c', fn ($j) => $j->on('c.connection_id', '=', 'd.connection_id')->on('c.odoo_id', '=', 'd.partner_odoo_id'))
             ->selectRaw("d.connection_id as g_connection, case when d.partner_odoo_id is null then '' else 'c' end as g_kind, " . self::CUSTOMER . ' as g_id, d.g_currency, d.g_day, sum(d.g_amount) as g_amount')
-            ->groupBy(['g_connection', 'g_kind', 'g_id', 'd.g_currency', 'd.g_day'])->get();
+            ->groupBy(['g_connection', 'g_kind', 'g_id', 'd.g_currency', 'd.g_day'])->get()->concat($out)->values();
+    }
+
+    /** @var array<string, array<int, int>> */
+    private array $branches = [];
+
+    /** الفرعُ وجهةُ الاتصال ⇒ العميلُ التجاريّ، كما في `CUSTOMER`. ومن ليس هنا عميلٌ بنفسه @return array<int, int> */
+    public function branches(string $connection): array
+    {
+        return $this->branches[$connection] ??= DB::table('odoo_partners')->where('connection_id', $connection)->whereNotNull('commercial_odoo_id')->whereColumn('commercial_odoo_id', '<>', 'odoo_id')
+            ->orderBy('odoo_id')->pluck('commercial_odoo_id', 'odoo_id')->map(fn ($id) => (int) $id)->all();
     }
 
     /** أمن البنود يُجمع هذا التفصيل؟ العميلُ على رأس الفاتورة، فمجموعُه من رؤوسها كمجموع الرقم نفسِه */

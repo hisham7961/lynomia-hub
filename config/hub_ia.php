@@ -352,7 +352,7 @@ return [
                         'synonyms' => ['جودة البيانات', 'مطابقة أودو', 'اكتمال الاستيراد', 'data quality', 'reconciliation', 'odoo check']],
                     ['type' => 'center', 'route' => 'closing.index', 'guard' => 'period_closing', 'importance' => 'secondary',
                         'key' => 'closing', 'label' => 'إقفال الفترات', 'icon' => '🔒',
-                        'route_prefix' => 'closing', 'routes' => ['closing.index'],
+                        'route_prefix' => 'closing', 'routes' => ['closing.index', 'closing.balances'],
                         'synonyms' => ['إقفال الشهر', 'قفل الدفاتر', 'إعادة فتح الفترة', 'period close', 'month end']],
                     ['type' => 'center', 'route' => 'companygroups.index', 'guard' => 'company_groups', 'importance' => 'secondary',
                         'key' => 'companygroups', 'label' => 'مجموعات الشركات', 'icon' => '🏢',

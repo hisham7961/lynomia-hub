@@ -59,6 +59,7 @@ use Illuminate\Support\Facades\Route;
     // تدقيقُ الدفاتر: الملاحظةُ بمستندها وقرارُ الإنسان فيها
     Route::get('ops/exchange-rates', [Finance::class, 'exchangeRates'])->name('mobile.ops.exchange_rates');
     Route::get('ops/closing', [Finance::class, 'closing'])->name('mobile.ops.closing');
+    Route::get('ops/closing/{id}/balances', [Finance::class, 'closingBalances'])->whereUuid('id')->name('mobile.ops.closing.balances');
     Route::post('ops/closing', [Finance::class, 'actClosing'])->name('mobile.ops.closing.act');
     // الحملاتُ والتجارب
     Route::controller(\App\Http\Controllers\Api\MobileMarketingController::class)->group(function () {

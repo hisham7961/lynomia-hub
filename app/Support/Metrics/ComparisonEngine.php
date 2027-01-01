@@ -43,12 +43,9 @@ final class ComparisonEngine
         unset($pairs[SalesFacts::NONE]);
 
         // الأكبرُ أثراً أوّلاً، ثم الأكبرُ حجماً، ثم المفتاح — ترتيبٌ حتميّ
-        uksort($pairs, function ($a, $b) use ($pairs) {
-            [$x, $y] = [$pairs[$a], $pairs[$b]];
-
-            return $y[2]->amount->abs()->compareTo($x[2]->amount->abs())
-                ?: ($y[0]->amount->abs()->plus($y[1]->amount->abs())->compareTo($x[0]->amount->abs()->plus($x[1]->amount->abs())) ?: strcmp((string) $a, (string) $b));
-        });
+        // وما يُقارَن به يُحسب مرّةً لكلِّ مجموعةٍ لا مع كلِّ مقارنة: عشراتُ الآلاف تُقارَن مئاتِ الآلاف
+        $size = array_map(fn (array $x) => [$x[2]->amount->abs(), $x[0]->amount->abs()->plus($x[1]->amount->abs())], $pairs);
+        uksort($pairs, fn ($a, $b) => $size[$b][0]->compareTo($size[$a][0]) ?: ($size[$b][1]->compareTo($size[$a][1]) ?: strcmp((string) $a, (string) $b)));
 
         $sumNow = $sumBefore = $zero;
         $row = function (string $key, string $kind, Money $c, Money $p, string $in, int $count = 1) use (&$sumNow, &$sumBefore, $whole, $additive) {

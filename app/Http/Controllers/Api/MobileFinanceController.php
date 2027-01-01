@@ -12,6 +12,7 @@ use App\Support\Collaboration\NotificationLink;
 use App\Support\Insights\Books\Audit\AuditCatalogue;
 use App\Support\Insights\Books\Audit\BooksFindings;
 use App\Support\Insights\Books\Audit\FindingDecision;
+use App\Support\Finance\Closing\ClosingBalances;
 use App\Support\Finance\Closing\Closings;
 use App\Support\Finance\Rates\RateBook;
 use App\Support\Insights\Books\Kinds\AccountSorting;
@@ -83,6 +84,20 @@ class MobileFinanceController extends MobileWorkflowController
 
         return $this->ok(['company' => $pick, 'companies' => self::keyed($all), 'closed_through' => $s['through'], 'waiting' => $s['waiting'] === null ? null : $on($s['waiting']), 'can' => $s['can'], 'why' => $s['why'], 'suggest' => $s['suggest'],
             'history' => array_map($on, $s['history']), 'step_up_purpose' => self::STEPUP_CLOSING]);
+    }
+
+    /** `GET ops/closing/{id}/balances` — الأرصدةُ التي أُقفلت عليها الفترة وما تبدّل منها في أودو */
+    public function closingBalances(Request $r, string $id): Response
+    {
+        $this->tagMobile($r);
+        if ($deny = $this->denyClient()) return $deny;
+        $all = Closings::companies($r->user());
+        if ($all === []) return Api::error(Api::FORBIDDEN, 403, 'هذا القسم خارج صلاحيتك');
+        $company = ClosingController::ownerOf($all, $id);
+        $p = $company === null ? null : ClosingBalances::page($r->user(), $company, $id);
+        if ($p === null) return Api::error(Api::RESOURCE_NOT_FOUND, 404, 'غير موجود');
+
+        return $this->ok(['company' => $company, 'taken_at' => self::iso($p['taken_at'])] + array_diff_key($p, ['kept' => 1]));
     }
 
     /** `POST ops/closing` — طلبُ إقفالٍ أو اعتمادُه أو رفضُه أو سحبُه أو إعادةُ الفتح */
