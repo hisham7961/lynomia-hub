@@ -63,9 +63,9 @@ class LostRepliesTest extends TestCase
         $this->me($got['access_token'])->assertOk();
         $this->assertSame(0, DB::table('notifications_hub')->where('kind', 'sec')->where('user_id', $this->owner->id)->count());
         $this->turn($got['refresh_token'], str_repeat('another-', 5))->assertOk();
-        // ووصله الزوجُ ودوّره: السرُّ القديمُ لا يفتح شيئاً
+        // ووصله الزوجُ ودوّره: السرُّ القديمُ لا يفتح شيئاً، ولا يُخرج صاحبَه (نسخةٌ تأخّرت)
         $this->turn($a['refresh_token'], $try)->assertStatus(401)->assertJsonPath('code', 'REFRESH_TOKEN_INVALID');
-        $this->assertSame(0, MobileSession::whereNull('revoked_at')->count());
+        $this->assertSame(1, MobileSession::whereNull('revoked_at')->count());
     }
 
     public static function strangers(): array
@@ -83,6 +83,22 @@ class LostRepliesTest extends TestCase
         $this->me($b['access_token'])->assertStatus(401);
         $this->assertSame(0, MobileSession::whereNull('revoked_at')->count());
         $this->assertSame(1, DB::table('notifications_hub')->where('kind', 'sec')->where('user_id', $this->owner->id)->count());
+    }
+
+    /** نسخةٌ من الطلب تأخّرت ووصلت بعد أن سمع الهاتفُ ردَّ أختها: لا تُخرجه */
+    public function test_a_late_copy_of_a_heard_refresh_changes_nothing(): void
+    {
+        $a = $this->in();
+        $try = str_repeat('s3cret-', 6);
+        $b = $this->turn($a['refresh_token'], $try)->assertOk()->json('data');
+        $this->me($b['access_token'])->assertOk();
+        $this->turn($a['refresh_token'], $try)->assertStatus(401);
+        $this->me($b['access_token'])->assertOk();
+        // ومن دوّر الزوجَ قبل أن يستعمله
+        $c = $this->turn($b['refresh_token'], str_repeat('s3cond-', 6))->assertOk()->json('data');
+        $this->turn($a['refresh_token'], $try)->assertStatus(401);
+        $this->me($c['access_token'])->assertOk();
+        $this->assertSame(1, MobileSession::whereNull('revoked_at')->count());
     }
 
     public function test_a_short_secret_is_not_kept(): void

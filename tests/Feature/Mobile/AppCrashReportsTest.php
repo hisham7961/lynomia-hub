@@ -55,6 +55,11 @@ class AppCrashReportsTest extends TestCase
         $this->assertSame([2, null, 0], [(int) $e->fresh()->count, $e->fresh()->user_id, (int) $e->fresh()->users]);
     }
 
+    public function test_the_name_apple_gives_its_system_is_read(): void
+    {
+        foreach (['iPhone OS 17.0 (21A329)', 'iOS 17.0', 'ios 17.0'] as $i => $os) $this->assertSame('ios 17.0', strtolower((string) AppCrash::from(['os' => $os] + self::NATIVE)['os']), $os);
+    }
+
     public function test_what_is_not_on_the_list_or_not_of_its_shape_falls(): void
     {
         $this->send(['reason' => 'anr', 'message' => 'شركة النخبة', 'heap' => 'secret-heap', 'device_model' => 'هاتف سارة', 'release' => 'v1 سارة', 'signal' => 'rm -rf', 'exception_type' => 'Acme said 12500 KWD', 'exception_code' => 'Bearer abc', 'at' => 'أمس', 'at_from' => '1999-01-01T00:00:00Z',

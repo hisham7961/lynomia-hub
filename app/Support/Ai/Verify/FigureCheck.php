@@ -151,7 +151,8 @@ final class FigureCheck
     /** Every amount in a sentence the application itself wrote, each in the currency it stands beside. */
     public function measuredIn(string $sentence): void
     {
-        $sentence = AmountsInWords::inDigits($sentence);
+        // An identifier is no figure: a UUID's middle group can read «4200»
+        $sentence = AmountsInWords::inDigits((string) preg_replace('/\b[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\b/i', ' ', $sentence));
 
         foreach (self::placed($sentence) as [$written, $start, $end]) {
             [$currencies] = self::moneyAt($sentence, $written, $start, $end);

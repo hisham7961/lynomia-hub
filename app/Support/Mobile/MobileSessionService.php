@@ -150,7 +150,9 @@ class MobileSessionService
         if ($row->revoked_at) {
             if (! MobileSession::where('prev_refresh_hash', $h)->exists()) return ['result' => 'ended', 'user_id' => (string) $row->user_id];
             $unheard = $try === null || $row->revoked_at->lt(now()->subHours(self::LOST_HOURS)) ? null
-                : MobileSession::where('family_id', $row->family_id)->where('attempt_hash', $try)->whereNull('revoked_at')->orderBy('id')->first();
+                : MobileSession::where('family_id', $row->family_id)->where('attempt_hash', $try)->orderByRaw('revoked_at is not null')->orderBy('id')->first();
+            // سمع الهاتفُ ردَّه واستعمله أو دوّره: هذه نسخةٌ تأخّرت في الطريق ولا أحدَ ينتظرها، فلا يُدوَّر من تحته ولا يُخرج
+            if ($unheard !== null && ($unheard->revoked_at !== null || $unheard->last_used_at !== null)) return ['result' => 'invalid'];
             if ($unheard === null) {
                 self::revokeFamily($row->family_id, 'إعادةُ استخدامِ رمزِ تحديثٍ مُبطَل');
 
@@ -177,7 +179,7 @@ class MobileSessionService
             'prev_refresh_hash'  => $h,                        // رمزُ التحديث المُستهلَك (سلسلةُ التدوير)
             'access_expires_at'  => self::accessTtlAt(),
             'refresh_expires_at' => self::refreshTtlAt(),
-            'last_used_at'       => now(),
+            'last_used_at'       => $try === null ? now() : null,   // حتى يُستعمل أوّلَ مرّة: به يُعرف أنّ الردَّ وصل
             'last_ip'            => hub_fit($ip, 60),
             'app_version'        => hub_fit($appVersion ?? $row->app_version, 40),
             'platform'           => hub_fit($platform ?? $row->platform, 10),

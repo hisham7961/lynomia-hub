@@ -51,6 +51,8 @@ final class AppCrash
         if (! is_string($in['reason'] ?? null) || ! isset(self::REASONS[$in['reason']])) return null;
         $out = ['reason' => $in['reason']];
         foreach (['at', 'at_from', 'at_to'] as $k) $out[$k] = self::moment($in[$k] ?? null);
+        // MetricKit يكتب «iPhone OS 17.0 (21A329)»
+        if (is_string($in['os'] ?? null)) $in['os'] = preg_replace('/^(?:iPhone OS|iPadOS|iOS) (\d[\d.]{0,11})(?: \([\w.]{1,12}\))?$/Di', 'ios $1', $in['os']);
         foreach (self::SHAPES as $k => $shape) $out[$k] = self::shaped($in[$k] ?? null, $shape);
         foreach (['hang_ms' => 86_400_000, 'rss_kb' => 1_000_000_000] as $k => $most) $out[$k] = is_int($v = $in[$k] ?? null) && $v >= 0 && $v <= $most ? $v : null;
         $out['foreground'] = is_bool($in['foreground'] ?? null) ? $in['foreground'] : null;
