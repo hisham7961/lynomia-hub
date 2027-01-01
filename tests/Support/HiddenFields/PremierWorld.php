@@ -196,7 +196,8 @@ final class PremierWorld
         [$c, $m, $rival] = ["company=$co", '/api/mobile/v1/ops/strategy', $ids['competitors'][0]];
         $item = RivalDesk::add($reader, $co, $rival, ['name' => 'باقة النمو', 'period' => 'month', 'amount' => '45', 'currency' => 'KWD', 'seen_on' => '2026-08-20', 'price_url' => 'https://rival.example.test/plans']);
         RivalDesk::link($reader, $item->refresh(), "services:{$ids['services'][0]}", [], PriceBeside::theirPrint($item->refresh()));
-        PageDesk::add($reader, $co, ['url' => 'https://rival.example.test/plans', 'name' => 'أسعار باقاتهم', 'rival' => $rival]);
+        $seen = PageDesk::add($reader, $co, ['url' => 'https://rival.example.test/plans', 'name' => 'أسعار باقاتهم', 'rival' => $rival]);
+        $text = DB::table('page_versions')->insertGetId(['page_id' => $seen->id, 'company_id' => $co, 'url' => $seen->url, 'url_key' => hash('sha256', $seen->url), 'print' => str_repeat('a', 64), 'text' => 'باقة النمو 45 د.ك', 'first_read_at' => now(), 'last_read_at' => now()]);
 
         $market = EntryDesk::add($reader, $co, ['name' => 'متاجر جدة', 'country' => 'السعودية', 'buyers' => 'firms']);
         EntryDesk::fact($reader, $market, ['question' => 'sales', 'kind' => 'assumed', 'source' => 'تقرير الغرفة', 'seen_on' => '2026-08-20', 'number' => '100', 'counts' => 'المتاجر الصغيرة', 'currency' => 'SAR', 'year' => 2025]);
@@ -207,7 +208,7 @@ final class PremierWorld
         $flows = array_keys(Stages::ALL);
 
         return [
-            'market.index' => ["/market?$c"], 'market.pages' => ["/market/pages?$c"], 'market.rival' => ["/market/rivals/$rival?$c"],
+            'market.index' => ["/market?$c"], 'market.pages' => ["/market/pages?$c"], 'market.pages.text' => ["/market/pages/{$seen->id}/text/$text"], 'market.rival' => ["/market/rivals/$rival?$c"],
             'markets.index' => ["/markets?$c"], 'markets.show' => ["/markets/{$market->id}"], 'presence.index' => ["/presence?$c"],
             'processes.index' => ["/processes?$c"], 'processes.show' => array_map(fn ($f) => "/processes/$f?$c", $flows),
             'value.index' => ["/value?$c"], 'value.show' => ["/value/{$gain->id}?$c"],

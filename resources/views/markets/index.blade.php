@@ -20,7 +20,7 @@
 @if ($more)<p class="wq-nil">وبقي {{ Counted::of($more, 'market') }} غير معروض.</p>@endif
 @if (! $rows && ! $mayWrite)@include('partials.empty', ['text' => 'لا سوقَ تدرسه هذه الشركة بعد.'])@endif
 
-@if ($places['new'] || $places['refused'])<section class="sl-src" id="places" aria-labelledby="mk-pl"><h3 id="mk-pl">بلادٌ قد تُدرس</h3><p class="sub">ممّا سُجّل وقُرئ، كلُّ سببٍ بمصدره ويومه. ليست توصية.</p>
+@if ($places['new'] || $places['refused'])<section class="sl-src wq-fn" id="places" aria-labelledby="mk-pl"><h3 id="mk-pl">بلادٌ قد تُدرس</h3><p class="sub">ممّا سُجّل وقُرئ، كلُّ سببٍ بمصدره ويومه. ليست توصية.</p>
 @foreach ($errors->get('why') as $e)<p class="sl-note bad">{{ $e }}</p>@endforeach
 @foreach ($places['new'] as $p)<article class="sq"><p><b>{{ $p['name'] }}</b></p>@if ($p['again'])<p class="sub">{{ $p['again'] }}</p>@endif<ul class="wq-acted">@foreach ($p['reasons'] as $x)<li><span>{{ $x['said'] }}</span><small>@if ($x['url'])<a href="{{ $x['url'] }}" rel="noopener noreferrer nofollow" target="_blank">{{ $x['source'] }}</a>@else{{ $x['source'] }}@endif، <bdi>{{ $x['on'] }}</bdi></small></li>@endforeach</ul>
     @if ($mayWrite)<div class="wq-do"><form method="POST" action="{{ route('markets.act') }}">@csrf<input type="hidden" name="do" value="add"><input type="hidden" name="company" value="{{ $company }}"><input type="hidden" name="name" value="{{ $p['name'] }}"><input type="hidden" name="country" value="{{ $p['name'] }}"><button class="btn">ندرسه</button></form>

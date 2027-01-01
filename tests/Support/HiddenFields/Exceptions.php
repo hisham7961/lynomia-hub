@@ -27,7 +27,7 @@ final class Exceptions
             'security.index', 'security.tokens', 'security.secrets', 'security.blocks', 'integrations.index', 'integrations.guide', 'integrations.odoo', 'integrations.n8n',
             'integrations.messaging', 'hooks.index', 'webhooks.index', 'webhooks.log', 'endpoints.mdm', 'endpoints.releases', 'endpoints.releases.download',
             'api/v1/reports/health', 'mobile.push.admin.status', 'mobile.ops.flows.index', 'mobile.ops.flows.show', 'mobile.ops.integrations', 'mobile.ops.security',
-            'sourcerules.index', 'users.wide',
+            'sourcerules.index', 'users.wide', 'outside.index',
         ],
         'مطفأةٌ حتى يفعّلها المالك، وبريدُ الحساب فيها يُحجَب بمفتاحه: يُثبته `AccountRecoveryTest`' => ['users.recovery'],
         'بوّابةُ العميل: لحسابات العملاء وحدَها، بأعمدةٍ ثابتةٍ في `ClientPortalData`' => [
@@ -79,7 +79,7 @@ final class Exceptions
         'خطّةُ تجربةٍ تسويقيّة وما عُدّ فيها: كُتبا في قسمها، ولا تقرأ سجلاً' => ['marketing.experiment', 'mobile.ops.marketing.experiment'],
         'إعدادُ الذكاء واستهلاكُه' => [
             'ai.index', 'ai.benchmark', 'ai.settings', 'ai.levels', 'ai.usage', 'ai.diagnostics', 'ai.auditor', 'ai.models.all', 'ai.providers.index', 'ai.profiles.index', 'ai.policies.index',
-            'ai.budgets.index', 'ask.index', 'mobile.ask.threads.index',
+            'ai.budgets.index', 'ask.index', 'mobile.ask.threads.index', 'mobile.ask.voice.show',
         ],
         'أمنُ الحسابات والجلسات والأجهزة' => [
             'security.findings', 'security.finding', 'security.identity', 'security.privileged', 'security.sessions', 'security.devices', 'security.ips', 'alerts.center',
@@ -99,7 +99,7 @@ final class Exceptions
         ],
         'أسئلةُ الربط من جداول الحقائق، وبابُها حقُّ المبالغ (`FactScope`)' => ['mobile.ops.source_review.questions'],
         'ما كُتب في موازنة الدفاتر والخطّة نفسِهما، وعناوينُ الأهداف' => ['companyoutlook.budget', 'strategy.index', 'strategy.edit', 'mobile.ops.plans.index'],
-        'ما كُتب في متابعة السوق وتحسين القيمة نفسِهما، وعناوينُ السجلّات' => ['market.pages', 'markets.index', 'mobile.ops.strategy.markets', 'value.show', 'capital.index', 'mobile.ops.strategy.value', 'mobile.ops.strategy.improvement'],
+        'ما كُتب في متابعة السوق وتحسين القيمة نفسِهما، وعناوينُ السجلّات' => ['market.pages', 'markets.index', 'mobile.ops.strategy.markets', 'value.show', 'capital.index', 'mobile.ops.strategy.capital', 'market.pages.text', 'mobile.ops.strategy.value', 'mobile.ops.strategy.improvement'],
         'الموظفُ الرقميّ: شروطُه ومهامُّه وما كتبه' => ['ai.workforce', 'ai.workforce.show', 'ai.workforce.plans.show', 'mobile.ops.workforce', 'mobile.ops.workforce.day', 'mobile.ops.workforce.show', 'mobile.ops.workforce.plans.show', 'mobile.ops.workforce.task'],
         'مقالاتٌ يعتمدها إنسان، ولا مقالَ معتمداً في العالَم؛ ومن حُجب عنه عنوانُ المقال أو نصُّه لا يرى منها شيئاً (`FixesTest`)' => ['ai.workforce.knowledge', 'mobile.ops.workforce.learning'],
         'أسماءُ المهارات ومن أوقفها؛ وما كتبه موظفٌ رقميٌّ في قرارٍ أو اجتماع (وحجبُ أصله في `VoicesTest`)' => ['ai.workforce.skills', 'mobile.ops.workforce.voices'],
@@ -116,6 +116,7 @@ final class Exceptions
 
     /** يُغلَق كلُّه إن حُجب أصلُه، فيُفحص وأصلُه وحدَه ظاهر: البابُ ⇒ [السبب، الحقول] */
     public const GATES = [
+        'market.pages.text' => ['نصُّ صفحة المنافس فيه أسعارُه، فلا يُفتح لمن حُجبت عنه', ['competitors.pricing']],
         'companygroups.statement' => ['قوائمُ المجموعة كلُّ حسابات أعضائها: لمن يرى المبالغَ والضريبةَ والأرصدة', ['fin.total', 'fin.amount', 'fin.tax', 'banks.balance']],
         'companygroups.run' => ['قوائمُ المجموعة كلُّ حسابات أعضائها: لمن يرى المبالغَ والضريبةَ والأرصدة', ['fin.total', 'fin.amount', 'fin.tax', 'banks.balance']],
         'mobile.ops.groups.run' => ['قوائمُ المجموعة كلُّ حسابات أعضائها: لمن يرى المبالغَ والضريبةَ والأرصدة', ['fin.total', 'fin.amount', 'fin.tax', 'banks.balance']],

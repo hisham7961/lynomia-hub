@@ -41,3 +41,7 @@
 ## بقي للدمج
 
 لقطات البنية و`docs/openapi.json` و`docs/mobile-readiness` والنسخة: مسار جوال واحد جديد، ولا مسار ويب جديد.
+
+يسقط قبل هذه الدفعة وبعدها، وليس من ملفاتها: `Review35/FourthArithmeticTest` و`Review35/FourthFallsTest`، وعددُ استعلامات شاشة الإعدادات (`SettingsModelTest` و`SettingsSecretSweepTest`)، و`NameBookTest` في `company_groups.name` و`entity_taxes.name`.
+
+أُضيفت إلى مسح الحقول المحجوبة أبوابٌ من الدفعة ٣٩ لم تكن فيه: `outside.index` و`market.pages.text` و`mobile.ask.voice.show`.

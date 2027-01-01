@@ -1,6 +1,6 @@
 {{-- من قد نعمل معه، وما فُحص عنه. يتوقع $partners و$m و$post و$writes و$was --}}
 @php use App\Support\Insights\Strategy\Entry\Partners; $p_ = $was('partner'); $mark = ['yes' => 'ok', 'no' => 'bad', 'past' => 'wn', 'open' => '']; @endphp
-@if ($partners || $writes)<section class="sl-src" id="partners" aria-labelledby="mk-par"><h3 id="mk-par">من قد نعمل معه هناك</h3><p class="sub">جهاتٌ لا أشخاص. لا يراسلها Hub، وصفحةٌ عامةٌ ليست اتفاقاً.</p>
+@if ($partners || $writes)<section class="sl-src wq-fn" id="partners" aria-labelledby="mk-par"><h3 id="mk-par">من قد نعمل معه هناك</h3><p class="sub">جهاتٌ لا أشخاص. لا يراسلها Hub، وصفحةٌ عامةٌ ليست اتفاقاً.</p>
 @if (in_array(old('do'), ['partner', 'partner_change'], true))@foreach ($errors->all() as $e)<p class="sl-note bad">{{ $e }}</p>@endforeach @endif
 @foreach ($partners as $x)@php $mine = old('partner') === $x['id']; $e = fn (string $f, $d = null) => $mine ? old($f) : $d; @endphp<article class="sq" id="pt-{{ $x['id'] }}"><p><b>{{ $x['name'] }}</b> {{ $x['role_label'] }} <span class="bdg {{ $x['lapsed'] ? 'wn' : ($x['state'] === 'agreed' ? 'ok' : '') }}">{{ $x['lapsed'] ? 'اتفاقٌ انتهى بعضُ أوراقه' : $x['state_label'] }}</span></p>
     <p class="sub">{{ view('markets._from', ['x' => $x]) }} {{ $x['note'] }} @if ($x['state'] === 'dropped')تركناه: {{ $x['why'] }}@elseif ($x['left'])بقي أن يُثبت: {{ implode('، ', $x['left']) }}.@endif</p>
