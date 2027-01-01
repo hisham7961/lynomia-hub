@@ -112,6 +112,9 @@ class Document extends Model
                 throw ValidationException::withMessages(['audience' => 'هذه الوثيقةُ سريةٌ مهنياً، فلا تُشارَك مع عميل. تُرفع سريتُها أولاً.']);
             }
         });
+        static::created(fn (self $doc) => \App\Support\Platform\Outward\PortalDoor::document($doc, true));
+        static::updated(fn (self $doc) => \App\Support\Platform\Outward\PortalDoor::document($doc, false));
+
         // وملفٌّ جديدٌ لها يُعرَف بمحتواه كالذي قبله
         static::saved(function (self $doc): void {
             if ($doc->privileged_at !== null && $doc->wasChanged('att_id')) {

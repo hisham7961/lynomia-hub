@@ -233,6 +233,7 @@ class AlertEngine
 
             $flows = ! $this->dry && class_exists($model = '\\App\\Models\\' . $md['model']) && \App\Models\Flow::query()->where('enabled', true)->where('module', $rule->mod)->where('event', 'alert')->exists();
 
+            $sent = null;
             foreach ($rows as $row) {
                 $canSee = $to->filter(fn ($ru) => isset($visible[$ru->id][(string) $row->id]));
                 if ($canSee->isEmpty()) continue;
@@ -298,6 +299,7 @@ class AlertEngine
                         if ($ru === null) continue;
                         $outbox++;
                         if (! $this->dry) OutboxMessage::create([
+                            'outward_id' => $sent ??= \App\Support\Platform\Outward\Outward::standing($rule)?->id,   // من شغّل القاعدة
                             'user_id'    => $ru->id,
                             'notification_id' => $bell[$ru->id] ?? null,
                             'urgent'     => $urgent,
@@ -943,6 +945,7 @@ class AlertEngine
             if (str_contains($chan, $word) || str_contains($chan, 'الكل')) {
                 $ru = $to->first(fn ($x) => $urgent || NotificationChannels::wants($x, 'rule', $ch));
                 if ($ru !== null) OutboxMessage::create([
+                    'outward_id' => \App\Support\Platform\Outward\Outward::standing($rule)?->id,
                     'user_id' => $ru->id, 'kind' => 'rule:' . $rule->id, 'channel' => $ch,
                     'notification_id' => $bell[$ru->id] ?? null, 'urgent' => $urgent,
                     'target' => null, 'text' => Str::limit($text, 790), 'state' => 'queued', 'created_at' => now(),

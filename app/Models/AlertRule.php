@@ -20,6 +20,15 @@ class AlertRule extends Model
     public const MODULE = 'rules';
     public const DISPLAY = 'name';
 
+    public const ON = 'مفعّلة';
+
+    /** تشغيلُها قرارُ إرسال، ويُسجَّل باسم من شغّلها (`Outward`) */
+    protected static function booted(): void
+    {
+        static::created(fn (self $m) => \App\Support\Platform\Outward\Outward::settled($m, true));
+        static::updated(fn (self $m) => \App\Support\Platform\Outward\Outward::settled($m, false));
+    }
+
     protected $guarded = ['id', 'version', 'created_by'];
 
     protected $casts = [

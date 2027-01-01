@@ -8,10 +8,10 @@ use App\Models\User;
 /** ما يُقرأ من قرارات الإرسال: من قرّر، وماذا، وإلى أين */
 final class OutwardBook
 {
-    private const ACTS = ['mail' => 'بريد', 'tg' => 'تلجرام', 'link' => 'رابط مشاركة', 'api' => 'أمرٌ لخدمةٍ خارجية', 'webhooks' => 'رابط صادر', 'flows' => 'مسار آلي', 'sign_requests' => 'طلب توقيع', 'outbox' => 'رسائل سابقة'];
+    private const ACTS = ['mail' => 'بريد', 'tg' => 'تلجرام', 'link' => 'رابط مشاركة', 'api' => 'أمرٌ لخدمةٍ خارجية', 'webhooks' => 'رابط صادر', 'flows' => 'مسار آلي', 'sign_requests' => 'طلب توقيع', 'outbox' => 'رسائل سابقة', 'alert_rules' => 'قاعدة تنبيه', 'portal' => 'بوّابة العميل'];
 
     /** وما كُتب نوعُه برمزه يُقال بكلامه */
-    private const WHAT = ['account_activation' => 'تفعيل حساب', 'password_reset' => 'استعادة كلمة المرور', 'sign_reminder' => 'تذكيرٌ بالتوقيع', 'hub.ping' => 'اختبار الرابط', 'flow' => 'رسالة مسارٍ آلي', 'sign_otp' => 'رمز توقيع', 'sign_link' => 'رابط توقيع', 'sign_copy' => 'نسخة موقّعة'];
+    private const WHAT = ['account_activation' => 'تفعيل حساب', 'password_reset' => 'استعادة كلمة المرور', 'sign_reminder' => 'تذكيرٌ بالتوقيع', 'hub.ping' => 'اختبار الرابط', 'flow' => 'رسالة مسارٍ آلي', 'sign_otp' => 'رمز توقيع', 'sign_link' => 'رابط توقيع', 'sign_copy' => 'نسخة موقّعة', 'account_recovery' => 'استرداد حساب', 'ticket' => 'خبرُ تذكرة'];
 
     /** @return list<array{act: string, what: string, to: ?string, who: string, at: string}> */
     public static function last(int $n = 30): array

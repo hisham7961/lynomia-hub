@@ -2,6 +2,7 @@
 
 namespace App\Support\Platform\Outward;
 
+use App\Models\AlertRule;
 use App\Models\AuditEntry;
 use App\Models\Flow;
 use App\Models\OutboxMessage;
@@ -22,6 +23,7 @@ use Illuminate\Support\Carbon;
  *  - من ضغط «أرسل» فضغطتُه القرار، وتُسجَّل باسمه (`person`).
  *  - وما يرسله النظامُ وحدَه (مسارٌ، رابطٌ صادر، تتابعُ توقيع) قرارُه قرارُ من شغّله، على الوجهة والمحتوى اللذين شغّلهما (`standing`).
  *  - وما كان مُشغَّلاً يبقى يعمل من أيِّ بابٍ جاء (نسخةٌ عادت، بذرٌ، برنامجٌ أقدم)، ويُكتب من أين جاء.
+ *  - وما يُعرض على عميلٍ في بوّابته (وثيقة، ردّ، عضوية) يُكتب من عرضه (`shown`).
  *  - ولا يوقَف إلا ما تغيّر محتواه أو وجهتُه بغير يدٍ معروفة: يُبلَّغ المالكُ ويُفرج عنه (`OutwardRelease`).
  *
  * ولمن يبني بعده (إيداعٌ لدى جهة، موظفٌ رقمي): `person()` لما يضغطه إنسان، و`whyNot()` أو `standing()` قبل الإرسال مباشرةً.
@@ -29,10 +31,14 @@ use Illuminate\Support\Carbon;
 final class Outward
 {
     /** ما يعمل وحدَه بعد أن يشغّله إنسان */
-    public const RUNS = [Webhook::class => 'webhooks', Flow::class => 'flows', SignRequest::class => 'sign_requests'];
+    public const RUNS = [Webhook::class => 'webhooks', Flow::class => 'flows', SignRequest::class => 'sign_requests', AlertRule::class => 'alert_rules'];
 
     /** ما يغيّر القرار: الوجهةُ والمحتوى والتشغيل والاسم. وعدّادُ المحاولات ليس قراراً */
-    private const DECIDES = [Webhook::class => ['active', 'url', 'events', 'name'], Flow::class => ['enabled', 'name', 'module', 'event', 'status_to', 'cond_field', 'cond_op', 'cond_value', 'actions'], SignRequest::class => ['doc_hash', 'cancelled_at']];
+    private const DECIDES = [Webhook::class => ['active', 'url', 'events', 'name'], Flow::class => ['enabled', 'name', 'module', 'event', 'status_to', 'cond_field', 'cond_op', 'cond_value', 'actions'], SignRequest::class => ['doc_hash', 'cancelled_at'],
+        AlertRule::class => ['status', 'name', ...self::RULE]];
+
+    /** ما يقوله التنبيهُ ومن يسمعه */
+    private const RULE = ['mod', 'field', 'op', 'val', 'msg', 'to_id', 'chan'];
 
     private const SELF_ASKED = ['password_reset'];
 
@@ -72,16 +78,20 @@ final class Outward
     {
         if (! $made && ! $m->wasChanged(self::DECIDES[$m::class])) return;
         if (! self::ready() || ! self::runs($m)) return;
-        $u = auth()->user();
-        $basis = match (true) {
-            $u instanceof User => Decision::STANDING,
-            request()->attributes->has('api_token') => Decision::API,
-            request()->route() === null => Decision::SERVER,
-            default => null,   // زائرٌ بلا حساب: ليس قراراً. فإن غيّر ما كان مقرَّراً وُقف
-        };
-        if ($basis === null) return;
-        self::write($basis, self::RUNS[$m::class], self::label($m), $u?->getAuthIdentifier(), self::destination($m), self::digest($m), $m, self::reach($m));
+        $basis = self::hand(Decision::STANDING);
+        if ($basis === null) return;   // زائرٌ بلا حساب: ليس قراراً. فإن غيّر ما كان مقرَّراً وُقف
+        self::write($basis, self::RUNS[$m::class], self::label($m), self::actor(), self::destination($m), self::digest($m), $m, self::reach($m));
         OutwardRelease::told($m);
+    }
+
+    /**
+     * ما صار عميلٌ يقرؤه في بوّابته: يُكتب من عرضه عليه، ولا يوقَف. `$what` كلامٌ عامّ: السجلُّ يقرؤه من قد لا يرى الأصل
+     *
+     * @param  string  $digest  بصمةُ ما عُرض
+     */
+    public static function shown(string $what, Model $about, string $digest, string $as = Decision::PERSON): void
+    {
+        if (self::ready()) self::write(self::hand($as) ?? Decision::UNSEEN, 'portal', $what, self::actor(), 'بوّابة العميل', hash('sha256', $digest), $about);
     }
 
     /** ما كان يعمل قبل هذا السجل يبقى يعمل، ويُقال إن من شغّله غيرُ مسجَّل. تناديه الهجرةُ مرةً واحدة */
@@ -152,7 +162,7 @@ final class Outward
     /** يُنادى عند صفّ الرسالة: ما لم يُعطَ قرارَه يأخذ قرارَ من يعمل الآن، أو يُكتب من أين جاء */
     public static function stamp(OutboxMessage $m): void
     {
-        if ($m->outward_id !== null || $m->outward_for !== null || ! self::ready() || ! self::needed($m)) return;
+        if ($m->outward_id !== null || $m->outward_for !== null || ! self::ready() || (! self::needed($m) && ! self::toClient($m))) return;
         $kind = (string) $m->kind;
         $u = auth()->user();
         // ما يعمل وحدَه يأتي بقراره، ولا يُنسب إلى من صادف أنه يعمل ساعتَها
@@ -166,6 +176,14 @@ final class Outward
             default => [Decision::UNSEEN, null],
         };
         $m->outward_id = self::letter($basis, $m, $who)->id;
+        // زائرٌ بلا حسابٍ جعل النظامَ يكتب إلى غريب، ولا شيءَ يعمل وحدَه وراءه: يُسجَّل ولا يخرج
+        if (! $alone && $basis === Decision::UNSEEN) [$m->state, $m->error] = ['failed', self::NOBODY];
+    }
+
+    /** حسابُ العميل في النظام وصاحبُه خارجَه: ما يصل بريدَه خرج */
+    private static function toClient(OutboxMessage $m): bool
+    {
+        return in_array($m->channel, ['mail', 'tg'], true) && filled($m->user_id) && User::query()->whereKey($m->user_id)->where('account_type', 'client')->exists();
     }
 
     /** لماذا لا تخرج الآن؟ `null` تخرج. تُسأل قبل الإرسال مباشرةً لا عند الصفّ. ولدفعةٍ كاملة: `OutwardBatch` */
@@ -237,6 +255,7 @@ final class Outward
             $m instanceof Webhook => (bool) $m->active,
             $m instanceof Flow => $m->enabled && self::outside($m) !== [],
             $m instanceof SignRequest => $m->cancelled_at === null,
+            $m instanceof AlertRule => $m->status === AlertRule::ON,
             default => false,
         };
     }
@@ -254,6 +273,7 @@ final class Outward
             $m instanceof Webhook => [(string) $m->url, (string) $m->events],
             $m instanceof Flow => [(string) $m->module, (string) $m->event, (string) $m->status_to, (string) $m->cond_field, (string) $m->cond_op, (string) $m->cond_value,
                 array_map(fn (array $a) => [(string) $a['type'], (string) ($a['to_email'] ?? ''), (string) ($a['text'] ?? '')], self::outside($m))],
+            $m instanceof AlertRule => array_map(fn (string $c) => (string) $m->getAttribute($c), self::RULE),
             default => [(string) $m->getAttribute('doc_hash')],
         };
 
@@ -266,6 +286,24 @@ final class Outward
     }
 
     // ── الداخل ──
+
+    /** بأيِّ يدٍ يجري هذا الطلب؟ `null` زائرٌ بلا حساب */
+    private static function hand(string $person): ?string
+    {
+        return match (true) {
+            auth()->user() instanceof User => $person,
+            request()->attributes->has('api_token') => Decision::API,
+            request()->route() === null => Decision::SERVER,
+            default => null,
+        };
+    }
+
+    private static function actor(): ?string
+    {
+        $u = auth()->user();
+
+        return $u instanceof User ? (string) $u->id : null;
+    }
 
     private static function last(Model $m): ?Decision
     {
@@ -296,6 +334,7 @@ final class Outward
     private static function destination(Model $m): ?string
     {
         if ($m instanceof Webhook) return (string) parse_url((string) $m->url, PHP_URL_HOST);
+        if ($m instanceof AlertRule) return 'أهلُ القاعدة: ' . ($m->chan ?: 'الجرس');
         if (! $m instanceof Flow) return null;
 
         return implode('، ', array_unique(array_map(fn (array $a) => $a['type'] === 'tg' ? 'قناة تلجرام' : self::mask((string) ($a['to_email'] ?? '')), self::outside($m))));

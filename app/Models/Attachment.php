@@ -25,6 +25,8 @@ class Attachment extends Model
         static::saved(function (self $f): void {
             if ($f->wasRecentlyCreated || $f->wasChanged(['checksum', 'deleted_at'])) ApprovalLife::papers($f);
         });
+        static::created(fn (self $f) => \App\Support\Platform\Outward\PortalDoor::file($f, true));
+        static::updated(fn (self $f) => \App\Support\Platform\Outward\PortalDoor::file($f, false));
         static::deleted(function (self $f): void { ApprovalLife::papers($f, true); });
     }
 

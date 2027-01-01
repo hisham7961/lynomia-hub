@@ -36,6 +36,8 @@ class Comment extends Model
      */
     protected static function booted(): void
     {
+        static::created(fn (self $c) => \App\Support\Platform\Outward\PortalDoor::comment($c, true));
+        static::updated(fn (self $c) => \App\Support\Platform\Outward\PortalDoor::comment($c, false));
         static::created(function (self $c): void {
             if ($c->parent_id) self::bumpThread((string) $c->parent_id, $c->created_at);
         });

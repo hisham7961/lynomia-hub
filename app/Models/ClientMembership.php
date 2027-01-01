@@ -62,6 +62,8 @@ class ClientMembership extends Model
                 throw new \InvalidArgumentException("حالةُ عضويةٍ غيرُ صالحة: {$m->status}");
             }
         });
+        static::created(fn (self $m) => \App\Support\Platform\Outward\PortalDoor::member($m, true));
+        static::updated(fn (self $m) => \App\Support\Platform\Outward\PortalDoor::member($m, false));
     }
 
     public function client(): BelongsTo
