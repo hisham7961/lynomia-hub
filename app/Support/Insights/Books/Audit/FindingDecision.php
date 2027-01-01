@@ -101,8 +101,10 @@ final class FindingDecision
             if ($again && $f->decision === null) return ['ok' => true, 'code' => 'same', 'why' => null, 'task' => null];
             DB::table('books_findings')->where('id', $id)->update(['decision' => $again ? null : $what, 'decided_state' => $again ? null : $f->state, 'reason' => $again || $reason === '' ? null : $reason, 'decided_by' => $again ? null : $u->id,
                 'decided_at' => $again ? null : now(), 'task_id' => $task === null ? $f->task_id : (string) $task->id, 'updated_at' => now()]);
-            hub_audit(self::AUDIT_DECIDED, 'entries', null, mb_substr($c['title'] . ' · ' . $f->reference, 0, 300),
-                ['after' => ['القرار' => $again ? 'أُعيدت إلى الانتظار' : self::WHAT[$what][0], 'الملاحظة' => $c['conditions'][$f->found_as] ?? $f->found_as, 'رقمُها' => $f->id]]);
+            // ما هو عن التكلفة يُكتب بلا قوله: السجلُّ والمهمّةُ يبلغان من حُجبت عنه
+            $quiet = $c['cost'] ?? false;
+            hub_audit(self::AUDIT_DECIDED, 'entries', null, mb_substr($quiet ? self::title($f) : $c['title'] . ' · ' . $f->reference, 0, 300),
+                ['after' => ['القرار' => $again ? 'أُعيدت إلى الانتظار' : self::WHAT[$what][0], 'الملاحظة' => $quiet ? 'مراجعةُ أمر بيع' : ($c['conditions'][$f->found_as] ?? $f->found_as), 'رقمُها' => $f->id]]);
 
             return ['ok' => true, 'code' => 'saved', 'why' => null, 'task' => $task];
         }, 3);
@@ -134,11 +136,13 @@ final class FindingDecision
         $title = mb_substr(trim((string) ($in['title'] ?? '')) ?: self::title($f), 0, 200);
 
         return Remediation::open(['kind' => 'books', 'module' => 'entries', 'record' => null, 'key' => 'books:' . $f->company_id . ':' . substr($f->fingerprint, 0, 40), 'title' => $title, 'name' => $title,
-            'body' => $c['conditions'][$f->found_as] . '. ' . $c['do'], 'company_id' => (string) $f->company_id, 'project_id' => null, 'link' => route('companybooks.finding', ['id' => $f->id], false)], ['assignee_id' => $to, 'due' => $due], $u)['task'];
+            'body' => ($c['cost'] ?? false) ? 'في تدقيق الدفاتر ملاحظةٌ عن هذا الأمر، يقرؤها من الرابط من له ذلك.' : $c['conditions'][$f->found_as] . '. ' . $c['do'], 'company_id' => (string) $f->company_id, 'project_id' => null, 'link' => route('companybooks.finding', ['id' => $f->id], false)], ['assignee_id' => $to, 'due' => $due], $u)['task'];
     }
 
     public static function title(object $f): string
     {
-        return AuditCatalogue::of($f->check_key)['title'] . ': ' . $f->reference;
+        $c = AuditCatalogue::of($f->check_key);
+
+        return (($c['cost'] ?? false) ? 'مراجعة أمر البيع' : $c['title']) . ': ' . $f->reference;
     }
 }

@@ -43,6 +43,19 @@ class ChartsTellTheTruthTest extends BooksCase
         $this->assertTrue($marks['خاسرٌ بقليل']['loss'], 'بيع بأقلَّ من تكلفته ورُسم «بقي منه»');
     }
 
+    /** ردُّ ما بيع بربحٍ في فترةٍ سابقة: مبلغُه وتكلفتُه سالبان، وليس بيعاً بخسارة */
+    public function test_a_product_only_returned_is_not_one_sold_below_its_cost(): void
+    {
+        $this->sold([[1, 'أ', '100', '40'], [2, 'ب', '70', '90']]);
+        $this->product(3, 'رُدّ وحدَه');
+        $this->order('2026-05-12', [[3, '-15', ['quantity' => '-1', 'unit_cost' => '10']]]);
+        $u = $this->reader([$this->co->id], self::SEES);
+        $read = OrderMargins::read($u, $this->co->id, DateRange::of('2026-05-01', '2026-05-31'));
+        $items = array_column((array) OrderMargins::products($u, $this->co->id, $read)['items'], null, 'name');
+        $this->assertSame([false, true, false], [$items['أ']['loss'], $items['ب']['loss'], $items['رُدّ وحدَه']['loss']]);
+        $this->assertSame(['ب'], array_column(OrderMargins::losers($u, $this->co->id, $read)['items'], 'name'));
+    }
+
     public function test_a_product_given_free_is_a_loss_not_a_missing_cost(): void
     {
         $this->sold([[1, 'أ', '100', '40'], [2, 'ب', '70', '20'], [3, 'ج', '30', '10'], [4, 'أُعطي مجّاناً', '0', '45']]);

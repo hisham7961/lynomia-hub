@@ -497,3 +497,33 @@ sudo -u www-data php artisan hub:recover-owner owner@example.com --reason="ضا�
 - نسي كلمتَه أيضاً: «نسيت كلمة المرور» أولاً، ثم الرابط.
 
 **ما يُكتب:** حدثٌ أمني باسم «استرداد حساب المالك من الخادم» وفيه السبب، وإشعارٌ لكل من يدير المستخدمين، ومنهم المالكُ الآخر. ولا بابَ له في الموقع: من جلس أمام جلسة مالكٍ لا يصنعه. ظهر وأنت لم تشغّله؟ افتح رابط الإيقاف، ثم عالج الخادم كما في البند 5: من شغّله يملك الخادم.
+
+---
+
+## 20) تسجيلٌ صوتيٌّ مات طلبُه (`hub:voice-sweep`)
+
+**متى:** عند تفعيل «السؤال بالصوت»، وبعد كلِّ تغييرٍ في إعداد PHP-FPM أو cron.
+
+**لماذا:** يضع PHP ما يُرفع في مجلده المؤقّت قبل أن تعمل شيفرةُ Hub. ثم يُقرأ التسجيلُ إلى الذاكرة ويُمحى قبل أن يُرسل. فإن مات الطلبُ قبل ذلك بقي الملفُّ، و`hub:voice-sweep` يمحوه في الساعة التالية. **ولا يجده إلا إن عمل cron وPHP-FPM بالمستخدم نفسه وبالمجلد المؤقّت نفسه.**
+
+**التشخيص:**
+```bash
+ps -o user= -C php-fpm8.3 | sort -u            # مستخدمُ PHP-FPM
+sudo -u www-data crontab -l                    # سطرُ schedule:run يعمل به نفسِه
+grep -rn "upload_tmp_dir\|sys_temp_dir" /etc/php/*/fpm /etc/php/*/cli
+systemctl show php8.3-fpm -p PrivateTmp        # yes: مجلدٌ مؤقّتٌ لا يراه cron
+```
+
+**المعالجة:** اكتب مجلداً واحداً في إعداد PHP-FPM وإعداد CLI معاً، يملكه مستخدمُ الويب وحدَه. ولا تضعه تحت `/tmp` إن كان `PrivateTmp=yes`:
+```bash
+sudo install -d -m 700 -o www-data -g www-data /var/lib/hub-uploads
+# في php.ini لـfpm ولـcli:  upload_tmp_dir = /var/lib/hub-uploads
+sudo systemctl reload php8.3-fpm
+```
+
+**التحقق:**
+```bash
+sudo -u www-data sh -c 'printf "OggS00000000000000" > /var/lib/hub-uploads/phpTest01 && touch -d "2 hours ago" /var/lib/hub-uploads/phpTest01'
+sudo -u www-data php artisan hub:voice-sweep   # يمحو واحداً
+ls /var/lib/hub-uploads
+```

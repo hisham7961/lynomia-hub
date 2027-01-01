@@ -21,7 +21,9 @@ class SecurityHeaders
             // لا مفتوحٌ للجميع ولا محظورٌ كلياً: التقاطُ موقع الحضور والتنفيذ الميدانيّ
             // يحتاجه (بموافقة المتصفح لحظياً)، وكان `geolocation=()` يحجبه بصمتٍ حتى
             // عن صفحاتنا. `(self)` يقصره على مستنداتنا ويمنع أيَّ إطارٍ أجنبيّ من طلبه.
-            $response->header('Permissions-Policy', 'camera=(), microphone=(), geolocation=(self)');
+            // والميكروفون (C-027) لأصلنا في الصفحة التي عُرض فيها زرُّ السؤال بالصوت وحدَها، ومغلقٌ في غيرها
+            $mic = $request->attributes->get('ask_voice') === true ? '(self)' : '()';
+            $response->header('Permissions-Policy', "camera=(), microphone={$mic}, geolocation=(self)");
 
             // **HSTS — يُثبّت HTTPS ويمنع هبوطَ الاتصال** (v2.357): النظامُ خلف تسجيل
             // دخولٍ وكعكةُ جلسته `secure`، فلا معنى لقبول HTTP. تُرسَل فقط على اتصالٍ

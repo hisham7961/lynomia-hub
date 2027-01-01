@@ -11,6 +11,8 @@ use App\Support\Ai\Ask\AskPipeline;
 use App\Support\Ai\Ask\AskPolicy;
 use App\Support\Ai\Ask\AskSubject;
 use App\Support\Ai\Ask\AskTools;
+use App\Support\Ai\Voice\VoiceQuestion;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
 /**
@@ -109,6 +111,24 @@ class AskController extends Controller
         ]);
     }
 
+    /**
+     * سؤالٌ يُقال فيعود نصّاً إلى مربّعه (C-027)، ولا يُسأل به شيء. والتسجيلُ يُمحى هنا مهما كان الجواب، ولو رُدّ صاحبُه.
+     */
+    public function voice(Request $r): JsonResponse
+    {
+        $file = $r->file('recording');
+        try {
+            $this->gate();
+            abort_unless(VoiceQuestion::may($r->user()), 403, 'السؤال بالصوت يحتاج صلاحيته في دورك.');
+            $in = $r->validate(VoiceQuestion::rules(), [], VoiceQuestion::LABELS);
+            $res = VoiceQuestion::hear($in['recording'], $r->user(), isset($in['seconds']) ? (float) $in['seconds'] : null);
+
+            return response()->json($res, $res['ok'] ? 200 : 422, ['Cache-Control' => 'no-store'], JSON_UNESCAPED_UNICODE);
+        } finally {
+            VoiceQuestion::discard($file);
+        }
+    }
+
     /** بابٌ واحدٌ للسؤال — للعرض العاديّ وللبثّ: ما فُتح عليه (`AskOpening`)، والمتابعة، والحفظ @return array<string,mixed> */
     private function answer(Request $r, AskOpening $open, ?\Closure $progress = null): array
     {
@@ -158,6 +178,10 @@ class AskController extends Controller
         $ready   = AskPolicy::ready();
         $profile = AskPolicy::profile();
         $canFix  = \App\Support\Ai\Center\AiAccess::canManage();
+        // زرُّ الصوت يُعرض إن كان يعمل الآن. وما ينقصه يُقال لمن يُصلحه وحدَه، وبعد أن فُعِّل
+        $spoken  = VoiceQuestion::may($u) && $ready;
+        $mute    = $spoken ? VoiceQuestion::whyNot($u) : null;
+        if ($spoken && $mute === null) request()->attributes->set('ask_voice', true);
 
         return [
             'ready'    => $ready,
@@ -189,6 +213,8 @@ class AskController extends Controller
              * ولمن يملك التبديلَ وحدَه: اسمُ النموذجِ وقدراتُه تفصيلُ بنيةٍ لا
              * يخصّ السائل، **وعرضُه للجميعِ يوسّع سطحَ المعرفةِ بلا فائدةٍ له**.
              */
+            'voice'    => $spoken && $mute === null ? VoiceQuestion::card($u) : null,
+            'voiceWhy' => $canFix && $mute !== null && VoiceQuestion::enabledFor($u) ? $mute : null,
             'advisory' => ($canFix && $profile !== null)
                 ? \App\Support\Ai\Ask\AskModelAdvisory::read($profile) : null,
             'failures' => AskFailures::MESSAGES,

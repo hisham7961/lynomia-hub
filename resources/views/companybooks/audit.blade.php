@@ -46,7 +46,7 @@
                 @if ($on('none'))<span class="sub">لا سجلَّ من هذا الصنف في {{ $on('none') }}.</span>@endif @endif
             @foreach ($first['notes'] ?? [] as $n)<br><small>{{ $n }}</small>@endforeach
             @if ($check)<br><small>القاعدة: {{ $c['rule'] }}</small>@endif</dd></div>@endforeach
-        @if ($hidden && ! $check)<div><dt>{{ implode('، ', $hidden) }}</dt><dd>محجوبٌ عن حسابك مع رصيد البنوك.</dd></div>@endif</dl>
+        @if ($hidden && ! $check)<div><dt>{{ implode('، ', $hidden) }}</dt><dd>محجوبٌ عن حسابك مع رصيد البنوك أو التكلفة.</dd></div>@endif</dl>
     <p class="tc-none">السنةُ الجارية والتي قبلها تُفحص كلَّ صباح، وما قبلهما كلَّ أسبوع. ولا يُفحص هنا ما ليس في المستورد: كشفُ البنك، والأصولُ الثابتة، وفواتيرُ المورّدين مستنداتٍ.</p>
 </section>
 @endif

@@ -71,6 +71,9 @@ final class AiPurposes
     /** مفتاحُ عمل الموظفين الرقميين (`App\Support\Ai\Workforce\Runner`) — `feature` في سجلّ الاستهلاك */
     public const WORKFORCE = 'workforce';
 
+    /** مفتاحُ تحويل السؤال المنطوق نصّاً (`App\Support\Ai\Voice\VoiceQuestion`) */
+    public const TRANSCRIBE = 'transcribe';
+
     /** مفتاحُ قياس النماذج (`App\Support\Ai\Benchmark\Runs`) — `feature` في سجلّ الاستهلاك، فلا يختلط بأسئلةِ الناس */
     public const BENCHMARK = 'benchmark';
 
@@ -105,6 +108,8 @@ final class AiPurposes
         self::PERFORMANCE => ['chat'],
         // **والموظفُ الرقميُّ كذلك** — الخادمُ يقرأ ويحكم على كلِّ طلب، والنموذجُ يطلب قراءةً أو يكتب مسودة
         self::WORKFORCE => ['chat'],
+        // والتسجيلُ يحتاج نموذجاً يسمع، وحدَه
+        self::TRANSCRIBE => ['speech_to_text'],
         // **وقياسُ النماذج يسألها كما يسألها «اسأل Hub»** — فحاجتُه حاجتُه
         self::BENCHMARK => ['chat', 'tools'],
     ];

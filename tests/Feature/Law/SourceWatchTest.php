@@ -63,6 +63,35 @@ class SourceWatchTest extends TestCase
         $this->travel(25)->hours();
     }
 
+    /** أوقف المالكُ القراءةَ من الإنترنت (C-050): لا إخفاقَ على النصّ ولا تنبيهَ إنه لا يُقرأ، ويعود حين تعود */
+    public function test_our_own_stop_is_not_a_failure_of_the_text(): void
+    {
+        $this->watched();
+        \App\Support\Research\Rules\ReadingStop::stop($this->owner, 'مراجعة شكوى');
+        $this->asked = [];
+        for ($i = 0; $i < 5; $i++) {
+            $this->artisan('hub:law-sources')->assertSuccessful();
+            $this->travel(2)->days();
+        }
+        $w = LawSourceWatch::query()->sole();
+        $this->assertSame([[], 0, 'read'], [$this->asked, (int) $w->misses, $w->last]);
+        $this->assertSame(0, DB::table('alert_instances')->where('title', 'like', '%لا نقدر على قراءة%')->count());
+        $this->assertStringContainsString('أوقف المالكُ', SourceWatch::answer(SourceWatch::look($this->text->id, true), $this->text));
+        // والصفحةُ تقول أُوقفت، ومنذ متى، ومن أوقفها بصفته: اسمُه وسببُه في شاشة المالك وحدَها. ويُسأل عنه مرّةً لا لكلِّ مصدر
+        $since = (string) DB::table('outside_stops')->value('placed_at');
+        \App\Models\LawSource::query()->create($this->text->replicate()->getAttributes());
+        $asked = 0;
+        DB::listen(function ($q) use (&$asked) { $asked += (int) str_contains($q->sql, 'placed_by'); });
+        $this->actingAs($this->writer)->get(route('law.rules.pack', $this->text->pack_id))->assertOk()
+            ->assertSee('أوقف المالكُ القراءةَ من الإنترنت في ' . substr($since, 0, 10) . '. آخرُ قراءةٍ في ' . $w->read_at->toDateString())->assertDontSee('مراجعة شكوى');
+        $this->assertSame(1, $asked);
+        $this->assertStringContainsString('لا تُتابَع صفحتُه', SourceWatch::say(null));
+        \App\Support\Research\Rules\ReadingStop::go($this->owner);
+        $this->assertSame('قُرئت صفحتُه في ' . $w->read_at->toDateString() . '.', SourceWatch::say($w));
+        $this->travel(2)->hours();
+        $this->assertSame('same', SourceWatch::look($this->text->id));
+    }
+
     public function test_nothing_is_read_until_a_person_asks_for_it(): void
     {
         $this->artisan('hub:law-sources')->assertSuccessful();

@@ -51,6 +51,8 @@ final class MarketEntryTool extends SectionTool
             $join = fn (string $k) => implode('؛ ', array_values(array_unique(array_filter(array_column($facts, $k))))) ?: null;
             $rows[] = ['question' => $q['ask'], 'state' => $q['state_label'], 'answer' => $join('said'), 'basis' => $join('kind_label'), 'source' => $join('source'), 'seen_on' => $join('seen_on')];
         }
+        // رقمٌ رسميٌّ عن البلد كلِّه: يُقال بسنته ومصدره، ولا يُعدّ جواباً عن سؤال
+        foreach ($page['official']['rows'] ?? [] as $r) if ($r['said'] !== null) $rows[] = ['question' => $r['label'] . ' (عن البلد كله)', 'state' => 'إحصاء رسمي', 'answer' => "{$r['said']} في {$r['year']}", 'basis' => $r['note'], 'source' => $page['official']['source'], 'seen_on' => $r['read_on']];
         $measured = [];
         foreach (['unknown' => ['ما لا نعرفه', 'بلا جواب، أو جوابُه قديمٌ أو فيه قولان'], 'assumed' => ['ما نفترضه', 'كُتب افتراضاً بلا مصدر'], 'known' => ['ما نعرفه', 'له مصدرٌ أو قائلٌ ويوم']] as $k => [$label, $means]) $measured[] = self::count($label, $page['tally'][$k], $link, $means);
         $p = $page['paper'];

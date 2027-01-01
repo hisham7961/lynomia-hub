@@ -202,7 +202,8 @@ final class AiGovernance
             'model_id'       => (string) $model->id,
             'model_name'     => (string) $model->litellm_model_name,
             'reserved_micro' => (int) ($first['micro'] ?? 0),
-            'estimate_micro' => $estMicro,
+            // ما يُحسب إن لم يُعرف ما كلّف. والمحجوزُ قد يكون أكثر: أقصى ما قد يكلّفه
+            'estimate_micro' => $attempt['likely'] ?? $estMicro,
             'holds'          => $holds,
             'budget_id'      => $first['budget_id'] ?? null,
             'period_key'     => $first['period_key'] ?? null,

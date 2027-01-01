@@ -102,6 +102,11 @@ final class AiCost
             return ['micro' => $micro, 'source' => self::CALCULATED, 'tokens' => $tokens];
         }
 
+        // تسجيلٌ ثمنُه بالثانية، والثواني كما قاسها المزوّد
+        if (isset($usage['seconds']) && ($micro = self::ofSeconds($pricing, (float) $usage['seconds'])) !== null) {
+            return ['micro' => $micro, 'source' => self::CALCULATED, 'tokens' => $tokens];
+        }
+
         // ③ **ولا صفرَ يُخترَع** — لا سعرَ أو لا عدَّ ⇒ مجهول
         return ['micro' => null, 'source' => self::UNKNOWN, 'tokens' => $tokens];
     }
@@ -153,6 +158,22 @@ final class AiCost
         $out = self::factOf($pricing['output_per_1k'] ?? null);
 
         return ($in === null && $out === null) ? null : ['in' => $in, 'out' => $out];
+    }
+
+    /** سعرُ الثانية (C-027)، أو `null` حين لا يُعرف. والصفرُ المكتوب سعر */
+    public static function perSecond(array $pricing): ?float
+    {
+        $v = self::factOf($pricing['audio_per_second'] ?? null);
+
+        return $v !== null && $v >= 0 ? $v : null;
+    }
+
+    /** ثمنُ ثوانٍ، ويُجبر إلى أعلى: ما كلّف أقلَّ من ميكرو لا يُعدّ مجّاناً */
+    public static function ofSeconds(array $pricing, float $seconds): ?int
+    {
+        $each = self::perSecond($pricing);
+
+        return $each === null ? null : (int) ceil(round($each * max(0.0, $seconds) * self::SCALE, 3));
     }
 
     /** **الدرجةُ الأضعفُ تغلب** عند دمجِ مصدرين — فلا يُرفَع وصفُ رقمٍ فوقَ حقيقته */

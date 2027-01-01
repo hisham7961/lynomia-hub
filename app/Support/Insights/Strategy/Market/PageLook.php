@@ -5,10 +5,14 @@ namespace App\Support\Insights\Strategy\Market;
 use App\Support\Ai\Sources\RobotsRules;
 use App\Support\Ai\Sources\SiteReader;
 use App\Support\Platform\WebHost;
+use App\Support\Research\Rules\Manners;
+use App\Support\Research\Rules\Sites;
+use App\Support\Research\Way\Errand;
 use Illuminate\Support\Facades\Cache;
 
 /**
  * نظرةٌ واحدة إلى صفحة: ما كان جوابُها وما سطورُها. لا تكتب شيئاً. وما لم يُقرأ يقول لماذا، ولا يُسمّى تغيُّراً ولا ثباتاً.
+ * و`held` ليست قولاً عن الصفحة: لم نطلبها لسببٍ من عندنا، وهو في `why`.
  *
  * الأصل: premier-dash bcbd06372 backend/app/Domain/Strategy/Watching/WatchVisits.php
  */
@@ -27,6 +31,7 @@ final readonly class PageLook
         'not_page' => 'ليست صفحةَ نصّ',
         'too_big' => 'أكبرُ من الحدّ الذي نقرؤه',
         'failed' => 'لم يُجب الموقعُ كما يجب',
+        'later' => 'طلب الموقعُ ألّا نعود إليه الآن',
     ];
 
     /** ما لا يتغيّر من يومٍ إلى غده: يُسأل عنه أقلّ */
@@ -38,15 +43,19 @@ final readonly class PageLook
     private const GUARDED = '~just a moment|attention required|verify (?:that )?you are|are you (?:a )?(?:human|robot)|captcha|access denied~i';
 
     /** @param array<string, string> $lines @param ?string $text النصُّ كاملاً، لمن يقارن السطورَ بتمامها */
-    private function __construct(public string $state, public array $lines = [], public ?string $title = null, public ?string $landed = null, public ?string $text = null)
+    private function __construct(public string $state, public array $lines = [], public ?string $title = null, public ?string $landed = null, public ?string $why = null, public ?string $html = null, public ?string $text = null)
     {
     }
 
-    public static function at(string $url, ?string $words): self
+    /** @param bool $own صفحةٌ مراقَبةٌ في موعدها أو بيد إنسان، لا صفحةٌ أخرى من موقعها */
+    public static function at(string $url, ?string $words, ?string $company = null, bool $own = true): self
     {
-        $rules = self::rules($url);
+        $rules = self::rules($url, $company, $own);
+        if ($own && $rules->unread === Manners::RESTS) return new self('later');
+        if (Manners::ours($rules->unread)) return new self('held', why: $rules->unread);
         if ($rules->unread !== null) return new self($rules->unread === 'OUTBOUND_BLOCKED' ? 'private' : 'unsure');
-        $got = SiteReader::fetch($url, (string) parse_url($url, PHP_URL_HOST), true, $rules);
+        $got = SiteReader::fetch($url, (string) parse_url($url, PHP_URL_HOST), true, $rules, new Errand($company, own: $own));
+        if ($own && $got['error'] === Manners::RESTS) return new self('later');   // قولُ الموقع لا قولُنا: يُحسب على القراءة، فلا يسكت التنبيه
         if ($got['html'] === null) return self::miss((string) $got['error'], $got['status'], $got['url']);
 
         $title = SiteReader::parse($got['html'], $got['url'])['title'];
@@ -60,12 +69,13 @@ final readonly class PageLook
         $landed = PageAddress::of($got['url']);
         $asked = PageAddress::of($url);
 
-        return new self('read', $words === null ? $all : PageLines::of($text, $words), $title === '' ? null : $title, $landed instanceof PageAddress && $asked instanceof PageAddress && $landed->key !== $asked->key ? $landed->url : null, $text);
+        return new self('read', $words === null ? $all : PageLines::of($text, $words), $title === '' ? null : $title, $landed instanceof PageAddress && $asked instanceof PageAddress && $landed->key !== $asked->key ? $landed->url : null, html: $got['html'], text: $text);
     }
 
     private static function miss(string $error, ?int $status, string $url): self
     {
         return match (true) {
+            Manners::ours($error) => new self('held', why: $error),
             $error === 'ROBOTS' => new self('refused'),
             $error === 'OUTBOUND_BLOCKED' => new self('private'),
             $error === 'OFFSITE_REDIRECT' => new self('elsewhere', landed: mb_substr($url, 0, 700)),
@@ -78,12 +88,14 @@ final readonly class PageLook
     }
 
     /** قواعدُ الموقع تُسأل مرةً لكلِّ صفحاته في ستِّ ساعات، وما تعذّر منها يُسأل بعد عشر دقائق */
-    private static function rules(string $url): RobotsRules
+    private static function rules(string $url, ?string $company, bool $own): RobotsRules
     {
         $key = 'robots:' . sha1(parse_url($url, PHP_URL_SCHEME) . '://' . WebHost::ascii((string) parse_url($url, PHP_URL_HOST)));
         $kept = Cache::get($key);
         if (is_array($kept)) return RobotsRules::from($kept);
-        $rules = SiteReader::robots($url, true);
+        $rules = SiteReader::robots($url, true, $company, $own);
+        if (Manners::ours($rules->unread)) return $rules;   // لم نسأل الموقعَ أصلاً: لا جوابَ يُحفظ
+        Sites::robotsSaid(Sites::of($url), $rules->delay);
         Cache::put($key, $rules->kept(), $rules->unread === null ? now()->addHours(6) : now()->addMinutes(10));
 
         return $rules;

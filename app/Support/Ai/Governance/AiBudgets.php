@@ -296,16 +296,17 @@ final class AiBudgets
      * (مهمّةٌ ومكتبٌ ودراسةٌ ومحفظةُ جولة) يبقى محسوباً بتقديره: من يعيد العملَ لا يدفع مرّتين تحت سقفٍ يسع واحدة. وكلفتُه إن وصلت صحّحته.
      *
      * @param  list<array<string, mixed>>  $holds
+     * @param  ?int  $likely  تقديرُ ما كلّف، وقد يكون أقلَّ من المحجوز
      * @return list<array<string, mixed>> الحجوزاتُ وقد وُسم ما بقي منها محسوباً (`kept`)
      */
-    public static function expire(array $holds): array
+    public static function expire(array $holds, ?int $likely = null): array
     {
         $wide = AiBudget::query()->tap(static fn ($q) => $q->whereIn('id', array_column($holds, 'budget_id'))->whereNotIn('scope_type', array_keys(self::OF_WORK)))->orderBy('id')->pluck('id')->map(strval(...))->flip();
         $out = [];
         foreach ($holds as $h) {
             if ($wide->has((string) $h['budget_id'])) self::releaseAll([$h]);
-            else self::commit([$h], null, 0, false);
-            $out[] = $wide->has((string) $h['budget_id']) ? $h : ['kept' => true] + $h;
+            else self::commit([$h], $likely, 0, false);
+            $out[] = $wide->has((string) $h['budget_id']) ? $h : ['kept' => true] + ($likely === null ? [] : ['micro' => $likely]) + $h;
         }
 
         return $out;

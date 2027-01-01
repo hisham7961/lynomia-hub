@@ -71,8 +71,10 @@ final class PageDesk
         self::locked($u, $p, function (WatchedPage $p) use ($u, $in) {
             $p->fill(self::fields($u, $p->company_id, $in));
             if ($p->isDirty('words')) $p->fill(['next_at' => now()] + self::FRESH);
+            // ما طُلب استخراجُه يُقرأ الآن: بصماتُ ما قرأناه لا نصَّ معها
+            elseif ($p->isDirty('facts') && $p->facts) $p->next_at = Carbon::now();
             elseif ($p->isDirty('every') && $p->next_at?->gt(now()->addDay())) $p->next_at = Carbon::now()->addDay();
-            $was = array_intersect_key($p->getOriginal(), $p->getDirty(), ['name' => 1, 'words' => 1, 'every' => 1, 'competitor_id' => 1]);
+            $was = array_intersect_key($p->getOriginal(), $p->getDirty(), ['name' => 1, 'words' => 1, 'every' => 1, 'competitor_id' => 1, 'facts' => 1, 'within' => 1]);
             if (! $p->isDirty()) return;
             $p->save();
             self::log($p, 'تعديل صفحةٍ مراقَبة', ['before' => $was, 'after' => array_intersect_key($p->getAttributes(), $was)]);
@@ -130,8 +132,11 @@ final class PageDesk
     {
         $words = PageLines::words($in['words'] ?? null);
 
-        return ['name' => $in['name'], 'words' => $words === [] ? null : trim((string) $in['words']), 'every' => $in['every'] ?? 'day',
+        $of = ['name' => $in['name'], 'words' => $words === [] ? null : trim((string) $in['words']), 'every' => $in['every'] ?? 'day',
+            'facts' => ($in['facts'] ?? null) === '1', 'within' => ($in['facts'] ?? null) === '1' ? (int) ($in['within'] ?? 0) : 0,
             'competitor_id' => filled($in['rival'] ?? null) ? RivalBook::rival($u, $companyId, (string) $in['rival'])->id : null];
+
+        return PageFinds::ready() ? $of : array_diff_key($of, ['facts' => 1, 'within' => 1]);
     }
 
     /** @param callable(WatchedPage): void $do */

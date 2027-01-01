@@ -2,6 +2,7 @@
 
 namespace App\Support\Metrics\Books;
 
+use App\Support\Metrics\Commerce\OrderMargins;
 use App\Models\Mirror\OdooCompany;
 use App\Models\User;
 use App\Support\Metrics\DateRange;
@@ -59,26 +60,28 @@ final class Books
         public readonly bool $cash,
         public readonly bool $people,
         public readonly bool $taxes = true,
+        public readonly bool $costs = true,
     ) {
     }
 
     /**
-     * ثلاثةُ حقوقٍ فوق حقِّ القراءة، ومن نقصه واحدٌ يقرأ ما عداه:
+     * حقوقٌ فوق حقِّ القراءة، ومن نقصه واحدٌ يقرأ ما عداه:
      *
      *  - `names` أسماءُ الأطراف.
      *  - `cash` رصيدُ البنوك (`banks.balance`). الأرصدةُ كلُّها مجموعُها صفر، فمن رأى سائرَها جمعها فعرف النقد: فلا يرى
      *    الميزانيةَ ولا الميزانَ ولا حركةَ النقد، ويبقى له الربحُ والذممُ والتحصيل.
+     *  - `costs` تكلفةُ ما يُباع، بشروط هامش أوامر البيع نفسِها.
      *  - `people` الرواتب (`hr.salary`). بلا هذا الحقّ لا اسمَ على سطرٍ إلا في حسابات الذمم: سطرُ الراتب باسم صاحبه.
      */
     public static function for(?User $u, string $companyId): self
     {
         $why = MirrorScope::deniedArea(self::AREA, $u);
-        if ($why !== null) return new self($companyId, new Collection(), new Ledger(new Collection()), 'KWD', Unavailable::NOT_PERMITTED, $why, false, false, false, false);
+        if ($why !== null) return new self($companyId, new Collection(), new Ledger(new Collection()), 'KWD', Unavailable::NOT_PERMITTED, $why, false, false, false, false, false);
 
         $sources = MirrorScope::areaSources(self::AREA, $u, [$companyId]);
 
         return self::over($companyId, $sources, MirrorScope::seesCustomers($u), self::seesCash($u), $u !== null && hub_field_mode($u, 'hr', 'salary') !== 'hide',
-            RemovedSource::codeFor($u, $companyId, $sources, Unavailable::NO_BOOKS, self::AREA), self::seesTax($u));
+            RemovedSource::codeFor($u, $companyId, $sources, Unavailable::NO_BOOKS, self::AREA), self::seesTax($u), OrderMargins::denied($u) === null);
     }
 
     /** أيرى رصيدَ البنوك؟ الحقلُ نفسُه في وحدة «البنوك» */
@@ -102,10 +105,10 @@ final class Books
     }
 
     /** @param Collection<int, OdooCompany> $sources @param string $none ما يُقال حين لا دفاتر */
-    private static function over(string $companyId, Collection $sources, bool $names, bool $cash, bool $people, string $none, bool $taxes = true): self
+    private static function over(string $companyId, Collection $sources, bool $names, bool $cash, bool $people, string $none, bool $taxes = true, bool $costs = true): self
     {
         $ledger = new Ledger($sources);
-        $make = fn (?string $currency, ?string $stop, ?string $detail = null) => new self($companyId, $sources, $ledger, $currency ?? 'KWD', $stop, $detail, $names, $cash, $people, $taxes);
+        $make = fn (?string $currency, ?string $stop, ?string $detail = null) => new self($companyId, $sources, $ledger, $currency ?? 'KWD', $stop, $detail, $names, $cash, $people, $taxes, $costs);
         if ($sources->isEmpty()) return $make(null, $none);
 
         $codes = array_map(fn (string $c) => CurrencyCode::iso($c), $ledger->currencies() ?: $sources->pluck('currency_code')->map('strval')->unique()->values()->all());

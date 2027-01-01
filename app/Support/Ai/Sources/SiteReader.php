@@ -2,7 +2,9 @@
 
 namespace App\Support\Ai\Sources;
 
+use App\Support\Research\Rules\Manners;
 use App\Support\Research\Way\Door;
+use App\Support\Research\Way\Errand;
 
 /**
  * **زائرُ موقع المشروع** — «يدخل الرابط ويشوف المشروع» (docs/ai-hub/47 §العمود ج).
@@ -34,19 +36,23 @@ final class SiteReader
     }
 
     /**
+     * `held` = لم نطلبها أو توقّفنا في وسطها لسببٍ من عندنا (`Manners::OURS`): لا يُقال عن الموقع شيء، ولا يُحفظ بعضُه.
+     *
      * @return array{status: string, http_status: ?int, error: ?string, pages: list<array>, meta: array, text: string}
      */
-    public static function read(string $url): array
+    public static function read(string $url, ?string $company = null): array
     {
         $url = trim($url);
         if (! preg_match('#^https?://#i', $url)) $url = 'https://' . ltrim($url, '/');
         $host = strtolower((string) parse_url($url, PHP_URL_HOST));
         if ($host === '') return self::fail('INVALID_URL');
 
-        $rules = self::robots($url);
+        $errand = new Errand($company);
+        $rules = self::robots($url, company: $company);
         if (! $rules->allows($url)) return ['status' => 'blocked', 'http_status' => null, 'error' => 'ROBOTS', 'pages' => [], 'meta' => [], 'text' => ''];
 
-        $home = self::fetch($url, $host);
+        $home = self::fetch($url, $host, errand: $errand);
+        if (Manners::ours($home['error'])) return self::held((string) $home['error']);
         if ($home['html'] === null) {
             return ['status' => 'failed', 'http_status' => $home['status'], 'error' => $home['error'], 'pages' => [$home['row']], 'meta' => [], 'text' => ''];
         }
@@ -64,7 +70,8 @@ final class SiteReader
             $seen[$k] = true;
             if (! $rules->allows($link)) continue;
 
-            $p = self::fetch($link, $host);
+            $p = self::fetch($link, $host, errand: $errand);
+            if (Manners::ours($p['error'])) return self::held((string) $p['error']);
             if ($p['html'] === null) {
                 $pages[] = $p['row'];
                 if (in_array($p['status'], [404, 410, 500, 502, 503], true)) $broken[] = ['url' => $link, 'status' => $p['status']];
@@ -87,11 +94,11 @@ final class SiteReader
      *
      * @return array{html: ?string, url: string, status: ?int, error: ?string, row: array}
      */
-    public static function fetch(string $url, string $host, bool $strict = false, ?RobotsRules $rules = null): array
+    public static function fetch(string $url, string $host, bool $strict = false, ?RobotsRules $rules = null, ?Errand $errand = null): array
     {
         // وبـ`strict` لا تطول القراءةُ كلُّها بقفزاتها عن ضعف المهلة، والمقطوعُ عند السقف لا يُقارَن بعضُه
         $r = Door::get($url, $strict ? 'watched_page' : 'project_site', self::UA, self::MAX_BYTES, $strict ? 2 * self::TIMEOUT : self::TIMEOUT, self::MAX_REDIRECTS, fn (string $h) => self::sameSite($h, $host),
-            barred: $rules === null ? null : fn (string $at) => $rules->allows($at) ? null : 'ROBOTS', strange: $strict);
+            barred: $rules === null ? null : fn (string $at) => $rules->allows($at) ? null : 'ROBOTS', strange: $strict, errand: $errand);
         $error = match (true) {
             ! $r['ok'] => $r['error'],
             ! str_contains($r['type'], 'text/html') => 'NOT_HTML',
@@ -161,11 +168,11 @@ final class SiteReader
      * قواعدُ الموقع لقارئنا. ما ليس عنده ملفٌّ (٤٠٤ وأمثالُها) لا يمنع شيئاً. وما تعذّرت قراءتُه يُقال في `unread` لمن
      * طلب `strict`، ولمواقع مشاريعنا لا يمنع كما كان.
      */
-    public static function robots(string $url, bool $strict = false): RobotsRules
+    public static function robots(string $url, bool $strict = false, ?string $company = null, bool $own = false): RobotsRules
     {
         $host = (string) parse_url($url, PHP_URL_HOST);
         $at = parse_url($url, PHP_URL_SCHEME) . '://' . $host . (($port = parse_url($url, PHP_URL_PORT)) ? ':' . $port : '') . '/robots.txt';
-        $r = Door::get($at, $strict ? 'watched_robots' : 'project_robots', self::UA, RobotsRules::MAX_BYTES, 5, self::MAX_REDIRECTS, fn (string $h) => self::sameSite($h, $host), 'text/plain', strange: $strict);
+        $r = Door::get($at, $strict ? 'watched_robots' : 'project_robots', self::UA, RobotsRules::MAX_BYTES, 5, self::MAX_REDIRECTS, fn (string $h) => self::sameSite($h, $host), 'text/plain', strange: $strict, errand: Errand::rules($company, $own));
         if ($r['ok']) return RobotsRules::of($r['body'], self::UA);
         $none = str_starts_with((string) $r['error'], 'HTTP_4') && ! in_array($r['status'], [401, 403, 429], true);
 
@@ -194,6 +201,11 @@ final class SiteReader
             . ($p['description'] !== '' ? $p['description'] . "\n" : '')
             . ($p['headings'] !== [] ? '• ' . implode(' • ', array_slice($p['headings'], 0, 12)) . "\n" : '')
             . $p['text'];
+    }
+
+    private static function held(string $why): array
+    {
+        return ['status' => 'held'] + self::fail($why);
     }
 
     private static function fail(string $error): array

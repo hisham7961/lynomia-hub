@@ -14,6 +14,8 @@ use App\Support\Law\Rules\RuleScope;
 use App\Support\Ops\AlertEngine;
 use App\Support\Platform\Counted;
 use App\Support\Platform\WebHost;
+use App\Support\Research\Rules\Manners;
+use App\Support\Research\Rules\ReadingStop;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
@@ -163,7 +165,7 @@ final class SourceWatch
     /**
      * نظرةٌ واحدة: تُحجز، ثم تُقرأ خارج المعاملة، ثم يُكتب ما كان
      *
-     * @return 'first'|'same'|'marked'|'changed'|'missed'|'busy'|'early'|'off'|'shut'
+     * @return string 'first' · 'same' · 'marked' · 'changed' · 'missed' · 'busy' · 'early' · 'off' · 'shut'، أو سببٌ من `Manners::OURS`
      */
     public static function look(string $sourceId, bool $asked = false): string
     {
@@ -190,6 +192,12 @@ final class SourceWatch
                 return 'off';
             }
 
+            // لم نطلبها لسببٍ من عندنا (أُوقفت القراءةُ أو مُنع الموقع): لا إخفاقَ على النصّ، ونعود بعد حين
+            if ($page->state === 'held') {
+                $now->update(['busy_until' => null, 'next_at' => $page->why === Manners::CLOSED ? now()->addDay() : now()->addHour()]);
+
+                return (string) $page->why;
+            }
             if ($page->state !== 'read') return self::missed($s, $now, $page->state);
             $text = LawText::clean((string) $page->text);
             $away = $page->landed !== null && $page->landed !== $now->landed_ok;
@@ -266,6 +274,8 @@ final class SourceWatch
     /** ما يُقال لمن طلب النظرة */
     public static function answer(string $came, LawSource $s): string
     {
+        if (Manners::ours($came)) return 'لم نطلب الصفحة: ' . Manners::OURS[$came] . '.';
+
         return match ($came) {
             // لا نعرف من أوّل قراءةٍ أهو النصّ أم صفحةُ دخول: يُقال أوّلُه لمن يعرف
             'first' => 'قُرئت الصفحةُ وحُفظت، ويُقاس عليها ما بعدها. أوّلُها: «' . Str::limit(Str::before((string) self::of($s)?->text, "\n"), 160) . '». إن لم يكن هذا هو النصَّ فأوقف المتابعةَ واكتب عنواناً غيرَه.',
@@ -297,11 +307,22 @@ final class SourceWatch
         return $q->get()->toBase();
     }
 
-    /** حالُ المتابعة في جملة. ما لم يُقرأ لا يُقال إنه كما هو */
-    public static function say(?LawSourceWatch $w): string
+    /** أوقف المالكُ القراءةَ كلَّها، ومنذ متى. وفارغٌ إن لم يوقفها. واسمُه وسببُه في شاشته وحدَها */
+    public static function held(): string
     {
+        $stop = ReadingStop::standing();
+
+        return $stop === null ? '' : 'أوقف المالكُ القراءةَ من الإنترنت' . ($stop->placed_at === null ? '' : ' في ' . Carbon::parse($stop->placed_at)->toDateString()) . '.';
+    }
+
+    /** حالُ المتابعة في جملة. ما لم يُقرأ لا يُقال إنه كما هو. و`$held` من `held` لمن يعرض مصادرَ كثيرة، فلا يُسأل عنها لكلِّ مصدر */
+    public static function say(?LawSourceWatch $w, ?string $held = null): string
+    {
+        $held ??= self::held();
+
         return match (true) {
             $w === null || $w->state !== 'on' => 'لا تُتابَع صفحتُه، فلا نعرف إن تغيّر نصُّه.' . ($w?->read_at === null ? '' : ' آخرُ قراءةٍ في ' . $w->read_at->toDateString() . '.'),
+            $held !== '' => $held . ' ' . ($w->read_at === null ? 'ولم تُقرأ صفحتُه قطّ.' : 'آخرُ قراءةٍ في ' . $w->read_at->toDateString() . '، ولا نعرف إن تغيّر بعدها.'),
             $w->last === null => 'تُقرأ صفحتُه أوّلَ مرّةٍ قريباً.',
             $w->last !== 'read' => 'تعذّرت آخرُ قراءة: ' . (self::states()[$w->last] ?? 'سببٌ غير معروف') . '. ' . ($w->read_at === null ? 'لم تُقرأ قطّ.' : 'ولا نعرف ما بعد ' . $w->read_at->toDateString() . '.'),
             default => 'قُرئت صفحتُه في ' . $w->read_at?->toDateString() . '.',

@@ -134,9 +134,12 @@
         <div class="aq-att">
             <label class="btn ghost sm pointer">📎 {{ $file && $thread ? 'أرفِق ملفّاً بدلَه' : 'أرفِق ملفّاً' }}<input type="file" name="file" class="vh" accept="{{ $fileTakes['types'] }}" aria-describedby="askfile-takes" data-ask-file="{{ $fileTakes['kb'] * 1024 }}"></label>
             <span data-ask-picked role="status"></span><button type="button" class="btn ghost sm" data-ask-unpick hidden>أزِله</button>
+            @if ($voice)<button type="button" class="btn ghost sm" data-ask-voice="{{ route('ask.voice') }}" data-most="{{ $voice['max_seconds'] }}" aria-describedby="askvoice-note" hidden>🎙️ قل سؤالك</button><button type="button" class="btn ghost sm" data-ask-voice-drop hidden>ألغِ التسجيل</button><span data-ask-voice-said role="status"></span>@endif
             <small id="askfile-takes">PDF أو نصّ (TXT وMD وCSV وJSON)، حتى {{ $fileTakes['size'] }} و{{ $fileTakes['pages'] }} صفحة</small>
         </div>
     @endif
+    @if ($voice)<p class="tk-hint" id="askvoice-note">يُرسل صوتك إلى مزوّد الذكاء ليعود نصّاً هنا، ثم يُمحى التسجيل. اقرأه قبل أن تسأل.</p>
+    @elseif ($voiceWhy)<p class="tk-hint">السؤال بالصوت مفعّل ولا يعمل بعد. {{ $voiceWhy }}</p>@endif
     <p class="askwait" hidden aria-live="polite">⏳ يقرأ ويجيب…</p>
     <p class="tk-hint"><b>والجوابُ لا يتجاوز صلاحيّتَك:</b> {{ $modules }} وحدةً متاحةً لك ·
         @if ($profile)غرضُ التوجيه: <b>{{ $profile }}</b>@else لا غرضَ توجيهٍ مُهيَّأ @endif</p>
@@ -286,5 +289,6 @@
     }); });
 })();
 </script>
+@if ($voice)@include('ask._voice')@endif
 
 @endsection

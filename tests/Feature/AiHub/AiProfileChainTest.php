@@ -116,15 +116,15 @@ class AiProfileChainTest extends TestCase
         return $g->fresh();
     }
 
-    // ═══ البذرُ والأغراضُ السبعة ═══
+    // ═══ البذرُ والأغراضُ الثمانية ═══
 
-    public function test_الأغراضُ_السبعةُ_تُزرَع_ولا_تُكرَّر(): void
+    public function test_الأغراضُ_الثمانيةُ_تُزرَع_ولا_تُكرَّر(): void
     {
-        $this->assertSame(7, AiProfile::count());
+        $this->assertSame(8, AiProfile::count());
         $this->assertSame(0, AiProfiles::seed(), 'إعادةُ البذرِ ولدت أغراضاً ثانيةً');
 
         $keys = AiProfiles::all()->pluck('key')->all();
-        $this->assertSame(['general', 'fast', 'reasoning', 'coding', 'vision', 'cheap', 'embedding'], $keys,
+        $this->assertSame(['general', 'fast', 'reasoning', 'coding', 'vision', 'cheap', 'embedding', 'transcribe'], $keys,
             'ترتيبُ الأغراضِ قرعةٌ — والترتيبُ يُطلَب صراحةً');
     }
 

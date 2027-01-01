@@ -3,6 +3,8 @@
 namespace App\Support\Research\Way;
 
 use App\Support\Platform\SchemaCache;
+use App\Support\Research\Rules\Manners;
+use App\Support\Research\Rules\Sites;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
@@ -14,6 +16,7 @@ use Psr\Http\Message\ResponseInterface;
  * - **كلُّ قفزةٍ تُفحص كأنها الأولى** ويُثبَّت اتصالُها على العنوان المُجاز: تحويلٌ إلى عنوانٍ داخليّ يُردّ ولو جاء ثالثاً.
  * - **السقفُ أثناء التنزيل**: ما زاد يُقطع اتصالُه ولا يُحمَّل ثم يُقصّ، ويُعاد ما وصل وعليه `cut`. ولا يُطلب ضغطٌ ولا يُقبل، فلا
  *   تصير كيلوبايتاتٌ مضغوطةٌ غيغابايتاتٍ بعد السقف.
+ * - **قبل كلِّ طلبٍ وبين كلِّ قفزتين** يُسأل مفتاحُ الإيقاف والمواقعُ المغلقةُ والدورُ وحدودُ اليوم (`Manners`، C-050).
  * - **لا يُقرأ بـ`stream`**: قارئُ التدفّق في المكتبة غيرُ curl فيتجاهل تثبيتَ العنوان، ويعود تقلّبُ DNS بين الفحص والاتصال.
  *
  * الأصل: premier-dash bcbd06372 backend/app/Domain/Research/Way/Door.php
@@ -32,12 +35,16 @@ final class Door
      * @param  ?\Closure(string): bool  $host  أيُسمح بهذا المضيف؟ يُسأل في كلِّ قفزة
      * @param  ?\Closure(string): ?string  $barred  لماذا لا يُطلب هذا العنوان؟ يُسأل في كلِّ قفزة، و`null` = يُطلب
      * @param  bool  $strange  موقعٌ ليس لنا: لا عنوانَ داخليّاً ولو أُجيز لمراقبة خوادمنا، ولا منفذَ غيرُ منفذ الويب. وما جاء مضغوطاً مع أنّا لم نطلبه يُفكّ حتى السقف
+     * @param  ?Errand  $errand  لأيِّ شركةٍ تُقرأ، وأتُحسب من حدِّ اليوم
      * @return array{ok: bool, url: string, status: ?int, type: string, body: string, bytes: int, cut: bool, error: ?string, ms: int}
      */
-    public static function get(string $url, string $for, string $agent, int $maxBytes, int $seconds, int $redirects = 3, ?\Closure $host = null, string $accept = 'text/html', ?\Closure $barred = null, bool $strange = false): array
+    public static function get(string $url, string $for, string $agent, int $maxBytes, int $seconds, int $redirects = 3, ?\Closure $host = null, string $accept = 'text/html', ?\Closure $barred = null, bool $strange = false, ?Errand $errand = null): array
     {
         $t0 = microtime(true);
         $asked = $url;
+        $errand ??= new Errand;
+        $been = null;
+        $slept = 0.0;
         $out = ['ok' => false, 'url' => $url, 'status' => null, 'type' => '', 'body' => '', 'bytes' => 0, 'cut' => false, 'error' => 'TOO_MANY_REDIRECTS'];
         for ($hop = 0; $hop <= $redirects; $hop++) {
             $out['url'] = $url;
@@ -45,11 +52,17 @@ final class Door
             if ($barred !== null && ($why = $barred($url)) !== null) { $out['error'] = $why; break; }
             $gate = hub_outbound_ok($url, $strange);
             if (! $gate['ok'] || ($strange && ! in_array(parse_url($url, PHP_URL_PORT), [null, 80, 443], true))) { $out['error'] = 'OUTBOUND_BLOCKED'; break; }
-            $left = $seconds - (microtime(true) - $t0);
+            $site = Sites::of($url);
+            $before = microtime(true);
+            if (($why = Manners::whyNot($url, $errand, $strange, $been !== $site)) !== null) { $out['error'] = $why; break; }
+            $been = $site;
+            $slept += microtime(true) - $before;   // انتظارُ الدور ليس من مهلة الموقع
+            $left = $seconds - (microtime(true) - $t0 - $slept);
             if ($left <= 0) { $out['error'] = 'CONNECT'; break; }
 
             $got = self::once($url, $gate['ip'], $agent, $accept, $maxBytes, $left, $strange);
             $out = $got + $out;
+            if ($strange) Manners::heard($url, $got['status'], $got['wait'] ?? null, $errand);
             if ($got['error'] !== null) break;
             if ($got['status'] < 300 || $got['status'] >= 400 || $got['to'] === '') {
                 $out['ok'] = $got['status'] >= 200 && $got['status'] < 300;
@@ -61,15 +74,15 @@ final class Door
             $url = $next;
             $out['error'] = 'TOO_MANY_REDIRECTS';
         }
-        unset($out['to']);
+        unset($out['to'], $out['wait']);
         if (! $out['ok']) $out['body'] = '';
         $out['ms'] = (int) round((microtime(true) - $t0) * 1000);
-        self::note($asked, $for, min($hop, $redirects), $out);
+        self::note($asked, $for, min($hop, $redirects), $out, $errand->company);
 
         return $out;
     }
 
-    /** @return array{status: ?int, type: string, body: string, bytes: int, cut: bool, error: ?string, to: string} */
+    /** @return array{status: ?int, type: string, body: string, bytes: int, cut: bool, error: ?string, to: string, wait?: ?int} */
     private static function once(string $url, ?string $ip, string $agent, string $accept, int $max, float $seconds, bool $strange): array
     {
         $head = null;
@@ -98,7 +111,8 @@ final class Door
         if (! in_array($packed, ['', 'identity'], true)) return ['status' => $head->getStatusCode(), 'type' => '', 'body' => '', 'bytes' => strlen($body), 'cut' => $cut, 'error' => 'COMPRESSED', 'to' => ''];
 
         return ['status' => $head->getStatusCode(), 'type' => strtolower($head->getHeaderLine('Content-Type')), 'body' => substr($body, 0, $max), 'bytes' => min(strlen($body), $max),
-            'cut' => $cut, 'error' => null, 'to' => $head->getHeaderLine('Location')];
+            'cut' => $cut, 'error' => null, 'to' => $head->getHeaderLine('Location'),
+            'wait' => ctype_digit($after = trim($head->getHeaderLine('Retry-After'))) ? (int) min(86400, (float) $after) : null];
     }
 
     /** يُفكّ حتى يجاوز السقفَ ويقف. null = ضغطٌ لا نعرفه أو ملفٌّ معطوب */
@@ -118,11 +132,12 @@ final class Door
     }
 
     /** السطر: أين ومتى وما الردّ، بلا المحتوى. وما بعد «؟» في الرابط وبياناتُ الدخول فيه لا تُحفظ: قد تكون سرّاً @param array<string, mixed> $out */
-    private static function note(string $asked, string $for, int $hops, array $out): void
+    private static function note(string $asked, string $for, int $hops, array $out, ?string $company): void
     {
         if (! SchemaCache::hasTable(self::TABLE)) return;
         DB::table(self::TABLE)->insert(['id' => (string) Str::uuid(), 'purpose' => mb_substr($for, 0, 40), 'url' => self::bare($asked), 'final_url' => $hops > 0 ? self::bare((string) $out['url']) : null, 'hops' => $hops,
-            'result' => $out['ok'] ? ($out['cut'] ? 'CUT' : 'OK') : mb_substr((string) $out['error'], 0, 40), 'http_status' => $out['status'], 'bytes' => $out['bytes'], 'ms' => $out['ms'], 'created_at' => now()]);
+            'result' => $out['ok'] ? ($out['cut'] ? 'CUT' : 'OK') : mb_substr((string) $out['error'], 0, 40), 'http_status' => $out['status'], 'bytes' => $out['bytes'], 'ms' => $out['ms'], 'created_at' => now()]
+            + (SchemaCache::hasColumn(self::TABLE, 'company_id') ? ['company_id' => $company] : []));
     }
 
     private static function bare(string $url): string

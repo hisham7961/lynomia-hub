@@ -58,6 +58,7 @@ final class AiChat
 
     /** مسارُ التضمين في البوّابة (العقدُ القياسيّ نفسُه) — للعقل الثاني (`App\Support\Ai\Brain`) */
     public const EMBED_PATH = '/v1/embeddings';
+    public const SOUND_PATH = '/v1/audio/transcriptions';
 
     /** ترويسةُ معرّفِ النداء: ما نرسله فيها يُكتب في سجلِّ إنفاق البوّابة، وتعيده في الردّ */
     public const CALL_ID = 'x-litellm-call-id';
@@ -161,8 +162,54 @@ final class AiChat
         return self::post($url, $gate, ['model' => (string) $body['model'], 'input' => array_values((array) $body['input'])], $t0, $callId, $within);
     }
 
-    /** الإرسالُ وتصنيفُ الردّ — مشتركٌ بين المحادثة والتضمين */
-    private static function post(string $url, array $gate, array $payload, float $t0, ?string $callId, ?float $within): array
+    /**
+     * تسجيلٌ إلى نصّ (`POST /v1/audio/transcriptions`)، بالبوّابة والتصنيف أنفسِهما. والصوتُ من الذاكرة، ولا يُكتب على القرص.
+     *
+     * @param  array{model: string, sound: string, name: string, language: string}  $body
+     */
+    public static function transcribe(#[\SensitiveParameter] array $body, ?string $callId = null, ?float $within = null): array
+    {
+        $t0 = microtime(true);
+
+        if (! AiGateway::enabled()) {
+            return self::fail(AskFailures::UNAVAILABLE, 'bad_request', null, AiGateway::whyNotReady() ?? 'بوّابةُ النماذجِ غيرُ جاهزة', $t0, false);
+        }
+
+        $url  = AiGateway::url(self::SOUND_PATH);
+        $gate = AiGateway::outboundGate($url);
+        if (! ($gate['ok'] ?? false)) {
+            return self::fail(AskFailures::GATEWAY_FAILURE, 'bad_request', null, (string) ($gate['why'] ?? 'وجهةٌ مرفوضة'), $t0, false);
+        }
+
+        $sound = (string) $body['sound'];
+        if ($sound === '') return self::fail(AskFailures::FILE_UNREADABLE, 'bad_request', null, 'لا تسجيل', $t0, false);
+
+        // `verbose_json` يعيد طولَ ما سُمع، وبه تُسوّى الكلفةُ إن لم تُبلَّغ
+        $res = self::post($url, $gate, ['model' => $body['model'], 'language' => $body['language'], 'response_format' => 'verbose_json'],
+            $t0, $callId, $within, ['bytes' => $sound, 'name' => $body['name']]);
+        $long = $res['data']['duration'] ?? $res['data']['usage']['seconds'] ?? null;
+        if ($res['ok'] && is_numeric($long) && $long > 0) $res['usage']['seconds'] = (float) $long;
+
+        return $res;
+    }
+
+    /**
+     * نصٌّ فوق ٢ ميغابايت تكتبه المكتبةُ في ملفٍّ مؤقّتٍ على القرص (`php://temp`)، ويبقى إن ماتت العمليّة. وهذا لا يغادر الذاكرة.
+     *
+     * @return resource
+     */
+    private static function inMemory(#[\SensitiveParameter] string $bytes)
+    {
+        $m = fopen('php://memory', 'w+b');
+        if ($m === false) throw new \RuntimeException('no memory stream');
+        fwrite($m, $bytes);
+        rewind($m);
+
+        return $m;
+    }
+
+    /** الإرسالُ وتصنيفُ الردّ — مشتركٌ بين المحادثة والتضمين والصوت @param ?array{bytes: string, name: string} $file */
+    private static function post(string $url, array $gate, array $payload, float $t0, ?string $callId, ?float $within, ?array $file = null): array
     {
         $to = AiGateway::timeouts();
         if ($within !== null) $to['read'] = min($to['read'], max(1, (int) floor($within)));   // بقيّةُ مهلة الطلب
@@ -176,6 +223,7 @@ final class AiChat
                     'Authorization' => 'Bearer ' . AiGateway::key(),
                     'Accept'        => 'application/json',
                 ] + ($callId === null ? [] : [self::CALL_ID => $callId]))
+                ->when($file !== null, fn ($q) => $q->attach('file', self::inMemory($file['bytes']), $file['name']))
                 ->post($url, $payload);
         } catch (\Throwable $e) {
             /*

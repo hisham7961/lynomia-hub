@@ -68,7 +68,7 @@ final class BooksFindingsTool implements AskTool
         return AskToolResult::ok($rows, $measured, [], implode(' ', array_filter(["الشركة: {$c->name}.", $unread === [] ? null : 'لم يُفحص: ' . implode('، ', $unread) . '.',
             ($hidden = BooksFindings::hidden($b)) === [] || $check !== null ? null : 'محجوبٌ عن هذا القارئ: ' . implode('، ', $hidden) . '.', $b->names ? null : 'لا أسماءَ أطرافٍ لهذا القارئ.', $b->taxes ? null : 'إجماليُّ المستند محجوبٌ عن هذا القارئ مع ضريبته.',
             'ما `sure` فيه false قد يكون صحيحاً: قل «يستحقّ نظرة» لا «خطأ». ولا تقترح قيداً ولا تقل إنّ شيئاً صُحّح: التصحيحُ في أودو والقرارُ لإنسان.'])),
-            $page->total() > count($rows), ['companies' => [$c->id], 'names' => $b->names, 'cash' => $b->cash, 'tax' => $b->taxes]);
+            $page->total() > count($rows), ['companies' => [$c->id], 'names' => $b->names, 'cash' => $b->cash, 'cost' => $b->costs, 'tax' => $b->taxes]);
     }
 
     /** الشركاتُ نفسُها، وأسماءُ الأطراف ورصيدُ البنوك ما زالا يُقرآن له إن كانا في الجواب */
@@ -77,6 +77,6 @@ final class BooksFindingsTool implements AskTool
         $ids = array_map('strval', (array) ($seen['companies'] ?? []));
         if ($ids === [] || array_diff($ids, array_map('strval', array_keys(BooksFindings::companies($u)))) !== []) return false;
 
-        return (($seen['names'] ?? false) === false || Books::for($u, $ids[0])->names) && (($seen['cash'] ?? false) === false || Books::seesCash($u)) && (($seen['tax'] ?? true) === false || Books::seesTax($u));
+        return (($seen['names'] ?? false) === false || Books::for($u, $ids[0])->names) && (($seen['cash'] ?? false) === false || Books::seesCash($u)) && (($seen['cost'] ?? false) === false || Books::for($u, $ids[0])->costs) && (($seen['tax'] ?? true) === false || Books::seesTax($u));
     }
 }

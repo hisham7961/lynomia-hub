@@ -19,7 +19,7 @@ final class Sensitivity
         'workforce' => 'الموظفون الرقميون', 'report_digest' => 'ملخص التقارير اليومية', 'employee_performance' => 'أداء الموظفين',
         'audit' => 'المدقق', 'dev' => 'تحليل الأخطاء البرمجية', 'followup' => 'متابعة الالتزامات', 'exec_brief' => 'موجز الأسبوع',
         'request_estimate' => 'تقدير الطلبات', 'kpi_insights' => 'قراءة المؤشرات', 'understanding' => 'فهم المشروع',
-        'strategy_draft' => 'مسودة التحليل الاستراتيجي', 'custody_insight' => 'قراءة الجرد',
+        'strategy_draft' => 'مسودة التحليل الاستراتيجي', 'custody_insight' => 'قراءة الجرد', 'transcribe' => 'السؤال بالصوت',
     ];
 
     /** أدنى ما تحمله هذه الميزة، و`GovernedCompletion::carrying` يرفعها بما يحمله نداءٌ بعينه */

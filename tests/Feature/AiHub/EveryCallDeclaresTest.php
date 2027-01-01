@@ -39,6 +39,7 @@ use App\Support\Ai\Reports\EmployeePerformance;
 use App\Support\Ai\Reports\ProjectReportDigest;
 use App\Support\Ai\Routing\AiProfiles;
 use App\Support\Ai\Understanding\ProjectUnderstanding;
+use App\Support\Ai\Voice\VoiceQuestion;
 use App\Support\Ai\Workforce\Judge;
 use App\Support\Ai\Workforce\Mind;
 use App\Support\Ai\Workforce\Plans;
@@ -96,6 +97,9 @@ class EveryCallDeclaresTest extends AiGuardCase
         AnalysisDraft::class => ['strategy', C::CONFIDENTIAL, false],
     ];
 
+    /** يرسل صوتاً لا نصّاً، فلا مشهدَ نصٍّ له: درجتُه «مقيد» دائماً، ويُثبتها `VoiceQuestionTest` */
+    private const HEARD = [VoiceQuestion::class];
+
     /** تحمل نداءَ غيرها ولا تقرأ شيئاً بنفسها: الدرجةُ على من يناديها، ولذلك يُعدّ مناديها أعلاه */
     private const CARRIERS = ['App\Support\Ai\Auditor\AuditorAi::ask', 'App\Support\Ai\FollowUp\FollowUp::call'];
 
@@ -127,12 +131,12 @@ class EveryCallDeclaresTest extends AiGuardCase
             foreach ((new \ReflectionClass($class))->getMethods() as $m) {
                 if ($m->class !== $class || $m->getFileName() !== $file->getRealPath()) continue;
                 $body = implode('', array_slice((array) file((string) $m->getFileName()), $m->getStartLine() - 1, $m->getEndLine() - $m->getStartLine() + 1));
-                if (! preg_match('/->(?:call|embed)\(|\bFollowUp::call\(|\bAuditorAi::ask\(/', $body) || in_array($class . '::' . $m->getName(), self::CARRIERS, true)) continue;
+                if (! preg_match('/->(?:call|embed|transcribe)\(|\bFollowUp::call\(|\bAuditorAi::ask\(/', $body) || in_array($class . '::' . $m->getName(), self::CARRIERS, true)) continue;
                 $senders[$class] = true;
                 if (! str_contains($body, '->carrying(')) $silent[] = $class . '::' . $m->getName();
             }
         }
-        $expected = array_keys(self::SCENES);
+        $expected = [...array_keys(self::SCENES), ...self::HEARD];
         $found = array_keys($senders);
         sort($expected);
         sort($found);

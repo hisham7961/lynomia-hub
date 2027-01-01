@@ -12,7 +12,7 @@
 @foreach ($rows as $r)@include('market._item', ['r' => $r])@endforeach
 @if ($more)<p class="wq-nil">وبقي {{ \App\Support\Platform\Counted::of($more, 'item') }} غير معروض.</p>@endif
 
-@if ($pages)<section class="sl-src"><h3>صفحاتُه التي نراقبها</h3><ul class="wq-acted">@foreach ($pages as $p)<li><span><a href="{{ route('market.pages', ['company' => $company]) }}#p-{{ $p['id'] }}">{{ $p['name'] }}</a></span><small>{{ $p['waiting'] ? \App\Support\Platform\Counted::of($p['waiting'], 'change') . ' لم يُقرأ' : $p['said'] }}</small></li>@endforeach</ul></section>@endif
+@if ($pages)<section class="sl-src" style="overflow-wrap:anywhere"><h3>صفحاتُه التي نراقبها</h3><ul class="wq-acted">@foreach ($pages as $p)<li><span><a href="{{ route('market.pages', ['company' => $company]) }}#p-{{ $p['id'] }}">{{ $p['name'] }}</a></span><small>{{ $p['waiting'] ? \App\Support\Platform\Counted::of($p['waiting'], 'change') . ' لم يُقرأ' : $p['said'] }}</small></li>@endforeach</ul></section>@endif
 
 @if ($mayWrite)
 <section class="sl-next" id="add"><h3>{{ $rows ? 'صنفٌ آخر' : 'ابدأ بأول صنفٍ له' }}</h3><p>اكتبه كما يسمّيه هو. والسعرُ بيوم رؤيته ورابطه.</p>

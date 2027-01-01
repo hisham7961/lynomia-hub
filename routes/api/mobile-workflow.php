@@ -95,3 +95,7 @@ use Illuminate\Support\Facades\Route;
     // ── 4.7 «اسأل Hub» بالبثّ (SSE) — الحرّاسُ والخنقُ نفسُهما؛ `POST ask` باقٍ كما هو
     Route::post('ask/stream', [MobileAskController::class, 'stream'])
         ->middleware('throttle:' . \App\Support\Ai\Ask\AskPolicy::THROTTLE)->name('mobile.ask.stream');
+    // السؤالُ بالصوت (F-025): أيعمل الآن وبأيِّ حدود، ثم التسجيلُ يعود نصّاً
+    Route::get('ask/voice', [MobileAskController::class, 'voiceCard'])->middleware('throttle:60,1')->name('mobile.ask.voice.show');
+    Route::post('ask/voice', [MobileAskController::class, 'voice'])
+        ->middleware('throttle:' . \App\Support\Ai\Voice\VoiceQuestion::THROTTLE)->name('mobile.ask.voice');

@@ -2,18 +2,23 @@
 
 namespace App\Support\Insights\Books\Audit;
 
+use App\Support\Platform\CompanyFeatures;
+
 /**
  * **فحوصُ الدفاتر** — كلُّ فحصٍ سؤالٌ بقاعدةٍ معلنةٍ وجوابٍ يُعاد، وما يُعمل به يُعمل في أودو.
  *
  * `sure` = رقمان مسجَّلان كان يجب أن يتّفقا ولم يتّفقا؛ وغيرُه يستحقّ نظرةً وقد يكون صحيحاً. و`needs` ما يجب أن يكتمل
  * استيرادُه قبل الحكم. و`now` يُسأل عن حاله الآن لا سنةً سنة. و`cash` لا يُقرأ لمن حُجب عنه رصيدُ البنوك.
  *
- * وما تحتاجه بقيّةُ فحوص الأصل ليس في المستورد (كشفُ البنك، والأصولُ الثابتة، وما سُلّم وما فُوتر من كلِّ أمر، والمرفقات).
+ * وما تحتاجه بقيّةُ فحوص الأصل ليس في المستورد (كشفُ البنك، والأصولُ الثابتة، وما سُلّم وما فُوتر من كلِّ أمر (فلا يُقال «سُلّم ولم يُفوتر»)، والمرفقات).
  *
  * الأصل: premier-dash bcbd06372 backend/app/Domain/Intelligence/Audit/{LedgerCheck,Checks/*}.php
  */
 final class AuditCatalogue
 {
+    /** فحوصُ ما يضيع من المال في البيع (E-038): بميزتها فوق ميزة التدقيق */
+    public const LEAKS = 'books.leaks';
+
     public const HIGH = 'high';
     public const MEDIUM = 'medium';
     public const LOW = 'low';
@@ -93,18 +98,27 @@ final class AuditCatalogue
             'rule' => 'لا مسوّدةَ مضى على تاريخها أكثرُ من أسبوع. والمسوّدةُ خارجَ كلِّ رقمٍ في الدفاتر.',
             'do' => 'رحّلها في أودو إن كانت جاهزة، أو ألغِها إن تُركت.',
             'conditions' => ['still_draft' => 'ما زال مسوّدةً فلا يدخل في أيِّ رقم']],
+        'sold_below_cost' => ['title' => 'بيع بأقلّ من التكلفة', 'severity' => self::MEDIUM, 'sure' => false, 'needs' => ['orders'], 'cost' => true, 'feature' => self::LEAKS,
+            'rule' => 'كلُّ أمرِ بيعٍ مؤكّدٍ كُتبت تكلفةُ بنوده كلِّها يُقابَل مبيعُه قبل الضريبة بتكلفته يومَ البيع. وما نقصته تكلفةُ بندٍ لا يُحكم فيه هنا، وما رُدّ من بضاعةٍ ليس بيعاً فلا يدخل.',
+            'do' => 'راجع السعرَ والخصمَ وتكلفةَ الصنف في أودو. إن كان عرضاً مقصوداً فاقبله بسببه.',
+            'conditions' => ['below_cost' => 'مبيعُ الأمر أقلُّ من تكلفة ما فيه']],
+        'cost_missing' => ['title' => 'أوامر بيع بلا تكلفة', 'severity' => self::LOW, 'sure' => false, 'needs' => ['orders'], 'cost' => true, 'feature' => self::LEAKS,
+            'rule' => 'كلُّ بندِ بضاعةٍ في أمر بيعٍ مؤكّدٍ له تكلفةٌ مكتوبة. والصفرُ عند أودو «لم تُكتب». هذا نقصٌ في البيانات لا خسارة: لا يُعرف أربح الأمرُ أم خسر. وأمرٌ لا ينقصه إلا تكلفةُ خدمةٍ أو صنفٍ لا يُخزَّن لا يُذكر.',
+            'do' => 'اكتب تكلفةَ الصنف في أودو ليُحسب ما بعده. وتكلفةُ البند القديم تُصحَّح على البند نفسِه.',
+            'conditions' => ['cost_unwritten' => 'في الأمر بندٌ لم تُكتب تكلفتُه']],
     ];
 
     /** ما الذي يقوله مبلغُ الملاحظة؟ وما ليس هنا مبلغُ سجلِّها */
     private const AMOUNT = ['debits_differ' => 'الفرق', 'parts_differ' => 'الفرق', 'lines_differ' => 'الفرق', 'month_differs' => 'الفرق', 'paid_with_balance' => 'المتبقّي عليها', 'settled_beyond' => 'الزائدُ على المبلغ', 'beyond_original' => 'الزائدُ على الأصل',
-        'above_threshold' => 'المتأخّرُ فوق ٦٠ يوماً', 'left_open' => 'ما بقي مفتوحاً', 'below_zero' => 'الرصيدُ الدفتريّ', 'two_months' => 'قبل الضريبة', 'open_without_balance' => 'إجماليُّ الفاتورة', 'document_without_rate' => 'إجماليُّ الفاتورة'];
+        'above_threshold' => 'المتأخّرُ فوق ٦٠ يوماً', 'left_open' => 'ما بقي مفتوحاً', 'below_zero' => 'الرصيدُ الدفتريّ', 'two_months' => 'قبل الضريبة', 'open_without_balance' => 'إجماليُّ الفاتورة', 'document_without_rate' => 'إجماليُّ الفاتورة',
+        'below_cost' => 'التكلفةُ فوق المبيع', 'cost_unwritten' => 'مبيعُ ما لا تُعرف تكلفتُه'];
 
     public static function amount(string $condition): string
     {
         return self::AMOUNT[$condition] ?? 'مبلغُ السجلّ';
     }
 
-    /** @return array{title: string, severity: string, sure: bool, needs: list<string>, rule: string, do: string, conditions: array<string, string>, now?: bool, cash?: bool} */
+    /** @return array{title: string, severity: string, sure: bool, needs: list<string>, rule: string, do: string, conditions: array<string, string>, now?: bool, cash?: bool, cost?: bool, feature?: string} */
     public static function of(string $key): array
     {
         return self::ALL[$key] ?? throw new \InvalidArgumentException("فحصٌ غيرُ معروف: {$key}");
@@ -119,5 +133,19 @@ final class AuditCatalogue
     public static function withCash(): array
     {
         return array_keys(array_filter(self::ALL, fn (array $c) => $c['cash'] ?? false));
+    }
+
+    /** ما لا يُقرأ إلا مع التكلفة، ومن وجوده وحدَه يُعرف شيءٌ عنها @return list<string> */
+    public static function withCost(): array
+    {
+        return array_keys(array_filter(self::ALL, fn (array $c) => $c['cost'] ?? false));
+    }
+
+    /** فحوصُ هذه الشركة: ما له ميزةٌ فوق التدقيق لا يُسأل ولا يُعرض حتى تُفعَّل لها @return array<string, array<string, mixed>> */
+    public static function on(string $companyId): array
+    {
+        $leaks = CompanyFeatures::on(self::LEAKS, $companyId);
+
+        return array_filter(self::ALL, fn (array $c) => $leaks || ! isset($c['feature']));
     }
 }

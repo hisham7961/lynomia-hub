@@ -55,8 +55,8 @@
     <p class="tc-none">مستوردٌ من أودو للقراءة. ابحث عن «{{ $f['reference'] }}» هناك لتصحيحه.</p>
 </section>
 @if ($doc['items'])
-<section class="sl-src" aria-labelledby="fd-h4"><h3 id="fd-h4">بنودُ الفاتورة</h3><div class="tblwrap"><table class="tbl"><thead><tr><th scope="col">البند</th><th scope="col">الكميّة</th><th scope="col">المبلغ</th></tr></thead>
-        <tbody>@foreach ($doc['items'] as $l)<tr><th scope="row">{{ $l['name'] }}</th><td class="mono"><bdi dir="ltr">{{ $l['quantity'] }}</bdi></td><td class="mono">{{ $fig($l['amount'], $l['currency']) }}</td></tr>@endforeach</tbody></table></div></section>
+<section class="sl-src" aria-labelledby="fd-h4">@php $costed = $f['kind'] === 'order'; @endphp<h3 id="fd-h4">{{ $costed ? 'بنودُ الأمر' : 'بنودُ الفاتورة' }}</h3><div class="tblwrap"><table class="tbl"><thead><tr><th scope="col">البند</th><th scope="col">الكميّة</th><th scope="col">المبلغ</th>@if ($costed)<th scope="col">تكلفةُ الوحدة</th>@endif</tr></thead>
+        <tbody>@foreach ($doc['items'] as $l)<tr><th scope="row">{{ $l['name'] }}</th><td class="mono"><bdi dir="ltr">{{ $l['quantity'] }}</bdi></td><td class="mono">{{ $fig($l['amount'], $l['currency']) }}</td>@if ($costed)<td class="mono">{{ $l['unit_cost'] === null ? 'لم تُكتب' : $fig($l['unit_cost'], $l['currency']) }}</td>@endif</tr>@endforeach</tbody></table></div></section>
 @endif
 @if ($doc['entry'])
 <section class="sl-src" aria-labelledby="fd-h5"><h3 id="fd-h5">سطورُ القيد بعملة الدفاتر</h3><div class="tblwrap"><table class="tbl"><thead><tr><th scope="col">الحساب</th><th scope="col">مدين</th><th scope="col">دائن</th></tr></thead>

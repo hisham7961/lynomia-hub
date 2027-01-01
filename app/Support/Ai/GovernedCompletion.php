@@ -345,7 +345,7 @@ final class GovernedCompletion
         if ($this->names !== null) $payload = $this->names->leaving($payload);
         $hide = $this->grade($payload['messages'] ?? []);
         if ($hide !== null) $payload = $hide->leaving($payload);
-        $res = $this->loop($payload, $inputChars, false);
+        $res = $this->loop($payload, $inputChars, 'chat');
         $back = $hide ?? $this->names;
 
         return $res['ok'] && $back !== null ? ['data' => $back->returning($res['data'])] + $res : $res;
@@ -363,10 +363,25 @@ final class GovernedCompletion
         $texts = $this->names?->blanked($texts) ?? $texts;
         $texts = $this->grade($texts)?->blanked($texts) ?? $texts;
 
-        return $this->loop(['input' => array_values($texts)], $inputChars, true);
+        return $this->loop(['input' => array_values($texts)], $inputChars, 'embed');
     }
 
-    private function loop(array $payload, int $inputChars, bool $embed): array
+    /**
+     * **تسجيلٌ يصير نصّاً بالحوكمة نفسِها** (C-027). ثمنُه بالثانية لا بالرمز: يُحجز لـ`$seconds`، أطولِ ما قد يكونه، ويُسوّى بما قاسه المزوّد.
+     * فإن لم يُعرف ما كلّف (انقطع بعد الإرسال) حُسب `$heard`، ما قسناه نحن، مرفوعاً إلى الدقيقة.
+     * ولا يُخفى في صوتٍ اسمٌ ولا رقم، فمن يناديه يعلن أعلى درجة (`carrying`)، ومن لم يعلن فهو «مقيد».
+     *
+     * @return array{ok: true, data: array, model: string}|array{ok: false, code: string}
+     */
+    public function transcribe(#[\SensitiveParameter] string $sound, string $name, int $seconds, string $language, ?float $heard = null): array
+    {
+        $this->grade([]);
+
+        return $this->loop(['sound' => $sound, 'name' => $name, 'seconds' => $seconds, 'heard' => $heard === null ? $seconds : min($seconds, 60 * (int) ceil($heard / 60)), 'language' => $language], 0, 'sound');
+    }
+
+    /** @param  'chat'|'embed'|'sound'  $how */
+    private function loop(array $payload, int $inputChars, string $how): array
     {
         // سببُ آخرِ إخفاقٍ **في هذا النداءِ المنطقيِّ وحدَه** — لا في الطلبِ كلِّه.
         $stepFailure = null;
@@ -409,12 +424,12 @@ final class GovernedCompletion
             $pass = AiBreaker::enter();
             if (! $pass['pass']) return $this->fail($this->lastFailure = AskFailures::GATEWAY_PAUSED);
 
-            // التضمينُ لا مخرَجَ رمزيَّ له — يُقدَّر بمدخله وحدَه
-            $outCap = $embed ? 1 : $this->outputCap();
+            // التضمينُ والصوتُ لا مخرَجَ رمزيَّ لهما
+            $outCap = $how === 'chat' ? $this->outputCap() : 1;
 
             // ② الحوكمةُ تسبق كلَّ محاولة — إعادةً كانت أم احتياطاً
             $this->attempts++;
-            $admit = $this->admit($model, $outCap, $inputChars);
+            $admit = $this->admit($model, $outCap, $inputChars, $how === 'sound' ? (int) $payload['seconds'] : null, $how === 'sound' ? (int) $payload['heard'] : null);
 
             if (! $admit['ok']) {
                 AiBreaker::release($pass['trial']);
@@ -429,12 +444,14 @@ final class GovernedCompletion
             $this->calls++;
             // ترتيبُ المفاتيحِ كما كان حرفيّاً: `model` أوّلاً و`max_tokens` آخراً
             $id  = $admit['event']?->call_id;
-            $res = $embed
-                ? AiChat::embed(['model' => (string) $model->litellm_model_name] + $payload, $id, $left)
-                : AiChat::complete(
+            $res = match ($how) {
+                'embed' => AiChat::embed(['model' => (string) $model->litellm_model_name] + $payload, $id, $left),
+                'sound' => AiChat::transcribe(['model' => (string) $model->litellm_model_name] + $payload, $id, $left),
+                default => AiChat::complete(
                     ['model' => (string) $model->litellm_model_name] + $payload + ['max_tokens' => $outCap],
                     $outCap, $id, $left,
-                );
+                ),
+            };
             // مهلةٌ قصصناها نحن ليست بطءَ مزوّد، فلا تُعدّ عليه
             $cut = $left !== null && $left < AiGateway::timeouts()['read'] && ($res['failure'] ?? null) === AskFailures::TIMEOUT;
 
@@ -549,14 +566,15 @@ final class GovernedCompletion
      * **قبولُ محاولةٍ واحدة** — أو رفضُها بتصنيفٍ يُقال للمستخدم.
      * وبلا سياقِ حوكمةٍ يمرّ (اختباراتُ عقدٍ بلا مستخدمٍ ولا قاعدة).
      */
-    private function admit(AiModel $model, int $outCap, int $inputChars): array
+    private function admit(AiModel $model, int $outCap, int $inputChars, ?int $seconds = null, ?int $heard = null): array
     {
         if ($this->gov === []) {
             return ['ok' => true, 'code' => null, 'holds' => [], 'event' => null];
         }
 
         $inTokens = (int) ceil($inputChars / AskContext::CHARS_PER_TOKEN);
-        $est      = AiCost::estimate((array) ($model->pricing ?? []), $inTokens, $outCap);
+        $est      = $seconds === null ? AiCost::estimate((array) ($model->pricing ?? []), $inTokens, $outCap)
+            : AiCost::ofSeconds((array) ($model->pricing ?? []), $seconds);
 
         // سقفُ عملٍ بعينِه فوق الميزانيّات (قياسُ النماذج): يُسأل قبل كلِّ محاولةٍ، إعادةً كانت أم أولى
         if (isset($this->gov['affordable']) && ! ($this->gov['affordable'])($est)) {
@@ -564,11 +582,12 @@ final class GovernedCompletion
         }
 
         $trail = $this->run->trail();
-        $admit = AiGovernance::admit($this->gov, $model, $est, $inTokens + $outCap, [
+        $admit = AiGovernance::admit($this->gov, $model, $est, $seconds === null ? $inTokens + $outCap : 0, [
             'attempt'   => $this->attempts,
             'relation'  => $this->attempts === 1 ? 'initial'
                 : ($this->run->depth() > 0 ? 'fallback' : 'retry'),
             'parent_id' => $this->lastEventId,
+            'likely'    => $heard === null ? $est : AiCost::ofSeconds((array) ($model->pricing ?? []), $heard),
             // لماذا هذا النموذجُ لا الذي قبله (C-009): ما تُخطّي أو أخفق منذ آخرِ صفّ
             'route'     => array_map(fn (array $h) => ['model' => $h['model'], 'cause' => $h['cause'], 'why' => $h['why']], array_slice($trail, $this->told, 10)),
         ]);

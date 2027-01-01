@@ -213,7 +213,9 @@ class MobileAskTest extends TestCase
         $this->assertArrayHasKey('/api/mobile/v1/ask/threads/{id}', $spec['paths']);
         $caps = \App\Support\Mobile\MobileOpenApi::capabilities();
         // (خطّة التطبيق 4.7) + `ask/stream` — البثُّ بجوار السؤال لا بديلاً عنه
-        $this->assertSame(6, $caps['areas']['ask']['count']);
+        // و`ask/voice` (F-025) قراءةً وإرسالاً
+        $this->assertSame(8, $caps['areas']['ask']['count']);
+        $this->assertSame(['get', 'post'], array_keys($spec['paths']['/api/mobile/v1/ask/voice']));
         $this->assertArrayHasKey('/api/mobile/v1/ask/stream', $spec['paths']);
     }
 

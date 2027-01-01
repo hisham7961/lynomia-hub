@@ -883,6 +883,7 @@ class HubAutomation extends Command
             $per['ask_threads'] = \App\Support\Ai\Ask\AskMemory::prune();
             $n += $per['ask_threads'];
             $n += $per['outside_visits'] = \App\Support\Research\Way\Door::prune();
+            $n += $per['outside_counts'] = \App\Support\Research\Limits\DayLimits::prune();
 
             if (\Illuminate\Support\Facades\Schema::hasTable('page_visits')) {
                 // ── Control Plane: Phase 7 (WP-7.4) ── الزياراتُ وحدَها كانت بثابتِ

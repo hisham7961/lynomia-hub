@@ -60,6 +60,7 @@ final class BackupReturn
         'push_tokens', 'account_activations', 'enrollment_tokens', 'endpoint_nonces', 'ip_rules',
         'outward_decisions',   // سجلٌّ يُضاف إليه ولا يُكتب فوقه
         'client_memberships', 'user_company_grants', 'user_company_permissions',   // عضويّةٌ أُوقفت، وشركةٌ أو صلاحيةٌ فيها سُحبت
+        'outside_stops', 'outside_hosts', 'outside_company_limits',   // إيقافٌ قائمٌ الآن لا ترفعه استعادة، وموقعٌ مُنع لا يعود مأذوناً
         'legal_entity_grants',   // ووصولٌ إلى ملفٍّ قانونيٍّ سُحب، أو أُعطي بعدها
         'law_qualified',   // وتأهيلُ مراجعٍ سُحب
         // وما قُرّر في القواعد بعدها: توقيعٌ أو اعتمادٌ أو نهايةٌ أو نظرٌ. ومصدرُها معها، فبصمتُها عليه

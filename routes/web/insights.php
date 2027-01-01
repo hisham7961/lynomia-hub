@@ -58,6 +58,7 @@ use Illuminate\Support\Facades\Route;
     Route::controller(\App\Http\Controllers\Web\WatchedPageController::class)->prefix('market/pages')->name('market.pages')->group(function () {
         Route::get('/', 'index');
         Route::post('/', 'act')->middleware('throttle:30,1')->name('.act');
+        Route::get('{id}/text/{version}', 'text')->whereUuid('id')->whereNumber('version')->name('.text');
     });
     Route::controller(\App\Http\Controllers\Web\MarketEntryController::class)->prefix('markets')->name('markets.')->group(function () {
         Route::get('/', 'index')->name('index');
@@ -233,6 +234,14 @@ use Illuminate\Support\Facades\Route;
             Route::post('cases/{id}/accept', 'accept')->where('id', '[0-9]{1,18}')->name('accept');
             Route::post('cases/{id}/reopen', 'reopen')->where('id', '[0-9]{1,18}')->name('reopen');
         });
+    });
+    // القراءةُ من الإنترنت: مفتاحُها ومواقعُها وحدودُها، للمالك وحده (C-050)
+    Route::controller(\App\Http\Controllers\Web\OutsideReadingController::class)->prefix('outside-reading')->name('outside.')->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::post('stop', 'stop')->middleware('throttle:30,1')->name('stop');
+        Route::post('go', 'go')->middleware('throttle:30,1')->name('go');
+        Route::post('site', 'site')->middleware('throttle:60,1')->name('site');
+        Route::post('limit', 'limit')->middleware('throttle:60,1')->name('limit');
     });
     Route::controller(\App\Http\Controllers\Web\SourceRulesController::class)->prefix('source-rules')->name('sourcerules.')->group(function () {
         Route::get('/', 'index')->name('index');
