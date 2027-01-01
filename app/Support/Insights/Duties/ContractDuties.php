@@ -121,6 +121,18 @@ class ContractDuties implements ActionProposal
     public static function written(mixed $due, string $quote): array
     {
         if (! is_string($due) || preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $due, $m) !== 1 || ! checkdate((int) $m[2], (int) $m[3], (int) $m[1])) return [null, null];
+        foreach (self::dates($quote) as [$day, $unsure]) if ($day === $due) return [$due, $unsure];
+
+        return [null, null];
+    }
+
+    /**
+     * كلُّ يومٍ كُتب كاملاً في النصّ، بترتيب صيغه، وما فيه من لَبس. والهجريُّ لا يُحوَّل.
+     *
+     * @return list<array{0: string, 1: ?string}>
+     */
+    public static function dates(string $quote): array
+    {
         $q = self::plainly($quote);
         $found = [];
         foreach (self::MONTHS as $n => $names) {
@@ -139,9 +151,8 @@ class ContractDuties implements ActionProposal
             if ($mo > 12) $found[] = [$y, $d, $mo, null];
             else $found[] = [$y, $mo, $d, $d <= 12 && $d !== $mo ? "«{$f[0]}» يُقرأ تاريخين: {$d}/{$mo} أو {$mo}/{$d}. اكتب الصحيح" : null];
         }
-        foreach ($found as [$y, $mo, $d, $unsure]) if (sprintf('%04d-%02d-%02d', $y, $mo, $d) === $due) return [$due, $unsure];
 
-        return [null, null];
+        return array_map(fn (array $f) => [sprintf('%04d-%02d-%02d', $f[0], $f[1], $f[2]), $f[3]], $found);
     }
 
     /** أقال المقطعُ إنّه يتكرّر كلَّ هذه الأشهر؟ */

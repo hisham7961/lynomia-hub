@@ -5,9 +5,11 @@ namespace App\Http\Controllers\Web;
 use App\Support\Access\CompanyAuthority;
 use App\Support\Access\OneWrite;
 use App\Models\Document;
+use App\Models\LegalLetter;
 use App\Support\Access\RecordReads;
 use App\Support\Documents\DocumentPolicy;
 use App\Support\Documents\Privilege;
+use App\Support\Law\LetterReading;
 use App\Support\Platform\Modules\Face;
 use App\Support\Platform\Modules\FieldMask;
 use App\Support\Platform\Modules\ModuleGate;
@@ -480,11 +482,12 @@ class ModuleController extends Controller
             report($e);
         }
         RecordReads::saw($module, (string) $row->id, 'form', array_column($def['fields'], 'key'));
+        $read = $row instanceof LegalLetter ? LetterReading::of(auth()->user(), $row, hub_str($r->query('paper'))) : null;
 
         return view('modules.form', [
             'module' => $module, 'def' => $def, 'row' => $row,
             'refOptions' => $this->refOptions($def, $row),
-            'suggest' => $this->editSuggestions($r, $module, $def, $row),
+            'suggest' => $read['fill'] ?? $this->editSuggestions($r, $module, $def, $row), 'read' => $read,
             'editLock' => $editLock,
         ]);
     }

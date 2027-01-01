@@ -217,7 +217,7 @@ class MobileLawController extends MobileWorkflowController
     {
         [$u, $l] = $this->row($r, LegalLetter::class, $id);
 
-        return $this->ok(LawShape::letter($u, $l));
+        return $this->ok(LawShape::letter($u, $l, hub_str($r->query('paper'))));
     }
 
     /** `GET ops/law/papers/{of}/{id}` — لحامل إذنها وحدَه */

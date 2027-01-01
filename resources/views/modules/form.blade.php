@@ -16,7 +16,8 @@
         <b>✋ {{ $editLock }}</b>
     </div>
 @endif
-@if (! empty($suggest) && $updating)
+@if (! empty($read))@include('law._letter_read')
+@elseif (! empty($suggest) && $updating)
     @php $sfields = collect($def['fields'] ?? [])->keyBy('key'); @endphp
     <div class="card" data-edit-suggest style="border-inline-start:4px solid var(--acc, #2a7ae2)">
         <b>✨ قيمٌ مقترحة عُبّئت في النموذج — راجعها قبل الحفظ، ولم يُحفَظ شيءٌ بعد:</b>

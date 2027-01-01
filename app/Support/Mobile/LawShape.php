@@ -30,6 +30,7 @@ use App\Support\Law\Facts\Ownership;
 use App\Support\Law\Gaps;
 use App\Support\Law\LawDates;
 use App\Support\Law\LetterPage;
+use App\Support\Law\LetterReading;
 
 /**
  * صفحاتُ الملف القانوني للجوال: ما تقرؤه الشاشةُ (`EntityPage` و`CasePage` و`ActPage` و`LetterPage` و`FactForm`) بلا روابطها، ومكانَ كلِّ
@@ -82,6 +83,7 @@ final class LawShape
             'ownership' => $p['ownership'] === null ? null : ['state' => $p['ownership']['state'], 'state_label' => Ownership::STATES[$p['ownership']['state']], 'classes' => array_map(fn (array $c) => ['class' => $c['class'] === '' ? null : $c['class'], 'total' => $c['total'], 'left' => $c['left'], 'state' => $c['state'],
                 'holders' => array_map(fn (LegalEntityFact $f) => $holders($f) + ['fact' => self::fact($f, $p['sources'][$f->id])], $c['holders'])], $p['ownership']['classes'])],
             'facts' => self::facts(array_diff_key($p['rows'], ['shareholder' => 1]), $p['sources'], $p['private'], 'entity'), 'later' => $p['after']->map(fn (LegalEntityFact $f) => self::fact($f, $later[$f->id]))->values()->all(),
+            'course' => $p['course'],
             'gaps' => array_map(fn (array $g) => ['key' => $g['key'], 'label' => $g['label'], 'state' => $g['state'], 'state_label' => Gaps::STATES[$g['state']], 'why' => $g['why'], 'none' => $may && $g['state'] === 'unknown' ? FactKey::noneOf($g['key']) : null], $p['gaps']),
             'adds' => $may ? self::adds('entity', $p['private'], $p['rows']) : []];
     }
@@ -204,15 +206,18 @@ final class LawShape
     }
 
     /** @return array<string, mixed> */
-    public static function letter(User $u, LegalLetter $l): array
+    public static function letter(User $u, LegalLetter $l, string $paper = ''): array
     {
+        $read = LetterReading::of($u, $l, $paper);
         $p = LetterPage::of($u, $l);
         $rows = fn (array $some) => array_map(fn (array $x) => ['id' => $x['id'], 'title' => $x['title'], 'on' => $x['on']], $some);
 
         return ['id' => (string) $l->id, 'hidden' => $p === null, 'incoming' => $p['in'] ?? null, 'waits' => $p['waits'] ?? false, 'near' => array_map(self::date(...), $p['dates'] ?? []), 'near_hidden' => ! ($p['reads'] ?? false),
             'answer' => isset($p['answer']) ? $rows([$p['answer']])[0] + ['late_days' => $p['late']] : null, 'more' => $rows($p['more'] ?? []), 'drafts' => $rows($p['drafts'] ?? []), 'about' => $rows($p['about'] ?? []),
             // ما يُملأ به نموذجُ الردِّ في وحدته
-            'reply' => ($p['drafts'] ?? []) === [] && isset($p['reply']) ? (object) $p['reply'] : null];
+            'reply' => ($p['drafts'] ?? []) === [] && isset($p['reply']) ? (object) $p['reply'] : null,
+            'papers' => array_map(fn (Attachment $a) => ['id' => (string) $a->id, 'name' => (string) $a->original_name], LetterReading::papers($u, $l)),
+            'read' => $read === null ? null : ['fill' => (object) $read['fill']] + $read];
     }
 
     /** @return array<string, mixed> */
