@@ -19,7 +19,7 @@ class WatchedPageController extends StrategySectionController
 {
     protected const SECTION = SectionAccess::MARKET;
 
-    protected const NAMES = ['url' => 'عنوان الصفحة', 'name' => 'اسمها', 'words' => 'ما يهمّك فيها', 'every' => 'موعد القراءة', 'rival' => 'المنافس', 'within' => 'صفحاتٌ أخرى', 'why' => 'السبب', 'item' => 'الصنف', 'currency' => 'العملة', 'passage' => 'الكلام المقتبس', 'question' => 'السؤال', 'market' => 'السوق', 'number' => 'الرقم', 'number_to' => 'إلى', 'counts' => 'ماذا يعدّ الرقم', 'year' => 'العام'];
+    protected const NAMES = ['url' => 'عنوان الصفحة', 'name' => 'اسمها', 'words' => 'ما يهمّك فيها', 'every' => 'موعد القراءة', 'rival' => 'المنافس', 'within' => 'صفحاتٌ أخرى', 'why' => 'السبب', 'item' => 'الصنف', 'currency' => 'العملة', 'passage' => 'الكلام المقتبس', 'question' => 'السؤال', 'market' => 'السوق', 'number' => 'الرقم', 'number_to' => 'إلى', 'counts' => 'ماذا يعدّ الرقم', 'year' => 'العام', 'line' => 'سطر الصفحة', 'amount' => 'السعر', 'for' => 'لأيِّ شيءٍ السعر', 'unit' => 'الوحدة'];
 
     /** قواعدُ الصفحة، يقرؤها الجوال @return array<string, list<mixed>> */
     public static function rules(bool $new): array
@@ -75,6 +75,11 @@ class WatchedPageController extends StrategySectionController
                 PageFinds::refuseOne($u, $p, $this->read($r, ['fact' => ['required', 'uuid']])['fact'], $this->read($r, ['seen' => ['required', 'string', 'size:64']])['seen'], $this->read($r, ['why' => ['required', 'string', 'max:300']])['why']);
 
                 return $this->back($p, 'رُدّ، ولا يُقترح ثانيةً ما دامت الصفحةُ تقوله كما هو');
+            case 'write':
+                PageFinds::write($u, $p, $this->read($r, ['version' => ['required', 'integer', 'min:1', 'max:999999999999999999'], 'line' => ['required', 'integer', 'min:0', 'max:60000'], 'item' => ['nullable', 'uuid'], 'name' => ['nullable', 'string', 'max:200'], 'for' => ['required', 'in:' . implode(',', array_keys(PageFinds::FOR))], 'unit' => ['nullable', 'string', 'max:40']]
+                    + array_intersect_key(MarketController::rules('price'), ['amount' => 1, 'currency' => 1])));
+
+                return $this->back($p, 'كُتب السعرُ كما كتبته، ومعه سطرُ الصفحة ويومُه');
             case 'quote':
                 $fact = MarketEntryController::rules('fact');
                 $m = PageFinds::quote($u, $p, $this->read($r, ['version' => ['required', 'integer', 'min:1', 'max:999999999999999999'], 'market' => ['required', 'uuid'], 'passage' => ['required', 'string', 'max:600']] + array_intersect_key($fact, array_flip(['question', 'number', 'number_to', 'currency', 'counts', 'year']))));

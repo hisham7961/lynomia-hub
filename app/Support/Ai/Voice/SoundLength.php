@@ -6,6 +6,9 @@ namespace App\Support\Ai\Voice;
  * كم ثانيةً في هذا التسجيل، **ممّا سيُسمع منه لا ممّا كُتب في رأسه**: كلُّ حزمة Opus تقول طولَها بأوّلِ بايتٍ فيها، وكلُّ إطار AAC عددٌ
  * ثابتٌ من العيّنات، وWAV بايتاتُه على ما في العيّنة. ثم يُؤخذ الأطولُ منه ومن المكتوب. وما لا يُقاس `null`، ولا يُرسل.
  *
+ * وجداولُ MP4 تقول كم عيّنةً فيه وأين كلٌّ منها: ما خالف فيها عددُ الإطارات الزمنَ المكتوب، أو بقي صوتٌ خارجها، يُردّ. وعيّنةُ AAC لا يُعرف
+ * أن فيها إطاراً واحداً إلا بفكِّ ترميزها، فـ`most` تقول أطولَ ما يمكن أن يكون فيه، وبه يُحجز المال.
+ *
  * يُقرأ ما يكتبه المتصفّحُ والهاتف: Opus في WebM وOgg وMP4، وAAC في MP4، وWAV غيرُ المضغوط. وغيرُها (Vorbis وADPCM وALAC…) لا يُقاس فيُردّ.
  *
  * الأصلُ حدَّ التسجيلَ بحجمه وحدَه (٤٠ كيلوبايت للثانية)، وتسجيلٌ جيّدُ الضغط يمرّ من ذلك وهو عشرون دقيقة.
@@ -17,6 +20,12 @@ final class SoundLength
 
     /** ما لا يُعدّ صوتاً من الملف: أوصافُه. وما زاد كلامٌ مخبوءٌ لم يُقَس */
     private const OTHER_BYTES = 65_536;
+
+    /** وفي MP4 لكلِّ عيّنةٍ حجمُها: لا يبقى إلا حشوٌ يسير */
+    private const LOOSE_BYTES = 4_096;
+
+    /** أصغرُ إطار AAC يمكن أن يُكتب: قناةٌ صامتة، ٣٢ بتّاً */
+    private const LEAST_FRAME = 4;
 
     private const AAC_RATES = [96000, 88200, 64000, 48000, 44100, 32000, 24000, 22050, 16000, 12000, 11025, 8000, 7350];
 
@@ -39,6 +48,19 @@ final class SoundLength
     /** @var list<array{0: int, 1: int}> أين الصوتُ في الملف */
     private array $data = [];
 
+    /** @var list<array{0: int, 1: int}> مقاطعُ العيّنات المتتالية: أين يبدأ كلٌّ منها، وكم فيه */
+    private array $runs = [];
+
+    /** @var list<int> */
+    private array $chunks = [];
+
+    /** @var list<array{0: int, 1: int}> من أيِّ مقطع، وكم عيّنةً فيه */
+    private array $per = [];
+
+    private int $moof = 0;
+
+    private ?int $base = null;
+
     /** @var array{0: int, 1: int} */
     private array $each = [0, 0];
 
@@ -59,6 +81,20 @@ final class SoundLength
     /** الملفُّ في الذاكرة */
     public static function in(string $b): ?float
     {
+        return self::measure($b)[0] ?? null;
+    }
+
+    /** أطولُ ما يمكن أن يُسمع منه: هو طولُه، إلا AAC فبأصغر إطارٍ يتّسع له حجمُه */
+    public static function most(string $b): ?float
+    {
+        $s = self::measure($b);
+
+        return $s === null ? null : max($s);
+    }
+
+    /** @return ?array{0: float, 1: float} */
+    private static function measure(string $b): ?array
+    {
         $s = match (true) {
             str_starts_with($b, "\x1a\x45\xdf\xa3") => self::webm($b),
             str_starts_with($b, 'OggS') => self::ogg($b),
@@ -67,7 +103,9 @@ final class SoundLength
             default => null,
         };
 
-        return $s !== null && is_finite($s) && $s > 0 ? $s : null;
+        [$long, $most] = is_array($s) ? $s : [$s, $s];
+
+        return $long !== null && is_finite($long) && $long > 0 ? [$long, (float) $most] : null;
     }
 
     private static function wav(string $b): ?float
@@ -201,36 +239,114 @@ final class SoundLength
         return [! $id && $all ? null : $v, $at + $len];
     }
 
-    /** إطاراتُه بعددها في جدول عيّناته، ما دام الجدولُ يصف الصوتَ كلَّه. والأطولُ منها ومن كلِّ طولٍ مكتوب */
-    private static function mp4(string $b): ?float
+    /** إطاراتُه بعددها في جدول عيّناته، ما دام الجدولُ يصف الصوتَ كلَّه ويوافق الزمنَ المكتوب @return ?array{0: float, 1: float} الطولُ، وأطولُ ما يمكن */
+    private static function mp4(string $b): ?array
     {
         $s = new self;
         $s->boxes($b, 0, strlen($b), 0);
         $sound = array_sum(array_map(static fn (array $d) => $d[1] - $d[0], $s->data));
         $said = array_sum($s->sizes);
-        if ($s->bad || $s->n >= self::MOST || count($s->codecs) !== 1 || $s->sizes === [] || $said > $sound || self::hides($sound, $said)) return null;
+        if ($s->bad || $s->n >= self::MOST || count($s->codecs) !== 1 || $s->sizes === [] || $said > $sound || $sound - $said > self::LOOSE_BYTES || ($at = $s->places()) === null) return null;
         [$codec, $frame, $most] = $s->codecs[0];
         $long = 0.0;
-        if ($codec === 'opus') {
-            // الحزمُ متتاليةٌ في موضع الصوت: مسارٌ واحد
-            [$i, $at] = [0, $s->data[0][0]];
-            foreach ($s->sizes as $size) {
-                while (isset($s->data[$i]) && $at >= $s->data[$i][1]) $at = $s->data[++$i][0] ?? 0;
-                if (! isset($s->data[$i]) || $at + $size > $s->data[$i][1] || ($one = self::opus(substr($b, $at, min(2, $size)))) === null) return null;
-                $long += $one;
-                $at += $size;
-            }
-        } else {
-            // عيّنةٌ أكبرُ من أكبر إطارٍ يسمح به الترميز فيها إطاراتٌ لم تُعدّ
-            if (max($s->sizes) > $most) return null;
-            $long = count($s->sizes) * $frame;
+        foreach ($s->sizes as $i => $size) {
+            if ($at[$i] + $size > strlen($b)) return null;
+            // عيّنةٌ أكبرُ من أكبر إطارٍ يسمح به الترميز، أو ينتهي إطارُها قبل أن تنتهي، فيها إطاراتٌ لم تُعدّ
+            if ($codec !== 'opus' && ($size > $most || ! self::isOneFrame(substr($b, $at[$i], $size)))) return null;
+            if (($one = $codec === 'opus' ? self::opus(substr($b, $at[$i], min(2, $size))) : $frame) === null) return null;
+            $long += $one;
         }
+        $written = $s->long > 0 ? [$s->long] : [];
         foreach ($s->sum as $track => $units) {
             if (($s->time[$track] ?? 0) <= 0) return null;
-            $long = max($long, $units / $s->time[$track]);
+            $written[] = $units / $s->time[$track];
+        }
+        foreach ($written as $w) if (abs($w - $long) > 0.5 + 0.05 * $long) return null;
+
+        return [max($long, ...$written), $codec === 'opus' ? $long : max($long, $said / self::LEAST_FRAME * $frame)];
+    }
+
+    /** أين تبدأ كلُّ عيّنةٍ في الملف، كما تقول جداولُه. و`null` إن لم تقل لكلِّ عيّنة @return ?list<int> */
+    private function places(): ?array
+    {
+        [$row, $n] = [0, 0];
+        foreach ($this->chunks as $i => $at) {
+            while (isset($this->per[$row]) && $this->per[$row][0] <= $i + 1) $n = $this->per[$row++][1];
+            $this->runs[] = [$at, $n];
+            if (++$this->n >= self::MOST) return null;
+        }
+        $out = [];
+        foreach ($this->runs as [$at, $many]) {
+            for ($i = 0; $i < $many; $i++) {
+                if (! isset($this->sizes[$k = count($out)])) return null;
+                $out[] = $at;
+                $at += $this->sizes[$k];
+            }
         }
 
-        return max($s->long, $long);
+        return count($out) === count($this->sizes) ? $out : null;
+    }
+
+    /**
+     * أتنتهي العيّنةُ حيث ينتهي إطارُها؟ يُمشى ما لا صوتَ فيه (ISO 14496-3 §4.4.2)، وهو ما يُحشى به الملفّ: إطارٌ صامتٌ أربعةُ بايتات. وما فيه
+     * صوتٌ لا يُعرف آخرُه بلا فكِّه، فيُعدّ واحداً ويُحسب حجمُه في `most`.
+     */
+    private static function isOneFrame(string $f): bool
+    {
+        $at = 0;
+        $end = 8 * strlen($f);
+        $take = static function (int $n) use ($f, &$at): int {
+            for ($v = 0; $n > 0; $n--, $at++) $v = ($v << 1) | ((ord($f[$at >> 3] ?? "\0") >> (7 - ($at & 7))) & 1);
+
+            return $v;
+        };
+        // أوصافُ النافذة بلا نطاقاتٍ مرمّزة. و`false` إن كان فيها صوت
+        $window = static function () use ($take): bool {
+            $take(1);
+            $short = $take(2) === 2;
+            $take(1);
+            if ($take($short ? 4 : 6) !== 0) return false;
+            $take($short ? 7 : 1);
+
+            return true;
+        };
+        $channel = static function (bool $own) use ($take, $window): bool {
+            $take(8);
+
+            return (! $own || $window()) && $take(3) === 0;
+        };
+        while ($at + 3 <= $end) {
+            switch ($take(3)) {
+                case 0: case 3:
+                    $take(4);
+                    if (! $channel(true)) return true;
+                    break;
+                case 1:
+                    $take(4);
+                    $shared = $take(1) === 1;
+                    if ($shared && ! $window()) return true;
+                    if ($shared) $take(2);
+                    if (! $channel(! $shared) || ! $channel(! $shared)) return true;
+                    break;
+                case 4:
+                    $take(4);
+                    $align = $take(1) === 1;
+                    if (($n = $take(8)) === 255) $n += $take(8);
+                    if ($align) $at = ($at + 7) & ~7;
+                    $at += 8 * $n;
+                    break;
+                case 6:
+                    if (($n = $take(4)) === 15) $n += $take(8) - 1;
+                    $at += 8 * $n;
+                    break;
+                case 7:
+                    return trim(substr($f, ($at + 7) >> 3), "\0") === '';
+                default:
+                    return true;
+            }
+        }
+
+        return true;
     }
 
     private function boxes(string $b, int $at, int $end, int $deep): void
@@ -250,7 +366,8 @@ final class SoundLength
             $flags = self::uint(substr($b, $in + 1, 3));
             $track = (int) $this->track;
             switch (substr($b, $at + 4, 4)) {
-                case 'moov': case 'trak': case 'mdia': case 'mvex': case 'moof': case 'traf': case 'minf': case 'stbl':
+                case 'moof': $this->moof = $at;   // ثم يُقرأ ما بداخله
+                case 'moov': case 'trak': case 'mdia': case 'mvex': case 'traf': case 'minf': case 'stbl':
                     if ($deep < 8) $this->boxes($b, $in, $stop, $deep + 1);
                     break;
                 case 'mdat': $this->data[] = [$in, $stop]; break;
@@ -263,6 +380,17 @@ final class SoundLength
                     break;
                 case 'stsd': $this->codec(substr($b, $in, $stop - $in)); break;
                 case 'stz2': $this->bad = true; break;
+                case 'stco': case 'co64':
+                    $wide = substr($b, $at + 4, 4) === 'co64' ? 8 : 4;
+                    $rows = self::uint(substr($b, $in + 4, 4));
+                    if ($rows > self::MOST || $in + 8 + $wide * $rows > $stop) $this->bad = true;
+                    else for ($i = 0; $i < $rows; $i++) $this->chunks[] = self::uint(substr($b, $in + 8 + $wide * $i, $wide));
+                    break;
+                case 'stsc':
+                    $rows = self::uint(substr($b, $in + 4, 4));
+                    if ($rows > 2000 || $in + 8 + 12 * $rows > $stop) $this->bad = true;
+                    else for ($i = 0; $i < $rows; $i++) $this->per[] = [self::uint(substr($b, $in + 8 + 12 * $i, 4)), self::uint(substr($b, $in + 12 + 12 * $i, 4))];
+                    break;
                 case 'stsz':
                     [$one, $count] = [self::uint(substr($b, $in + 4, 4)), self::uint(substr($b, $in + 8, 4))];
                     if ($count > self::MOST || ($one === 0 && $in + 12 + 4 * $count > $stop)) $this->bad = true;
@@ -276,6 +404,7 @@ final class SoundLength
                 case 'tfhd':
                     $this->track = self::uint(substr($b, $in + 4, 4));
                     $this->each = $this->default[$this->track] ?? [0, 0];
+                    $this->base = $flags & 1 ? self::uint(substr($b, $in + 8, 8)) : $this->moof;
                     $to = $in + 8 + ($flags & 1 ? 8 : 0) + ($flags & 2 ? 4 : 0);
                     if ($flags & 8) [$this->each[0], $to] = [self::uint(substr($b, $to, 4)), $to + 4];
                     if ($flags & 0x10) $this->each[1] = self::uint(substr($b, $to, 4));
@@ -284,10 +413,13 @@ final class SoundLength
                     $count = self::uint(substr($b, $in + 4, 4));
                     $row = 4 * ((int) (bool) ($flags & 0x100) + (int) (bool) ($flags & 0x200) + (int) (bool) ($flags & 0x400) + (int) (bool) ($flags & 0x800));
                     $first = $in + 8 + ($flags & 1 ? 4 : 0) + ($flags & 4 ? 4 : 0);
-                    if (count($this->sizes) + $count > self::MOST || $first + $count * $row > $stop) {
+                    // أين يبدأ المقطع: يُكتب في كلِّ مقطع، وإلا لم نعرف ما الذي يُسمع
+                    if (count($this->sizes) + $count > self::MOST || $first + $count * $row > $stop || ! ($flags & 1) || $this->base === null) {
                         $this->bad = true;
                         break;
                     }
+                    $off = self::uint(substr($b, $in + 8, 4));
+                    $this->runs[] = [$this->base + ($off > 0x7FFFFFFF ? $off - 0x100000000 : $off), $count];
                     for ($i = 0; $i < $count; $i++) {
                         $this->sum[$track] = ($this->sum[$track] ?? 0) + ($flags & 0x100 ? self::uint(substr($b, $first + $i * $row, 4)) : $this->each[0]);
                         $this->sizes[] = $flags & 0x200 ? self::uint(substr($b, $first + $i * $row + ($flags & 0x100 ? 4 : 0), 4)) : $this->each[1];

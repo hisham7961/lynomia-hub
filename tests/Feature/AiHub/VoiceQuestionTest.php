@@ -355,6 +355,51 @@ class VoiceQuestionTest extends AiGuardCase
         }
     }
 
+    /** M4A من عيّناتٍ نكتبها. `$at` أين تقول جداولُه إن المقطعَ يبدأ @param list<string> $samples */
+    private static function m4a(array $samples, int $delta = 1024, string $more = '', string $codec = 'aac', ?int $at = null): string
+    {
+        $box = static fn (string $t, string $b) => pack('N', 8 + strlen($b)) . $t . $b;
+        $n = count($samples);
+        // mp4a بقناةٍ واحدة و١٦ كيلوهرتز
+        $desc = $codec === 'aac' ? hex2bin('0000005a6d7034610000000000000001000000000000000000010010000000003e80000000000036657364730000000003808080250001000480808017401500000000010d88000001fd0580808005140856e500068080800102') : $box('Opus', str_repeat("\0", 28));
+        $stbl = $box('stsd', pack('NN', 0, 1) . $desc) . $box('stts', pack('NNNN', 0, 1, $n, $delta)) . $box('stsc', pack('NNNNN', 0, 1, 1, $n, 1)) . $box('stsz', pack('NNN', 0, 0, $n) . pack('N*', ...array_map('strlen', $samples))) . $box('stco', pack('NNN', 0, 1, $at ?? 20));
+        $mdhd = $box('mdhd', pack('NNNNNN', 0, 0, 0, 16000, $n * $delta, 0));
+
+        return $box('ftyp', 'M4A ') . $box('mdat', implode('', $samples) . $more) . $box('moov', $box('trak', $box('tkhd', pack('NNNN', 0, 0, 0, 1) . str_repeat("\0", 68)) . $box('mdia', $mdhd . $box('minf', $box('stbl', $stbl)))));
+    }
+
+    /** أطولُ ممّا تقول جداولُه بأيِّ وجه: يُردّ. وما يبقى ممكناً يُحجز ثمنُه قبل الإرسال */
+    public function test_an_mp4_holds_what_its_tables_say_or_is_paid_for_at_its_most(): void
+    {
+        $quiet = hex2bin('01182007');
+        $loud = "\x01\x40\x22\x80" . str_repeat("\x5a", 696);   // فيه نطاقاتٌ مرمّزة: لا يُعرف آخرُه
+        $of = fn (array $s, mixed ...$x) => SoundLength::in(self::m4a($s, ...$x));
+        $this->assertEqualsWithDelta(6.4, $of(array_fill(0, 100, $loud)), 0.01);
+        $this->assertEqualsWithDelta(6.4, $of(array_fill(0, 100, $quiet)), 0.01, 'صمتٌ حقيقيّ: إطارٌ في كلِّ عيّنة');
+        $this->assertEqualsWithDelta(6.4, $of(array_fill(0, 100, $quiet . "\0\0")), 0.01, 'حشوٌ بأصفار');
+        $this->assertNull($of(array_fill(0, 100, $quiet . $quiet)), 'إطاران في عيّنة');
+        $this->assertNull($of([...array_fill(0, 99, $loud), str_repeat($quiet, 100)]), 'عيّنةٌ واحدةٌ فيها مئة');
+        $this->assertNull($of(array_fill(0, 100, $loud), delta: 512), 'الزمنُ المكتوبُ نصفُ الإطارات');
+        $this->assertNull($of(array_fill(0, 100, $loud), more: str_repeat('x', 5000)), 'صوتٌ خارج الجداول');
+        // Opus: الجدولُ يشير إلى غير أوّل الصوت، فيُقرأ طولُ ما يشير إليه
+        $op = fn (int $at) => $of([...array_fill(0, 100, "\x80\x01"), "\x80"], delta: 40, codec: 'opus', more: "\x1B\x02", at: $at);
+        $this->assertEqualsWithDelta(0.25, $op(20), 0.01);
+        $this->assertNotEqualsWithDelta(0.25, $op(21) ?? 0.0, 0.01);
+
+        // ٧٠ ألف بايت: أقصى ما يتّسع لها ١٧٥٠٠ إطارٍ صامت، أي ١١٢٠ ثانية
+        $f = self::m4a(array_fill(0, 100, $loud));
+        $this->assertSame([1120, 3.0], [(int) round((float) SoundLength::most($f)), (float) round((float) SoundLength::most((string) file_get_contents(base_path('tests/Fixtures/voice/short.webm'))))]);
+        $this->hears();
+        $u = $this->person();
+        $send = fn () => $this->speak($u, UploadedFile::fake()->createWithContent('q.m4a', $f));
+        Settings::put('ask.voice_monthly', '0.1', 'test');
+        $send()->assertJson(['ok' => false, 'code' => \App\Support\Ai\Ask\AskFailures::BUDGET_EXCEEDED]);
+        $this->assertCount(0, $this->sent, 'خرج نداءٌ قد يتجاوز السقف');
+        Settings::put('ask.voice_monthly', '5', 'test');
+        $send()->assertOk();
+        $this->assertSame(112000, (int) AiUsageEvent::query()->where('feature', 'transcribe')->orderByDesc('created_at')->orderByDesc('estimate_micro')->value('estimate_micro'));
+    }
+
     /** الطولُ ممّا سيُسمع: رأسٌ يكذب لا يمرّ، وما لا يُقاس يُردّ */
     public function test_the_length_is_measured_from_the_sound(): void
     {
@@ -382,7 +427,7 @@ class VoiceQuestionTest extends AiGuardCase
         $this->assertGreaterThan(120, $of($src));
         // M4A يُصغَّر فيه طولُ العيّنة المكتوب: عددُ الإطارات هو هو
         $src = $read('long.m4a');
-        $this->assertGreaterThan(120, $of(str_replace(pack('N', 1024), pack('N', 1), $src)));
+        $this->assertNull($of(str_replace(pack('N', 1024), pack('N', 1), $src)), 'عددُ الإطارات يخالف الزمنَ المكتوب');
         // صوتٌ زائدٌ لا يذكره الجدول
         $box = fn (string $t, string $b) => pack('N', 8 + strlen($b)) . $t . $b;
         $this->assertNull($of($read('short.m4a') . $box('mdat', str_repeat('x', 200_000))));

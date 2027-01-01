@@ -11,7 +11,7 @@ use Illuminate\Database\Eloquent\Model;
  * @property string $id
  * @property string $page_id
  * @property string $company_id
- * @property 'price'|'answer' $kind
+ * @property 'price'|'answer'|'typed' $kind  `price` أعلنته الصفحة، و`answer` اقتباسٌ لسوق، و`typed` كتبه إنسانٌ من سطرها
  * @property string $fact_key
  * @property ?string $name
  * @property ?string $amount

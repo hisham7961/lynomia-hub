@@ -32,7 +32,7 @@ use Illuminate\Http\UploadedFile;
  *  · التسجيلُ يُقرأ إلى الذاكرة ويُمحى من القرص **قبل** أن يخرج النداء: عمليّةٌ تُقتل في وسطه لا تترك ملفّاً. وما مات طلبُه قبل
  *    ذلك يمحوه `VoiceLeftovers`. ولا يُكتب اسمُه ولا نصُّه في سجلّ.
  *  · الكلماتُ تعود إلى من قالها ليقرأها، ولا يُسأل بها شيءٌ من نفسها.
- *  · لا يُرسَل قبل أن يُقرأ طولُه من الملف نفسِه، ويُحجز له ثمنُ أطولِ سؤال.
+ *  · لا يُرسَل قبل أن يُقرأ طولُه من الملف نفسِه، ويُحجز له ثمنُ أطولِ سؤال، أو أطولِ ما يمكن أن يتّسع له حجمُه إن كان أطول.
  */
 final class VoiceQuestion
 {
@@ -152,13 +152,13 @@ final class VoiceQuestion
     {
         try {
             if (($why = self::whyNot($u)) !== null) return self::no(self::NOT_AVAILABLE, $why);
-            [$bad, $sound] = self::take($file, $said);
+            [$bad, $sound, $most] = self::take($file, $said);
             if ($bad !== null) return self::no($bad, self::SAID[$bad]);
 
             $gc = self::door($u);
             if ($gc instanceof GovernedCompletion) {
                 // لا يُعرف ما في الصوت قبل أن يُسمع، فهو بأعلى درجة
-                $res = $gc->carrying(Classification::RESTRICTED)->transcribe($sound, self::name($file), self::MAX_SECONDS, $language);
+                $res = $gc->carrying(Classification::RESTRICTED)->transcribe($sound, self::name($file), $most, $language);
             } else {
                 $res = ['ok' => false, 'code' => $gc];
             }
@@ -185,15 +185,15 @@ final class VoiceQuestion
         return AiProfile::query()->where('key', self::PROFILE)->where('enabled', true)->first();
     }
 
-    /** ما يُعرف قبل أن يُرسل شيءٌ أو يُحجز مال. والمقبولُ في الذاكرة وحدَها @return array{0: ?string, 1: string} */
+    /** ما يُعرف قبل أن يُرسل شيءٌ أو يُحجز مال. والمقبولُ في الذاكرة وحدَها @return array{0: ?string, 1: string, 2: int} والثالثُ ثواني ما يُحجز له */
     private static function take(UploadedFile $file, ?float $said): array
     {
-        if (($bad = self::refuses($file, $said)) !== null) return [$bad, ''];
+        if (($bad = self::refuses($file, $said)) !== null) return [$bad, '', 0];
         $sound = (string) @file_get_contents((string) $file->getRealPath());
         self::discard($file);
         $long = SoundLength::in($sound);
 
-        return [$long === null ? self::KIND : ($long > self::MAX_SECONDS ? self::TOO_LONG : null), $sound];
+        return [$long === null ? self::KIND : ($long > self::MAX_SECONDS ? self::TOO_LONG : null), $sound, max(self::MAX_SECONDS, (int) ceil(SoundLength::most($sound) ?? 0))];
     }
 
     private static function refuses(UploadedFile $file, ?float $said): ?string

@@ -14,10 +14,12 @@ use App\Support\Insights\Strategy\Refuses;
 use App\Support\Insights\Strategy\SectionAccess;
 use App\Support\Platform\SchemaCache;
 use App\Support\Research\Extraction\PriceLines;
+use App\Support\Research\Extraction\StatedPrice;
 use Illuminate\Support\Facades\DB;
 
 /**
- * **ما استُخرج من الصفحات المراقَبة** حيث طلب إنسانٌ ذلك (C-051، E-028): نصُّ كلِّ صفحةٍ بنسخه، وأسعارٌ بسطرها حرفاً ورابطها ويومها.
+ * **ما استُخرج من الصفحات المراقَبة** حيث طلب إنسانٌ ذلك (C-051، E-028): نصُّ كلِّ صفحةٍ بنسخه، والسعرُ الذي أعلنته بياناً جاهزاً
+ * للقبول، وسطورُ الأسعار في كلامها حرفاً بما حولها يكتب منها إنسانٌ السعرَ بنفسه.
  * الصفحةُ بياناتٌ لا تعليمات: لا نموذجَ يقرؤها، ولا يدخل منها شيءٌ سجلَّ المنافسين ولا الأسواق حتى يقبله إنسانٌ رآه.
  */
 final class PageFinds
@@ -31,6 +33,15 @@ final class PageFinds
     private const TEXT = 60000;
 
     private const KEEP_VERSIONS = 12;
+
+    /** كم سطرَ سعرٍ يُعرض من صفحةٍ واحدة. والباقي في نصِّها */
+    public const LINES = 30;
+
+    /** علامةُ صنفٍ سعرُه لوحدةٍ منه، في حقل حجمه */
+    private const EACH = 'لكل ';
+
+    /** لأيِّ شيءٍ السعرُ الذي يكتبه إنسان */
+    public const FOR = ['once' => 'للشيء كلِّه، مرّةً واحدة', 'month' => 'لشهر', 'quarter' => 'لثلاثة أشهر', 'year' => 'لسنة', 'unit' => 'لوحدةٍ منه، ككيلو أو متر'];
 
     /** ما يغلب أن فيه سعر: يُقرأ قبل غيره من صفحات الموقع */
     private const LIKELY = '~pric|plan|package|product|shop|store|offer|menu|سعر|أسعار|اسعار|باق|منتج|متجر|عرض|عروض~iu';
@@ -53,8 +64,6 @@ final class PageFinds
         $all = PriceLines::text($look->html);
         $text = mb_substr($all, 0, self::TEXT);
         $got = PriceLines::in($look->html, $text);
-        // ما بعد الحدّ لا يُحفظ نصُّه، فلا يُعرض سعرُه
-        if (mb_strlen($all) > self::TEXT) $got['prices'] = array_values(array_filter($got['prices'], static fn (array $f) => PriceLines::says($text, $f['passage'])));
         $why = SchemaCache::hasColumn('page_versions', 'unsure_why') ? ['unsure_why' => $got['why']] : [];
         $print = hash('sha256', $text);
         $last = PageVersion::query()->where('page_id', $p->id)->where('url_key', $at->key)->tap(static fn ($q) => $q->orderByDesc('id'))->first();
@@ -154,8 +163,8 @@ final class PageFinds
                 $lines = PageLines::of($vs[0]->text);
                 $was = isset($vs[1]) ? PageLines::of($vs[1]->text) : null;
                 $out[$page]['unsure'] += $vs[0]->unsure;
-                foreach ($vs[0]->unsure_why ?? [] as $k => $n) if (isset(PriceLines::WHY[$k])) $out[$page]['why'][$k] = ($out[$page]['why'][$k] ?? 0) + (int) $n;
-                $out[$page]['versions'][] = ['id' => $vs[0]->id, 'url' => $vs[0]->url, 'title' => $vs[0]->title, 'read_on' => $vs[0]->last_read_at->toDateString(), 'since' => $vs[0]->first_read_at->toDateString(), 'cut' => $vs[0]->cut,
+                foreach ($vs[0]->unsure_why ?? [] as $k => $n) if (isset(StatedPrice::WHY[$k])) $out[$page]['why'][$k] = ($out[$page]['why'][$k] ?? 0) + (int) $n;
+                $out[$page]['versions'][] = ['lines' => array_slice(PriceLines::lines($vs[0]->text), 0, self::LINES, true), 'priced' => $vs[0]->unsure, 'id' => $vs[0]->id, 'url' => $vs[0]->url, 'title' => $vs[0]->title, 'read_on' => $vs[0]->last_read_at->toDateString(), 'since' => $vs[0]->first_read_at->toDateString(), 'cut' => $vs[0]->cut,
                     'added' => $was === null ? [] : array_slice(array_values(array_diff_key($lines, $was)), 0, 8), 'gone' => $was === null ? [] : array_slice(array_values(array_diff_key($was, $lines)), 0, 8), 'before' => isset($vs[1]) ? $vs[1]->last_read_at->toDateString() : null];
             }
         }
@@ -188,15 +197,55 @@ final class PageFinds
             self::refuse(strlen($f->url) > 500, 'رابطُ الصفحة أطولُ مما يُحفظ مع السعر. سجّله بيدك في صفحة المنافس.', 'fact');
             self::refuse(! in_array($f->currency, RivalDesk::CURRENCIES, true), 'لم تقل الصفحةُ العملةَ بيقين. سجّل السعرَ بيدك في صفحة المنافس.', 'fact');
             $price = ['amount' => (string) $f->amount, 'currency' => $f->currency, 'kind' => 'list', 'tax' => 'unknown', 'seen_on' => $f->read_at?->toDateString(), 'price_url' => $f->url, 'note' => hub_fit('من الصفحة: ' . $f->passage, 500)];
-            if (filled($in['item'] ?? null)) {
-                $i = RivalDesk::item($u, (string) $in['item']);
-                self::refuse($i->company_id !== $p->company_id || $i->competitor_id !== $p->competitor_id, 'اختر صنفاً من أصناف هذا المنافس.', 'item');
-            } else {
-                self::refuse(blank($in['name'] ?? null), 'اختر صنفاً مسجّلاً، أو اكتب اسمَ الصنف الجديد.', 'item');
-                $i = RivalDesk::add($u, $p->company_id, (string) $p->competitor_id, ['name' => $in['name'], 'url' => $f->url, 'period' => PriceLines::period($f->passage)]);
-            }
+            $i = self::item($u, $p, $in, $f->url, 'once', null);
 
             return ['accepted', 'competitor_prices:' . RivalDesk::price($u, $i, $price)->id, null];
+        });
+    }
+
+    /** الصنفُ الذي يُكتب عليه السعر: مسجّلٌ سعرُه للشيء نفسِه، أو جديدٌ @param array<string, mixed> $in */
+    private static function item(User $u, WatchedPage $p, array $in, string $url, string $period, ?string $unit): CompetitorItem
+    {
+        $size = $unit === null ? null : self::EACH . $unit;
+        if (blank($in['item'] ?? null)) {
+            self::refuse(blank($in['name'] ?? null), 'اختر صنفاً مسجّلاً، أو اكتب اسمَ الصنف الجديد.', 'item');
+
+            return RivalDesk::add($u, $p->company_id, (string) $p->competitor_id, ['name' => $in['name'], 'url' => $url, 'period' => $period, 'size' => $size]);
+        }
+        $i = RivalDesk::item($u, (string) $in['item']);
+        self::refuse($i->company_id !== $p->company_id || $i->competitor_id !== $p->competitor_id, 'اختر صنفاً من أصناف هذا المنافس.', 'item');
+        $each = str_starts_with((string) $i->size, self::EACH) ? (string) $i->size : null;
+        self::refuse($i->period !== $period || hub_ar_norm((string) $each) !== hub_ar_norm((string) $size), 'سعرُ هذا الصنف في السجلّ: ' . ($each ?? PriceBeside::PERIODS[$i->period]) . '، وهذا السعرُ لغير ذلك. أضفه صنفاً جديداً.', 'item');
+
+        return $i;
+    }
+
+    /**
+     * يقرأ إنسانٌ سطراً من الصفحة ويكتب السعرَ بنفسه. يُحفظ أنه كتبه، ومعه السطرُ حرفاً ورابطُه ويومُ قراءته.
+     *
+     * @param  array<string, mixed>  $in  `version` و`line` (مكانُه في نصِّ النسخة) و`item` أو `name`، و`amount` و`currency` و`for`، و`unit` لوحدةٍ منه
+     */
+    public static function write(User $u, WatchedPage $p, array $in): void
+    {
+        self::mayWrite($u, $p);
+        abort_unless(RivalBook::seesPrices($u), 404);
+        abort_unless(RivalDesk::writesPrices($u), 403, 'أسعارُ المنافسين محجوبةٌ عن دورك أو للقراءة فقط');
+        DB::transaction(static function () use ($u, $p, $in): void {
+            $p = WatchedPage::query()->whereKey($p->id)->tap(static fn ($q) => $q->lockForUpdate())->firstOrFail();
+            self::refuse(! $p->facts, 'أُوقف استخراجُ الأسعار من هذه الصفحة. أعِده ثم اكتب ما فيها.', 'line');
+            self::refuse($p->competitor_id === null, 'هذه الصفحةُ ليست لمنافس. اختر منافسَها أولاً ثم اكتب السعر.', 'line');
+            $v = PageVersion::query()->where('page_id', $p->id)->findOrFail($in['version']);
+            self::refuse(PageVersion::query()->where('page_id', $p->id)->where('url_key', $v->url_key)->where('id', '>', $v->id)->exists(), 'تغيّرت الصفحةُ بعد أن فتحتها. اقرأ سطورَها الآن ثم اكتب.', 'line');
+            $said = PriceLines::lines($v->text)[(int) $in['line']] ?? null;
+            if ($said === null) throw self::no('اختر سطراً من سطور الصفحة.', 'line');
+            self::refuse(strlen($v->url) > 500, 'رابطُ الصفحة أطولُ مما يُحفظ مع السعر. سجّله بيدك في صفحة المنافس.', 'line');
+            $unit = $in['for'] === 'unit' ? trim((string) ($in['unit'] ?? '')) : null;
+            self::refuse($unit === '', 'اكتب الوحدة، مثل كيلو أو متر.', 'unit');
+            $i = self::item($u, $p, $in, $v->url, $unit === null ? (string) $in['for'] : 'once', $unit);
+            $price = RivalDesk::price($u, $i, ['amount' => $in['amount'], 'currency' => $in['currency'], 'kind' => 'list', 'tax' => 'unknown', 'seen_on' => $v->last_read_at->toDateString(), 'price_url' => $v->url, 'note' => hub_fit('كتبه قارئٌ من سطر الصفحة: ' . $said['line'], 500)]);
+            PageFact::query()->updateOrCreate(['page_id' => $p->id, 'fact_key' => hash('sha256', "typed|{$price->id}")], ['company_id' => $p->company_id, 'kind' => 'typed', 'name' => $i->name, 'amount' => $price->amount, 'currency' => $price->currency,
+                'passage' => hub_fit(implode("\n", [...$said['before'], $said['line'], ...$said['after']]), 600), 'url' => $v->url, 'url_key' => $v->url_key, 'first_read_at' => $v->first_read_at, 'read_at' => $v->last_read_at, 'state' => 'accepted', 'decided_by' => $u->id, 'decided_at' => now(), 'became' => "competitor_prices:{$price->id}"]);
+            hub_audit(self::AUDIT_ACTION, 'competitors', null, hub_fit('كتابةُ سعرٍ من سطر صفحة: ' . $p->name, 300), ['company_id' => $p->company_id, 'after' => ['page' => $p->id, 'version' => $v->id, 'line' => (int) $in['line'], 'price' => $price->id]]);
         });
     }
 

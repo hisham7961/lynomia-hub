@@ -49,18 +49,20 @@ class PriceTruthTest extends TestCase
         $this->assertSame([], array_filter($got, fn ($x) => str_contains($x, '=200.000')), json_encode($got, JSON_UNESCAPED_UNICODE));
     }
 
-    /** أرقامٌ عربيةٌ وفواصلُها: ما أُعلن صحيحٌ فيها */
+    /** أرقامٌ عربيةٌ وفواصلُها: يُعرض سطرُها حرفاً، ولا يُقرأ منه سعر */
     public function test_arabic_digits_are_read(): void
     {
-        $this->assertSame(['باقة النمو=12500.500 KWD'], $this->read('<body><p>باقة النمو ١٢٬٥٠٠٫٥٠٠ د.ك</p></body>'));
+        $h = '<body><p>باقة النمو ١٢٬٥٠٠٫٥٠٠ د.ك</p></body>';
+        $this->assertSame([[], ['باقة النمو ١٢٬٥٠٠٫٥٠٠ د.ك']], [$this->read($h), array_column(PriceLines::lines(PriceLines::text($h)), 'line')]);
     }
 
     public function test_a_page_that_now_leads_elsewhere_in_its_site_takes_its_prices_with_it(): void
     {
         $this->bootPages();
         $this->travelTo('2027-03-01 10:00:00');
+        $this->web[self::PAGE] = self::product('باقة النمو', '45', 'باقة النمو 45 د.ك');
         $p = $this->watch(['facts' => '1']);
-        $this->assertCount(2, PageFinds::of($this->rep, [$p->id])[$p->id]['waiting']);
+        $this->assertCount(1, PageFinds::of($this->rep, [$p->id])[$p->id]['waiting']);
         $this->web[self::PAGE] = [302, '', ['Location' => '/home']];
         $this->web['https://rival.example.test/home'] = self::html(['أهلاً بكم في متجرنا الجديد، أغلقنا صفحة الباقات القديمة']);
         $this->travelTo('2027-03-03 10:00');

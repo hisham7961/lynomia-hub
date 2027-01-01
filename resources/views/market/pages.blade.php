@@ -33,7 +33,7 @@
         <p class="sub"><a href="{{ $p['url'] }}" rel="noopener noreferrer nofollow" target="_blank">افتح الصفحة</a>. {{ $every[$p['every']] }}{{ $p['words'] ? '، ما فيه: ' . $p['words'] : '، كلُّها' }}. كتبها {{ $p['by'] }}.@if ($p['landed']) حُوِّلنا منها إلى <bdi>{{ \Illuminate\Support\Str::limit($p['landed'], 90) }}</bdi>.@endif</p>
         @isset($finds[$p['id']])@include('market._page_finds', ['f' => $finds[$p['id']]])@endisset
         @if ($p['news'])<ul class="wq-acted">@foreach ($p['news'] as $c)<li><span>{{ $c['said'] }}</span><small><bdi>{{ $c['seen_on'] }}</bdi>{{ $c['done'] ? '، قرأه ' . $c['done'] : '، لم يُقرأ' }}</small></li>@endforeach</ul>@endif
-        @if ($mayWrite)@php $was = fn (string $f, $d = null) => old('page') === $p['id'] ? old($f) : $d; @endphp
+        @if ($mayWrite)@php $was = fn (string $f, $d = null) => old('page') === $p['id'] && old('do') === 'edit' ? old($f) : $d; @endphp
         <form method="POST" action="{{ $post }}" class="sl-task">@csrf<input type="hidden" name="do" value="edit"><input type="hidden" name="page" value="{{ $p['id'] }}">
             @include('market._page_fields', ['was' => $was, 'p' => $p])<button class="btn p">احفظ</button></form>
         <div class="wq-do">

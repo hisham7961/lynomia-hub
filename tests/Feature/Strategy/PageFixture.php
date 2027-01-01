@@ -48,6 +48,14 @@ trait PageFixture
         return "<!doctype html><html lang=ar><head><title>{$title}</title><style>.a{}</style></head><body><script>var t = 1;</script><h1>{$title}</h1><p>" . implode('</p><p>', $lines) . '</p></body></html>';
     }
 
+    /** صفحةُ صنفٍ تعلن سعرَه بياناً، ويقوله نصُّها */
+    protected static function product(string $name, string $price, string $shown, string $currency = 'KWD', string $more = ''): string
+    {
+        $data = json_encode(['@context' => 'https://schema.org', '@type' => 'Product', 'name' => $name, 'offers' => ['@type' => 'Offer', 'price' => $price, 'priceCurrency' => $currency]], JSON_UNESCAPED_UNICODE);
+
+        return self::html([$shown, 'يصلك خلال يومين إلى باب البيت في كل الكويت' . $more], $name) . '<script type="application/ld+json">' . $data . '</script>';
+    }
+
     /** @param array<string, mixed> $x */
     protected function watch(array $x = [], ?User $u = null): WatchedPage
     {

@@ -3,8 +3,7 @@
 namespace App\Support\Research\Extraction;
 
 /**
- * **الصفحةُ كما رُتّبت:** سطورُها، وكلُّ سطرٍ يعرف الصندوقَ الذي هو فيه، وأهو عنوانٌ أو مشطوب. نصٌّ بلا صناديقَ لا يقول لأيِّ
- * صنفٍ هذا السعر: الذي فوقه أم الذي تحته. وما أخفته الصفحةُ عن زائرها لا سطرَ له.
+ * **الصفحةُ كما يراها زائرُها:** سطورُها، وأيُّها مشطوب. وما أخفته عنه لا سطرَ له.
  *
  * وبين رقمين كتبتهما الصفحةُ في وسمين فراغٌ هنا، ولو التصقا في نصِّها: «١٢» و«٥٠٠» مرفوعةٌ بعدها ليست اثني عشر ألفاً.
  */
@@ -20,7 +19,7 @@ final class PageBody
     /** اسمُ صنفٍ في CSS يقول إن السعرَ قديم */
     private const OLD = '~(?:^|[\s_-])(?:old|was|before|previous|original|compare(?:d)?(?:[_-]at)?|strike(?:d|through|out)?|line-through|crossed(?:-out)?)(?:$|[\s_-])~i';
 
-    /** @var list<array{text: string, in: list<int>, head: bool, old: bool}> */
+    /** @var list<array{text: string, old: bool}> */
     public array $lines = [];
 
     private string $now = '';
@@ -28,8 +27,6 @@ final class PageBody
     private bool $old = false;
 
     private bool $edge = false;
-
-    private int $ids = 0;
 
     /** @var array<string, true> أصنافُ CSS التي تشطبها الصفحةُ في أنماطها */
     private array $struck = [];
@@ -44,28 +41,22 @@ final class PageBody
         preg_match_all('~<style\b[^>]*>(.*?)</style>~is', $html, $css);
         preg_match_all('~([^{}]+)\{[^{}]*line-through~i', implode("\n", $css[1]), $rules);
         foreach ($rules[1] as $r) if (preg_match_all('~\.([\w-]+)(?=\s*(?:,|$))~', $r, $m)) $s->struck += array_fill_keys($m[1], true);
+        $body = self::dom($html)?->getElementsByTagName('body')->item(0);
+        if ($body !== null) $s->walk($body, false);
+        $s->flush();
+
+        return $s;
+    }
+
+    public static function dom(string $html): ?\DOMDocument
+    {
         $d = new \DOMDocument;
         $was = libxml_use_internal_errors(true);
         $ok = @$d->loadHTML('<?xml encoding="UTF-8">' . mb_scrub($html), LIBXML_NONET | LIBXML_COMPACT);
         libxml_clear_errors();
         libxml_use_internal_errors($was);
-        $body = $ok ? $d->getElementsByTagName('body')->item(0) : null;
-        if ($body !== null) $s->walk($body, [0], false, false);
-        $s->flush([0], false);
 
-        return $s;
-    }
-
-    /** نصٌّ بلا ترتيب: سطورُه كلُّها في صندوقٍ واحد */
-    public static function plain(string $text): self
-    {
-        $s = new self;
-        foreach (explode("\n", $text) as $l) {
-            $s->now = $l;
-            $s->flush([1], false);
-        }
-
-        return $s;
+        return $ok ? $d : null;
     }
 
     public function text(): string
@@ -73,8 +64,7 @@ final class PageBody
         return implode("\n", array_column($this->lines, 'text'));
     }
 
-    /** @param list<int> $in */
-    private function walk(\DOMNode $n, array $in, bool $old, bool $head): void
+    private function walk(\DOMNode $n, bool $old): void
     {
         foreach ($n->childNodes as $c) {
             if (count($this->lines) >= self::MOST) return;
@@ -85,20 +75,18 @@ final class PageBody
             if (! $c instanceof \DOMElement) continue;
             $tag = strtolower($c->tagName);
             if ($tag === 'br') {
-                $this->flush($in, $head);
+                $this->flush();
                 continue;
             }
             if (in_array($tag, self::SKIP, true) || self::hidden($c)) continue;
             $mine = $old || in_array($tag, ['del', 's', 'strike'], true) || $this->isStruck($c);
             $this->edge = true;
             if (self::isBlock($c, $tag)) {
-                $this->flush($in, $head);
-                $to = [...$in, ++$this->ids];
-                $h = $head || preg_match('/^h[1-6]$/', $tag) === 1;
-                $this->walk($c, $to, $mine, $h);
-                $this->flush($to, $h);
+                $this->flush();
+                $this->walk($c, $mine);
+                $this->flush();
             } else {
-                $this->walk($c, $in, $mine, $head);
+                $this->walk($c, $mine);
             }
             $this->edge = true;
         }
@@ -142,11 +130,10 @@ final class PageBody
         if ($old && preg_match('/\p{N}/u', $t)) $this->old = true;
     }
 
-    /** @param list<int> $in */
-    private function flush(array $in, bool $head): void
+    private function flush(): void
     {
         $t = trim(self::flat($this->now));
-        if ($t !== '' && count($this->lines) < self::MOST) $this->lines[] = ['text' => $t, 'in' => $in, 'head' => $head, 'old' => $this->old];
+        if ($t !== '' && count($this->lines) < self::MOST) $this->lines[] = ['text' => $t, 'old' => $this->old];
         $this->now = '';
         $this->old = false;
     }
