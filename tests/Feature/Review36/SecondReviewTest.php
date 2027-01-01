@@ -39,7 +39,7 @@ class SecondReviewTest extends TestCase
     {
         foreach ([FilingBook::FEATURE, DutyBook::FEATURE] as $k) CompanyFeatures::set($this->owner, $k, (string) $this->sister->id, true, 'تجربة');
         $this->linked($this->entity(['name_ar' => 'كيانُ الشقيقة', 'registration_no' => '99']), $this->sister);
-        $this->item->fresh()->update(['company_id' => $this->sister->id]);
+        $this->moveTo($this->sister);
 
         return $this->filer(['v' => 1, 'e' => 1, 'attach' => 1], only: [(string) $this->sister->id]);
     }

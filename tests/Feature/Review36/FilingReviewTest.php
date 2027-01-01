@@ -69,7 +69,7 @@ class FilingReviewTest extends TestCase
         $this->opened();
         foreach ([FilingBook::FEATURE, DutyBook::FEATURE] as $k) CompanyFeatures::set($this->owner, $k, (string) $this->sister->id, true, 'تجربة');
         $this->linked($this->entity(['name_ar' => 'كيانُ الشقيقة', 'registration_no' => '99']), $this->sister);
-        $this->item->fresh()->update(['company_id' => $this->sister->id]);
+        $this->moveTo($this->sister);
         $this->actingAs($this->owner);
         $this->assertSame([], FilingBook::forReader($this->owner, (string) $this->sister->id));
         try {
@@ -86,7 +86,7 @@ class FilingReviewTest extends TestCase
         $this->filed();
         foreach ([FilingBook::FEATURE, DutyBook::FEATURE] as $k) CompanyFeatures::set($this->owner, $k, (string) $this->sister->id, true, 'تجربة');
         $this->linked($this->entity(['name_ar' => 'كيانُ الشقيقة', 'registration_no' => '99']), $this->sister);
-        $this->item->fresh()->update(['company_id' => $this->sister->id]);
+        $this->moveTo($this->sister);
         $this->actingAs($this->owner);
         try {
             FilingDesk::open($this->owner, $this->item->id, $this->said(), $this->pdf('آ.pdf', 'آ'));

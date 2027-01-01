@@ -229,24 +229,24 @@ final class FilingDesk
         });
     }
 
-    /** وما نُقل سجلُّه إلى شركةٍ أخرى أو حُذف يتركه من يكتب تقديماتِ شركته، ولو لم يعد السجلُّ يظهر له */
+    /** وما لا لوحَ له (نُقل سجلُّه أو حُذف، أو أُوقفت التقديماتُ لشركته) يتركه من يكتب تقديماتِ شركته */
     public static function drop(User $u, ComplianceFiling $f, string $why): ComplianceFiling
     {
-        $moved = FilingBook::leavesMoved($u, $f);
-        $do = function (ComplianceFiling $f, ComplianceItem $i) use ($u, $why, $moved) {
-            if (! $moved) self::mayWrite($u, $i);
+        $alone = FilingBook::leaves($u, $f);
+        $do = function (ComplianceFiling $f, ComplianceItem $i) use ($u, $why, $alone) {
+            if (! $alone) self::mayWrite($u, $i);
             self::refuse(! $f->isOpen(), 'do', 'ما سُجّل تقديمُه لا يُترك.');
             $f->update(['state' => 'dropped', 'open_key' => null, 'ended_by' => $u->id, 'ended_at' => now(), 'end_reason' => self::word($why, 'why', 'لماذا يُترك')]);
             self::log($i, 'تُرك تقديمُ الفترة ' . $f->period(), $f->end_reason, $f->company_id);
 
             return $f;
         };
-        if (! $moved) return self::onFiling($u, $f, $do);
+        if (! $alone) return self::onFiling($u, $f, $do);
 
         return DB::transaction(function () use ($u, $f, $do) {
             ComplianceItem::withTrashed()->whereKey($f->item_id)->lockForUpdate()->value('id');
             $now = ComplianceFiling::findOrFail($f->id);
-            abort_unless(FilingBook::leavesMoved($u, $now), 404);
+            abort_unless(FilingBook::leaves($u, $now), 404);
 
             // سجلٌّ لم يبقَ منه شيء: يُترك تقديمُه بما حُفظ معه
             return $do($now, ComplianceItem::withTrashed()->find($now->item_id) ?? (new ComplianceItem)->forceFill(['id' => $now->item_id]));
@@ -284,7 +284,7 @@ final class FilingDesk
 
     private static function seesPrivate(User $u, ComplianceFiling $f): bool
     {
-        return in_array($f->legal_entity_id, EntityScope::privateIds($u), true);
+        return in_array($f->legal_entity_id, EntityScope::privateOfFiled($u), true);
     }
 
     private static function free(ComplianceItem $i): void

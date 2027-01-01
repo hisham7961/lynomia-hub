@@ -146,6 +146,26 @@ final class EntityScope
         return self::within($u, self::PRIVATE, 'private')->orderBy('id')->pluck('id')->map('strval')->all();
     }
 
+    /**
+     * ومن يرى خاصَّ ما قُدّم للجهة، ولو أُطفئ الملفُّ القانونيُّ لشركته: إطفاؤه يوقف الملفَّ، ولا يغلق إيصالاً على من كان يفتحه. للتقديمات
+     * وأوراقها وحدَها، وشركتُها تُسأل معها.
+     *
+     * @return list<string>
+     */
+    public static function privateOfFiled(?User $u): array
+    {
+        if ($u === null || hub_is_client($u) || ! hub_can($u, 'companies', self::PRIVATE)) return [];
+        $q = LegalEntity::query();
+        if (! hub_is_owner($u)) {
+            [$whole, $mine] = [self::byCompany($u), hub_company_ids($u)];
+            $q->where(fn ($w) => $w->when($whole, fn ($x) => $x->whereHas('verified', fn ($l) => $l->when($mine !== null, fn ($c) => $c->whereIn('company_id', $mine))))
+                ->when($u->exists, fn ($x) => $x->orWhereHas('grants', fn ($g) => $g->standing()->where('user_id', $u->id)->whereJsonContains('areas', 'private')))
+                ->when(! $whole && ! $u->exists, fn ($x) => $x->whereRaw('1 = 0')));
+        }
+
+        return $q->orderBy('id')->pluck('id')->map('strval')->all();
+    }
+
     public static function mayWrite(?User $u, LegalEntity $e): bool
     {
         return ! self::isQueued($u) && self::within($u, self::WRITE, 'write')->whereKey($e->id)->exists();

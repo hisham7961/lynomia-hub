@@ -145,7 +145,7 @@ final class DutyScreen
                 'owner_id' => $d['owner_id'], 'module' => $d['module'], 'id' => $d['id'], 'tab' => 'duties', 'state' => null, 'unsure' => false, 'url' => $d['url'], 'rank' => $late ? 0 : 1];
         }
         // والتقديمُ يُقال لمن يقدر عليه: قراراً، أو تسجيلَ ما اعتُمد، أو سنداً وإيصالاً سقطا
-        foreach (FilingActions::mine($u, $filings) as [$f, $act]) $add('filing', 'wn', ['module' => 'compliance', 'id' => $f['item_id'], 'title' => $f['title']], "تقديمُ الفترة من {$f['from']} إلى {$f['to']}: " . $f['needs'], $act, $f['due'], $f['due'] === null ? null : (int) today()->diffInDays($f['due'], false), 'filings', '#filings', 1, true);
+        foreach (FilingActions::mine($u, $filings, $company) as [$f, $act]) $add('filing', 'wn', ['module' => 'compliance', 'id' => $f['item_id'], 'title' => $f['title']], "تقديمُ الفترة من {$f['from']} إلى {$f['to']}: " . $f['needs'], $act, $f['due'], $f['due'] === null ? null : (int) today()->diffInDays($f['due'], false), 'filings', '#filings', 1, true);
         foreach ($plans as $p) {
             if ($p['state'] === 'late') $add('plan', 'bad', $p, $p['last'] ? 'آخرُ تمرينٍ في ' . $p['last']['day'] : 'لم تُتمرَّن منذ اعتمادها', 'مرّنها وسجّل النتيجة', $p['due'], $p['days'], 'plans', '#written');
             elseif ($p['state'] === 'failed') $add('plan', 'bad', $p, 'آخرُ تمرينٍ في ' . $p['last']['day'] . ' لم ينجح', 'عالج ما كُشف ثم أعد التمرين', null, null, 'plans', '#written');

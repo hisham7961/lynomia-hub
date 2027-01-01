@@ -10,6 +10,7 @@ use App\Models\LawRuleVersion;
 use App\Models\LegalEntity;
 use App\Models\LegalEntityCompany;
 use App\Models\User;
+use App\Support\Access\CompanyAuthority;
 use App\Support\Documents\DocumentPolicy;
 use App\Support\Insights\Duties\DutyBook;
 use App\Support\Insights\Duties\Proof;
@@ -64,21 +65,37 @@ final class FilingBook
     /** سجلُّ الامتثال لمن يقرؤه، وفي شركةٍ مفعَّلة */
     public static function item(?User $u, string $id): ?ComplianceItem
     {
-        if ($u === null || ! hub_can($u, ComplianceItem::MODULE, 'v')) return null;
-        $i = hub_scope(ComplianceItem::query(), ComplianceItem::MODULE, $u)->whereKey($id)->get()->get(0);
+        $i = self::record($u, $id);
 
         return $i !== null && filled($i->company_id) && self::companies($u, [(string) $i->company_id]) !== [] ? $i : null;
+    }
+
+    /** السجلُّ لمن يقرؤه، ولو أُوقفت التقديماتُ لشركته */
+    public static function record(?User $u, string $id): ?ComplianceItem
+    {
+        return $u === null || ! hub_can($u, ComplianceItem::MODULE, 'v') ? null : hub_scope(ComplianceItem::query(), ComplianceItem::MODULE, $u)->whereKey($id)->get()->get(0);
+    }
+
+    /** يكتب في هذه الشركة بلا موافقة: بدوره، أو بمنحةٍ فيها وحدَها */
+    public static function writesIn(User $u, string $company): bool
+    {
+        return CompanyAuthority::in($u, ComplianceItem::MODULE, 'e', $company) && ! hub_needs_approval($u, ComplianceItem::MODULE, 'e');
+    }
+
+    public static function decidesIn(User $u, string $company): bool
+    {
+        return CompanyAuthority::in($u, ComplianceItem::MODULE, 'approve', $company);
     }
 
     /** يُعدّ التقديمَ ويسجّل إيصالَه: من يعدّل السجلَّ بلا موافقة */
     public static function writes(User $u, ComplianceItem $i): bool
     {
-        return hub_can($u, ComplianceItem::MODULE, 'e') && ! hub_needs_approval($u, ComplianceItem::MODULE, 'e') && self::item($u, (string) $i->id) !== null;
+        return self::writesIn($u, (string) $i->company_id) && self::item($u, (string) $i->id) !== null;
     }
 
     public static function decides(User $u, ComplianceItem $i): bool
     {
-        return hub_can($u, ComplianceItem::MODULE, 'approve') && self::item($u, (string) $i->id) !== null;
+        return self::decidesIn($u, (string) $i->company_id) && self::item($u, (string) $i->id) !== null;
     }
 
     /**
@@ -108,11 +125,17 @@ final class FilingBook
         return self::item($u, (string) $i->id) === null ? [] : self::rows($u, (string) $i->company_id, $i->newCollection([$i])->keyBy('id'), false);
     }
 
-    /** تقديمٌ مفتوحٌ نُقل سجلُّه إلى شركةٍ أخرى أو حُذف: لا يُقدَّم، ويتركه من يكتب تقديماتِ شركته */
-    public static function leavesMoved(User $u, ComplianceFiling $f): bool
+    /**
+     * تقديمٌ مفتوحٌ لا لوحَ له، فلا يبقى له إلا أن يُترك: نُقل سجلُّه إلى شركةٍ أخرى أو حُذف، أو أُوقفت التقديماتُ لشركته. يتركه من يكتب
+     * تقديماتِها، وإلا بقي السجلُّ لا يُحذف ولا يُنهى ما عليه.
+     */
+    public static function leaves(User $u, ComplianceFiling $f): bool
     {
-        return $f->isOpen() && ModuleGate::isWhole($u) && self::companies($u, [$f->company_id]) !== [] && hub_can($u, ComplianceItem::MODULE, 'e') && ! hub_needs_approval($u, ComplianceItem::MODULE, 'e')
-            && ComplianceItem::whereKey($f->item_id)->where('company_id', $f->company_id)->doesntExist();
+        $mine = hub_company_ids($u);
+        if (! $f->isOpen() || ! hub_can($u, ComplianceItem::MODULE, 'v') || $mine !== null && ! in_array($f->company_id, $mine, true) || ! self::writesIn($u, $f->company_id)) return false;
+        if (ComplianceItem::whereKey($f->item_id)->where('company_id', $f->company_id)->doesntExist()) return ModuleGate::isWhole($u);
+
+        return self::companies($u, [$f->company_id]) === [] && self::record($u, $f->item_id) !== null;
     }
 
     /** ما لم يُسجَّل تقديمُه بإيصالٍ قائم، وما أُنجز @param list<Row> $rows @return array{open: int, done: int} */
@@ -132,7 +155,7 @@ final class FilingBook
         if ($all->isEmpty()) return [];
         $hide = array_values(array_filter(['title', 'authority', 'due'], fn (string $f) => hub_field_mode($u, ComplianceItem::MODULE, $f) === 'hide'));
         $entities = EntityScope::denied($u) !== null ? [] : EntityScope::query($u)->whereIn('id', $all->pluck('legal_entity_id')->unique()->values())->orderBy('id')->get()->mapWithKeys(fn (LegalEntity $e) => [(string) $e->id => EntityScope::name($u, $e)])->all();
-        $private = $model ? [] : EntityScope::privateIds($u);
+        $private = $model ? [] : EntityScope::privateOfFiled($u);
         $linked = LegalEntityCompany::where('company_id', $company)->where('state', 'verified')->orderBy('id')->pluck('legal_entity_id')->map('strval')->all();
         $proofs = [];
         // الإيصالُ يُسأل عنه لشركته، ولو صار السجلُّ لغيرها أو حُذف

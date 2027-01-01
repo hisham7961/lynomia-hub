@@ -108,7 +108,7 @@ class FilingStandsTest extends TestCase
     {
         foreach ([FilingBook::FEATURE, DutyBook::FEATURE] as $k) CompanyFeatures::set($this->owner, $k, (string) $this->sister->id, true, 'تجربة');
         $this->linked($this->entity(['name_ar' => 'كيانُ الشقيقة', 'registration_no' => '99']), $this->sister);
-        $this->item->fresh()->update(['company_id' => $this->sister->id]);
+        $this->moveTo($this->sister);
     }
 
     public function test_a_moved_record_leaves_its_filings_with_their_company_and_the_open_one_is_left_there(): void
@@ -123,7 +123,7 @@ class FilingStandsTest extends TestCase
         // ما كتبته الشركةُ الثانية في السجلّ لا يُقال للأولى
         $this->item->fresh()->update(['title' => 'عنوانُ الشقيقة']);
         $this->assertSame('إقرارٌ تجريبيّ', $this->row()['title']);
-        $this->assertSame([], FilingActions::mine($this->clerk, [$r]));
+        $this->assertSame([], FilingActions::mine($this->clerk, [$r], (string) $this->co->id));
         // لا يفعل فيه أحدٌ إلا تركَه، ولا يتركه أهلُ الثانية
         $go = fn (User $u, string $do) => $this->confirmed($u)->post(route('compliance.filing', $this->item->id), ['do' => $do, 'filing' => $f->id, 'why' => 'نُقل السجلّ']);
         foreach (['return', 'send', 'write', 'answer'] as $do) $go($this->clerk, $do)->assertNotFound();

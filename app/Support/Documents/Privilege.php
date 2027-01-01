@@ -256,7 +256,7 @@ final class Privilege
     {
         return DocumentPolicy::privileged($a)
             ? [null, null, self::NAMELESS, $extra + ['company_id' => RecordCompany::of((string) $a->module, (string) $a->record_id)]]
-            : [$a->module, $a->record_id, (string) $a->original_name, $extra];
+            : [$a->module, $a->record_id, (string) $a->original_name, FilingPapers::trail($a, $extra)];
     }
 
     /** قيودُ التدقيق التي تسمّي ورقةً سريةً مهنياً لا يقرؤها من لا يعرف بها */

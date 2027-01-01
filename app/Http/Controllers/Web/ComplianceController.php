@@ -248,8 +248,12 @@ class ComplianceController extends Controller
         $r->validate(['file' => ['nullable', 'file', 'max:' . hub_upload_cap()['kb']]] + self::FILING, [], self::NAMES);
 
         $said = FilingActions::run($r->user(), $id, hub_str($r->input('do')), $r->all(), $r->file('file'));
-        // سجلٌّ نُقل إلى شركةٍ أخرى قد لا يُفتح لمن ترك تقديمَه
-        $to = FilingBook::item($r->user(), $id) === null ? route('compliance.board', ['tab' => 'filings']) : route('m.show', ['compliance', $id]) . '#filings';
+        // سجلٌّ نُقل إلى شركةٍ أخرى قد لا يُفتح لمن ترك تقديمَه، واللوحُ قد يكون موقوفاً
+        $to = match (true) {
+            FilingBook::record($r->user(), $id) !== null => route('m.show', ['compliance', $id]) . '#filings',
+            FilingBook::companies($r->user()) !== [] => route('compliance.board', ['tab' => 'filings']),
+            default => route('m.index', 'compliance'),
+        };
 
         return redirect()->to($to)->with('ok', $said);
     }

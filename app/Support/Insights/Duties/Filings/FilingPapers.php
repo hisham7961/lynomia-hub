@@ -23,7 +23,7 @@ final class FilingPapers
 {
     private const TABLE = 'compliance_filing_papers';
 
-    /** قيودٌ على سجلِّ امتثالٍ تصف تقديماً أو دليلاً، لا السجلَّ نفسَه. وما يسمّي ورقةً يُعرف باسمها */
+    /** قيودٌ على سجلِّ امتثالٍ تصف تقديماً أو دليلاً، لا السجلَّ نفسَه. وما يسمّي ورقةً يحمل معرّفَها (`trail`) */
     private const ENTRIES = [FilingDesk::AUDIT, Evidence::AUDIT_ACTION, TwoPeople::AUDIT_OWNER_SELF];
 
     /** @var array<string, array{company: string, entity: string, private: bool, away: bool}|null> ما قُرئ لقائمةٍ تُسأل ورقةً ورقة */
@@ -69,7 +69,7 @@ final class FilingPapers
         $mine = hub_company_ids($u);
         if ($mine !== null && ! in_array($p['company'], $mine, true) || $p['away'] && ! ModuleGate::isWhole($u)) return true;
 
-        return $p['private'] && ! in_array($p['entity'], self::isOutward() ? [] : self::$sees[(string) $u->id] ?? EntityScope::privateIds($u), true);
+        return $p['private'] && ! in_array($p['entity'], self::isOutward() ? [] : self::$sees[(string) $u->id] ?? EntityScope::privateOfFiled($u), true);
     }
 
     /** أيجوز أن تخرج من النظام؟ */
@@ -86,7 +86,7 @@ final class FilingPapers
         self::$sees = [];
         self::$memo = self::facts($ids);
         $u = auth()->user();
-        if (array_filter(self::$memo, fn (?array $p) => $p !== null && $p['private']) !== [] && $u instanceof User) self::$sees[(string) $u->id] = EntityScope::privateIds($u);
+        if (array_filter(self::$memo, fn (?array $p) => $p !== null && $p['private']) !== [] && $u instanceof User) self::$sees[(string) $u->id] = EntityScope::privateOfFiled($u);
     }
 
     public static function forget(?string $id = null): void
@@ -108,7 +108,7 @@ final class FilingPapers
     /** أوراقٌ لا يعرف بها هذا القارئ */
     private static function heldFrom(User $u): \Illuminate\Database\Query\Builder
     {
-        [$mine, $whole, $sees] = [hub_company_ids($u), ModuleGate::isWhole($u), self::isOutward() ? [] : EntityScope::privateIds($u)];
+        [$mine, $whole, $sees] = [hub_company_ids($u), ModuleGate::isWhole($u), self::isOutward() ? [] : EntityScope::privateOfFiled($u)];
 
         return self::table()->where(fn ($w) => $w->where(fn ($p) => $p->where('fp.private', true)->whereNotIn('fp.legal_entity_id', $sees))
             ->when($mine !== null, fn ($x) => $x->orWhereNotIn('fp.company_id', $mine))->when(! $whole, fn ($x) => $x->orWhere(fn ($a) => self::away($a))));
@@ -131,8 +131,7 @@ final class FilingPapers
     /** بلا قيودِ ما كان عن شركةٍ لا يصل إليها هذا القارئ، ولا ما يسمّي ورقةً لا يعرف بها */
     public static function audits($q, ?User $u)
     {
-        if ($u !== null && self::on()) $q = $q->whereNotExists(fn ($n) => $n->selectRaw('1')->from('attachments as filing_att')->where('audits.module', ComplianceItem::MODULE)->whereColumn('filing_att.record_id', 'audits.record_id')
-            ->whereColumn('filing_att.original_name', 'audits.name')->whereIn('filing_att.id', self::heldFrom($u)->select('fp.id')));
+        if ($u !== null && self::on()) $q = $q->whereNotExists(self::heldFrom($u)->selectRaw('1')->where('audits.module', ComplianceItem::MODULE)->whereColumn('fp.id', 'audits.after->doc'));
         $mine = hub_company_ids($u);
         $whole = $u !== null && ModuleGate::isWhole($u);
         if ($mine === null && $whole || ! SchemaCache::hasColumn('audits', 'company_id')) return $q;
@@ -140,6 +139,12 @@ final class FilingPapers
         return $q->whereNot(fn ($w) => $w->whereNotNull('audits.module')->where('audits.module', ComplianceItem::MODULE)->whereIn('audits.action', self::ENTRIES)->whereNotNull('audits.company_id')
             ->where(fn ($x) => $x->when($mine !== null, fn ($c) => $c->whereNotIn('audits.company_id', $mine))
                 ->when(! $whole, fn ($c) => $c->orWhereNotExists(fn ($i) => $i->selectRaw('1')->from('compliance_items as filed_on')->whereColumn('filed_on.id', 'audits.record_id')->whereColumn('filed_on.company_id', 'audits.company_id')))));
+    }
+
+    /** ورقةُ تقديمٍ في قيدٍ تُعرف بمعرّفها: الاسمُ الواحد لورقتين في شركتين @param array<string, mixed> $extra @return array<string, mixed> */
+    public static function trail(Attachment $a, array $extra): array
+    {
+        return self::fact((string) $a->id) === null ? $extra : ['after' => ['doc' => (string) $a->id] + (array) ($extra['after'] ?? [])] + $extra;
     }
 
     // ── داخلي ──

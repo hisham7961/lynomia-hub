@@ -56,7 +56,7 @@ class FilingOwnedTest extends TestCase
     {
         foreach ([FilingBook::FEATURE, DutyBook::FEATURE] as $k) CompanyFeatures::set($this->owner, $k, (string) $this->sister->id, true, 'تجربة');
         $this->linked($this->entity(['name_ar' => 'كيانُ الشقيقة', 'registration_no' => '99']), $this->sister);
-        $this->item->fresh()->update(['company_id' => $this->sister->id]);
+        $this->moveTo($this->sister);
 
         return $this->filer($rights, only: [(string) $this->sister->id]);
     }

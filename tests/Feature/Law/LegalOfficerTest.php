@@ -34,7 +34,7 @@ class LegalOfficerTest extends AskReadyCase
         ready as drafted;
     }
 
-    private const RIGHTS = ['compliance' => ['v' => 1], 'tasks' => ['v' => 1, 'a' => 1, 'e' => 1]];
+    private const RIGHTS = ['compliance' => ['v' => 1], 'obligations' => ['v' => 1], 'tasks' => ['v' => 1, 'a' => 1, 'e' => 1]];
 
     /** @var list<array<string, mixed>> */
     private array $sent = [];

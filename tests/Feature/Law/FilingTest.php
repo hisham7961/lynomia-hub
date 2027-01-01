@@ -198,7 +198,7 @@ class FilingTest extends TestCase
     {
         $this->filed();
         foreach ([FilingBook::FEATURE, \App\Support\Insights\Duties\DutyBook::FEATURE] as $k) CompanyFeatures::set($this->owner, $k, (string) $this->sister->id, true, 'تجربة');
-        $this->item->fresh()->update(['company_id' => $this->sister->id]);
+        $this->moveTo($this->sister);
         $this->assertSame([], FilingBook::forReader($this->owner, (string) $this->sister->id));
     }
 

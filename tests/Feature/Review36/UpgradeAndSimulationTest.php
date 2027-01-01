@@ -90,7 +90,7 @@ class UpgradeAndSimulationTest extends TestCase
         $this->duty(['title' => 'فات', 'due' => '2027-02-01']);
         $this->duty(['title' => 'قريب', 'due' => '2027-03-25']);
         $this->waiting();
-        $lead = $this->person(self::READ, null, ['matrix' => ['compliance' => ['v' => 1]], 'flags' => [AskPolicy::FLAG => 1]]);
+        $lead = $this->person(self::READ, null, ['matrix' => ['compliance' => ['v' => 1], 'obligations' => ['v' => 1]], 'flags' => [AskPolicy::FLAG => 1]]);
         $read = function () use ($lead): string {
             $as = Acting::identity($lead->fresh(), (string) $this->co->id, Roles::all()['legal_officer']['skills']);
             $steps = new \Illuminate\Database\Eloquent\Collection();

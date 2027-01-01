@@ -6,6 +6,7 @@ use App\Models\ComplianceFiling;
 use App\Models\ComplianceItem;
 use App\Models\User;
 use App\Support\Law\EntityScope;
+use App\Support\Platform\SchemaCache;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Validation\ValidationException;
 
@@ -21,7 +22,7 @@ final class FilingActions
             return 'فُتح التقديم. أكمله ثم أرسله للقرار.';
         }
         $f = ComplianceFiling::where('item_id', $itemId)->findOr(hub_str($in['filing'] ?? null), fn () => abort(404));
-        abort_if(FilingBook::item($u, $itemId) === null && ! ($do === 'drop' && FilingBook::leavesMoved($u, $f)), 404);
+        abort_if(FilingBook::item($u, $itemId) === null && ! ($do === 'drop' && FilingBook::leaves($u, $f)), 404);
         $why = hub_str($in['why'] ?? null);
         if (in_array($do, ['record', 'receipt'], true) && $file === null) throw ValidationException::withMessages(['file' => 'ارفع إيصالَ الجهة. لا يُسجَّل تقديمٌ بلا إيصال.']);
 
@@ -52,7 +53,7 @@ final class FilingActions
         $writes = FilingBook::writes($u, $i);
         $decides = FilingBook::decides($u, $i);
         $e = $writes ? EntityScope::forCompany($u, (string) $i->company_id) : null;
-        $private = EntityScope::privateIds($u);
+        $private = EntityScope::privateOfFiled($u);
         $forms = [];
         $live = array_column(array_filter($rows, fn (array $r) => in_array($r['state'], ['draft', 'waiting', 'approved'], true)), 'id');
         foreach (ComplianceFiling::whereIn('id', $live)->orderBy('id')->get() as $f) {
@@ -64,17 +65,26 @@ final class FilingActions
         return ['item' => $i, 'rows' => $rows, 'writes' => $writes, 'entity' => $e === null ? null : EntityScope::name($u, $e), 'open' => $live !== [], 'applying' => $writes && $live === [] ? FilingBook::applying($u, (string) $i->company_id, today()->toDateString()) : [], 'forms' => $forms, 'private' => $e !== null && in_array((string) $e->id, $private, true)];
     }
 
+    /** تقديماتٌ مفتوحةٌ على سجلٍّ أُوقفت تقديماتُ شركته: تُترك بسببها، ولا يُعرض غيرُ ذلك @return list<array{id: string, from: string, to: string, state: string}> */
+    public static function stranded(?User $u, ComplianceItem $row): array
+    {
+        if ($u === null || $row->trashed() || ! SchemaCache::hasTable('compliance_filings') || FilingBook::item($u, (string) $row->id) !== null) return [];
+        $open = ComplianceFiling::where('item_id', $row->id)->where('company_id', $row->company_id)->whereNotNull('open_key')->orderBy('id')->get()->filter(fn (ComplianceFiling $f) => FilingBook::leaves($u, $f));
+
+        return array_values($open->map(fn (ComplianceFiling $f) => ['id' => (string) $f->id, 'from' => (string) $f->period_from->toDateString(), 'to' => (string) $f->period_to->toDateString(), 'state' => $f->state])->all());
+    }
+
     /**
      * ما ينتظر هذا الشخصَ نفسَه: قرارُه فيما لم يكتبه، وما عليه بعد القرار.
      *
      * @param  list<array<string, mixed>>  $rows
      * @return list<array{0: array<string, mixed>, 1: string}>
      */
-    public static function mine(User $u, array $rows): array
+    public static function mine(User $u, array $rows, string $company): array
     {
         $act = array_filter($rows, fn (array $r) => $r['needs'] !== null && $r['state'] !== 'draft' && ! $r['moved'] && ! $r['gone'] && $r['basis']['says'] !== FilingBook::PRIVATE);
         if ($act === []) return [];
-        [$writes, $approves] = [hub_can($u, ComplianceItem::MODULE, 'e') && ! hub_needs_approval($u, ComplianceItem::MODULE, 'e'), hub_can($u, ComplianceItem::MODULE, 'approve')];
+        [$writes, $approves] = [FilingBook::writesIn($u, $company), FilingBook::decidesIn($u, $company)];
         $open = [];
         foreach (ComplianceFiling::whereIn('id', $approves ? array_column(array_filter($act, fn (array $r) => $r['state'] === 'waiting'), 'id') : [])->orderBy('id')->get()->take(50) as $f) {
             $i = $f->item()->get()->get(0);

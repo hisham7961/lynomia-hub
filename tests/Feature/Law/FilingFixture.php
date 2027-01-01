@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Law;
 
+use App\Models\Company;
 use App\Models\ComplianceFiling;
 use App\Models\ComplianceItem;
 use App\Models\LegalEntity;
@@ -39,6 +40,15 @@ trait FilingFixture
     protected function duty(array $a = []): ComplianceItem
     {
         return ComplianceItem::create($a + ['title' => 'إقرارٌ تجريبيّ', 'kind' => 'ضريبة', 'authority' => 'جهةٌ تجريبية', 'company_id' => $this->co->id, 'status' => 'مطلوب إجراء', 'due' => '2027-04-15']);
+    }
+
+    /** ينقله المالك: من تحدّه شركاتُه لا يضع سجلّاً في غيرها (`RecordLimits`). ثم يعود من كان يعمل */
+    protected function moveTo(Company $c): void
+    {
+        $was = auth()->user();
+        $this->actingAs($this->owner);
+        $this->item->fresh()->update(['company_id' => $c->id]);
+        if ($was !== null) $this->actingAs($was);
     }
 
     /** @param array<string, int> $rights @param array<string, int>|null $law @param list<string>|null $only */
