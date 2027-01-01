@@ -6,9 +6,9 @@
 
 | الوجهة | الفرع | النسخة |
 |---|---|---|
-| خادم Hub | `claude/premier-merge` | v2.663.0 |
+| خادم Hub | `claude/premier-merge` | v2.659.0 مدفوعة، وv2.663.0 تنتظر الحزمتين |
 | Hub القائم بلا Premier | `claude/zealous-galileo-v9m64h` | v2.635.4 |
-| تطبيق Hub | `claude/premier-merge` | v1.8.4 |
+| تطبيق Hub | `claude/premier-merge` | v1.9.1 |
 
 طلبا التطوير السابقان (v2.635.2 وتطبيق v0.4.1) دُمجا في الفرعين المعتمدين. فرع Premier غير مدموج وغير منشور.
 
