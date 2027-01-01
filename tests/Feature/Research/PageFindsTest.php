@@ -102,9 +102,30 @@ class PageFindsTest extends TestCase
         $this->send('write', $p, $this->typed($p) + $in)->assertSessionHasNoErrors();
     }
 
+    /** العملةُ كالرقم. وعلامةٌ تُقرأ لأكثر من عملة لا تُعدّ خلافاً، ويُقال إنها غيرُ واضحة */
+    public function test_when_the_currencies_differ_or_are_not_clear(): void
+    {
+        [$two, $vague] = ['الصفحة تقول عملتين مختلفتين', 'نصُّ الصفحة لا يسمّي عملتَه بوضوح'];
+        foreach ([
+            ['30 د.ك', 'KWD', []], ['KD 30', 'KWD', []], ['السعر 30</p><p>د.ك', 'KWD', []], ['30 د.ك', 'kwd', []], ['30 د.ك', 'د.ك', []],
+            ['US$30', 'KWD', [$two]], ['30 ر.س', 'KWD', [$two]], ['30</p><p>ر.س', 'KWD', [$two]], ['30 CAD', 'USD', [$two]], ['30 دولار كندي', 'USD', [$two]], ['30 د.ك (30 USD)', 'KWD', [$two]],
+            ['$30', 'KWD', [$vague]], ['30 ريال', 'KWD', [$vague]], ['30 دينار', 'KWD', [$vague]], ['$30', 'USD', [$vague]], ['السعر: 30', 'KWD', [$vague]], ['30 د.ك</p><p>وصف</p><p>30 دينار', 'KWD', [$vague]],
+            ['20 ر.س', 'KWD', ['الصفحة تقول رقمين مختلفين وعملتين مختلفتين']], ['30 ر.س</p><p>30 د.إ', 'KWD', ['الصفحة تقول عملاتٍ مختلفة']],
+            ['30 ر.س', '', []], ['بلا سعر', 'KWD', []],
+        ] as $i => [$words, $code, $want]) {
+            $this->web[self::PAGE . $i] = self::product('كرسي', '30', $words, $code);
+            $p = $this->watch(['facts' => '1', 'url' => self::PAGE . $i, 'name' => "ص{$i}"]);
+            $this->assertSame($want, $this->finds($p)['versions'][0]['notes'], "{$words} | {$code}");
+            $this->travel(10)->minutes();
+        }
+        // ووسومُ السعر تسمّي عملتَها أيضاً
+        $this->assertSame(['SAR'], PriceLines::in('<html><head><meta property="product:price:amount" content="30"><meta property="product:price:currency" content="SAR"></head></html>', '')['stated'][0]['currencies']);
+        $this->actingAs($this->rep)->get(route('market.pages'))->assertOk()->assertSee($two)->assertSee($vague);
+    }
+
     public function test_when_data_and_words_differ(): void
     {
-        foreach ([['30', '20 د.ك', 2], ['30', '30.000 د.ك', 0], ['30', '٣٠ د.ك', 0], ['1200', '1,200 ر.س', 0], ['18.500', 'عطر 100 مل 18.500 د.ك', 0], ['30', 'كان 40 د.ك وصار 30 د.ك', 2], ['30', 'من 40 إلى 60 د.ك', 2], ['30', '10 د.ك أو 20 د.ك', 3], ['30', 'بلا سعر', 0]] as $i => [$data, $words, $n]) {
+        foreach ([['30', '20 د.ك', 2], ['30', '30.000 د.ك', 0], ['30', '٣٠ د.ك', 0], ['1200', '1,200 د.ك', 0], ['18.500', 'عطر 100 مل 18.500 د.ك', 0], ['30', 'كان 40 د.ك وصار 30 د.ك', 2], ['30', 'من 40 إلى 60 د.ك', 2], ['30', '10 د.ك أو 20 د.ك', 3], ['30', 'بلا سعر', 0]] as $i => [$data, $words, $n]) {
             $this->web[self::PAGE . $i] = self::product('كرسي', $data, $words);
             $p = $this->watch(['facts' => '1', 'url' => self::PAGE . $i, 'name' => "ص{$i}"]);
             $this->assertSame($n, $this->finds($p)['versions'][0]['apart'], "{$data} | {$words}");
@@ -324,7 +345,7 @@ class PageFindsTest extends TestCase
     {
         $this->assertSame(['name: عطر العود · @type: Offer · price: 30.000 · price: 40 · priceCurrency: KWD'], $this->said('<div itemscope itemtype="https://schema.org/Product"><h1 itemprop="name">عطر العود</h1><div itemprop="offers" itemscope itemtype="https://schema.org/Offer"><span itemprop="price" content="30.000">30</span> <span itemprop="priceCurrency" content="KWD">د.ك</span><meta itemprop="price" content="40"></div></div>'));
         $got = PriceLines::in('<html><head><meta property="og:title" content="عطر العود"><meta property="og:type" content="product"><meta property="product:price:amount" content="30"><meta property="product:price:currency" content="KWD"><meta property="product:sale_price:amount" content="25"></head><body></body></html>', '')['stated'];
-        $this->assertSame([['text' => 'og:title: عطر العود · product:price:amount: 30 · product:price:currency: KWD · product:sale_price:amount: 25', 'numbers' => ['30', '25']]], $got);
+        $this->assertSame([['text' => 'og:title: عطر العود · product:price:amount: 30 · product:price:currency: KWD · product:sale_price:amount: 25', 'numbers' => ['30', '25'], 'currencies' => ['KWD']]], $got);
     }
 
     public function test_price_lines_are_the_words_of_the_page_with_their_neighbours(): void

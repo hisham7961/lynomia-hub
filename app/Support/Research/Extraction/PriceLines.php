@@ -23,6 +23,9 @@ final class PriceLines
         'EGP' => 'ج\.\s?م|جنيه مصري|(?i:EGP)', 'JOD' => 'دينار أردني|(?i:JOD)', 'USD' => 'US\$|(?i:USD)|دولار أمريكي', 'EUR' => '€|(?i:EUR)|يورو', 'GBP' => '(?i:GBP)|جنيه إسترليني',
         '' => 'دينارا?|دنانير|ريالا?|ريالات|درهما?|دراهم|جنيها?|جنيهات|دولارا?|دولارات|ليرة|فلسا?|هللة|روبية|SR|LE|\$|£|﷼|\x{20C1}|₹|₺|¥|(?i:CAD|AUD|CHF|JPY|CNY|INR|PKR|TRY|LBP|SYP|IQD|YER|DZD|MAD|TND|LYD|SDG)'];
 
+    /** عملاتٌ يعرفها القارئُ من اسمها ولا نسجّل بها */
+    private const OTHERS = ['CAD' => 'دولار كندي', 'AUD' => 'دولار أسترالي', 'CHF' => '', 'JPY' => '', 'CNY' => '', 'INR' => '₹', 'PKR' => '', 'TRY' => '₺', 'LBP' => '', 'SYP' => '', 'IQD' => 'دينار عراقي', 'YER' => '', 'DZD' => '', 'MAD' => '', 'TND' => '', 'LYD' => '', 'SDG' => ''];
+
     private const PRICE = '(?:ال)?(?:سعر|ثمن)|(?i:price)';
 
     private const NUMBER = '\d{1,3}(?:[,٬]\d{3})+(?:[.٫]\d{1,6})?|\d{1,12}(?:[.٫]\d{1,6})?';
@@ -35,7 +38,7 @@ final class PriceLines
     /**
      * `prices` ما يُقبل بضغطةٍ من صفحة: لا شيء، أبداً. و`stated` ما أعلنته بياناً، و`unsure` كم سطرَ سعرٍ في النصّ المحفوظ، و`why` ما لم يُقرأ منها.
      *
-     * @return array{prices: array{}, stated: list<array{text: string, numbers: list<string>}>, unsure: int, why: array<string, int>}
+     * @return array{prices: array{}, stated: list<array{text: string, numbers: list<string>, currencies: list<string>}>, unsure: int, why: array<string, int>}
      */
     public static function in(string $html, string $text): array
     {
@@ -108,6 +111,45 @@ final class PriceLines
         }
 
         return self::numbers($said);
+    }
+
+    /**
+     * العملاتُ التي يسمّيها كلامٌ بيقين، وأفيه علامةٌ تُقرأ لأكثر من عملة («$» و«ريال» و«دينار» وحدَها) ولا اسمَ معها.
+     *
+     * @return array{codes: list<string>, is_vague: bool}
+     */
+    public static function currencies(string $said): array
+    {
+        $said = self::bare($said);
+        $codes = [];
+        $named = array_diff_key(self::MONEY, ['' => 1]);
+        foreach (self::OTHERS as $code => $as) $named[$code] = ($as === '' ? '' : $as . '|') . "(?i:{$code})";
+        foreach ($named as $code => $as) if (preg_match("~(?<!\\p{L})(?:{$as})(?!\\p{L})|(?:{$as})\\s?\\d~u", $said) === 1) $codes[] = $code;
+
+        return ['codes' => $codes, 'is_vague' => $codes === [] && preg_match('~(?<!\p{L})(?:' . self::MONEY[''] . ')(?!\p{L})~u', $said) === 1];
+    }
+
+    /**
+     * عملاتُ سطور الأسعار كما تُعرض: في السطر، وإلا فوحدَها في السطر الذي يجاوره. و`is_vague` إن كان منها ما لا يُعرف بيقين، أو لم تُذكر عملةٌ قطّ.
+     *
+     * @param  array<int, array{line: string, before: list<string>, after: list<string>}>  $lines
+     * @return array{codes: list<string>, is_vague: bool}
+     */
+    public static function currenciesOf(array $lines): array
+    {
+        $codes = [];
+        $isVague = false;
+        foreach ($lines as $l) {
+            $got = self::currencies($l['line']);
+            foreach ([array_slice($l['before'], -1), array_slice($l['after'], 0, 1)] as $by) {
+                if ($got['codes'] !== [] || $got['is_vague'] || preg_match('/^\D{1,20}$/u', self::bare($by[0] ?? '')) !== 1) continue;
+                $got = self::currencies($by[0]);
+            }
+            $codes = [...$codes, ...$got['codes']];
+            $isVague = $isVague || $got['is_vague'];
+        }
+
+        return ['codes' => array_values(array_unique($codes)), 'is_vague' => $isVague || ($lines !== [] && $codes === [])];
     }
 
     /** أهذا الرقمُ منها، بوجهٍ من وجوهه؟ @param list<string> $ways @param list<list<string>> $numbers */

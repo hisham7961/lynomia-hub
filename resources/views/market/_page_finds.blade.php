@@ -5,7 +5,7 @@
 @continue(! $v['lines'] && ! $v['stated'])@php $back = old('do') === 'write' && hub_str(old('version')) === (string) $v['id']; $was = fn ($k) => $back ? hub_str(old($k)) : ''; $pick = $mayWrite && $p['rival_id']; @endphp
 <details class="wq-more" id="l-{{ $v['id'] }}" @if ($back) open @endif><summary>ما تقوله عن الأسعار {{ $v['title'] ?: 'الصفحة' }}</summary>
     <form method="POST" action="{{ $post }}" class="sl-task">@csrf<input type="hidden" name="do" value="write"><input type="hidden" name="page" value="{{ $p['id'] }}"><input type="hidden" name="version" value="{{ $v['id'] }}"><input type="hidden" name="seen" value="{{ $v['seen'] }}">
-        <p class="wide">اقرأها واكتب السعر بنفسك. قرأناها في <bdi>{{ $v['read_on'] }}</bdi>.@if ($v['apart']) <b>الصفحة تقول {{ $v['apart'] === 2 ? 'رقمين مختلفين' : 'أرقاماً مختلفة' }}</b>: افتحها وتأكد أيُّها السعر.@endif</p>
+        <p class="wide">اقرأها واكتب السعر بنفسك. قرأناها في <bdi>{{ $v['read_on'] }}</bdi>.@if ($v['notes']) <b>{{ implode('. ', $v['notes']) }}</b>. افتحها وتأكد قبل أن تكتب.@endif</p>
         <div class="wide" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:0 24px">
         <fieldset style="border:0;padding:0;margin:0;min-width:0"><legend><b>بيان الصفحة</b></legend>
         @forelse ($v['stated'] as $at => $l)<label style="display:flex;gap:8px;align-items:flex-start;padding:8px 0;min-height:44px">@if ($pick)<input type="radio" name="line" value="d{{ $at }}" required style="margin-top:6px" @checked($was('line') === "d{$at}")>@endif<span dir="auto" style="min-width:0;overflow-wrap:anywhere">{{ $l }}</span></label>@empty<p class="wq-nil">لا سعرَ في بياناتها.</p>@endforelse</fieldset>

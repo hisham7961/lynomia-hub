@@ -16,40 +16,22 @@ class SecondLookTest extends TestCase
 {
     use PageFixture;
 
-    /** @return list<string> */
-    private static function read(string $in): array
-    {
-        $h = "<html><body><div class=\"card\"><h3>كرسي</h3>{$in}</div></body></html>";
-
-        return array_map(fn ($p) => "{$p['name']}={$p['amount']} «{$p['passage']}»", PriceLines::in($h, PriceLines::text($h))['prices']);
-    }
-
-    /** @return array<string, array{0: string}> */
+    /** @return array<string, array{0: string, 1: array{line: string, before: list<string>, after: list<string>}}> */
     public static function wrong(): array
     {
         return [
-            'old price with its currency, today’s with an icon (struck in an external CSS)' => ['<div class="a1">120 ر.س</div><div class="a2">99 <i class="sar-icon"></i></div>'],
-            'old price with its currency, today’s number alone' => ['<div class="a1">12.000 د.ك</div><div class="a2">9.000</div>'],
-            'a saving' => ['<div>99</div><div>Savings 3 KD</div>'],
-            'a saving in Arabic' => ['<div>99</div><div>ستوفّر 3 د.ك</div>'],
-            'an instalment' => ['<div>40</div><div>أو 4 مرات بدون فوائد 10 د.ك</div>'],
-            'a from price' => ['<div>Prices start at 30 KD</div>'],
-            'a from price in Arabic' => ['<div>يبدأ بـ 30 د.ك</div>'],
-            'the tax itself' => ['<div>قيمة الضريبة 3 د.ك</div>'],
+            'old price with its currency, today’s number alone' => ['<div class="a1">12.000 د.ك</div><div class="a2">9.000</div>', ['line' => '12.000 د.ك', 'before' => ['كرسي'], 'after' => ['9.000']]],
+            'a saving in Arabic' => ['<div>99</div><div>ستوفّر 3 د.ك</div>', ['line' => 'ستوفّر 3 د.ك', 'before' => ['كرسي', '99'], 'after' => []]],
+            'a from price in Arabic' => ['<div>يبدأ بـ 30 د.ك</div>', ['line' => 'يبدأ بـ 30 د.ك', 'before' => ['كرسي'], 'after' => []]],
+            'the tax itself' => ['<div>قيمة الضريبة 3 د.ك</div>', ['line' => 'قيمة الضريبة 3 د.ك', 'before' => ['كرسي'], 'after' => []]],
         ];
     }
 
+    /** ما ليس ثمنَ الصنف: سطرُه حرفاً بما حوله، وفيه ما يقول ذلك @param array{line: string, before: list<string>, after: list<string>} $see */
     #[DataProvider('wrong')]
-    public function test_what_is_not_the_price_is_not_offered(string $in): void
+    public function test_what_is_not_the_price_is_shown_with_what_says_so(string $in, array $see): void
     {
-        $this->assertSame([], self::read($in));
-    }
-
-    /** المدّةُ في سطرٍ تحت السعر: من يقبله لا يرى أنه شهريّ */
-    public function test_a_monthly_price_says_it_is_monthly(): void
-    {
-        foreach (self::read('<div>10 د.ك</div><div>شهرياً</div>') as $x) $this->assertStringContainsString('شهري', $x);
-        $this->addToAssertionCount(1);
+        $this->assertSame([$see], array_values(PriceLines::lines(PriceLines::text("<html><body><div class=\"card\"><h3>كرسي</h3>{$in}</div></body></html>"))));
     }
 
     /** بطاقةُ متجرٍ عاديّة */
@@ -58,7 +40,7 @@ class SecondLookTest extends TestCase
     {
         $h = "<html><body><ul><li><h3>Chair</h3>{$in}</li></ul></body></html>";
         $got = PriceLines::in($h, PriceLines::text($h));
-        $this->assertGreaterThan(0, count($got['prices']) + $got['unsure'], 'لا سعرَ ولا قولَ إن سعراً تُرك: ' . PriceLines::text($h));
+        $this->assertGreaterThan(0, $got['unsure'], 'لا سعرَ ولا قولَ إن سعراً تُرك: ' . PriceLines::text($h));
     }
 
     /** @return array<string, array{0: string}> */

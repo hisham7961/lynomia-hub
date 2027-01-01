@@ -18,7 +18,7 @@ use Illuminate\Database\Eloquent\Model;
  * @property bool $cut
  * @property int $unsure
  * @property ?array<string, int> $unsure_why
- * @property ?list<array{text: string, numbers: list<string>}> $stated ما أعلنته بياناً عند آخر قراءة
+ * @property ?list<array{text: string, numbers: list<string>, currencies?: list<string>}> $stated ما أعلنته بياناً عند آخر قراءة
  * @property ?\Illuminate\Support\Carbon $left_at متى لم يعد هذا العنوانُ يُقرأ
  * @property \Illuminate\Support\Carbon $first_read_at
  * @property \Illuminate\Support\Carbon $last_read_at

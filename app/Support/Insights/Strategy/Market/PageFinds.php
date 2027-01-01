@@ -155,7 +155,7 @@ final class PageFinds
                 $shown = $left ? [] : self::shown($vs[0]);
                 $stated = $left ? [] : self::stated($vs[0]);
                 if (! $left) $out[$page]['unsure'] += $vs[0]->unsure;
-                $out[$page]['versions'][] = ['lines' => $shown, 'stated' => array_column($stated, 'text'), 'apart' => self::apart($stated, $shown), 'seen' => self::seen($vs[0]), 'why' => $left ? [] : array_intersect_key(StatedPrice::WHY, $vs[0]->unsure_why ?? []), 'left' => $vs[0]->left_at?->toDateString(),
+                $out[$page]['versions'][] = ['lines' => $shown, 'stated' => array_column($stated, 'text'), 'apart' => ($apart = self::apart($stated, $shown))['differ'], 'notes' => $apart['notes'], 'seen' => self::seen($vs[0]), 'why' => $left ? [] : array_intersect_key(StatedPrice::WHY, $vs[0]->unsure_why ?? []), 'left' => $vs[0]->left_at?->toDateString(),
                     'priced' => $left ? 0 : $vs[0]->unsure, 'id' => $vs[0]->id, 'url' => $vs[0]->url, 'title' => $vs[0]->title, 'read_on' => $vs[0]->last_read_at->toDateString(), 'since' => $vs[0]->first_read_at->toDateString(), 'cut' => $vs[0]->cut,
                     'added' => $was === null ? [] : array_slice(array_values(array_diff_key($lines, $was)), 0, 8), 'gone' => $was === null ? [] : array_slice(array_values(array_diff_key($was, $lines)), 0, 8), 'before' => isset($vs[1]) ? $vs[1]->last_read_at->toDateString() : null];
             }
@@ -170,27 +170,35 @@ final class PageFinds
         return array_slice(PriceLines::lines($v->text), 0, self::LINES, true);
     }
 
-    /** @return list<array{text: string, numbers: list<string>}> */
+    /** @return list<array{text: string, numbers: list<string>, currencies?: list<string>}> */
     private static function stated(PageVersion $v): array
     {
         return self::isStatedKept() ? array_values($v->stated ?? []) : [];
     }
 
     /**
-     * أيختلف ما في البيانات عمّا في النصّ؟ كم رقماً تقوله الصفحةُ في الموضعين، أو صفرٌ إن اتّفقا أو سكت أحدُهما.
+     * أيختلف ما في البيانات عمّا في النصّ، رقماً أو عملة؟ وما سكت عنه أحدُهما لا يخالف. وعملةٌ لا يسمّيها النصُّ بيقين تُقال ولا تُعدّ خلافاً.
      *
-     * @param  list<array{text: string, numbers: list<string>}>  $stated
+     * @param  list<array{text: string, numbers: list<string>, currencies?: list<string>}>  $stated
      * @param  array<int, array{line: string, before: list<string>, after: list<string>}>  $shown
+     * @return array{differ: int, notes: list<string>} `differ` كم رقماً تقوله الصفحةُ إن اختلفت أرقامُها، وكم عملةً إن اختلفت عملاتُها
      */
-    private static function apart(array $stated, array $shown): int
+    private static function apart(array $stated, array $shown): array
     {
         $data = PriceLines::numbers(array_merge(...array_column($stated, 'numbers')));
         $text = PriceLines::priced(array_column($shown, 'line'));
-        if ($data === [] || $text === []) return 0;
         $new = array_filter($text, static fn (array $n) => ! PriceLines::isAmong($n, $data));
         $only = array_filter($data, static fn (array $n) => ! PriceLines::isAmong($n, $text));
+        $numbers = $data === [] || $text === [] || ($new === [] && $only === []) ? 0 : count($data) + count($new);
 
-        return $new === [] && $only === [] ? 0 : count($data) + count($new);
+        $said = PriceLines::currencies(implode("\n", array_merge(...array_column($stated, 'currencies'))))['codes'];
+        $seen = PriceLines::currenciesOf($shown);
+        $all = array_unique([...$said, ...$seen['codes']]);
+        $coins = $said === [] || $seen['codes'] === [] || (count($all) === count($said) && count($all) === count($seen['codes'])) ? 0 : count($all);
+
+        $says = array_filter([$numbers === 0 ? null : ($numbers === 2 ? 'رقمين مختلفين' : 'أرقاماً مختلفة'), $coins === 0 ? null : ($coins === 2 ? 'عملتين مختلفتين' : 'عملاتٍ مختلفة')]);
+
+        return ['differ' => $numbers + $coins, 'notes' => array_values(array_filter([$says === [] ? null : 'الصفحة تقول ' . implode(' و', $says), $seen['is_vague'] ? 'نصُّ الصفحة لا يسمّي عملتَه بوضوح' : null]))];
     }
 
     /** بصمةُ ما عُرض من بياناتها: تتغيّر ونصُّ الصفحة كما هو */
