@@ -285,6 +285,9 @@ final class VersionRestore
             $values[$f['key']] = empty($f['multi']) ? $set[$f['col']] : self::decoded($set[$f['col']]);
         }
         $rules = ModuleValidation::rules(['key' => $module] + (array) hub_mod($module), creating: false);
+        // نقلُ السجلّ نفسِه خارج نطاقه يردّ الاستعادةَ كلَّها ويقول لماذا (`restoreScopeError`)، فلا يُسقط هنا حقلاً
+        $home = array_filter([hub_project_col($module), hub_client_col($module), ModuleTenancy::owner($module)[0] ?? null]);
+        foreach ($fields as $f) if (in_array($f['col'], $home, true) && isset($rules[$f['key']])) $rules[$f['key']] = array_filter($rules[$f['key']], fn ($r) => ! $r instanceof \Closure);
         $bad = Validator::make($values, Arr::only($rules, array_keys($values)))->errors();
 
         return array_values(array_filter($fields, fn ($f) => $bad->has($f['key'])));

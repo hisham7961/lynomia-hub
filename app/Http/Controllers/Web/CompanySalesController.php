@@ -13,7 +13,7 @@ use App\Support\Metrics\MetricRegistry;
 use App\Support\Metrics\SalesDays;
 use App\Support\Metrics\SalesEvidence;
 use App\Support\Money\CurrencyCode;
-use App\Support\Money\Money;
+use App\Support\Money\Figure;
 use App\Support\Reports\Charts\DayGrid;
 use App\Support\Sources\MirrorScope;
 use Brick\Math\BigDecimal;
@@ -43,7 +43,7 @@ class CompanySalesController extends Controller
             'companies' => $companies, 'f' => $f, 'bad' => $bad,
             // بجانب المفوتر لا فوقه: للأيّام التي عُرض رقمُها هنا
             'within' => $within, 'stores' => $a?->current === null || $within !== null ? null : $stores->beside($r->user(), $f['company'], $a->period->from(), $a->period->to()),
-            'a' => $a?->toArray(), 'bars' => self::bars($a?->toArray()), 'money' => fn (?string $v, bool $sign = false) => $v === null ? '—' : Money::group($v, $sign),
+            'a' => $a?->toArray(), 'bars' => self::bars($a?->toArray()), 'money' => Figure::digits(...),
             'cur' => $a?->currency === null ? '' : CurrencyCode::label($a->currency), 'def' => $def = MetricRegistry::get($f['metric']), 'dims' => array_values(array_diff($def->dimensionsFor($names), $within === null ? [] : ['channel'])),
             'stock' => $f['by'] === 'product' && MirrorScope::areaCompanies('stock', $r->user(), [$f['company']]) !== []]);
     }

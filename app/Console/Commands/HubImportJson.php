@@ -100,6 +100,10 @@ class HubImportJson extends Command
                 }
                 if (array_key_exists('clients', $u)) $row['clients'] = json_encode($u['clients'] ?? []);
                 $row = array_intersect_key((array) ($u['_x'] ?? []), $known) + $row + $blank;
+                // نسخةٌ أقدمُ من عمود النطاق: ما كان يراه يومَها، فالفراغُ كان «كلَّ الشركات»
+                if (isset($known['company_reach']) && ! array_key_exists('company_reach', $row)) {
+                    $row = ['company_reach' => array_filter((array) ($u['companies'] ?? [])) === [] ? 'all' : 'listed'] + array_fill_keys(['company_reach_at', 'company_reach_by', 'company_reach_ok_at', 'company_reach_ok_by'], null) + $row;
+                }
 
                 $now = DB::table('users')->where('id', (string) $u['id'])->first();
                 $row['email'] = $back->email((string) $u['id'], (string) $row['email'], $now?->email);

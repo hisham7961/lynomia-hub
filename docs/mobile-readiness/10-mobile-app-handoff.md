@@ -67,7 +67,7 @@ POST auth/refresh { refresh_token }
 ---
 
 <!-- routes:begin (مولَّد: php artisan hub:mobile-handoff --write — لا يُحرَّر باليد) -->
-## 4) خريطةُ النقاط الكاملة (٢٩٦ مساراً · كلُّها في `routes/api.php`)
+## 4) خريطةُ النقاط الكاملة (٣٠٢ مساراً · كلُّها في `routes/api.php`)
 
 مولَّدةٌ من المسارات الحيّة — العامّةُ بلا رمز وصول (`public`)، والباقي خلف `mobile.session` + `mobile.portal` + `mobile.context`.
 
@@ -161,6 +161,7 @@ POST auth/refresh { refresh_token }
 | files | `DELETE attachments/{id}` | `mobile.files.destroy` | مُصادَقة |
 | files | `POST files/attach` | `mobile.files.attach` | مُصادَقة |
 | files | `POST files/upload-session` | `mobile.files.upload_session` | مُصادَقة |
+| files | `POST files/upload-session/{id}/chunk` | `mobile.files.upload_chunk` | مُصادَقة |
 | files | `PUT files/upload-session/{id}/chunk` | `mobile.files.upload_chunk` | مُصادَقة |
 | files | `POST files/upload-session/{id}/complete` | `mobile.files.upload_complete` | مُصادَقة |
 | files | `GET files/{id}/download` | `mobile.files.download` | مُصادَقة |
@@ -211,6 +212,7 @@ POST auth/refresh { refresh_token }
 | operations | `GET ops/changes/one` | `mobile.ops.changes.one` | مُصادَقة |
 | operations | `GET ops/closing` | `mobile.ops.closing` | مُصادَقة |
 | operations | `POST ops/closing` | `mobile.ops.closing.act` | مُصادَقة |
+| operations | `GET ops/companies` | `mobile.ops.companies` | مُصادَقة |
 | operations | `GET ops/compliance` | `mobile.ops.compliance` | مُصادَقة |
 | operations | `GET ops/compliance/risks` | `mobile.ops.compliance.risks` | مُصادَقة |
 | operations | `GET ops/compliance/{module}/{id}` | `mobile.ops.compliance.record` | مُصادَقة |
@@ -231,6 +233,8 @@ POST auth/refresh { refresh_token }
 | operations | `POST ops/customers/followup` | `mobile.ops.customers.followup` | مُصادَقة |
 | operations | `POST ops/customers/followup/reject` | `mobile.ops.customers.followup_reject` | مُصادَقة |
 | operations | `GET ops/customers/list` | `mobile.ops.customers.list` | مُصادَقة |
+| operations | `GET ops/decisions` | `mobile.ops.decisions` | مُصادَقة |
+| operations | `GET ops/decisions/{id}` | `mobile.ops.decisions.show` | مُصادَقة |
 | operations | `GET ops/exchange-rates` | `mobile.ops.exchange_rates` | مُصادَقة |
 | operations | `GET ops/flows` | `mobile.ops.flows.index` | مُصادَقة |
 | operations | `GET ops/flows/{id}` | `mobile.ops.flows.show` | مُصادَقة |
@@ -242,6 +246,7 @@ POST auth/refresh { refresh_token }
 | operations | `POST ops/law/acts/{id}` | `mobile.ops.law.minute.act` | مُصادَقة |
 | operations | `GET ops/law/cases/{id}` | `mobile.ops.law.case` | مُصادَقة |
 | operations | `POST ops/law/cases/{id}/cost` | `mobile.ops.law.case.cost` | مُصادَقة |
+| operations | `GET ops/law/changes` | `mobile.ops.law.changes` | مُصادَقة |
 | operations | `GET ops/law/companies/{id}` | `mobile.ops.law.company` | مُصادَقة |
 | operations | `POST ops/law/entities` | `mobile.ops.law.start` | مُصادَقة |
 | operations | `GET ops/law/entities/new` | `mobile.ops.law.new` | مُصادَقة |
@@ -249,6 +254,7 @@ POST auth/refresh { refresh_token }
 | operations | `POST ops/law/entities/{id}` | `mobile.ops.law.act` | مُصادَقة |
 | operations | `GET ops/law/entities/{id}/access` | `mobile.ops.law.access` | مُصادَقة |
 | operations | `GET ops/law/entities/{id}/edit` | `mobile.ops.law.edit` | مُصادَقة |
+| operations | `GET ops/law/entities/{id}/rules` | `mobile.ops.law.rules` | مُصادَقة |
 | operations | `GET ops/law/letters/{id}` | `mobile.ops.law.letter` | مُصادَقة |
 | operations | `GET ops/law/papers/{of}/{id}` | `mobile.ops.law.paper` | مُصادَقة |
 | operations | `POST ops/law/papers/{of}/{id}` | `mobile.ops.law.paper.act` | مُصادَقة |

@@ -118,7 +118,7 @@ class Integrations
      * رموزُ التحقّق، ورابطُ استعادة كلمة المرور (بندُ الدَّين #15) — رابطٌ ساري
      * المفعول على شاشةِ تشغيلٍ هو الاستيلاءُ على الحساب بنقرة.
      */
-    public const SECRET_OUTBOX_KINDS = ['sign_otp', 'otp', 'password_reset'];
+    public const SECRET_OUTBOX_KINDS = ['sign_otp', 'otp', 'password_reset', 'account_recovery'];
 
     /**
      * (WP-2.6) معاينةُ نصِّ رسالةٍ صادرةٍ للعرض التشخيصيّ: أنواعُ رموز التحقّق

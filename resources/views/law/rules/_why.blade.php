@@ -1,0 +1,2 @@
+{{-- فعلٌ يُسأل عن سببه: $do، $say، $ask --}}
+<details class="wq-more" @if (old('do') === $do) open @endif><summary>{{ $say }}</summary><form method="POST" action="{{ $post }}" class="wq-invite">@csrf<input type="hidden" name="do" value="{{ $do }}"><input type="hidden" name="version" value="{{ $v->id }}"><input type="hidden" name="seen" value="{{ $seen }}"><label class="wide">{{ $ask }}<input class="inp" name="reason" maxlength="300" value="{{ old('do') === $do ? old('reason') : '' }}" required></label><button class="btn">{{ $say }}</button></form></details>

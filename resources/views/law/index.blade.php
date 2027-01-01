@@ -2,7 +2,7 @@
 @section('title', 'الكيانات القانونية')
 @section('content')
 @php use App\Models\LegalEntity; use App\Support\Law\{Countries, EntityScope}; @endphp
-<div class="lx-head" style="--mh:var(--teal)"><span class="lx-ico" aria-hidden="true">🏛️</span><div><h2>الكيانات القانونية</h2><p>من هو الشخصُ القانونيّ خلف كلِّ شركة، ومن يملكه، وما الذي يقترب موعدُه.</p></div><div class="spacer"></div>@if ($mayCreate && $entities->isNotEmpty())<a class="btn" href="{{ route('law.create') }}">ابدأ ملفَّ كيان</a>@endif</div>
+<div class="lx-head" style="--mh:var(--teal)"><span class="lx-ico" aria-hidden="true">🏛️</span><div><h2>الكيانات القانونية</h2><p>من هو الشخصُ القانونيّ خلف كلِّ شركة، ومن يملكه، وما الذي يقترب موعدُه.</p></div><div class="spacer"></div>@if (\App\Support\Law\Rules\RuleScope::reads(auth()->user()))<a class="btn ghost" href="{{ route('law.rules.packs') }}">القواعد القانونية</a>@endif @if ($mayCreate && $entities->isNotEmpty())<a class="btn" href="{{ route('law.create') }}">ابدأ ملفَّ كيان</a>@endif</div>
 
 @if ($entities->isNotEmpty())
 <div class="tblwrap"><table class="tbl"><thead><tr><th scope="col">الكيان</th><th scope="col">الدولة</th><th scope="col">الحال</th><th scope="col">شركاتُه</th></tr></thead><tbody>

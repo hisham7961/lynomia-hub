@@ -56,12 +56,13 @@
                 <div id="gsr" class="gsr" role="listbox" aria-label="نتائج البحث والأوامر"></div>
             </div>
             <div class="spacer"></div>
-            @if (hub_can(auth()->user(), 'companies', 'v'))
+            @php $hubOne = ! \App\Support\Access\OneCompany::combines(auth()->user()); $hubOn = $hubOne ? \App\Support\Access\OneCompany::company() : session('hub.company'); @endphp
+            @if ($hubOne || hub_can(auth()->user(), 'companies', 'v'))
                 @php
                     $hubCos = \Illuminate\Support\Facades\Cache::remember('topbar:companies', 300,
                         fn () => \App\Models\Company::whereNull('deleted_at')->orderBy('name_ar')->pluck('name_ar', 'id'));
                     // العزل الصارم: المستخدم المقيد لا يرى في المحوّل إلا شركاته
-                    if (($hubAllowed = hub_company_ids()) !== null) {
+                    if (($hubAllowed = \App\Support\Access\OneCompany::reach(auth()->user())) !== null) {
                         $hubCos = $hubCos->only($hubAllowed);
                     }
                 @endphp
@@ -70,8 +71,8 @@
                         @csrf
                         <label class="vh" for="cosw">الشركة النشطة — تصفّي القوائم عليها</label>
                         <select class="inp" id="cosw" name="company" data-submit-on-change style="max-width:150px;font-size:12.5px">
-                            <option value="">🏢 كل الشركات</option>
-                            @foreach ($hubCos as $cid => $cn)<option value="{{ $cid }}" @selected(session('hub.company') === $cid)>{{ \Illuminate\Support\Str::limit($cn, 22) }}</option>@endforeach
+                            @if (! $hubOne)<option value="">🏢 كل الشركات</option>@elseif (! $hubOn)<option value="" selected disabled>🏢 اختر الشركة</option>@endif
+                            @foreach ($hubCos as $cid => $cn)<option value="{{ $cid }}" @selected($hubOn === $cid)>{{ \Illuminate\Support\Str::limit($cn, 22) }}</option>@endforeach
                         </select>
                         <noscript><button class="btn ghost sm">تطبيق</button></noscript>
                     </form>
@@ -200,7 +201,7 @@
         @endif
         {{-- منطقة حية: قارئ الشاشة يقرأ الرسالة حين تُحقن بعد htmx أو تتبدل --}}
         <div id="flash" role="status" aria-live="polite">@include('partials.flash')</div>
-        @if (auth()->check() && hub_company_ids() === [])<div class="flash bad">{{ \App\Support\Access\CompanyGrants::none(auth()->user()) }}</div>@endif
+        @if (auth()->check() && \App\Support\Access\OneCompany::reach(auth()->user()) === [])<div class="flash bad">{{ \App\Support\Access\CompanyGrants::none(auth()->user()) }}</div>@endif
         {{-- حارس النشر: كودٌ وصل وهجرته لم تُشغَّل بعد = أعمدة ناقصة وأخطاء 500 متفرقة.
              يُصارح المالك فوراً بدل انتظار أول انهيار، وزر الحل بجانبه --}}
         @if (hub_is_owner() && ($pmc = hub_pending_migrations()) > 0)

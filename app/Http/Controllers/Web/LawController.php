@@ -10,6 +10,7 @@ use App\Support\Law\EntityPage;
 use App\Support\Law\EntityScope;
 use App\Support\Law\Facts\FactShape;
 use App\Support\Law\LawActions;
+use App\Support\Law\Rules\RuleScope;
 use Illuminate\Http\Request;
 
 /** الكياناتُ القانونية: القائمةُ والملفُّ والربطُ بالشركات والوصول. المنطقُ في `App\Support\Law`، والحقائقُ في `LawFactController` */
@@ -41,7 +42,7 @@ class LawController extends Controller
         $tabs = $grants ? self::TABS : array_diff_key(self::TABS, ['access' => 1]);
         $tab = isset($tabs[$t = hub_str($r->query('tab'))]) ? $t : 'file';
 
-        return view('law.entity', ['e' => $e, 'tabs' => $tabs, 'tab' => $tab, 'name' => EntityScope::name($u, $e), 'mayWrite' => EntityScope::mayWrite($u, $e)] + match ($tab) {
+        return view('law.entity', ['e' => $e, 'tabs' => $tabs, 'rules' => RuleScope::judges($u, $e), 'tab' => $tab, 'name' => EntityScope::name($u, $e), 'mayWrite' => EntityScope::mayWrite($u, $e)] + match ($tab) {
             'file' => EntityPage::file($u, $e, FactShape::day(hub_str($r->query('on')))) + ['waiting' => EntityPage::waiting($u, $e), 'linkable' => EntityPage::linkable($u, $e)],
             'access' => EntityPage::access($u, $e),
             'log' => ['log' => EntityPage::log($u, $e, EntityScope::seesPrivate($u, $e))],

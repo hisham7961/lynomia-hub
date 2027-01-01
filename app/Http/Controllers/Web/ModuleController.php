@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\Web;
 
+use App\Support\Access\CompanyAuthority;
+use App\Support\Access\OneWrite;
 use App\Models\Document;
 use App\Support\Access\RecordReads;
 use App\Support\Documents\DocumentPolicy;
@@ -9,6 +11,7 @@ use App\Support\Documents\Privilege;
 use App\Support\Platform\Modules\Face;
 use App\Support\Platform\Modules\FieldMask;
 use App\Support\Platform\Modules\ModuleGate;
+use App\Support\Platform\Modules\ModuleTenancy;
 use App\Support\Platform\Modules\RecordDesk;
 use App\Support\Platform\Modules\VersionRestore;
 use App\Http\Controllers\Controller;
@@ -20,12 +23,20 @@ use Illuminate\Support\Str;
 /** متحكم عام واحد يخدم كل الوحدات — سجل الوحدات config/hub.php يقود كل شيء */
 class ModuleController extends Controller
 {
+    /** من تحدّه شركةٌ قد يُردّ أثرُ ما حفظه (رصيدٌ، مهمّةٌ، أصلٌ لشركةٍ أخرى): فيُردّ الحفظُ معه، في الويب والواجهات والجوّال */
+    public function callAction($method, $parameters)
+    {
+        $act = fn () => $this->{$method}(...array_values($parameters));
+
+        return request()->isMethodSafe() ? $act() : CompanyAuthority::whole($act);
+    }
+
     /** حل الوحدة: التعريف + صنف الموديل، مع فرض الصلاحية */
     protected function resolve(string $module, string $op): array
     {
         $def = hub_mod($module);
         abort_if(! $def || $module === 'users', 404);           // users لها صفحتها الإدارية الخاصة
-        abort_unless(hub_can(auth()->user(), $module, $op), 403, 'لا تملك صلاحية على هذه الوحدة');
+        CompanyAuthority::demand(auth()->user(), $module, $op);
         abort_unless(ModuleGate::isOn(auth()->user(), $module), 404, 'هذه الوحدة غير مفعَّلة لأي من شركاتك');
 
         // Permissions 360 · 12.1 — أسطولُ النقاطِ الطرفيّة بوّابتُه واحدة: بابُ الوحدةِ
@@ -167,7 +178,7 @@ class ModuleController extends Controller
         // واحدةٍ يفرض عليه الخادمُ ذكرَها، فتُنتقى له سلفاً بدل أن يُسأل عمّا
         // جوابُه محسومٌ — ولا يُكتَب شيءٌ لا يفرضه الحارسُ أصلاً. والرابطُ أولى:
         // ما جاء في العنوانِ لا يُطمَس (السطرُ يتخطّى المفتاحَ الموجود).
-        if (($cids = hub_company_ids()) !== null && count($cids) === 1
+        if (($cids = CompanyAuthority::bound($module, true) ?? hub_company_ids()) !== null && count($cids) === 1
             && ($mk = (string) ($def['key'] ?? '')) !== 'companies') {
             $cf = collect($def['fields'] ?? [])->first(fn ($f) => ($f['type'] ?? '') === 'ref'
                 && ($f['ref'] ?? '') === 'companies' && empty($f['multi']));
@@ -1024,14 +1035,17 @@ class ModuleController extends Controller
                     // ── Control Plane: Phase 6 (WP-6.1) ── البوّابة داخل try: رفضُها
                     // رفضُ سجلٍّ يُنسب لصاحبه (refusal) ولا يقطع الدفعة
                     $this->guardStatusRequires($def, $m);
-                    $m->save();
+                    CompanyAuthority::whole(function () use ($m, $module) {
+                        $m->save();
+                        $this->bustProgress($module, $m);
+                    });
                 } catch (\App\Support\Security\IdentityNeeded $e) {
                     throw $e;      // لم يُرفض سجلّ: يؤكّد صاحبُ الطلب هويّتَه ثم يعيد الدفعة
                 } catch (\Throwable $e) {
+                    if (OneWrite::tookAll($e)) throw $e;      // ذهب ما قبله معه: تُعاد الدفعةُ كلُّها
                     $failed[] = $this->refusal($m, $e, $module);   // رفضُ حارسٍ خطأُ سجلٍّ لا خطأُ دفعة
                     continue;
                 }
-                $this->bustProgress($module, $m);
                 \App\Support\Platform\FlowRunner::fire('status', $module, $m, $to);
                 $n++;
             }
@@ -1049,8 +1063,9 @@ class ModuleController extends Controller
                 $m = hub_scope($class::query(), $module)->whereKey($id)->first();
                 if (! $m) continue;
                 try {
-                    $m->delete();
+                    CompanyAuthority::whole(fn () => $m->delete());
                 } catch (\Throwable $e) {
+                    if (OneWrite::tookAll($e)) throw $e;      // ذهب ما قبله معه: تُعاد الدفعةُ كلُّها
                     $failed[] = $this->refusal($m, $e, $module);
                     continue;
                 }
@@ -1151,6 +1166,9 @@ class ModuleController extends Controller
                 return "هذه النسخة تُعيد السجلَّ إلى {$label} خارج نطاقك — لا تُستعاد من حسابك";
             }
         }
+        // وما شركتُه من أبيه: الأبُ القديمُ لشركةٍ أخرى ينقله إليها ولا عمودَ شركةٍ فيه يُسأل
+        [$cids, $up] = [hub_company_ids($u), ModuleTenancy::company($module, (object) $set)];
+        if ($cids !== null && $up !== null && ! in_array($up, $cids, true)) return 'هذه النسخة تُعيد السجلَّ إلى شركةٍ خارج نطاقك — لا تُستعاد من حسابك';
 
         return null;
     }
@@ -1432,6 +1450,10 @@ class ModuleController extends Controller
             // والشركات بيده ويُغفل العملاء — فالمعزولُ على عميلٍ يرى أسماءَ كل العملاء في
             // القوائم المنسدلة. `hub_ref_options_scoped` يطبّق الثلاثة معاً في مكانٍ واحد.
             $out[$f['key']] = hub_ref_options_scoped($f['ref'], $cur);
+            // من يكتب في شركةٍ بعينها لا تُعرض عليه غيرُها: لا يختار ما سيُردّ
+            if ($f['ref'] === 'companies' && empty($f['multi']) && ($only = CompanyAuthority::bound((string) ($def['key'] ?? ''), $row === null)) !== null) {
+                $out[$f['key']] = array_intersect_key($out[$f['key']], array_flip($only));
+            }
         }
         return $out;
     }
@@ -1471,7 +1493,7 @@ class ModuleController extends Controller
 
             if (in_array($t, ['file', 'img'], true)) {
                 if ($r->hasFile($k)) {
-                    $m->{$c} = $r->file($k)->store('hub', 'local');   // خاص — يُخدم عبر بوابة الملفات المصادَق عليها
+                    $m->{$c} = OneWrite::stored($r->file($k)->store('hub', 'local'));   // خاص — يُخدم عبر بوابة الملفات المصادَق عليها
                     $this->stampFileName($m, $def, $c, $r->file($k));
                 }
                 continue;

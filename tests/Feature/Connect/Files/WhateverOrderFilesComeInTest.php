@@ -132,8 +132,10 @@ class WhateverOrderFilesComeInTest extends TestCase
                 self::assertSame(['others_say_one_like_it'], $why->problems);
                 $this->many['refused']++;
                 self::assertNull($this->wrong($source, $taken), 'رُدّ ولم يمسّ شيئاً');
-                $with = $its->refresh()->found['only_with'];
-                self::assertNotSame([], $with);
+                // أيُّها اختير يكفي
+                $ways = $its->refresh()->found['ways'];
+                self::assertNotSame([], $ways);
+                $with = $ways[($seed + $gone) % count($ways)];
                 self::assertSame(ConnectImport::UNDONE, $this->undoFile($its, with: $with)->state);
                 $taken = array_filter($taken, static fn (array $one): bool => $one[0]->id !== $its->id && ! in_array((int) $one[0]->id, $with, true));
                 $story[] = "استُرجع {$gone} ومعه " . count($with);

@@ -104,7 +104,7 @@ final class DocumentText
     }
 
     /** نصٌّ مطبَّع: مسافاتٌ موحَّدة، وأسطرٌ فارغةٌ متتالية مطويّة، ومقصوصٌ إلى الحدّ */
-    public static function clean(string $s): string
+    public static function clean(string $s, int $most = self::MAX_CHARS): string
     {
         $s = str_replace(["\r\n", "\r", "\t", "\u{00A0}"], ["\n", "\n", ' ', ' '], $s);
         $s = (string) preg_replace('/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/u', '', $s);
@@ -112,7 +112,7 @@ final class DocumentText
         $s = (string) preg_replace("/\n[ ]+/u", "\n", $s);
         $s = (string) preg_replace("/\n{3,}/u", "\n\n", $s);
 
-        return mb_substr(trim($s), 0, self::MAX_CHARS);
+        return mb_substr(trim($s), 0, $most);
     }
 
     private static function pdf(string $abs, int $mostPages, bool $elsewhere): array

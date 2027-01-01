@@ -14,7 +14,7 @@
     $pBar = $pNoCode ? null : \App\Support\Documents\Barcode::svg((string) $row->code, 40);
     $pQr = $pNoCode ? null : \App\Support\Documents\Qr::svg(route('products.code', $row->code), 150);
     $pCanReg = hub_can(auth()->user(), 'assets', 'a');
-    $pCanMerge = hub_can(auth()->user(), 'products', 'd');
+    $pCanMerge = \App\Support\Access\CompanyAuthority::byRole(auth()->user(), 'products', 'd');     // يمسّ منتجين، فلا تكفيه صلاحيةُ شركةٍ بعينها
 @endphp
 
 <section class="wq-dna" aria-label="بطاقة الهوية">

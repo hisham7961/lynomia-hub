@@ -135,7 +135,7 @@ class SettingsDependencyTest extends TestCase
             ->assertRedirect()->assertSessionHasErrors();
         $this->assertNull(setting('sec.hours_start'));
 
-        $this->actingAs($this->owner)->post(route('settings.update'), ['sec_hours_start' => '07:00'])
+        $this->actingAs($this->owner)->identityConfirmed()->post(route('settings.update'), ['sec_hours_start' => '07:00'])
             ->assertRedirect();
         $this->assertSame('07:00', (string) setting('sec.hours_start'), 'قيمةٌ صحيحةٌ رُدّت مع الخاطئتين');
     }

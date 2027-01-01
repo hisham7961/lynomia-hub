@@ -197,10 +197,12 @@ final class EsignFinalizer
                 ]);
             }
 
+            $by = \App\Support\Platform\Outward\Outward::of($req);
             foreach (\App\Models\ContractSigner::where('request_id', $req->id)
                          ->whereNotNull('email')->orderBy('order')->get() as $s) {
                 \App\Models\OutboxMessage::create([
                     'kind' => 'sign_copy', 'channel' => 'mail', 'target' => $s->email,
+                    ...$by,
                     'text' => 'اكتمل توقيع «' . Str::limit($req->title, 60) . '» — نسختك النهائية: '
                         . route('sign.doc', $s->token) . ' وشهادة الإتمام: ' . route('sign.cert', $s->token),
                     'state' => 'queued', 'created_at' => now(),
@@ -226,12 +228,17 @@ final class EsignFinalizer
     /** رسالة رابط التوقيع لموقّع — نصية موجزة عبر صندوق الصادر (يسلّمها hub:outbox) */
     public static function mailSigner(SignRequest $req, \App\Models\ContractSigner $signer, string $kind = 'sign_link'): void
     {
+        $text = ($kind === 'sign_reminder' ? 'تذكير: ' : '')
+            . 'وثيقة «' . Str::limit($req->title, 60) . '» بانتظار توقيعك: '
+            . route('sign.show', $signer->token)
+            . ' — افتح الرابط واطلب رمز التحقق البريدي ثم وقّع.';
         \App\Models\OutboxMessage::create([
+            // التذكيرُ ضغطةُ شخصٍ على هذه الرسالة، وما سواه تابعٌ لقرار من أرسل الطلب
+            ...($kind === 'sign_reminder'
+                ? ['outward_id' => \App\Support\Platform\Outward\Outward::person('mail', 'sign_reminder', $signer->email, \App\Support\Platform\Outward\Outward::said('mail', (string) $signer->email, $text), $req)?->id]
+                : \App\Support\Platform\Outward\Outward::of($req)),
             'kind' => $kind, 'channel' => 'mail', 'target' => $signer->email,
-            'text' => ($kind === 'sign_reminder' ? 'تذكير: ' : '')
-                . 'وثيقة «' . Str::limit($req->title, 60) . '» بانتظار توقيعك: '
-                . route('sign.show', $signer->token)
-                . ' — افتح الرابط واطلب رمز التحقق البريدي ثم وقّع.',
+            'text' => $text,
             'state' => 'queued', 'created_at' => now(),
         ]);
         \App\Models\ContractEvent::log($kind === 'sign_reminder' ? 'reminded' : 'sent', $req, ['signer_id' => $signer->id]);

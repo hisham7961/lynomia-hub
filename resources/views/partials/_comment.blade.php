@@ -98,7 +98,7 @@
         @if ($c->user_id === auth()->id() || $canPin)
             <form method="POST" action="{{ route('comments.resolve', $c->id) }}">@csrf<button class="lnk sub" type="submit">{{ $c->resolved_at ? 'إعادة فتح' : '✔ حل' }}</button></form>
         @endif
-        @if (! $c->task_id && hub_can(auth()->user(), 'tasks', 'a'))
+        @if (! $c->task_id && \App\Support\Access\CompanyAuthority::byRole(auth()->user(), 'tasks', 'a'))
             <form method="POST" action="{{ route('comments.task', $c->id) }}">@csrf<button class="lnk sub" type="submit">→ مهمة</button></form>
         @endif
         @if ($c->user_id === auth()->id() || hub_is_owner())

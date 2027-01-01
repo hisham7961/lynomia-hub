@@ -22,6 +22,11 @@ use App\Models\Connect\ConnectStream;
 use App\Models\Issue;
 use App\Models\LegalCaseCost;
 use App\Models\LegalDividendPayment;
+use App\Models\LawPack;
+use App\Models\LawRule;
+use App\Models\LawRuleVersion;
+use App\Models\LawSource;
+use App\Models\LawSourceChange;
 use App\Models\LegalEntity;
 use App\Models\LegalEntityCompany;
 use App\Models\Policy;
@@ -43,6 +48,8 @@ use App\Support\Insights\Strategy\PlanAccess;
 use App\Support\Insights\Strategy\PlanDesk;
 use App\Support\Insights\Strategy\PlanReviewing;
 use App\Support\Law\EntityScope;
+use App\Support\Law\Rules\RuleDesk;
+use App\Support\Law\Rules\RuleScope;
 use App\Support\Law\Facts\FactBook;
 use App\Support\Insights\Strategy\SectionAccess;
 use App\Support\Insights\Strategy\Market\RivalDesk;
@@ -92,7 +99,7 @@ final class PremierWorld
         foreach ([MirrorScope::FEATURE, BooksAudit::FEATURE, ChangeCatalogue::FEATURE, GivenKinds::FEATURE, OrderMargins::FEATURE, Closings::FEATURE, RecordedTax::FEATURE, PlanAccess::FEATURE, Judge::FEATURE, DutyBook::FEATURE, TermScope::FEATURE, MarketScope::FEATURE, PlanBook::FEATURE, SalesWatch::FEATURE, BooksWatch::FEATURE, FactScope::FEATURE, 'planning.budgets', 'planning.forecast', SectionAccess::MARKET, SectionAccess::PRESENCE, SectionAccess::VALUE] as $f) CompanyFeatures::set($owner, $f, $co, true, 'مسح');
 
         // الملفُّ القانوني لشركات العالَم كلِّها: قضاياها ومحاضرُها ومراسلاتُها وراءه
-        foreach ($ids['companies'] as $c) CompanyFeatures::set($owner, EntityScope::FEATURE, $c, true, 'مسح');
+        foreach ($ids['companies'] as $c) foreach ([EntityScope::FEATURE, RuleScope::FEATURE] as $f) CompanyFeatures::set($owner, $f, $c, true, 'مسح');
         $law = $w->law($co, $ids);
         $deal = $w->terms($ids);
         [$push, $try] = $w->marketing($ids);
@@ -160,7 +167,7 @@ final class PremierWorld
 
         DB::table('audits')->where('id', '>', $last)->delete();   // قيودُ البناء تزاحم المزروعَ في صفحات السجلّ الأولى
 
-        return self::urls($co, (string) $p->id, (string) $review, (string) $d->id, (string) $job['task']->id, $w->src, (string) $plan->id, $ids) + self::lawUrls($co, $law, $ids) + ['marketing.index' => ["/marketing?company=$co"], 'marketing.campaign' => ["/marketing/campaigns/$push"], 'marketing.experiment' => ["/marketing/experiments/$try"], 'mobile.ops.marketing' => ["/api/mobile/v1/ops/marketing?company=$co"], 'mobile.ops.marketing.campaign' => ["/api/mobile/v1/ops/marketing/campaigns/$push"], 'mobile.ops.marketing.experiment' => ["/api/mobile/v1/ops/marketing/experiments/$try"], 'terms.index' => ["/contract-terms?company=$co"], 'terms.show' => ["/contract-terms/$deal"], 'mobile.ops.contract_terms' => ["/api/mobile/v1/ops/contract-terms?company=$co"], 'mobile.ops.contract_terms.show' => ["/api/mobile/v1/ops/contract-terms/$deal"]] + ['ai.workforce.plans.show' => ['/ai/workforce/plans/' . $asked->id], 'mobile.ops.workforce.plans.show' => ['/api/mobile/v1/ops/workforce/plans/' . $asked->id]] + $more + ['mobile.ops.workforce.voices' => ['/api/mobile/v1/ops/workforce/voices/decisions/' . $ids['decisions'][0], '/api/mobile/v1/ops/workforce/voices/meetings/' . $ids['meetings'][0]]] + [
+        return self::urls($co, (string) $p->id, (string) $review, (string) $d->id, (string) $job['task']->id, $w->src, (string) $plan->id, $ids) + self::lawUrls($co, $law, $ids) + $w->rules($law) + ['marketing.index' => ["/marketing?company=$co"], 'marketing.campaign' => ["/marketing/campaigns/$push"], 'marketing.experiment' => ["/marketing/experiments/$try"], 'mobile.ops.marketing' => ["/api/mobile/v1/ops/marketing?company=$co"], 'mobile.ops.marketing.campaign' => ["/api/mobile/v1/ops/marketing/campaigns/$push"], 'mobile.ops.marketing.experiment' => ["/api/mobile/v1/ops/marketing/experiments/$try"], 'terms.index' => ["/contract-terms?company=$co"], 'terms.show' => ["/contract-terms/$deal"], 'mobile.ops.contract_terms' => ["/api/mobile/v1/ops/contract-terms?company=$co"], 'mobile.ops.contract_terms.show' => ["/api/mobile/v1/ops/contract-terms/$deal"]] + ['ai.workforce.plans.show' => ['/ai/workforce/plans/' . $asked->id], 'mobile.ops.workforce.plans.show' => ['/api/mobile/v1/ops/workforce/plans/' . $asked->id]] + $more + ['mobile.ops.workforce.voices' => ['/api/mobile/v1/ops/workforce/voices/decisions/' . $ids['decisions'][0], '/api/mobile/v1/ops/workforce/voices/meetings/' . $ids['meetings'][0]]] + [
             'connect.provider' => ['/admin/connect/catalogue/woocommerce'], 'connect.account' => ["/admin/connect/accounts/$account"], 'connect.source' => ["/admin/connect/sources/$store"],
             'mobile.ops.connect.account' => ["/api/mobile/v1/ops/connect/accounts/$account"], 'mobile.ops.connect.source' => ["/api/mobile/v1/ops/connect/sources/$store"],
         ];
@@ -248,6 +255,25 @@ final class PremierWorld
         ContractInvoice::create(['contract_id' => $deal->id, 'term_id' => $part->id, 'fin_document_id' => $ids['fin'][0], 'live_key' => $ids['fin'][0], 'linked_by' => $this->owner->id]);
 
         return (string) $deal->id;
+    }
+
+    /** قاعدةٌ مُختلَقةٌ معتمدةٌ تقرأ من ملفِّ الكيان، ومسودةٌ بعدها @return array<string, list<string>> */
+    private function rules(string $e): array
+    {
+        $p = LawPack::create(['country' => 'KW', 'created_by' => $this->owner->id]);
+        $s = LawSource::create(['pack_id' => $p->id, 'kind' => 'other', 'title' => 'نصٌّ للاختبار', 'url' => 'https://law.example.test/a']);
+        $at = [];
+        foreach ([['coverage', 'active', null], ['duty', 'active', ['test' => ['input' => 'entity.formed_on', 'of' => 'one', 'op' => 'known', 'values' => []]]], ['duty', 'draft', ['always' => true]]] as $i => [$kind, $state, $when]) {
+            $r = LawRule::create(['pack_id' => $p->id, 'no' => $i + 1, 'kind' => $kind]);
+            $v = LawRuleVersion::create(['rule_id' => $r->id, 'no' => 1, 'title' => "قاعدةُ اختبار {$i}", 'statement' => 'جملةُ اختبار', 'expression' => $when, 'inputs' => [], 'outcome' => $kind === 'coverage' ? ['lacks' => 'ما سواها'] : ['what' => 'فعل'],
+                'cites' => $kind === 'coverage' ? [] : [['source' => $s->id, 'article' => 'بند 1', 'quote' => null]], 'in_force_from' => '2020-01-01', 'created_by' => $this->owner->id, 'hands' => []]);
+            if ($state === 'active') $v->update(['state' => 'active', 'digest' => RuleDesk::digest($v->fresh(), RuleDesk::sources($p))]);
+            $at[] = (string) $v->id;
+        }
+        LawSourceChange::create(['source_id' => $s->id, 'pack_id' => $p->id, 'kind' => 'text', 'seen_at' => now(), 'added' => [[1, 'سطرٌ جديد']], 'removed' => [], 'added_count' => 1, 'rules' => [$at[1]]]);
+
+        return ['law.rules.packs' => ['/law/rules'], 'law.rules.people' => ['/law/rules/people'], 'law.rules.pack' => ["/law/rules/packs/{$p->id}"], 'law.rules.version' => ["/law/rules/versions/{$at[1]}"], 'law.rules.edit' => ["/law/rules/versions/{$at[2]}/edit"],
+            'law.rules.entity' => ["/law/entities/$e/rules"], 'mobile.ops.law.rules' => ["/api/mobile/v1/ops/law/entities/$e/rules"], 'mobile.ops.law.changes' => ['/api/mobile/v1/ops/law/changes']];
     }
 
     /** @return array<string, list<string>> */

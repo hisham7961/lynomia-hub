@@ -1,7 +1,7 @@
 @extends('layouts.app')
 @section('title', $title)
 @section('content')
-@php $m = fn (?string $v) => $v === null ? '—' : \App\Support\Money\Money::group($v); $back = route('companycustomers.index', ['company' => $company]);
+@php $m = \App\Support\Money\Figure::digits(...); $back = route('companycustomers.index', ['company' => $company]);
     $cur = $currency === null ? '' : \App\Support\Money\CurrencyCode::label($currency);
     $ev = fn (string $k) => $window === null ? $back : route('companysales.evidence', ['company' => $company, 'metric' => 'sales.confirmed', 'from' => $window['from'], 'to' => $window['to'], 'by' => 'customer', 'group' => $k]); @endphp
 <div class="lx-head" style="--mh:var(--azure)">

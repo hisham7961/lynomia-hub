@@ -57,7 +57,7 @@ class Redactor
         '~lyn_[A-Za-z0-9]{16,}~' => 'lyn_' . self::MASK,
         '~\bsk-[A-Za-z0-9_\-]{16,}~' => 'sk-' . self::MASK,
         '~\bAIza[A-Za-z0-9_\-]{16,}~' => 'AIza' . self::MASK,
-        '~(password|passwd|pwd|pass|access_token|refresh_token|client_secret|api_key|apikey|secret|token|key|signature|authorization)=([^&;\s"\']+)~i' => '$1=' . self::MASK,
+        '~(password|passwd|pwd|pass|access_token|refresh_token|attempt|client_secret|api_key|apikey|secret|token|key|signature|authorization)=([^&;\s"\']+)~i' => '$1=' . self::MASK,
         '~/(hook|sign|verify|s|w|reset|activate)/[^/?\s&]{8,}~i' => '/$1/{رمز}',
         // ما يعود به المزوّدُ إلى صفحة الموافقة يُصرف مفتاحاً
         '~(/connect/back\?)\S+~' => '$1' . self::MASK,

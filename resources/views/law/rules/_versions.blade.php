@@ -1,0 +1,4 @@
+{{-- قاعدةٌ ونسخُها: $r، و$title إن كان لها اسمٌ ثابت --}}
+@php $now = $r->versions->first(fn ($v) => $v->isInForce($day)) ?? $r->versions->first(); @endphp
+<li class="lw-f"><div><a href="{{ route('law.rules.version', $now->id) }}">{{ $title ?? $now->title }}</a><small><bdi>{{ $r->ref() }}</bdi>، {{ \App\Support\Law\Rules\RuleKinds::label($r->kind) }}</small></div>
+    <small>@foreach ($r->versions->filter(fn ($v) => $v->is($now) || in_array($v->state, ['draft', 'signed', 'active'], true)) as $v)<a class="cb-l" href="{{ route('law.rules.version', $v->id) }}">نسخة {{ $v->no }}: {{ $v->state === 'active' && ! $v->isInForce($day) ? ($v->in_force_from?->toDateString() > $day ? 'معتمدة، تسري من ' . $v->in_force_from->toDateString() : 'انتهت ' . $v->until()) : \App\Models\LawRuleVersion::STATES[$v->state] }}</a>@if ($v->review_at)<span class="bdg wn">تحتاج نظراً</span>@endif @endforeach</small></li>

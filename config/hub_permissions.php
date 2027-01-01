@@ -19,6 +19,7 @@
  *   group    تجميعُها في الشاشة
  *   risky    صلاحيةٌ حسّاسةٌ تُوسَم (لا تُدسّ بين البقية)
  *   implies  عملياتٌ تستلزمها ضمناً (docsec بلا v لا معنى له)
+ *   company  تُمنح أيضاً في شركةٍ بعينها فوق الدور (`App\Support\Access\CompanyAuthority`): فعلٌ على سجلٍّ له شركة
  */
 return [
 
@@ -33,6 +34,7 @@ return [
         'group'   => 'الاعتماد والحسم',
         'risky'   => true,
         'implies' => ['v'],
+        'company' => true,
         'legacy'  => 'approve',
     ],
 
@@ -81,6 +83,7 @@ return [
         'group'   => 'الاعتماد والحسم',
         'risky'   => true,
         'implies' => ['v'],
+        'company' => true,
         'legacy'  => 'e',
     ],
 
@@ -120,6 +123,7 @@ return [
         'group'   => 'الأصول والعهد',
         'risky'   => true,
         'implies' => ['v'],
+        'company' => true,
         'legacy'  => 'e',
     ],
     'assetStatus' => [
@@ -129,6 +133,7 @@ return [
         'group'   => 'الأصول والعهد',
         'risky'   => false,
         'implies' => ['v'],
+        'company' => true,
         'legacy'  => 'e',
     ],
     'assetStation' => [
@@ -138,6 +143,7 @@ return [
         'group'   => 'الأصول والعهد',
         'risky'   => false,
         'implies' => ['v'],
+        'company' => true,
         'legacy'  => 'e',
     ],
     'assetInventory' => [
@@ -289,6 +295,15 @@ return [
         'risky'   => true,
         'implies' => ['v', 'lawView'],
     ],
+    // القاعدةُ عن دولة، فاعتمادُها يخصّ شركاتِ المنشأة كلَّها. ولا يعتمد أحدٌ ما كتبه أو وقّعه، ولو كان المالك
+    'lawRules' => [
+        'label'   => 'اعتماد القواعد القانونية',
+        'hint'    => 'اعتمادُ القاعدة بعد أن يوقّعها مؤهَّل، وسحبُها، وتسجيلُ المؤهَّلين بتراخيصهم. القاعدةُ عن دولة، فيسري اعتمادُها على كلِّ شركةٍ فيها. ويسبقه تأكيدُ الهوية.',
+        'modules' => ['companies'],
+        'group'   => 'الملف القانوني',
+        'risky'   => true,
+        'implies' => ['v', 'lawView'],
+    ],
     // بلا `legacy`: رايةُ «سري» على الوثائق (`docsec`) لا تعطيها، ومن يقرأ ملفَّ الكيان لا يقرؤها
     'lawPrivileged' => [
         'label'   => 'الأوراق السرية مهنياً',
@@ -322,6 +337,7 @@ return [
         'group'   => 'الوثائق والملفات',
         'risky'   => false,
         'implies' => ['v'],
+        'company' => true,
         'legacy'  => 'e',
     ],
 

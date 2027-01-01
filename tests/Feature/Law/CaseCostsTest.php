@@ -85,6 +85,7 @@ class CaseCostsTest extends TestCase
             LegalCaseCost::where('kind', 'توثيق')->delete();
         }
         // ومستندٌ صار لشركةٍ ليست له لا يُقال عنه شيء، ولا يُكتب من معرّفه. والمالكُ يُقال له ما فيه
+        $this->actingAs($this->owner);   // من تحدّه شركةٌ لا ينقل إلى غيرها
         $this->paper(['company_id' => $this->sister->id]);
         [$gone, $theirs] = [FinDocument::where('doc_no', 'P-1')->firstOrFail(), FinDocument::where('doc_no', 'P-2')->firstOrFail()];
         $gone->update(['company_id' => $this->sister->id]);

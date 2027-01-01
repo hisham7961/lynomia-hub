@@ -152,6 +152,7 @@ class CeoController extends Controller
         $trend = \App\Support\Insights\CeoBoard::trend($months, $toDate);
         $gov = \App\Support\Insights\CeoBoard::governance();
         $sales = \App\Support\Insights\CeoBoard::sales(auth()->user(), $activeCo['id'] ?? null);
+        $weeks = \App\Support\Insights\CeoBoard::weeks(auth()->user(), $activeCo['id'] ?? null);
         $urgent = \App\Support\Insights\CeoBoard::urgent([
             ...$unpaidTop->map(fn ($f) => 'fin:' . $f->id . ':due')->all(),
             ...array_map(fn ($r) => $r['module'] . ':' . $r['id'], $risks),
@@ -159,6 +160,6 @@ class CeoController extends Controller
 
         return view('ceo.index', compact('kpi', 'health', 'months', 'max', 'projects',
             'onLeave', 'attToday', 'teamRoll', 'unpaidTop', 'taskSlices', 'pipe', 'mrr', 'currency', 'money',
-            'awaiting', 'leaks', 'conc', 'risks', 'trend', 'gov', 'activeCo', 'sales', 'urgent'));
+            'awaiting', 'leaks', 'conc', 'risks', 'trend', 'gov', 'activeCo', 'sales', 'weeks', 'urgent'));
     }
 }

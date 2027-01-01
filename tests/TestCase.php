@@ -46,6 +46,9 @@ abstract class TestCase extends BaseTestCase
         // الوقت (٥٩ استعلاماً بدل ٩٤). يضبطها `SearchBudgetTest` وحدَه.
         \App\Http\Controllers\Web\SearchController::$miniBudgetMs = PHP_INT_MAX;
 
+        // وحساباتُ الاختبارات بلا شركةٍ مكتوبة حساباتٌ قائمة تُقرأ كما كانت يومَها (كلُّ الشركات). والإغلاقُ الافتراضيّ
+        // لما يُفتح اليوم يختبره `CompanyReachTest` بالقيمة التي يعمل بها النظام.
+        \App\Support\Access\CompanyReach::$unstated = null;
         // `JSON_LIKE_MYSQL8=1`: تُقرأ أعمدةُ JSON بترتيب MySQL 8 لمفاتيحها (الأقصرُ أوّلاً) على أيِّ محرّك، فتظهر
         // قرعةُ الترتيب هنا قبل CI
         if (getenv('JSON_LIKE_MYSQL8') === '1') \Illuminate\Database\Eloquent\Casts\Json::decodeUsing(static fn ($v, bool $assoc = true) => $assoc ? self::keysLikeMySql(json_decode((string) $v, true)) : json_decode((string) $v));

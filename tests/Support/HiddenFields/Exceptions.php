@@ -21,14 +21,15 @@ final class Exceptions
     /** لا يُفتح لقارئٍ موظّفٍ بيده كلُّ صلاحيةٍ وكلُّ راية */
     public const CLOSED = [
         'للمالك وحدَه، والمالكُ لا يُحجَب عنه حقل' => [
-            'ceo', 'ai.brief', 'mobile.ops.brief', 'quoteflow', 'activity.index', 'activity.show', 'audit.coverage', 'currency.rates', 'mobile.ops.exchange_rates', 'fields.index',
+            'ceo', 'ai.brief', 'mobile.ops.brief', 'mobile.ops.companies', 'quoteflow', 'activity.index', 'activity.show', 'audit.coverage', 'currency.rates', 'mobile.ops.exchange_rates', 'fields.index',
             'roles.index', 'roles.create', 'roles.edit', 'access.index', 'access.role', 'settings.edit', 'settings.export', 'features.index', 'features.show',
             'flows.index', 'flows.edit', 'flows.runs', 'flows.sandbox', 'errors.index', 'errors.show', 'errors.logs', 'ops.index', 'ops.health', 'ops.runbooks',
             'security.index', 'security.tokens', 'security.secrets', 'security.blocks', 'integrations.index', 'integrations.guide', 'integrations.odoo', 'integrations.n8n',
             'integrations.messaging', 'hooks.index', 'webhooks.index', 'webhooks.log', 'endpoints.mdm', 'endpoints.releases', 'endpoints.releases.download',
             'api/v1/reports/health', 'mobile.push.admin.status', 'mobile.ops.flows.index', 'mobile.ops.flows.show', 'mobile.ops.integrations', 'mobile.ops.security',
-            'sourcerules.index',
+            'sourcerules.index', 'users.wide',
         ],
+        'مطفأةٌ حتى يفعّلها المالك، وبريدُ الحساب فيها يُحجَب بمفتاحه: يُثبته `AccountRecoveryTest`' => ['users.recovery'],
         'بوّابةُ العميل: لحسابات العملاء وحدَها، بأعمدةٍ ثابتةٍ في `ClientPortalData`' => [
             'portal.home', 'portal.engagements', 'portal.projects', 'portal.project', 'portal.documents', 'portal.document', 'portal.document.download', 'portal.invoices',
             'portal.invoice', 'portal.conversations', 'portal.conversation', 'portal.tickets', 'portal.ticket', 'portal.ticket.create',
@@ -37,7 +38,7 @@ final class Exceptions
             'mobile.portal.conversations.show', 'mobile.portal.tickets.index', 'mobile.portal.tickets.show',
         ],
         'لمن هو خارجَ النظام برمزٍ أُرسل إليه: نسختُه كاملةٌ بقصد' => [
-            'share.show', 'share.file', 'sign.show', 'sign.doc', 'sign.cert', 'sign.pdf', 'sign.verify.doc', 'activate.show', 'mobile.activation.show', 'password.request', 'password.reset',
+            'share.show', 'share.file', 'sign.show', 'sign.doc', 'sign.cert', 'sign.pdf', 'sign.verify.doc', 'activate.show', 'mobile.activation.show', 'password.request', 'password.reset', 'recover.show', 'recover.stop', 'login.sso.back',
         ],
         'لجهازٍ مسجَّلٍ يوقّع طلبَه، لا لحساب' => ['endpoint.agent.manifest', 'endpoint.agent.download'],
         'يحوّل إلى صفحة السجلّ ولا يعرض شيئاً' => ['custody.code', 'products.code', 'stations.code', 'notifications.go'],
@@ -70,7 +71,7 @@ final class Exceptions
             'mobile.conversations.directory', 'mobile.conversations.members.index', 'mobile.search.messages', 'mobile.presence', 'dm.inbox', 'dm.since',
             'conversations.index', 'conversations.directory', 'conversations.since', 'conversations.show', 'search.messages', 'collab.center', 'collab.attention', 'feed',
         ],
-        'عناوينُ السجلّات وحدَها، والعنوانُ لا يُحجَب' => ['mobile.ops.options', 'api.v1.assets.projects', 'users.create', 'odoo.project', 'mobile.versions.index'],
+        'عناوينُ السجلّات وحدَها، والعنوانُ لا يُحجَب' => ['mobile.ops.options', 'mobile.ops.decisions', 'api.v1.assets.projects', 'users.create', 'odoo.project', 'mobile.versions.index'],
         'تقريرُ القارئ وحضورُه هو' => ['api.v1.reports.my_daily', 'api.v1.reports.today', 'mobile.work.today', 'mobile.work.daily_report', 'reports.mine', 'mobile.attendance.today', 'followups.mine'],
         'أسماءُ ملفّاتٍ مرفقة' => ['mobile.files.index', 'mobile.me.documents.index', 'dataroom.index', 'inboxdocs.index'],
         'نصُّ وثيقةٍ جُمِّد عند إنشائها' => ['esign.index', 'esign.doc', 'esign.pdf', 'esign.edit', 'esign.tpl.edit', 'sign.verify'],
@@ -87,7 +88,7 @@ final class Exceptions
         'من مرآة أودو وحدَها، لا من حقول الوحدات، وبابُها حقُّ المبالغ والكميّات (`MirrorScope`)' => [
             'companysales.classes', 'companybooks.export', 'companycustomers.index', 'companycustomers.records', 'companystock.index',
             'companybooks.kinds', 'mobile.ops.books.kinds', 'sources.months', 'mobile.ops.sources.months', 'companychanges.show',
-            'mobile.ops.sales', 'mobile.ops.customers', 'mobile.ops.customers.list', 'mobile.ops.stock',
+            'mobile.ops.customers', 'mobile.ops.customers.list', 'mobile.ops.stock',
         ],
         'حساباتُ المزوّدين وما قُرئ منها: من جداول المحرّك وبياناته، لا من حقول وحدة' => [
             'connect.index', 'connect.catalogue', 'connect.provider', 'connect.account', 'connect.source',
@@ -104,6 +105,9 @@ final class Exceptions
         'جلساتٌ وأعدادٌ لا حقولَ فيها' => ['mobile.inventory.index', 'inventory.center', 'field.sessions', 'field.route', 'custody.wallet.center'],
         'هويّةُ الكيان ومن يصل إليه وما كُتب فيه، من جداوله لا من حقول الوحدات. وحجبُه بحقول الشركة في `EntityFileTest`' => [
             'law.index', 'law.edit', 'law.company', 'mobile.ops.law.edit', 'mobile.ops.law.access', 'mobile.ops.law.log',
+        ],
+        'قواعدُ دولةٍ ومصادرُها والحكمُ بها، من جداول القواعد وملفِّ الكيان لا من حقول الوحدات. وحجبُ حقول الكيان عن الحكم في `RulesTest`' => [
+            'law.rules.packs', 'law.rules.pack', 'law.rules.version', 'law.rules.edit', 'law.rules.people', 'law.rules.entity', 'mobile.ops.law.rules', 'mobile.ops.law.changes',
         ],
     ];
 
@@ -186,7 +190,7 @@ final class Exceptions
         $money = ['fin.total', 'fin.amount'];
         $premier = array_fill_keys(['companysales.index', 'companysales.evidence', 'companybooks.index', 'companybooks.aging', 'companybooks.lines', 'companybooks.receipts', 'companyoutlook.index', 'sources.quality', 'companybooks.audit',
             'mobile.ops.sources', 'mobile.ops.books.audit', 'companybooks.finding', 'mobile.ops.books.audit.finding',
-            'mobile.ops.sales.evidence', 'mobile.ops.books', 'mobile.ops.books.aging', 'mobile.ops.books.lines', 'mobile.ops.books.receipts', 'mobile.ops.outlook'], $money)
+            'mobile.ops.sales', 'mobile.ops.sales.evidence', 'mobile.ops.books', 'mobile.ops.books.aging', 'mobile.ops.books.lines', 'mobile.ops.books.receipts', 'mobile.ops.outlook'], $money)
             + array_fill_keys(['companychanges.index', 'mobile.ops.changes', 'mobile.ops.changes.one'], [...$money, 'fin.partner', 'purchases.supplierId', 'purchases.amount'])
             + array_fill_keys(['companystock.item', 'mobile.ops.stock.item'], [...$money, 'stock.qty'])
             + array_fill_keys(['companybooks.statement', 'mobile.ops.books.statement'], [...$money, 'fin.tax'])

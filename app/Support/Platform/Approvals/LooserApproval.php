@@ -4,10 +4,11 @@ namespace App\Support\Platform\Approvals;
 
 use App\Support\Documents\ContractApprovals;
 use App\Support\Platform\Settings;
+use App\Support\Security\LooserSecurity;
 use App\Support\Security\StepUp;
 
 /**
- * **أيُّ تغييرٍ في الإعدادات يُضعف الاعتماد؟** قاعدةٌ واحدة: من يُضعفه يؤكّد هويّتَه، ومن يشدّده لا يُسأل. فمن جلس أمام
+ * **أيُّ تغييرٍ في الإعدادات يُضعف الاعتماد أو حمايةَ الحسابات (`LooserSecurity`)؟** قاعدةٌ واحدة: من يُضعفه يؤكّد هويّتَه، ومن يشدّده لا يُسأل. فمن جلس أمام
  * جلسةِ المالك وقد تُركت مفتوحة لا يطفئ السؤالَ ثم يعتمد ما يشاء.
  *
  * شاشةُ الإعدادات واستعادتُها واستيرادُها تنادي `confirm` بعد فحص الحق وقبل أن تكتب شيئاً، فلا يُحفظ نصفُ ما طُلب.
@@ -36,7 +37,7 @@ final class LooserApproval
         }
     }
 
-    /** أيَضعُف الاعتمادُ إن صارت قيمةُ المفتاح `$to`؟ */
+    /** أيَضعُف الاعتمادُ أو الحمايةُ إن صارت قيمةُ المفتاح `$to`؟ */
     public static function by(string $key, mixed $to): bool
     {
         [$was, $now] = [self::inForce($key, Settings::rows()[$key] ?? null), self::inForce($key, $to)];
@@ -51,7 +52,7 @@ final class LooserApproval
             in_array($key, ['quotes.approve_amount', 'quotes.approve_discount'], true) => (float) $was > 0 && ((float) $now <= 0 || (float) $now > (float) $was),
             $key === 'quotes.margin_floor' => (float) $was > 0 && (float) $now < (float) $was,
             $key === 'contracts.approval_steps' => self::stageLost($was, $now),
-            default => false,
+            default => LooserSecurity::by($key, $was, $now),
         };
     }
 

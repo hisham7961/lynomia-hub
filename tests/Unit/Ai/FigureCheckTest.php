@@ -494,4 +494,13 @@ final class FigureCheckTest extends TestCase
         $this->assertSame(['200'], $check->unmatched('The cost was two hundred dinars.'));
         $this->assertSame([['written' => '40,000 dollars', 'measured' => ['KWD']]], $check->inAnotherCurrency('Sales were forty thousand dollars.'));
     }
+
+    #[Test]
+    public function an_identifier_is_not_a_figure(): void
+    {
+        $check = new FigureCheck;
+        $check->measuredIn('3f2504e0-4f89-4200-9a0c-0305e82c3301');
+
+        $this->assertSame(['4,200'], $check->unmatched('It was worth 4,200 KWD.'));
+    }
 }

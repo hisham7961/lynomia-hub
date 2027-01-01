@@ -6,6 +6,8 @@ use App\Models\OutboxMessage;
 use App\Models\User;
 use App\Support\Collaboration\HeldMessage;
 use App\Support\Collaboration\QuietHours;
+use App\Support\Platform\Outward\OutwardBatch;
+use App\Support\Platform\Outward\OutwardRelease;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
@@ -56,7 +58,7 @@ class HubOutbox extends Command
             ->when($only !== '', fn ($q) => $q->where('id', $only))
             ->when($holds !== null, fn ($q) => $q->where(fn ($w) => $w->whereNull('held_until')->orWhere('held_until', '<=', now())))
             ->when($retryCols, fn ($q) => $q->where(fn ($w) => $w->whereNull('next_at')->orWhere('next_at', '<=', now())))
-            ->orderByRaw("CASE WHEN kind IN ('sign_otp', 'otp', 'password_reset', 'test') THEN 0 ELSE 1 END")
+            ->orderByRaw("CASE WHEN kind IN ('sign_otp', 'otp', 'password_reset', 'account_recovery', 'test') THEN 0 ELSE 1 END")
             // والحرجُ قبل ما تراكم في الهدوء: سقفُ الدفعة لا يؤخّره خلف ليلةٍ كاملة
             ->when(hub_has_col('outbox', 'urgent'), fn ($q) => $q->orderByDesc('urgent'))
             ->orderBy('created_at')->orderBy('id')
@@ -72,6 +74,7 @@ class HubOutbox extends Command
         }
 
         $sent = 0; $failed = 0; $dropped = 0;
+        $door = new OutwardBatch($batch);
         foreach ($batch as $msg) {
             if ($holds !== null && $msg->waits()) continue;   // صُفّ بعد الختم: ينتظر كغيره
             // sending أولاً حتى لا تُرسَل مرتين لو تداخل تشغيلان
@@ -87,6 +90,13 @@ class HubOutbox extends Command
                 if ($moot !== null) {
                     $msg->forceFill(['state' => 'skipped', 'error' => $moot])->save();
                     $dropped++;
+                    continue;
+                }
+                // لا يخرج ما أُوقف مرسلُه، ولا ما تغيّر بغير يدٍ معروفة: يُبلَّغ المالكُ ويُفرج عنه. والإعادةُ وحدَها لا تصلحه فلا تُجدوَل
+                if (($why = $door->whyNot($msg)) !== null) {
+                    $msg->forceFill(['state' => 'failed', 'error' => $why])->save();
+                    OutwardRelease::message($msg, $why);
+                    $failed++;
                     continue;
                 }
                 match ($msg->channel) {

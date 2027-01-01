@@ -7,6 +7,7 @@ use App\Models\Document;
 use App\Models\LegalCase;
 use App\Models\ShareLink;
 use App\Models\User;
+use App\Support\Access\CompanyAuthority;
 use App\Support\Ai\Brain\Brain;
 use App\Support\Ai\Brain\BrainFiles;
 use App\Support\Ai\Brain\PhpVectorStore;
@@ -54,7 +55,7 @@ final class Privilege
     {
         $m = hub_mod($module);
 
-        return $u !== null && $m !== null && DocumentPolicy::opensPrivileged($u) && hub_can($u, $module, 'e') && ! hub_needs_approval($u, $module, 'e')
+        return $u !== null && $m !== null && DocumentPolicy::opensPrivileged($u) && CompanyAuthority::may($u, $module, 'e', $recordId) && ! hub_needs_approval($u, $module, 'e')
             && (bool) hub_read($module, $u)?->where('id', $recordId)->exists();
     }
 

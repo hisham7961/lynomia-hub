@@ -5,6 +5,7 @@ namespace App\Support\Platform\Approvals;
 use App\Models\Approval;
 use App\Models\ApprovalEvent;
 use App\Models\User;
+use App\Support\Access\CompanyAuthority;
 use App\Support\Platform\Api;
 use App\Support\Platform\SchemaCache;
 
@@ -79,7 +80,7 @@ final class ApprovalEvents
     public static function trail(Approval $a, User $viewer): array
     {
         if (! SchemaCache::hasTable('approval_events')) return [];
-        $all = hub_is_owner($viewer) || hub_approver($viewer) || hub_flag($viewer, 'audit');
+        $all = hub_is_owner($viewer) || CompanyAuthority::approves($viewer, $a) || hub_flag($viewer, 'audit');
         $rows = ApprovalEvent::query()->where('approval_id', $a->id)->when(! $all, fn ($q) => $q->where('action', '!=', self::REFUSED))
             ->orderByDesc('id')->limit(40)->get()->reverse()->values();
         $names = User::withTrashed()->whereIn('id', $rows->pluck('actor_id')->filter()->unique()->values())->pluck('name', 'id');

@@ -126,7 +126,7 @@ if (! function_exists('hub_company_ids')) {
         $ids = is_array($user->companies) ? $user->companies : (json_decode($user->companies ?? '[]', true) ?: []);
         $ids = array_values(array_filter(array_map('strval', $ids)));
 
-        return \App\Support\Access\CompanyGrants::over($user, $ids);   // ومعها المنحُ المؤرَّخة: انتهاؤها [] لا null
+        return \App\Support\Access\OneCompany::of($user, \App\Support\Access\CompanyGrants::over($user, $ids));   // ومعها المنحُ المؤرَّخة: انتهاؤها [] لا null. ومن لا يجمع فواحدة
     }
 }
 
@@ -403,7 +403,7 @@ if (! function_exists('hub_can')) {
         if (! $role) return false;
         if ($role->is_owner) return true;
         $matrix = is_array($role->matrix) ? $role->matrix : (json_decode($role->matrix ?? '[]', true) ?: []);
-        return (bool) (($matrix[$module][$op] ?? 0)) && \App\Support\Platform\Modules\ModuleGate::admits($user, $module, $matrix);   // ووحدةٌ خاصّةٌ بمفتاحها، وما هو على مستوى الشركة ليس لمن قُيِّد بمشاريع أو عملاء
+        return ! empty($matrix[$module][$op]) && \App\Support\Platform\Modules\ModuleGate::admits($user, $module, $matrix) || \App\Support\Access\CompanyAuthority::gives($user, $module, $op);   // ووحدةٌ خاصّةٌ بمفتاحها، وما هو على مستوى الشركة ليس لمن قُيِّد بمشاريع أو عملاء
     }
 }
 
@@ -2106,7 +2106,7 @@ if (! function_exists('hub_approvers_for')) {
      */
     function hub_approvers_for(?string $module = null, ?string $recordId = null): array
     {
-        $all = hub_approvers();
+        $all = $module && $recordId ? array_values(array_unique([...\App\Support\Access\CompanyAuthority::approvers($module, $recordId), ...hub_approvers()])) : hub_approvers();
         if (! $module || ! $recordId) return $all;
         $md = hub_mod($module);
         if (! $md || empty($md['table'])) return $all;
@@ -5107,7 +5107,7 @@ if (! function_exists('hub_ack_targets')) {
              * MySQL وSQLite — والقائمةُ محدودةٌ بالمستخدمين النشطين فالكلفةُ لا
              * تُذكر. ومن لا قائمةَ شركاتٍ له (مالكٌ أو غيرُ معزول) معنيٌّ بالكل.
              */
-            return $q->get(['id', 'companies', 'role_id'])
+            return $q->get(\App\Support\Access\CompanyReach::columns(['id', 'companies', 'role_id']))
                 ->filter(function ($u) use ($cid) {
                     $ids = hub_company_ids($u);
 

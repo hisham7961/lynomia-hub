@@ -17,7 +17,7 @@ final class AuthorityMark
     public static function of(User $u): string
     {
         $role = $u->role;
-        $mine = hub_company_ids($u);
+        $mine = OneCompany::reach($u);   // لا الشركةُ المقروءة الآن: تُقابَل في طلبٍ آخر
         $what = [(string) $u->id, $role === null ? null : [(string) $role->id, (bool) $role->is_owner, (string) ($role->scope ?? 'all'), self::sorted($role->matrix), self::sorted($role->flags), self::sorted($role->field_rules)],
             self::list($mine), self::list(hub_client_ids($u)), hub_scoped($u) ? self::list($u->visibleProjectIds()) : null,
             // قدراتُ شركاته وحدَها: ما يُفعَّل لشركةٍ لا يراها لا يغيّر حقَّه

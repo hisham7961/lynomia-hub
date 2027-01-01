@@ -396,6 +396,7 @@ class HubAutomation extends Command
 
                 if (! $this->dry) {
                     \App\Models\OutboxMessage::create([
+                        ...\App\Support\Platform\Outward\Outward::of($req),
                         'kind' => 'sign_reminder', 'channel' => 'mail', 'target' => $s->email,
                         'text' => 'تذكير: وثيقة «' . \Illuminate\Support\Str::limit($req->title, 60)
                             . '» بانتظار توقيعك منذ ' . $days . ' يوماً: ' . route('sign.show', $s->token),
@@ -848,6 +849,7 @@ class HubAutomation extends Command
                         ->limit(5000)->delete();
                     $n += $gone; $per['error_occurrences'] += $gone;
                 } while ($gone >= 5000);
+                $n += $per['mobile_crashes'] = \App\Support\Ops\AppCrash::forget($oKeep);
             }
             /*
              * ── **حجوزاتُ الذكاءِ المعلَّقة** (المرحلة ٤ · P4-W4) ──

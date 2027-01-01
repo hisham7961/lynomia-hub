@@ -5,7 +5,7 @@ namespace App\Http\Controllers\Web;
 use App\Http\Controllers\Controller;
 use App\Support\Fabric\FactScope;
 use App\Support\Fabric\Figures\StoreSales;
-use App\Support\Money\Money;
+use App\Support\Money\Figure;
 use App\Support\Sources\MirrorScope;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
@@ -26,7 +26,7 @@ class StoreSalesController extends Controller
         $keep = array_filter(['company' => $f['company'], 'period' => $f['period'], 'source' => $f['source']] + ($f['period'] === 'custom' ? ['from' => $f['from'], 'to' => $f['to']] : []));
 
         return view('storesales.index', [
-            'companies' => $companies, 'f' => $f, 'bad' => $bad, 't' => $told, 'keep' => $keep, 'money' => Money::group(...),
+            'companies' => $companies, 'f' => $f, 'bad' => $bad, 't' => $told, 'keep' => $keep, 'money' => Figure::digits(...),
             // المفوترُ والمؤكَّدُ من أودو في صفحتهما: لا يُجمعان مع هذا
             'hasBooks' => MirrorScope::sources($r->user(), [$f['company']])->isNotEmpty(), 'isOwner' => hub_is_owner($r->user()),
             'records' => (new LengthAwarePaginator($told['records'], $told['all'], StoreSales::PAGE, $told['page']))->withPath(route('storesales.index'))->appends($keep),

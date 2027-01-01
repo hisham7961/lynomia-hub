@@ -347,7 +347,8 @@ class CompanyGrantsTest extends TestCase
 
         $emp2 = Employee::create(['name' => 'ثانٍ', 'status' => 'نشط', 'email' => 'fresh2@test.local', 'company_id' => $this->a->id]);
         $this->actingAs($this->admin);
-        $this->assertNull(hub_company_ids(\App\Support\Workforce\Staff::makeAccountResult($emp2, (string) $this->viewer->role_id, $this->admin)['user']->fresh()));
+        // ومن يرى الكلَّ يفتح له شركةَ ملفّه وحدَها (D-012): كان يولد يرى كلَّ الشركات بلا أن يقول ذلك أحد
+        $this->assertSame([$this->a->id], hub_company_ids(\App\Support\Workforce\Staff::makeAccountResult($emp2, (string) $this->viewer->role_id, $this->admin)['user']->fresh()));
     }
 
     // ── القرّاء ──
