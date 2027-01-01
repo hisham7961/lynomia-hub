@@ -110,7 +110,7 @@ class SourceReviewController extends Controller
     {
         $d = $r->validate(['company' => ['required', 'string'], 'order' => ['required', 'string', 'max:300'], 'partner' => ['required', 'string', 'max:80'], 'seen' => ['required', 'string', 'size:32'], 'why' => ['required', 'string', 'max:500']], $this->words() + ['why.required' => 'اكتب كيف عرفت: يبقى مع القرار']);
 
-        return $this->decide($r, $d['company'], fn (User $u): array => [$meeting->join($u, $d['company'], $d['order'], $d['partner'], $d['why'], $d['seen'])], 'رُبطا: هما عميل واحد. يُرجع عنه من «ما قُرّر»');
+        return $this->decide($r, $d['company'], fn (User $u): array => [$meeting->sayOne($u, $d['company'], $d['order'], $d['partner'], $d['why'], $d['seen'])], 'رُبطا: هما عميل واحد. يُرجع عنه من «ما قُرّر»');
     }
 
     public function answer(Request $r): RedirectResponse

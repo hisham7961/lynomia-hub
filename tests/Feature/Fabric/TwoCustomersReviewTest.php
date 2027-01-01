@@ -53,7 +53,7 @@ class TwoCustomersReviewTest extends TestCase
         $armed = false; $did = false; $n = 0;
         DB::listen(function ($q) use (&$armed, &$did, &$n): void {
             // أوّلُ ما يُسأل عن دور العملاء قبل أخذه: غيرُه نسي الشخصَ الآن
-            if ($armed && ! $did && str_contains($q->sql, 'from "odoo_invoices"') && ++$n === 3) { $did = true; $this->forget('noor@customer.example'); }
+            if ($armed && ! $did && str_contains(strtr($q->sql, ['"' => '', '`' => '']), 'from odoo_invoices') && ++$n === 3) { $did = true; $this->forget('noor@customer.example'); }
         });
         $p = $this->books->connection_id . '|' . $this->noor;
         $form = self::forms($this->get(route('sourcereview.join', ['company' => $this->ours->id, 'order' => $this->shop->id . '|2411', 'partner' => $p]))->getContent(), route('sourcereview.join.save'))[0];
