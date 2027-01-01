@@ -39,7 +39,10 @@ use App\Support\Ai\Reports\EmployeePerformance;
 use App\Support\Ai\Reports\ProjectReportDigest;
 use App\Support\Ai\Routing\AiProfiles;
 use App\Support\Ai\Understanding\ProjectUnderstanding;
+use App\Support\Ai\Workforce\Judge;
 use App\Support\Ai\Workforce\Mind;
+use App\Support\Ai\Workforce\Plans;
+use App\Support\Ai\Workforce\Staff;
 use App\Support\Assets\CustodyInsights;
 use App\Support\Collaboration\AttachmentService;
 use App\Support\Insights\Duties\ContractDuties;
@@ -87,6 +90,7 @@ class EveryCallDeclaresTest extends AiGuardCase
         ProjectReportDigest::class => ['digest', C::CONFIDENTIAL, true],
         ProjectUnderstanding::class => ['understanding', C::CONFIDENTIAL, true],
         Mind::class => ['worker', C::CONFIDENTIAL, false],
+        Plans::class => ['playbook', C::CONFIDENTIAL, false],
         CustodyInsights::class => ['custody', C::CONFIDENTIAL, true],
         ContractDuties::class => ['duties', C::CONFIDENTIAL, false],
         AnalysisDraft::class => ['strategy', C::CONFIDENTIAL, false],
@@ -342,12 +346,38 @@ class EveryCallDeclaresTest extends AiGuardCase
         ProjectUnderstanding::run();
     }
 
+    /** موظفٌ رقميٌّ معتمدٌ في شركته: الحكمُ يُسأل قبل كلِّ محاولة، فمن لا صفَّ له لا يُنادى باسمه نموذج */
+    private function employed(User $u): AiDeployment
+    {
+        CompanyFeatures::set($this->owner, DutyBook::FEATURE, (string) $this->co->id, true, 'تجربة');
+        CompanyFeatures::set($this->owner, Judge::FEATURE, (string) $this->co->id, true, 'تجربة');
+        $u->role->forceFill(['flags' => ['aiAdmin' => 1] + (array) $u->role->flags])->save();
+        $r = Staff::create($u->fresh(), ['company' => (string) $this->co->id, 'name' => 'سعد', 'role' => 'license_monitor', 'responsible' => (string) $u->id, 'skills' => ['hub_duties_late'], 'level' => 1, 'run_cap' => '9', 'month_cap' => '9']);
+        $this->assertTrue($r['ok'], (string) ($r['why'] ?? ''));
+        $d = $r['deployment']->fresh();
+        $ok = Staff::approve($this->owner, $d, $d->versions()->firstOrFail());
+        $this->assertTrue($ok['ok'], (string) ($ok['why'] ?? ''));
+
+        return $d->fresh(['version', 'company']);
+    }
+
     private function worker(string $text): void
     {
-        $d = (new AiDeployment())->forceFill(['id' => (string) Str::uuid(), 'name' => 'سعد', 'role_key' => 'stock_watcher', 'company_id' => $this->co->id]);
-        $v = (new AiDeploymentVersion())->forceFill(['id' => (string) Str::uuid(), 'deployment_id' => $d->id, 'skills' => ['hub_stock_cover'], 'level' => 1, 'run_cap_micro' => 9000000, 'month_cap_micro' => 9000000]);
-        $run = (new AiRun())->forceFill(['id' => (string) Str::uuid()]);
-        Mind::think((new AiRunStep())->forceFill(['id' => (string) Str::uuid()]), $run, (new Task())->forceFill(['title' => 'جهّز ردّاً', 'description' => $text]), $d, $v, $this->writer(), collect(), false);
+        $u = $this->writer();
+        $d = $this->employed($u);
+        $v = $d->version;
+        $this->assertInstanceOf(AiDeploymentVersion::class, $v);
+        $run = AiRun::create(['task_id' => (string) Str::uuid(), 'deployment_id' => $d->id, 'version_id' => $v->id, 'company_id' => $d->company_id, 'number' => 1, 'came_from' => 'person', 'state' => 'working']);
+        Mind::think((new AiRunStep())->forceFill(['id' => (string) Str::uuid()]), $run, (new Task())->forceFill(['title' => 'جهّز ردّاً', 'description' => $text]), $d, $v, $u->fresh(), collect(), false);
+    }
+
+    private function playbook(string $text): void
+    {
+        $u = $this->writer();
+        $this->employed($u);
+        $p = Plans::propose($u->fresh(), (string) $this->co->id, $text);
+        $this->assertTrue($p['ok'], (string) ($p['why'] ?? ''));
+        Plans::askModel($u->fresh(), $p['plan']);
     }
 
     private function custody(string $text): void

@@ -531,8 +531,8 @@ return [
                         'route_prefix' => 'intercompany', 'routes' => ['intercompany.index'],
                         'synonyms' => ['بين الشركات', 'اتفاق داخلي', 'تسعير المعاملات', 'أطراف ذات علاقة', 'intercompany', 'related party', 'transfer pricing']],
                     ['type' => 'center', 'center' => 'lawc', 'importance' => 'primary',
-                        'route_prefix' => 'law', 'routes' => ['law.index', 'law.create', 'law.entity', 'law.edit', 'law.company', 'law.fact'],
-                        'synonyms' => ['legal entity', 'كيان', 'كيان قانوني', 'ملاك', 'مساهمون', 'مدير', 'رأس المال', 'سجل تجاري', 'مستفيد نهائي']],
+                        'route_prefix' => 'law', 'routes' => ['law.index', 'law.create', 'law.entity', 'law.edit', 'law.company', 'law.fact', 'law.rules.packs', 'law.rules.pack', 'law.rules.version', 'law.rules.edit', 'law.rules.people', 'law.rules.entity'],
+                        'synonyms' => ['legal entity', 'كيان', 'كيان قانوني', 'ملاك', 'مساهمون', 'مدير', 'رأس المال', 'سجل تجاري', 'مستفيد نهائي', 'قواعد قانونية', 'قانون', 'legal rules']],
                 ]],
             ],
         ],
@@ -653,7 +653,7 @@ return [
                             'ai.providers.index', 'ai.models.all', 'ai.models.index',
                             'ai.models.browse', 'ai.models.reconcile', 'ai.profiles.index',
                             // (المرحلة ٤) قسما الحوكمة — يُعلَنان كي تعرفهما الفتاتُ والبحثُ ولوحةُ الأوامر
-                            'ai.policies.index', 'ai.budgets.index', 'ai.workforce', 'ai.workforce.show'],
+                            'ai.policies.index', 'ai.budgets.index', 'ai.workforce', 'ai.workforce.show', 'ai.workforce.plans.show', 'ai.workforce.skills', 'ai.workforce.knowledge'],
                         'synonyms' => ['ai', 'الذكاء الاصطناعي', 'litellm', 'نماذج', 'مساعد', 'gpt', 'llm',
                             'بوابة النماذج', 'مزودون', 'اعتمادات', 'توجيه', 'أغراض', 'ملفات سياسة',
                             'احتياط', 'استهلاك', 'تكلفة الذكاء', 'تشخيص', 'قدرات النماذج',
@@ -676,7 +676,7 @@ return [
                 'users' => ['label' => 'المستخدمون والوصول', 'order' => 5, 'destinations' => [
                     // users — يتيمٌ ADMIN_ONLY؛ الحارسُ من hub_admin_links['users']['ok'] = hub_flag(users)
                     ['type' => 'admin', 'admin' => 'users', 'importance' => 'primary', 'module' => 'users',
-                        'route_prefix' => 'users', 'routes' => ['users.index', 'users.create', 'users.edit'], 'tag' => 'ADMIN_ONLY'],
+                        'route_prefix' => 'users', 'routes' => ['users.index', 'users.create', 'users.edit', 'users.wide', 'users.recovery'], 'tag' => 'ADMIN_ONLY'],
                     ['type' => 'admin', 'admin' => 'roles', 'importance' => 'primary', 'route_prefix' => 'roles',
                         'routes' => ['roles.index', 'roles.create', 'roles.edit']],
                     // تشخيصُ الوصول — شرحُ الصلاحيّة الفعّالة (§22/§59)؛ الحارسُ owner عبر hub_admin_links['access']
@@ -702,7 +702,7 @@ return [
                 'portal.document', 'portal.engagements', 'portal.invoices', 'portal.invoice',
                 'portal.projects', 'portal.project']],
         'public' => ['label' => 'مداخل عامّة', 'prefixes' => ['sign', 'share'],
-            'routes' => ['login', 'login.otp', 'activate.show', 'password.request', 'password.reset',
+            'routes' => ['login', 'login.otp', 'activate.show', 'password.request', 'password.reset', 'recover.show', 'recover.stop', 'login.sso.back',
                 'sign.verify', 'sign.verify.doc',
                 'custody.code', 'stations.code', 'products.code']],
         'utility' => ['label' => 'مولّدات ووثائق', 'prefixes' => ['att', 'quotes'],

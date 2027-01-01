@@ -342,7 +342,7 @@ class BooksAuditTest extends BooksCase
         $this->assertSame(['fine', $this->clerk->id], [$this->one('document_totals')->decision, $this->one('document_totals')->decided_by]);
         $a = DB::table('audits')->where('action', FindingDecision::AUDIT_DECIDED)->orderByDesc('id')->first();
         $this->assertStringContainsString('BAD', (string) $a->name);
-        $this->assertStringNotContainsString('110', $a->name . $a->after, 'لا مبلغَ في سجلِّ التدقيق');
+        $this->assertMaskedValueAbsent($a->name . $a->after, '110', 'لا مبلغَ في سجلِّ التدقيق');   // والمعرّفاتُ العشوائية قد تحوي «110»
         $this->get(route('companybooks.audit', ['state' => 'said']))->assertOk()->assertSee('BAD')->assertSee('السجلُّ صحيح');
         $this->post(route('companybooks.decide', $f->id), ['decision' => 'again', 'seen' => $f->state])->assertSessionHas('ok');
         $this->assertNull($this->one('document_totals')->decision);

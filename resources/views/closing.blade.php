@@ -10,6 +10,14 @@
 <p class="sl-sum">@if ($s['through'])<span>دفاترُ {{ $companies[$company] }} مقفلةٌ حتى</span> <b><bdi dir="ltr">{{ $s['through'] }}</bdi></b>@else<span class="nil">لا فترةَ مقفلةً في دفاتر {{ $companies[$company] }}.</span>@endif</p>
 @if ($s['setting'] && $s['setting'] !== $s['own'] && $s['setting'] === $s['through'])<p class="sl-note">هذا التاريخُ من إعداد «الدفاتر مقفلة حتى تاريخ» لكلِّ الشركات، ويمنع القيودَ وحدها. إقفالُ الشركة بتوقيعين يمنع القيودَ والمستندات.</p>@endif
 
+@if ($changed['all'])
+<section class="rc-group" aria-labelledby="cl-c"><h3 id="cl-c">تغيّر بعد الإقفال ما طوبقت به الفترة</h3>
+    <p class="sl-note">استُرجعت ملفاتٌ من مصادرها وفيها حركاتٌ طوبقت في أيّامٍ مقفلة. القيودُ والمستنداتُ لم تتغيّر. راجع المطابقة. ويبقى هذا هنا حتى تُقفل الفترةُ من جديد.</p>
+    <ul class="sl-with">@foreach ($changed['all'] as $one)<li>@if ($one['id'])<a href="{{ route('sources.files.show', $one['id']) }}"><bdi>{{ $one['name'] }}</bdi></a>@elseملفٌّ من مصدرٍ لا تراه@endif، استُرجع <bdi dir="ltr">{{ $one['at']->setTimezone(config('app.timezone'))->format('Y-m-d H:i') }}</bdi>. الحركاتُ المطابَقة: {{ number_format($one['matched']) }}، @if ($one['first'] === $one['last'])يوم <bdi dir="ltr">{{ $one['first'] }}</bdi>@elseمن <bdi dir="ltr">{{ $one['first'] }}</bdi> إلى <bdi dir="ltr">{{ $one['last'] }}</bdi>@endif.</li>@endforeach</ul>
+    @if ($changed['more'])<p class="sub">وغيرُها: {{ \App\Support\Platform\Counted::of($changed['more'], 'file') }}. المعروضُ أحدثُ ما أُحضر.</p>@endif
+</section>
+@endif
+
 @if ($w = $s['waiting'])
 <section class="sl-next" aria-labelledby="cl-h"><h3 id="cl-h">طلبُ إقفالٍ حتى <bdi dir="ltr">{{ $w['through'] }}</bdi></h3>
     <p>طلبه {{ $w['asked_by'] }}، <bdi dir="ltr">{{ $on($w['asked_at']) }}</bdi>.@if ($w['note']) «{{ $w['note'] }}»@endif يُقفل به من القيود {{ $w['covers']['entries'] }}، ومن المستندات {{ $w['covers']['documents'] }}.</p>

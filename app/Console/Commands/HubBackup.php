@@ -34,6 +34,8 @@ class HubBackup extends Command
         'approval_events',
         // شركاتٌ بموعد: بفقدها يصير صاحبُها بلا قيدٍ فيرى الكلّ
         'user_company_grants',
+        // وأفعالٌ في شركةٍ بعينها فوق الدور: من مُنحها ولماذا ومتى تُسحب
+        'user_company_permissions',
         // من قرأ السجلَّ الحساس ومتى: أثرٌ لا يُعاد بناؤه
         'record_reads',
         'sign_template_versions', 'record_versions', 'record_acks',
@@ -57,7 +59,7 @@ class HubBackup extends Command
         // قضيةُ القرار: خياراتُه وجولاتُه المجمَّدةُ عند الاعتماد ودليلُه وأوزانُ درجته — تاريخٌ لا يُشتَقّ
         'decision_rounds', 'decision_options', 'evidence_links', 'score_weights',
         // الموظفون الرقميون: نسخُ شروطهم المعتمدة وما نفّذوه وإيقافُهم — تاريخٌ وقرارٌ لا يُشتَقّان
-        'ai_deployments', 'ai_deployment_versions', 'ai_runs', 'ai_run_steps', 'ai_holds',
+        'ai_offices', 'ai_deployments', 'ai_deployment_versions', 'ai_runs', 'ai_run_steps', 'ai_holds', 'ai_plans', 'ai_plan_steps', 'ai_skill_stops', 'ai_knowledge', 'ai_reviews', 'ai_trials', 'ai_voices', 'ai_mandates',
         // قياسُ النماذج: نتائجُ نداءاتٍ مدفوعةٍ يُبنى عليها ترتيبُ السلسلة
         'ai_benchmark_runs', 'ai_benchmark_cases',
         // الخطةُ الاستراتيجية ومراجعاتُها، وأوراقُ جدوى الفرص
@@ -81,7 +83,9 @@ class HubBackup extends Command
         'legal_entities', 'legal_entity_companies', 'legal_entity_facts', 'legal_entity_grants', 'legal_case_costs', 'legal_dividend_payments',
         // المجموعةُ وأعضاؤها بتواريخهم: حكمُ إنسانٍ بالسيطرة لا يُشتقّ
         'company_groups', 'company_group_members', 'company_group_setups', 'company_group_entries', 'company_group_runs', 'intercompany_contacts', 'intercompany_arrangements', 'strategic_capital_options', 'entity_taxes', 'entity_tax_records',
-        'webauthn_credentials', 'user_devices', 'asset_custody', 'record_identifiers', 'identity_lookups',
+        // قواعدُ الدول ومصادرُها ومن وقّعها واعتمدها، والمؤهَّلون بتراخيصهم
+        'outward_decisions', 'law_packs', 'law_sources', 'law_rules', 'law_rule_versions', 'law_qualified', 'law_source_watches', 'law_source_changes', 'law_source_moves', 'law_source_texts',
+        'webauthn_credentials', 'sso_identities', 'user_devices', 'asset_custody', 'record_identifiers', 'identity_lookups',
         // (الطور F · WP-F.1) المحطاتُ وتاريخُ إسنادها — `stations` وحدةُ سجلٍّ فتُغطَّى
         // ضمناً، لكنها هنا صراحةً؛ و`station_assignments` سجلُّ حركاتٍ ليس وحدةً فيلزم
         // إدراجُه خاماً وإلا استُعيدت المحطاتُ بلا تاريخِ من جلس عليها ومتى أُخلي.
@@ -309,11 +313,12 @@ class HubBackup extends Command
     ];
 
     /** ما لا يُنسخ من الحساب عمداً: أثرُ جلسةٍ وتشغيلٍ لا هويّةُ حساب، ومن حُذف بعد النسخة يبقى محذوفاً */
-    public const USER_LEFT_OUT = ['remember_token', 'failed_attempts', 'last_login_at', 'last_login_ip', 'deleted_at'];
+    public const USER_LEFT_OUT = ['remember_token', 'failed_attempts', 'last_login_at', 'last_login_ip', 'deleted_at', 'recovering_until'];
 
     /** جداولٌ عابرة لا تستحق نسخاً — لتوثيق قرار الاستثناء لا لنسيانه (يحرسها اختبارُ التغطية) */
     public const EPHEMERAL = [
         'migrations', 'cache', 'cache_locks', 'sessions', 'jobs', 'job_batches', 'failed_jobs', 'password_reset_tokens',
+        'account_recoveries',   // استردادٌ مفتوحٌ لا تعيده نسخة، وأثرُه في التدقيق
         'personal_access_tokens', 'idempotency_keys', 'page_visits', 'access_denials', 'activity_pings', 'error_events',
         'notifications_hub', 'outbox', 'webhook_deliveries', 'inbound_hook_events', 'sessions_log', 'user_ips',
         'download_log', 'imports_log', 'automation_log', 'kb_reads', 'track_points', 'track_sessions', 'api_usage',
@@ -332,6 +337,7 @@ class HubBackup extends Command
         // (الطور ٣ · WP-3.2) عيّناتُ وقوع الأخطاء — عابرةٌ كأخيها error_events:
         // سقفٌ لكل حدثٍ ومقصُّ عمرٍ في hub:automation، ولا تُستعاد من نسخة.
         'error_occurrences',
+        'mobile_crashes',   // ومثلُها أعطالٌ أغلقت التطبيق (AppCrash)
         // (المرحلة ٢ · AskMemory) ذاكرةُ «اسأل Hub»: نصوصٌ مشفَّرةٌ لأصحابها بمقصِّ عمر (ask.memory_days)
         // — نسخُها يُبقي أسئلةً حسّاسةً بعد أن يمحوها أصحابُها أو المقصّ، فلا تُنسخ عمداً.
         'ask_threads', 'ask_turns',
@@ -344,6 +350,7 @@ class HubBackup extends Command
         'password_histories',
         // سجلُّ تشغيل المسارات: تليمتريا بمقصِّ عمر (retention.flow_runs_days) لا سجلُّ أعمال
         'flow_runs',
+        'quote_numbers',   // قفلُ ترقيم العروض: يُعاد من العروض نفسِها
         'ai_breakers',   // حالُ بوّابة الذكاء في هذه الدقيقة
         // دورُ الكتابة لكلِّ مصدر: عدّادٌ يبدأ من جديد
         'fabric_turns',

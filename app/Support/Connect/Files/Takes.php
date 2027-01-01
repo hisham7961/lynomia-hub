@@ -117,31 +117,10 @@ final readonly class Takes
         return array_values(array_unique($why));
     }
 
-    /**
-     * ما لا يُسترجع هذا الاستيرادُ إلا معه: يبقى بعده ملفّان يقولان مثلَ ما فيه ولا يُعرف أيَّ متشابهاتها يقولان. ومتى ذهبت كلُّها معاً
-     * لم يبقَ ما يُخمَّن، ويُحضَر منها بعدُ ما يُراد. وما فيها يُسأل عنه كذلك، فقد يجرّ غيرَها.
-     *
-     * @param  list<int>  $with  ما قيل إنه يُسترجع معه
-     * @param  ?int  $most  ملفٌّ أكبرُ من هذا لا يُنظر فيه الآن، بل حين يُحمل العمل
-     * @return list<int>
-     *
-     * @see Stands::cannotTellWithout()
-     */
-    public function goesOnlyWith(ConnectImport $import, array $with = [], ?int $most = null): array
+    /** ما لا يُسترجع هذا الاستيرادُ إلا معه @param  ?int  $most  ملفٌّ أكبرُ من هذا يُنظر فيه حين يُحمل العمل */
+    public function together(ConnectImport $import, ?int $most = null): Together
     {
-        $source = $this->sourceOf($import);
-        do {
-            $many = count($with);
-            foreach ([$import, ...$this->those($import, $with)] as $one) {
-                if ($most !== null && $one->rows_read > $most) continue;
-                foreach ($this->stands->cannotTellWithout($source, $one, 0, array_values(array_diff([(int) $import->id, ...$with], [(int) $one->id]))) as $vague) {
-                    $with = array_values(array_unique([...$with, ...$vague]));
-                    if (Ceiling::isOver()) return self::inOrder($with);
-                }
-            }
-        } while (count($with) > $many);
-
-        return self::inOrder($with);
+        return new Together($this->stands, $this->sourceOf($import), $import, $most);
     }
 
     /**
@@ -153,14 +132,6 @@ final readonly class Takes
     public function those(ConnectImport $import, array $ids): array
     {
         return $ids === [] ? [] : array_values(ConnectImport::where('connect_source_id', $import->connect_source_id)->where('company_id', $import->company_id)->whereKeyNot($import->id)->whereKey($ids)->orderBy('id')->get()->all());
-    }
-
-    /** @param  list<int>  $ids  @return list<int> */
-    private static function inOrder(array $ids): array
-    {
-        sort($ids);
-
-        return $ids;
     }
 
     private function carry(ConnectImport $import, bool $isLast): void
@@ -406,10 +377,10 @@ final readonly class Takes
         // ومن بدأ ذهابُه نُظر فيه قبل أن يبدأ
         foreach (self::hasBegunToGo($import) ? [] : $all as $one) {
             $mark = "vague:{$one->id}";
-            foreach ($this->stands->cannotTellWithout($source, $one, $import->done[$mark] ?? 0, $but($one)) as $at => $vague) {
-                if ($vague !== []) {
-                    $only = $this->goesOnlyWith($import, array_values(array_unique([...$with, ...$vague])));
-                    $this->write($import, static fn (ConnectImport $now) => $now->update(['found' => [...$now->found, 'only_with' => $only]]));
+            foreach ($this->stands->alike($source, $one, (int) $import->id, $import->done[$mark] ?? 0) as $at => $alike) {
+                if (Arr::some($alike, static fn (array $its): bool => Together::isOpen($its, $with))) {
+                    $ways = $this->together($import)->ways();
+                    $this->write($import, static fn (ConnectImport $now) => $now->update(['found' => [...$now->found, ...$ways]]));
 
                     throw new ImportRefused('others_say_one_like_it');
                 }
@@ -423,7 +394,7 @@ final readonly class Takes
     }
 
     /**
-     * يُخرج ما جاء به ملفٌّ واحد: الذي طُلب استرجاعُه، أو واحدٌ يُسترجع معه ({@see self::goesOnlyWith()}).
+     * يُخرج ما جاء به ملفٌّ واحد: الذي طُلب استرجاعُه، أو واحدٌ يُسترجع معه ({@see Together}).
      *
      * @param  list<int>  $with
      */
@@ -436,6 +407,9 @@ final readonly class Takes
             foreach ($this->stands->without($source, $one, $dataset, $import->done[$mark] ?? 0, $with) as $at => $page) {
                 $this->mayGoOn($import);
                 $this->write($import, function (ConnectImport $now) use ($scope, $dataset, $page, $mark, $at, $one, $isAnother): void {
+                    // قبل أن يذهب: ما طوبق به يُعرف وهو قائم
+                    $its = $isAnother ? ConnectImport::findOrFail($one->id) : $now;
+                    $closed = ClosedPeriod::counted($its->found['closed'] ?? null, $its, $dataset, $page);
                     $back = $page === [] ? null : $this->facts->bringBack($scope, $dataset, array_column($page, 'state', 'key'), self::how($one));
                     if ($back !== null && $back->seen === 0) {
                         // لم ينظر البابُ في شيء: أُغلق المصدرُ أو القدرةُ في هذه اللحظة
@@ -444,6 +418,7 @@ final readonly class Takes
                         throw new FileRefused('broke_off');
                     }
                     $gone = $back->gone ?? 0;
+                    if ($closed !== null) $its->update(['found' => [...$its->found, 'closed' => $closed]]);
                     // ذهب بعضُه: إن انقطع العملُ لم يُقل عنه إنه أُدخل
                     if ($isAnother) ConnectImport::query()->whereKey($one->id)->update(['rows_gone' => DB::raw('rows_gone + ' . $gone), 'state' => ConnectImport::STOPPED, 'state_why' => 'undoing_broke_off', 'taken_key' => null]);
                     $now->update([...($isAnother ? [] : ['rows_gone' => $now->rows_gone + $gone]), 'done' => [...$now->done, $mark => $at], 'tries' => 0, 'busy_until' => now()->addMinutes(self::MINUTES_HELD)]);
@@ -455,7 +430,11 @@ final readonly class Takes
         $this->write($import, static function (ConnectImport $now) use ($source, $one, $isAnother): void {
             $its = $isAnother ? $one->refresh() : $now;
             $its->update(['state' => ConnectImport::UNDONE, 'state_why' => null, 'taken_key' => null, 'tries' => 0, 'busy_until' => null, 'undone_by' => $now->undone_by, 'undone_at' => $now->undone_at, 'undone_because' => $now->undone_because]);
-            self::told(self::AUDIT_UNDONE, $its, $source, (string) $now->undone_by, ['dataset' => $its->dataset, 'rows' => $its->rows_gone, ...($isAnother ? ['with' => (int) $now->id] : [])]);
+            $closed = $its->found['closed'] ?? null;
+            self::told(self::AUDIT_UNDONE, $its, $source, (string) $now->undone_by, [
+                'dataset' => $its->dataset, 'rows' => $its->rows_gone, ...($isAnother ? ['with' => (int) $now->id] : []),
+                ...($closed === null ? [] : ['closed_through' => $closed['through'], 'closed_rows' => $closed['rows'], 'closed_matched' => $closed['matched']]),
+            ]);
         });
     }
 

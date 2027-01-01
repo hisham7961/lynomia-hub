@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\Access\CompanyAuthority;
 use App\Traits\Auditable;
 use App\Traits\HasUuid;
 use App\Traits\HasVersions;
@@ -87,6 +88,15 @@ class WorkUpdate extends Model
             }
         });
 
+        // و`shiftTaskHours` يسأل عن شركة المهمة حين يكتب، وهنا قبل حفظ البند: فلا يُحفظ وتُردّ ساعاتُه
+        static::updating(function (self $w) {
+            if (! $w->isDirty(['task_id', 'hours'])) return;
+            if ($w->task_id) CompanyAuthority::touching('tasks', (string) $w->task_id);
+            if ($was = $w->getOriginal('task_id')) CompanyAuthority::touching('tasks', (string) $was);
+        });
+        static::restoring(fn (self $w) => $w->task_id ? CompanyAuthority::touching('tasks', (string) $w->task_id) : null);
+        static::deleting(fn (self $w) => $w->task_id ? CompanyAuthority::touching('tasks', (string) $w->task_id) : null);
+
         // تعديلُ الساعات أو المهمة يُصالَح بالفارق — لا نسختين من الحقيقة
         static::updated(function (self $w) {
             $oldTask = $w->getOriginal('task_id');
@@ -143,6 +153,7 @@ class WorkUpdate extends Model
     private static function shiftTaskHours(?string $taskId, float $delta): void
     {
         if (! $taskId || ! $delta) return;
+        CompanyAuthority::touching('tasks', $taskId);   // كتابةٌ جماعيّةٌ لا يراها `CompanyGate`
 
         // الفارقُ يُصاغ رقماً محكوماً بثلاثِ خاناتٍ كعمودِه (decimal(16,3))، فالتعبيرُ
         // يبقى حرفيّاً بلا سطحِ حقن — و`DB::raw` لا تقبل ربطاً في `update` أصلاً

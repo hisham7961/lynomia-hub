@@ -3,6 +3,7 @@
 @section('content')
 @component('partials.pagehead', ['icon' => '👥', 'title' => 'المستخدمون', 'crumb' => 'النظام',
     'sub' => 'من هو داخلٌ الآن، ومن بلا تحقّقٍ بخطوتين، ومن لم يدخل منذ شهرين'])
+    @if (hub_is_owner() && \App\Support\Access\CompanyReach::ready())<a class="btn sm" href="{{ route('users.wide') }}">من يرى كل الشركات</a>@endif
     <a class="btn p sm" href="{{ route('users.create') }}">＋ مستخدم جديد</a>
 @endcomponent
 @php $inTrash = (bool) ($trash ?? false); @endphp

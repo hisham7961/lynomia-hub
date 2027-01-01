@@ -2,7 +2,7 @@
 @php
     $chCli = \App\Support\Ops\Odoo::forRow($row);
     $chList = (array) (((array) $row->meta)['odoo']['channels'] ?? []);
-    $chMayE = hub_can(auth()->user(), 'projects', 'e');
+    $chMayE = \App\Support\Access\CompanyAuthority::byRole(auth()->user(), 'projects', 'e');
     // كل قناة تُجلب على حدة: فشلُ واحدةٍ لا يقتل الباقيات
     $chData = [];
     if ($chCli->ready()) {

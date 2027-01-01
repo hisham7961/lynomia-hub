@@ -307,7 +307,7 @@ class Staff
 
         // **والحسابُ الجديد يرث حصرَ فاتحه** كما في شاشة المستخدمين: بلا قائمةٍ يرى كلَّ الشركات
         $within = \App\Support\Access\CompanyGrants::lasting($actor);
-        abort_if($within === [], 403, 'لا شركةَ لك على الدوام، فلا تفتح حساباً: يُفتح بلا قيدٍ فيرى كلَّ الشركات. اطلبه من مالك النظام.');
+        abort_if($within === [], 403, 'لا شركةَ لك على الدوام، فلا تفتح حساباً لغيرك. اطلبه من مالك النظام.');
 
         $temp = Str::password(14);
         // **معاملةٌ ذرّية**: إنشاءُ الحساب وربطُه بالملف معاً — فلا يبقى حسابُ
@@ -316,7 +316,8 @@ class Staff
             $u = User::create([
                 'name' => $emp->name, 'email' => $email, 'phone' => $emp->phone,
                 'job_title' => $emp->title, 'role_id' => $role->id, 'status' => User::STATUS_ACTIVE,
-                'companies' => $within,
+                'companies' => $within ?? array_filter([$emp->company_id]),
+                'company_reach' => \App\Support\Access\CompanyReach::LISTED,   // فتحه من يرى الكلَّ: يبدأ بشركة ملفّه، ويوسّعه من يملك ذلك
                 'password' => $temp,
                 // بلا ختمِ تجديد: الحساب يبدأ بكلمةٍ مؤقتة يجب تبديلها عند أول دخول
                 'password_changed_at' => null,

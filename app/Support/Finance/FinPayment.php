@@ -5,6 +5,7 @@ namespace App\Support\Finance;
 use App\Models\BankAccount;
 use App\Models\FinDocument;
 use App\Models\User;
+use App\Support\Access\CompanyAuthority;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
@@ -102,7 +103,7 @@ final class FinPayment
 
     private static function bankRefusal(User $actor, FinDocument $fresh, string $bankId, bool $back): ?string
     {
-        if (! hub_can($actor, 'banks', 'e') && ! hub_can($actor, 'banks', 'bankPost')) {
+        if (! CompanyAuthority::may($actor, 'banks', 'e', $bankId) && ! CompanyAuthority::may($actor, 'banks', 'bankPost', $bankId)) {
             return 'توجيه الدفعة لحساب بنكي يحرّك رصيده — ويتطلب صلاحية تعديل البنوك أو مفتاح «قيد قبضٍ/صرفٍ بنكيّ»';
         }
         if (! hub_scope(BankAccount::query(), 'banks', $actor)->whereKey($bankId)->exists()) return 'الحساب البنكي خارج نطاقك — اختر حساباً من شركاتك';

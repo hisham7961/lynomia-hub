@@ -24,7 +24,7 @@ class RestoredGovernanceTest extends DigitalCase
 
     private const TABLES = [
         'approvals', 'approval_events', 'user_company_grants', 'company_features',
-        'ai_deployments', 'ai_deployment_versions', 'ai_runs', 'ai_run_steps', 'ai_holds',
+        'ai_offices', 'ai_deployments', 'ai_deployment_versions', 'ai_runs', 'ai_run_steps', 'ai_holds', 'ai_plans', 'ai_plan_steps', 'ai_skill_stops', 'ai_knowledge', 'ai_reviews', 'ai_trials', 'ai_voices', 'ai_mandates',
     ];
 
     private ?string $file = null;

@@ -6,6 +6,7 @@ use App\Models\Comment;
 use App\Models\Conversation;
 use App\Models\Task;
 use App\Models\User;
+use App\Support\Access\CompanyAuthority;
 use Illuminate\Support\Str;
 
 /**
@@ -46,7 +47,7 @@ final class CommentActions
         return match ((string) $c->module) {
             'feed'    => hub_monitor($actor),
             'channel' => Conversation::roleCanManage(Conversation::roleOf((string) $c->record_id, (string) $actor->getKey())),
-            default   => hub_can($actor, (string) $c->module, 'e'),
+            default   => CompanyAuthority::may($actor, (string) $c->module, 'e', $c->record_id),
         };
     }
 

@@ -42,6 +42,15 @@ final class AiLedger
     public const STATUSES  = ['reserved', 'ok', 'failed', 'released', 'expired'];
     public const RELATIONS = ['initial', 'retry', 'fallback'];
 
+    /** (C-008) لمن كان النداء، من سياقه: أعمدةٌ اختياريّةٌ يُجمع بها الدفترُ نفسُه */
+    public const WORK = ['office_id', 'deployment_id', 'order_id', 'run_id'];
+
+    /** أوصلت هجرتُها؟ */
+    public static function tracksWork(): bool
+    {
+        return SchemaCache::hasColumns('ai_usage_events', self::WORK);
+    }
+
     /** أوصلت هجرةُ الكلفة المتأخرة؟ الدفترُ يُفتح ويُسوّى قبلها كما كان، بلا معرّف نداء */
     public static function tracksBills(): bool
     {
@@ -89,6 +98,7 @@ final class AiLedger
         // معرّفُ الصفّ نفسُه هو معرّفُ النداء عند البوّابة، ويُكتب قبل النداء: مسارٌ يموت في وسطه تُعرف كلفتُه بعد (C-006)
         if (self::tracksBills() && ($ctx['call'] ?? true)) $e->forceFill(['call_id' => $e->id]);
         if (($ctx['route'] ?? []) !== [] && self::tracksRoute()) $e->route = array_values((array) $ctx['route']);
+        if (($ctx['work'] ?? []) !== [] && self::tracksWork()) $e->forceFill(array_intersect_key((array) $ctx['work'], array_flip(self::WORK)));
         $e->save();
 
         return $e;
@@ -235,7 +245,7 @@ final class AiLedger
                 // تسويةٌ سبقتنا بين القراءةِ والإفراج؟ الصفُّ لها، ولا يُفرَج عن حجزٍ التُزم
                 $won = AiUsageEvent::query()->whereKey($e->id)->where('status', 'reserved')->whereNull('settled_at')
                     ->update(['status' => 'expired', 'settled_at' => now()]) === 1;
-                if ($won) AiBudgets::releaseAll(self::holdsOf($e));
+                if ($won && ($holds = self::holdsNow((string) $e->id)) !== []) AiUsageEvent::query()->whereKey($e->id)->update(['holds' => json_encode(AiBudgets::expire($holds))]);
 
                 return $won;
             });
@@ -251,6 +261,12 @@ final class AiLedger
         if ($e->budget_id === null || $e->period_key === null) return [];
 
         return [['budget_id' => (string) $e->budget_id, 'period_key' => (string) $e->period_key, 'micro' => (int) $e->reserved_micro]];
+    }
+
+    /** كما هي في الدفتر الآن: سقفٌ وُضع بعد فتح النداء يُضاف إليها، فلا تُؤخذ من صفٍّ قُرئ قبله @return list<array<string, mixed>> */
+    public static function holdsNow(string $id): array
+    {
+        return self::holdsOf(AiUsageEvent::query()->tap(fn ($q) => $q->lockForUpdate())->findOrFail($id));
     }
 
     /**
@@ -299,7 +315,7 @@ final class AiLedger
     {
         if (self::unbilled()->whereKey($e->id)->update(['billed_at' => now()]) !== 1) return null;
 
-        $was = AiUsageEvent::query()->findOrFail($e->id);
+        $was = AiUsageEvent::query()->tap(fn ($q) => $q->lockForUpdate())->findOrFail($e->id);
         AiUsageEvent::query()->whereKey($e->id)->update([
             'cost_micro' => max(0, $micro), 'cost_source' => AiCost::REPORTED, 'total_tokens' => $was->total_tokens ?? $tokens]);
 

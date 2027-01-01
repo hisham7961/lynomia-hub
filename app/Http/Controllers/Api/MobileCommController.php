@@ -8,6 +8,7 @@ use App\Http\Controllers\Web\DmController;
 use App\Models\Comment;
 use App\Models\HubNotification;
 use App\Models\User;
+use App\Support\Access\OneWrite;
 use App\Support\Platform\Api;
 use App\Support\Platform\Once;
 use App\Support\Collaboration\Collaboration;
@@ -43,7 +44,7 @@ use Symfony\Component\HttpFoundation\Response;
  *
  * **يرث `V1Controller`** (نظيرُ `MobileWorkController`/`MobileResourceController`)
  * لِيَرِثَ آلةَ الـIdempotency على **مالكِ الجوال** (`Idempotency::owner` ⇒
- * `mobile_session->id` · F1) — يستعملها نشرُ التعليقِ وإرسالُ الرسالة. لا مسارَ
+ * `mobile_session->family_id` · F1) — يستعملها نشرُ التعليقِ وإرسالُ الرسالة. لا مسارَ
  * يوجّه لطرائق CRUD الموروثة (الأسماءُ الحرفيّةُ وحدَها مُوجَّهة).
  *
  * كلُّ ردٍّ بغلاف `Api::*`؛ الهويّةُ من الجلسة وحدَها (`auth()->user()` الذي أرسته
@@ -320,7 +321,7 @@ class MobileCommController extends V1Controller
         if ($gate instanceof Response) return $gate;
 
         try {
-            $attPath = $r->hasFile('att') ? $r->file('att')->store('hub', 'local') : null;
+            $attPath = $r->hasFile('att') ? OneWrite::stored($r->file('att')->store('hub', 'local')) : null;
             $c = CommentService::create($u, $module, $recordId, $data['body'], [
                 'parent_id'       => $data['parent_id'] ?? null,
                 'att'             => $attPath,
@@ -441,7 +442,7 @@ class MobileCommController extends V1Controller
         if ($gate instanceof Response) return $gate;
 
         try {
-            $attPath = $r->hasFile('att') ? $r->file('att')->store('hub', 'local') : null;
+            $attPath = $r->hasFile('att') ? OneWrite::stored($r->file('att')->store('hub', 'local')) : null;
             $msg = DmService::send($me, $other, $data['body'], $attPath);   // F8 · المفتاحُ خادميّ
             $resp = $this->ok(['message' => $this->dmMessageShape($msg, (string) $me->id)]);
             $this->idempotentFinish($r, $resp);

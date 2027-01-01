@@ -69,9 +69,17 @@
             </label>
             <div class="us-wide"><span>عزل الشركات</span>
                 @if ($cosFixed)
-                    <b>{{ $own ? $companies->only($own)->implode('، ') : (hub_is_client($u) ? 'عملاؤه وحدَهم' : 'كل الشركات') }}</b>
+                    <b>{{ $own ? $companies->only($own)->implode('، ') : (hub_is_client($u) ? 'عملاؤه وحدَهم' : (\App\Support\Access\CompanyReach::none($u) ? 'بلا شركة' : 'كل الشركات')) }}</b>
                     <small>{{ $self ? 'شركاتُك يغيّرها مالكُ النظام.' : 'يغيّرها مالكُ النظام.' }}{{ $unseen }}</small>
                 @else
+                @if ($mine === null && \App\Support\Access\CompanyReach::ready())
+                    @php $ask = old('company_reach', $u ? ($u->company_reach ?? ($own ? 'listed' : 'all')) : null); @endphp
+                    <div class="us-seg">
+                        <label><input type="radio" name="company_reach" value="listed" @checked($ask === 'listed' || ($own && $ask === 'all')) required><span>شركاتٌ محددة</span></label>
+                        <label><input type="radio" name="company_reach" value="all" @checked($ask === 'all' && ! $own) required><span>كل الشركات</span></label>
+                    </div>
+                    @error('company_reach')<span class="ferr">{{ $message }}</span>@enderror
+                @endif
                 <div class="us-cos">
                     @foreach ($companies as $cid => $cn)
                         <label><input type="checkbox" name="companies[]" value="{{ $cid }}" @checked(in_array($cid, old('companies', $u?->companies ?? []), true))><span>{{ $cn }}</span></label>
@@ -79,7 +87,7 @@
                     @if ($companies->isEmpty())<small>لا شركات مسجلة بعد</small>@endif
                 </div>
                 @if ($grants && ! $grants['unlimited'] && $grants['rows'])<small>القائمة الدائمة. وبلا تحديد لا يرى إلا ما مُنح له بموعد أدناه.</small>
-                @elseif ($mine === null)<small>بلا تحديد = كل الشركات. ومع التحديد لا يرى ولا يصل إلا لسجلات ما حُدّد (المالك غير مقيد دائماً).</small>
+                @elseif ($mine === null)<small>«شركاتٌ محددة» بلا اختيار لا يظهر له بها سجلّ. و«كل الشركات» تشمل ما يُضاف منها لاحقاً. والمالك يراها كلَّها دائماً.</small>
                 @else<small>هذه شركاتُك وحدَها.{{ $u ? ($unseen ?: ' أبقِ منها واحدةً على الأقل.') : ' بلا تحديد = كلُّها.' }}</small>@endif
                 @error('companies')<span class="ferr">{{ $message }}</span>@enderror
                 @endif
@@ -128,10 +136,14 @@
                 @if ($u->totp_enabled && $u->id !== auth()->id() && \App\Support\Workforce\Staff::mayTouch($u))
                     {{-- بابُ استرداد: إطفاؤه من ملفه الشخصي يشترط رمزاً من الجهاز
                          المفقود نفسِه، فمن ضاع هاتفُه كان مقفولاً خارج النظام أبداً --}}
+                    @if (\App\Support\Access\Recovery\RecoveryTerms::holds($u))
+                    <a class="btn ghost xs" href="{{ route('users.recovery', $u) }}">ضاع جهازه؟ استرداد بشخصين</a>
+                    @else
                     <form method="POST" action="{{ route('users.twofa.off', $u) }}"
                           data-confirm="فكُّ التحقق بخطوتين عن «{{ $u->name }}»؟ يدخل بكلمته وحدها حتى يُعيد تفعيله.">
                         @csrf<button class="btn ghost xs dn">🔓 فكّ القفل (ضاع جهازه)</button>
                     </form>
+                    @endif
                 @endif</dd></div>
             {{-- حالةُ قفلِ التخمينِ تُعرَض دائماً: ظاهرةً حين تكون مقفولةً ومطمئنةً حين لا تكون --}}
             <div class="{{ $isLocked ? 'no' : 'ok' }}"><dt>قفلُ محاولاتِ الدخول</dt><dd>{{ $isLocked ? 'مقفول حتى ' . \Illuminate\Support\Carbon::parse($u->locked_until)->format('H:i') : 'غير مقفول' }}

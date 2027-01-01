@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Web;
 
 use App\Http\Controllers\Controller;
+use App\Support\Connect\Files\ClosedPeriod;
 use App\Support\Finance\Closing\Closings;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -17,7 +18,7 @@ class ClosingController extends Controller
         if ($companies === []) return view('closing', ['companies' => [], 'company' => '', 's' => null]);
         [, $company] = CompanyCustomersController::choose($r, $companies);
 
-        return view('closing', ['companies' => $companies, 'company' => $company, 's' => Closings::state($r->user(), $company)]);
+        return view('closing', ['companies' => $companies, 'company' => $company, 's' => Closings::state($r->user(), $company), 'changed' => ClosedPeriod::changed($r->user(), $company)]);
     }
 
     public function act(Request $r)

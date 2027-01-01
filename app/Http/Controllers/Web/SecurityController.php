@@ -569,7 +569,7 @@ class SecurityController extends Controller
         $cids = hub_company_ids();
         if ($cids === null) return null;
 
-        return \App\Models\User::withTrashed()->get(['id', 'companies'])
+        return \App\Models\User::withTrashed()->get(\App\Support\Access\CompanyReach::columns(['id', 'companies']))
             ->filter(function ($u) use ($cids) {
                 $cos = \App\Support\Access\CompanyGrants::listed($u);
 

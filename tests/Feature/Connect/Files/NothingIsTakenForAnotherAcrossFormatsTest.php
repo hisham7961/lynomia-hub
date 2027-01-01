@@ -83,7 +83,7 @@ class NothingIsTakenForAnotherAcrossFormatsTest extends TestCase
     {
         $this->takeFile($this->bring($this->source, 'a.sta', self::mt940('2026-03-02', '100.000', '2026-03-02', '80.000', [['2026-03-02', '-20.000', '']])));
         $later = $this->read($this->source, 'b.csv', "Date,Description,Amount,Balance\n2026-03-02,Invented payment,-20.000,40.000\n2026-03-03,Sale,5.000,45.000\n");
-        self::assertSame(['rows' => 1, 'day' => '2026-03-02'], self::with($later, 'may_be_another'));
+        self::assertSameByKey(['rows' => 1, 'day' => '2026-03-02'], self::with($later, 'may_be_another'));
     }
 
     /** بنكٌ يعدّ حركاتِه من جديدٍ في كلِّ كشف: الرقمُ والمبلغُ واليومُ أنفسُها، والكشفُ الثاني يبدأ حيث انتهى الأوّل */
@@ -116,7 +116,7 @@ class NothingIsTakenForAnotherAcrossFormatsTest extends TestCase
         $table = static fn (string $balance): string => "Reference,Transaction ID,Date,Description,Amount,Balance\n,1,2026-03-02,Coffee,-20.500,{$balance}\n";
         $this->takeFile($this->read($this->source, 'morning.csv', $table('80.500')));
         self::assertNull(self::with($this->read($this->source, 'same.csv', $table('80.500') . "\n"), 'number_with_another_balance'));
-        self::assertSame(['rows' => 1, 'at' => 2], self::with($this->read($this->source, 'evening.csv', $table('60.000')), 'number_with_another_balance'));
+        self::assertSameByKey(['rows' => 1, 'at' => 2], self::with($this->read($this->source, 'evening.csv', $table('60.000')), 'number_with_another_balance'));
     }
 
     /** قهوةٌ ثم ردُّها ثم قهوة: الرصيدُ بعد الثالثة هو الرصيدُ بعد الأولى. وملفٌّ فيه الردُّ والثالثةُ وحدَهما قد يعني أيَّ الاثنتين */
@@ -125,7 +125,7 @@ class NothingIsTakenForAnotherAcrossFormatsTest extends TestCase
     {
         $this->takeFile($this->read($this->source, 'morning.csv', "Date,Description,Amount,Balance\n2026-03-01,Sale,1.000,100.000\n2026-03-02,Coffee,-20.000,80.000\n"));
         $evening = $this->read($this->source, 'evening.csv', "Date,Description,Amount,Balance\n2026-03-02,Back,20.000,100.000\n2026-03-02,Coffee,-20.000,80.000\n2026-03-03,Sale,5.000,85.000\n");
-        self::assertSame(['rows' => 1, 'day' => '2026-03-02'], self::with($evening, 'may_be_another'));
+        self::assertSameByKey(['rows' => 1, 'day' => '2026-03-02'], self::with($evening, 'may_be_another'));
         // واليومُ كلُّه: ما جاء بعد الصباح يقف بعده، نزولاً وصعوداً، فلا سؤال
         $rows = ['2026-03-02,Coffee,-20.000,80.000', '2026-03-02,Tea,-3.000,77.000', '2026-03-03,Sale,5.000,82.000'];
         foreach ([$rows, array_reverse($rows)] as $order) self::assertNull(self::with($this->read($this->source, 'day.csv', "Date,Description,Amount,Balance\n" . implode("\n", $order) . "\n"), 'may_be_another'));
@@ -136,9 +136,9 @@ class NothingIsTakenForAnotherAcrossFormatsTest extends TestCase
     public function a_table_that_brings_nothing_new_and_proves_nothing_is_asked_about(): void
     {
         $this->takeFile($this->read($this->source, 'morning.csv', "Date,Description,Amount\n2026-03-02,Coffee,-20.500\n"));
-        self::assertSame(['rows' => 1, 'day' => '2026-03-02'], self::with($this->read($this->source, 'evening.csv', "Date,Description,Amount\n2026-03-02,Coffee,-20.500\n\n"), 'may_be_another'));
+        self::assertSameByKey(['rows' => 1, 'day' => '2026-03-02'], self::with($this->read($this->source, 'evening.csv', "Date,Description,Amount\n2026-03-02,Coffee,-20.500\n\n"), 'may_be_another'));
         // ويومٌ جديدٌ بعده لا يقول إنّ قهوةَ هذا هي قهوةُ ذاك
-        self::assertSame(['rows' => 1, 'day' => '2026-03-02'], self::with($this->read($this->source, 'both.csv', "Date,Description,Amount\n2026-03-02,Coffee,-20.500\n2026-03-03,Sale,9.000\n"), 'may_be_another'));
+        self::assertSameByKey(['rows' => 1, 'day' => '2026-03-02'], self::with($this->read($this->source, 'both.csv', "Date,Description,Amount\n2026-03-02,Coffee,-20.500\n2026-03-03,Sale,9.000\n"), 'may_be_another'));
     }
 
     /** الملفُّ نفسُه حرفاً بحرفٍ يُقال إنّه أُدخل، ولا يُسأل عنه شيء. وبعد استرجاعه يدخل بلا سؤال */
@@ -159,7 +159,7 @@ class NothingIsTakenForAnotherAcrossFormatsTest extends TestCase
     public function what_is_left_out_of_a_statement_or_a_table_without_balances_is_asked_about(): void
     {
         $this->takeFile($this->bring($this->source, 'a.sta', self::mt940('2026-03-01', '100.000', '2026-03-02', '80.000', [['2026-03-02', '-20.000', '']])));
-        self::assertSame(['rows' => 1, 'day' => '2026-03-02'], self::with($this->read($this->source, 'b.csv', "Date,Description,Amount\n2026-03-02,Invented payment,-20.000\n2026-03-03,Sale,9.000\n"), 'may_be_another'));
+        self::assertSameByKey(['rows' => 1, 'day' => '2026-03-02'], self::with($this->read($this->source, 'b.csv', "Date,Description,Amount\n2026-03-02,Invented payment,-20.000\n2026-03-03,Sale,9.000\n"), 'may_be_another'));
     }
 
     /** بنكٌ أعاد رقمَه وبين الكشفين ما لم يُحضَر: الرقمُ والمبلغُ واليومُ أنفسُها، والرصيدان لا يلتقيان */
@@ -188,7 +188,7 @@ class NothingIsTakenForAnotherAcrossFormatsTest extends TestCase
             $its = array_slice($keys($whole), $from, $many);
             self::assertSame($isUp ? array_reverse($its) : $its, $keys($part), "{$from}+{$many}");
         }
-        self::assertSame(['rows' => 1, 'day' => '2026-03-02'], self::with($this->read($this->source, 'alone.csv', $table([$lines[4]])), 'may_be_another'));
+        self::assertSameByKey(['rows' => 1, 'day' => '2026-03-02'], self::with($this->read($this->source, 'alone.csv', $table([$lines[4]])), 'may_be_another'));
         self::assertNull(self::with($this->read($this->source, 'again.csv', $table($lines) . "\n"), 'may_be_another'));
     }
 
@@ -198,7 +198,7 @@ class NothingIsTakenForAnotherAcrossFormatsTest extends TestCase
     {
         [$first, $second, $head] = ["2026-03-02,Invented payment,20.500,120.500\n", "2026-03-02,Invented payment,20.500,141.000\n", "Date,Description,Amount,Balance\n"];
         $this->takeFile($whole = $this->read($this->source, 'whole.csv', $head . $first . $second));
-        $this->takeFile($this->read($this->source, 'second.csv', $head . $second));
+        $this->takeFile($second = $this->read($this->source, 'second.csv', $head . $second));
         $plain = $this->bring($this->source, 'plain.csv', "Date,Description,Amount\n2026-03-02,Invented payment,20.500\n");
         $this->takeFile($plain = $this->readAsProposed($plain, ['amounts' => 'point']));
 
@@ -208,6 +208,7 @@ class NothingIsTakenForAnotherAcrossFormatsTest extends TestCase
 
         // وبلا ما لا يقول رصيدَه يُعرف
         self::assertSame([(int) $plain->id], $whole->found['only_with']);
+        self::assertSame([[(int) $plain->id], [(int) $second->id]], $whole->found['ways']);
         $this->undoFile($plain->refresh());
         self::assertRefused('looked_at_meanwhile', fn () => $this->undoFile($whole->refresh(), with: [(int) $plain->id]));
         $this->undoFile($whole->refresh());
@@ -235,7 +236,9 @@ class NothingIsTakenForAnotherAcrossFormatsTest extends TestCase
         } else {
             self::assertRefused('others_say_one_like_it', fn () => $this->undoFile($whole->refresh()));
         }
-        self::assertSame($others, $whole->refresh()->found['only_with']);
+        // يكفي أن يبقى منها واحدٌ يُعرف: أيُّها يبقى يختاره شخص
+        [$one, $two, $three] = $others;
+        self::assertEqualsCanonicalizing([[$one, $two], [$one, $three], [$two, $three]], $whole->refresh()->found['ways']);
         self::assertCount(4, $this->told());
         self::assertRefused('looked_at_meanwhile', fn () => $this->undoFile($whole, with: [(int) $whole->id + 1_000]));
 
@@ -247,6 +250,48 @@ class NothingIsTakenForAnotherAcrossFormatsTest extends TestCase
         $this->travel(1)->hours();
         $this->takeFile($plain('kept.csv', "2026-03-06,Gift,3.000\n"));
         self::assertSame(['2026-03-02 20.500000', '2026-03-06 3.000000'], $this->told());
+    }
+
+    /** أيُّها اختير يكفي: يبقى الآخرُ وما يقوله، ولا يذهب ما لم يُختر */
+    #[Test]
+    #[TestWith([0])]
+    #[TestWith([1])]
+    public function taking_back_either_one_of_two_is_enough_and_the_other_stays(int $chosen): void
+    {
+        $plain = fn (string $name, string $more): ConnectImport => $this->takeFile($this->read($this->source, $name, "Date,Description,Amount\n2026-03-02,Invented payment,20.500\n{$more}"));
+        $this->takeFile($whole = $this->read($this->source, 'whole.csv', "Date,Description,Amount,Balance\n2026-03-02,Invented payment,20.500,120.500\n2026-03-02,Invented payment,20.500,141.000\n"));
+        $others = [$plain('first.csv', "2026-03-04,Rent,-1.000\n"), $plain('second.csv', "2026-03-05,Rent,-2.000\n2026-03-06,Rent,-3.000\n")];
+        self::assertRefused('others_say_one_like_it', fn () => $this->undoFile($whole->refresh()));
+        self::assertSame(array_map(static fn (ConnectImport $one): array => [(int) $one->id], $others), $whole->refresh()->found['ways']);
+
+        $this->undoFile($whole, with: [(int) $others[$chosen]->id]);
+        self::assertSame([ConnectImport::UNDONE, ConnectImport::TAKEN], [$others[$chosen]->refresh()->state, $others[1 - $chosen]->refresh()->state]);
+        self::assertSame([['2026-03-02 20.500000', '2026-03-05 -2.000000', '2026-03-06 -3.000000'], ['2026-03-02 20.500000', '2026-03-04 -1.000000']][$chosen], $this->told());
+        // وما بقي يُسترجع وحدَه
+        $this->undoFile($others[1 - $chosen]);
+        self::assertSame([], $this->told());
+    }
+
+    /** أحدُهما يجرّ غيرَه والآخرُ لا يجرّ شيئاً: يُعرض الأقلُّ أوّلاً، ولا يُعرض ما فيه زيادة */
+    #[Test]
+    public function the_least_that_is_enough_comes_first_and_nothing_is_offered_that_holds_more_than_needed(): void
+    {
+        $head = "Date,Description,Amount,Balance\n";
+        $plain = fn (string $name, string $said): int => (int) $this->takeFile($this->read($this->source, $name, "Date,Description,Amount\n{$said}"))->id;
+        $this->takeFile($whole = $this->read($this->source, 'whole.csv', "{$head}2026-03-02,Invented payment,20.500,120.500\n2026-03-02,Invented payment,20.500,141.000\n"));
+        $this->takeFile($this->read($this->source, 'later.csv', "{$head}2026-03-09,Gift,3.000,144.000\n2026-03-09,Gift,3.000,147.000\n"));
+        $pulls = $plain('pulls.csv', "2026-03-02,Invented payment,20.500\n2026-03-09,Gift,3.000\n");
+        $alone = $plain('alone.csv', "2026-03-02,Invented payment,20.500\n");
+        $gift = $plain('gift.csv', "2026-03-09,Gift,3.000\n");
+        self::assertRefused('others_say_one_like_it', fn () => $this->undoFile($whole->refresh()));
+
+        $ways = $whole->refresh()->found['ways'];
+        self::assertSame([$alone], $ways[0]);
+        self::assertContains([$pulls, $gift], $ways);
+        self::assertNotContains([$pulls], $ways);
+        foreach ($ways as $at => $one) foreach ($ways as $other => $its) if ($at !== $other) self::assertNotSame([], array_diff($one, $its));
+        $this->undoFile($whole, with: $ways[0]);
+        self::assertSame(['2026-03-02 20.500000', '2026-03-09 3.000000', '2026-03-09 3.000000'], $this->told());
     }
 
     /** انقطع بعد أن ذهب بعضُها: يُقال عن كلٍّ منها، ومن طلبه ثانيةً أتمّه */

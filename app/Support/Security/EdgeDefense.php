@@ -101,6 +101,7 @@ class EdgeDefense
             $token = (string) VaultSecret::query()->find($ref)?->secret_cipher;
             if (trim($token) === '') return false;
 
+            \App\Support\Platform\Outward\Outward::person('api', 'حظرُ عنوانٍ على الحافّة', 'Cloudflare');
             $resp = Http::withToken($token)->timeout(5)->post(self::CF_ACCESS_RULES, [
                 'mode'          => 'block',
                 'configuration' => [

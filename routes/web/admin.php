@@ -23,6 +23,8 @@ use Illuminate\Support\Facades\Route;
     // ── الإدارة ──
     Route::get('admin/users', [UserController::class, 'index'])->name('users.index');
     Route::get('admin/users/create', [UserController::class, 'create'])->name('users.create');
+    Route::get('admin/users/all-companies', [UserController::class, 'wide'])->name('users.wide');
+    Route::post('admin/users/{user}/all-companies', [UserController::class, 'confirmWide'])->name('users.wide.confirm');
     Route::post('admin/users', [UserController::class, 'store'])->name('users.store');
     Route::get('admin/users/{user}/edit', [UserController::class, 'edit'])->name('users.edit');
     Route::put('admin/users/{user}', [UserController::class, 'update'])->name('users.update');
@@ -30,11 +32,17 @@ use Illuminate\Support\Facades\Route;
     Route::post('admin/users/{id}/restore', [UserController::class, 'restore'])->name('users.restore');
     // بابُ استردادٍ لمن ضاع جهازُ تحقّقه — وإلا فالقفلُ دائمٌ بلا مخرج
     Route::post('admin/users/{user}/twofa-off', [UserController::class, 'twofaOff'])->name('users.twofa.off');
+    Route::get('admin/users/{user}/recovery', [\App\Http\Controllers\Web\AccountRecoveryController::class, 'show'])->name('users.recovery');
+    Route::post('admin/users/{user}/recovery', [\App\Http\Controllers\Web\AccountRecoveryController::class, 'open'])->name('users.recovery.open');
+    Route::post('admin/users/{user}/recovery/{recovery}/approve', [\App\Http\Controllers\Web\AccountRecoveryController::class, 'approve'])->name('users.recovery.approve');
+    Route::post('admin/users/{user}/recovery/{recovery}/end', [\App\Http\Controllers\Web\AccountRecoveryController::class, 'end'])->name('users.recovery.end');
     Route::post('admin/users/{user}/unlock', [UserController::class, 'unlock'])->name('users.unlock');
     // شركاتٌ بموعد فوق القائمة الدائمة: منحٌ، وسحبٌ بسبب، ورفعُ القيد
     Route::post('admin/users/{user}/grants', [UserGrantController::class, 'store'])->name('users.grants.store');
     Route::post('admin/users/{user}/grants/lift', [UserGrantController::class, 'lift'])->name('users.grants.lift');
     Route::post('admin/users/{user}/grants/{grant}/take-back', [UserGrantController::class, 'takeBack'])->name('users.grants.takeback');
+    Route::post('admin/users/{user}/acts', [UserGrantController::class, 'allow'])->name('users.grants.allow');
+    Route::post('admin/users/{user}/acts/{given}/take-back', [UserGrantController::class, 'disallow'])->name('users.grants.disallow');
 
     Route::get('admin/roles', [RoleController::class, 'index'])->name('roles.index');
     Route::get('admin/roles/create', [RoleController::class, 'create'])->name('roles.create');
@@ -113,6 +121,7 @@ use Illuminate\Support\Facades\Route;
     Route::get('admin/integrations/messaging', [\App\Http\Controllers\Web\MessagingController::class, 'index'])->name('integrations.messaging');
     Route::post('admin/integrations/messaging/test', [\App\Http\Controllers\Web\MessagingController::class, 'test'])->name('integrations.messaging.test');
     Route::post('admin/integrations/messaging/retry', [\App\Http\Controllers\Web\MessagingController::class, 'retry'])->name('integrations.messaging.retry');
+    Route::post('admin/integrations/messaging/release', [\App\Http\Controllers\Web\MessagingController::class, 'release'])->name('integrations.messaging.release');
     Route::post('admin/integrations/messaging/mail', [\App\Http\Controllers\Web\MessagingController::class, 'mail'])->name('integrations.messaging.mail');
     Route::post('admin/integrations/messaging/telegram', [\App\Http\Controllers\Web\MessagingController::class, 'telegram'])->name('integrations.messaging.telegram');
     Route::post('admin/integrations/messaging/quiet', [\App\Http\Controllers\Web\MessagingController::class, 'quiet'])->name('integrations.messaging.quiet');

@@ -43,7 +43,7 @@
 @php
     $cmRoles = ['owner' => 'مالك (العميل)', 'lead' => 'قائد', 'technical' => 'تقنيّ', 'finance' => 'ماليّة', 'viewer' => 'مشاهد'];
     $cmStatus = ['active' => ['فعّال', 'ok'], 'invited' => ['مدعوّ', 'wn'], 'suspended' => ['معلّق', 'bad']];
-    $cmCanManage = hub_can(auth()->user(), 'clients', 'e');
+    $cmCanManage = \App\Support\Access\CompanyAuthority::byRole(auth()->user(), 'clients', 'e');     // حساباتُ دخولٍ لا بياناتُ عميل: بالدور وحدَه
     // العضويّاتُ + حسابُ كلٍّ (لعرض حالة التفعيل الحقيقية) — ترتيبٌ حتميّ (status ثم id)
     $cmMembers = \App\Models\ClientMembership::where('client_id', $row->id)
         ->with('user:id,name,email,password_changed_at,account_type')

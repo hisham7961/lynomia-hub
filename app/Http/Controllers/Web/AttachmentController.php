@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Web;
 
 use App\Http\Controllers\Controller;
 use App\Models\Attachment;
+use App\Support\Access\CompanyAuthority;
 use App\Support\Collaboration\AttachmentService;
 use App\Support\Documents\DocumentPolicy;
 use App\Support\Documents\Privilege;
@@ -71,7 +72,7 @@ class AttachmentController extends Controller
         $a = DocumentPolicy::find($id);
         $this->guardRecord($a->module, $a->record_id, 'v');
         abort_unless($a->uploaded_by === auth()->id() || hub_is_owner()
-            || hub_can(auth()->user(), $a->module, 'e'), 403, 'الترتيب لمن يملك تعديل الوحدة');
+            || CompanyAuthority::may(auth()->user(), (string) $a->module, 'e', $a->record_id), 403, 'الترتيب لمن يملك تعديل الوحدة');
 
         $up = $r->input('dir') !== 'down';
 
@@ -275,7 +276,7 @@ class AttachmentController extends Controller
     {
         $a = DocumentPolicy::find($id);
         $u = auth()->user();
-        abort_unless(hub_is_owner($u) || hub_can($u, $a->module, 'e'), 403,
+        abort_unless(hub_is_owner($u) || CompanyAuthority::may($u, (string) $a->module, 'e', $a->record_id), 403,
             'ضبطُ وصولِ الوثيقةِ للمالكِ أو من يملكُ تعديلَ وحدتها');
         // النطاقُ يسري: لا تُضبط وثيقةُ سجلٍّ خارجَ صلاحيتك (٤٠٤ لا إثباتَ وجود)
         $this->guardRecord($a->module, $a->record_id, 'v');
@@ -337,7 +338,7 @@ class AttachmentController extends Controller
     {
         $a = DocumentPolicy::find($id);
         $u = auth()->user();
-        abort_unless(hub_is_owner($u) || hub_can($u, $a->module, 'e'), 403);
+        abort_unless(hub_is_owner($u) || CompanyAuthority::may($u, (string) $a->module, 'e', $a->record_id), 403);
         DB::table('document_access_rules')->where('id', $ruleId)
             ->where('resource_type', 'attachment')->where('resource_id', $a->id)->delete();
         DocumentPolicy::forget((string) $a->id);

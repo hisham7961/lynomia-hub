@@ -25,7 +25,7 @@
     @php $loss = str_starts_with($fig['net'], '-'); $steps = array_filter([['income', '', 'إيراد الدفاتر'], $fig['cost_of_sales'] === null ? null : ['cost_of_sales', '−', 'تكلفة المبيعات'], ['expenses', '−', 'المصروفات'], ['net', '=', $loss ? 'الخسارة' : 'الربح']]);
         $max = $big(array_merge(...array_map(fn ($s) => [$fig[$s[0]], $was[$s[0]] ?? null], $steps))); @endphp
     <h3 id="dfr-h1">{{ $loss ? 'خسارةٌ في الدفاتر' : 'الربح في الدفاتر' }} <small class="dfr-when">{{ $days($p['period']) }}</small></h3>
-    <p class="sl-fig"><a href="{{ route('companybooks.statement', ['kind' => 'profit'] + $keep) }}"><bdi dir="ltr">{{ $money($fig['net']) }}</bdi></a> <small>{{ $cur }}</small>
+    <p class="sl-fig"><a href="{{ route('companybooks.statement', ['kind' => 'profit'] + $keep) }}">@card($fig['net'], $cur)</a>
         @if ($was === null)<span class="nil">بلا مقارنة: {{ $p['comparison_reason'] }}</span>
         @else @include('partials.change', ['dir' => $fig['direction'], 'delta' => $money($fig['delta'], true), 'pct' => $fig['pct'] === null ? null : $money($fig['pct'], true)])@endif</p>
     <ol class="dfr-sum" aria-label="كيف صار الربح">
@@ -56,7 +56,7 @@
     <h3 id="dfr-{{ $side }}">{{ $name }} <small class="dfr-when">في {{ $on($s['as_of']) }}</small></h3>
     @if ($s['state'] !== 'ok')<p class="sl-note bad">{{ $s['reason'] }}.</p>
     @else
-    <p class="sl-fig"><a href="{{ $age($side) }}"><bdi dir="ltr">{{ $money($s['total']) }}</bdi></a> <small>{{ $cur }}</small></p>
+    <p class="sl-fig"><a href="{{ $age($side) }}">@card($s['total'], $cur)</a></p>
     <ul class="dfr-age" aria-label="{{ $name }} بحسب التأخّر">
         @foreach ($s['buckets'] as $i => $x)
         <li class="{{ str_starts_with($x['amount'], '-') ? 'neg' : '' }}"><span>{{ $x['label'] }}</span><span class="bar b{{ $i }}" aria-hidden="true"><i style="--w:{{ $pct($x['amount'], $max) }}%"></i></span>
@@ -84,7 +84,7 @@
     @if (! $books->cash)<p class="sl-fig"><span class="nil">محجوب</span></p><p class="dfr-was">رصيدُ البنوك لا يظهر لحسابك، ومعه الميزانيةُ وميزانُ المراجعة وحركةُ النقد: منها يُستخرج. يفتحه مديرُ الأدوار من وحدة «البنوك».</p>
     @elseif ($c['state'] !== 'ok')<p class="sl-note bad">{{ $c['reason'] }}.</p>
     @else
-    <p class="sl-fig"><bdi dir="ltr">{{ $money($c['total']) }}</bdi> <small>{{ $cur }}</small></p>
+    <p class="sl-fig">@card($c['total'], $cur)</p>
     @if (count($c['weeks']) > 1)
     @php $max = $big(array_column($c['weeks'], 'amount')); $below = collect($c['weeks'])->contains(fn ($w) => str_starts_with($w['amount'], '-')); @endphp
     <div class="dfr-weeks {{ $below ? 'below' : '' }}" aria-hidden="true">@foreach ($c['weeks'] as $w)<span class="{{ str_starts_with($w['amount'], '-') ? 'neg' : '' }}" title="{{ $w['day'] }}: {{ $money($w['amount']) }}"><i style="--h:{{ $pct($w['amount'], $max) }}%"></i></span>@endforeach</div>
@@ -99,7 +99,7 @@
     <h3 id="dfr-got">التحصيل من العملاء <small class="dfr-when">{{ $days($rc['period']) }}</small></h3>
     @if ($rc['current'] === null)<p class="sl-note bad">{{ $rc['reason'] }}.</p>
     @else
-    <p class="sl-fig"><a href="{{ route('companybooks.receipts', $keep) }}"><bdi dir="ltr">{{ $money($rc['current']) }}</bdi></a> <small>{{ $cur }}</small></p>
+    <p class="sl-fig"><a href="{{ route('companybooks.receipts', $keep) }}">@card($rc['current'], $cur)</a></p>
     <p class="dfr-was">@if ($rc['previous'] === null)بلا مقارنة: {{ $rc['comparison_reason'] }}
         @else @include('partials.change', ['dir' => $rc['direction'], 'delta' => $money($rc['delta'], true), 'pct' => $rc['pct'] === null ? null : $money($rc['pct'], true)])، وكان <bdi dir="ltr">{{ $money($rc['previous']) }}</bdi> {{ $days($rc['comparison']) }}@endif</p>
     @if ($rc['notes'])<ul class="sl-notes">@foreach ($rc['notes'] as $n)<li>{{ $n }}</li>@endforeach</ul>@endif

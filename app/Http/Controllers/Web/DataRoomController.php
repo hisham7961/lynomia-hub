@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\ShareLink;
 use App\Support\Documents\DocumentPolicy;
 use App\Support\Documents\Privilege;
+use App\Support\Platform\Outward\Outward;
 use App\Support\Documents\Sealing\KeptFile;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -83,6 +84,7 @@ class DataRoomController extends Controller
                 ? 'هذا الملفُّ ورقةٌ سريةٌ مهنياً في النظام، فلا يخرج برابط. تُرفع سريتُها أولاً.' : 'لا يخرج هذا الملفُّ برابط مشاركة. راجع مالكَ النظام.']);
         }
 
+        Outward::person('link', 'رابط مشاركة: ' . $d['title'], null, $sum, null, [$sum]);
         $link = ShareLink::create([
             'token'         => Str::random(48),
             'title'         => $d['title'],

@@ -314,8 +314,7 @@ class MobilePlatformController extends Controller
         $s = MobileSession::find($id);
         abort_unless($s, 404);
 
-        if (! $s->revoked_at) {
-            MobileSessionService::revokeSession($s, 'إبطالٌ إداريٌّ من مركز منصّة الجوال');
+        if (MobileSessionService::revokeSession($s, 'إبطالٌ إداريٌّ من مركز منصّة الجوال')) {
             hub_audit('إبطالُ جلسةِ جوال', null, null, $s->user?->name,
                 ['after' => ['mobile_session' => $s->id]]);
         }

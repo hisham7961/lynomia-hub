@@ -2,6 +2,7 @@
 
 namespace App\Support\Mobile;
 
+use App\Models\LawSourceChange;
 use App\Models\LegalEntity;
 use App\Models\LegalEntityCompany;
 use App\Models\LegalEntityFact;
@@ -12,6 +13,7 @@ use App\Support\Law\Facts\FactForm;
 use App\Support\Law\Facts\FactKey;
 use App\Support\Law\Facts\Ownership;
 use App\Support\Law\Gaps;
+use App\Support\Law\Rules\RuleWords;
 
 /** وصفاتُ OpenAPI لمسارات `ops/law*` — تُضمّ عبر `MobileOperationsSpec` (وصفٌ لا تخويل). ما يُجاب به في `LawShape` */
 final class MobileLawSpec
@@ -33,6 +35,8 @@ final class MobileLawSpec
         $rows = $arr($obj(['id' => $s, 'title' => $s, 'status' => $sN, 'about' => $s, 'on' => $sN]));
         $open = fn (string $of) => $obj(['open' => $i, 'closed' => $i, 'items' => $rows]) + ['nullable' => true, 'description' => "{$of} المفتوحةُ لشركاته. `null` لمن لا يقرؤها، وعن يومٍ مضى"];
         $money = $sN + ['description' => self::MONEY];
+        $told = $arr($obj(['label' => $s, 'text' => $s]));
+        $lines = $arr($obj(['line' => $i, 'text' => $s]));
         $spend = ['state' => $of(['paid', 'owed', 'part', 'word', 'unseen', 'void']) + ['description' => '`word` مبلغٌ كُتب بلا مستند، `unseen` مستندٌ لا يظهر لهذا الحساب، `void` لا يُحسب لسببه'], 'why' => $sN, 'day' => $sN, 'currency' => $sN, 'paid' => $money, 'owed' => $money,
             'document' => $obj(['id' => $sN + ['description' => '`null` = حُذف، فيُسمّى ولا يُفتح'], 'number' => $s]) + ['nullable' => true]];
         $field = ['key' => $s, 'label' => $s, 'type' => $s, 'required' => $b, 'value' => $sN, 'options' => $pair + ['nullable' => true]];
@@ -74,6 +78,11 @@ final class MobileLawSpec
             'OpsLawLetter' => $obj(['id' => $s, 'hidden' => $b + ['description' => 'حُجبت عنه الحالةُ أو الاتجاهُ أو الردّ'], 'incoming' => $b + ['nullable' => true], 'waits' => $b, 'near' => $arr($ref('OpsLawDate')), 'near_hidden' => $b,
                 'answer' => $obj(['id' => $s, 'title' => $s, 'on' => $sN, 'late_days' => $i]) + ['nullable' => true], 'more' => $arr($obj(['id' => $s, 'title' => $s, 'on' => $sN])), 'drafts' => $arr($obj(['id' => $s, 'title' => $s, 'on' => $sN])), 'about' => $arr($obj(['id' => $s, 'title' => $s, 'on' => $sN])),
                 'reply' => ['type' => 'object', 'additionalProperties' => $s, 'nullable' => true, 'description' => 'قيمٌ يبدأ بها نموذجُ مراسلةٍ جديدةٍ ردّاً عليها']]),
+            'OpsLawVerdicts' => $obj(['id' => $s, 'name' => $s, 'day' => $s, 'country' => $sN, 'unknown' => $sN + ['description' => 'لماذا لا حكم. إن كُتب فلا يُفهم أن لا شيءَ يلزم'], 'covers' => $sN, 'lacks' => $sN + ['description' => 'ما لا تغطّيه القواعد'],
+                'verdicts' => $arr($obj(['rule' => $s, 'version_id' => $s, 'version' => $i, 'title' => $s, 'statement' => $s, 'answer' => $of(array_keys(RuleWords::ANSWERS)), 'answer_label' => $s, 'says' => $told, 'missing' => $told, 'unverified' => $b + ['description' => 'بُني على ما لم يُتحقَّق منه'], 'from' => $sN, 'until' => $sN,
+                    'review' => $sN + ['description' => 'تحتاج نظراً، ولماذا'], 'sources' => $arr($obj(['title' => $s, 'article' => $s, 'site' => $sN]))])), 'questions' => $arr($obj(['rule' => $s, 'label' => $s])) + ['description' => 'ما ليس في الملف، ويُجاب عنه من الويب'], 'disclaimer' => $s]),
+            'OpsLawChange' => $obj(['id' => $s, 'source_id' => $s, 'title' => $s, 'country' => $sN, 'site' => $sN, 'kind' => $of(array_keys(LawSourceChange::KINDS)), 'kind_label' => $s, 'seen_at' => $s, 'since' => $sN, 'added' => $lines, 'added_count' => $i, 'removed' => $lines, 'removed_count' => $i + ['description' => 'العددُ كلُّه، وقد يزيد على ما حُفظ من السطور'],
+                'rules' => $arr($obj(['version_id' => $s, 'rule' => $s, 'title' => $s, 'waits' => $b]))]),
             'OpsLawPaper' => $obj(['id' => $s, 'name' => $s, 'module' => $s, 'record_id' => $s, 'privileged' => $b, 'with_document' => $b + ['description' => 'سريتُه من الوثيقة التي هو ملفُّها، فتُرفع عنها'], 'may' => $obj(['mark' => $b, 'lift' => $b]), 'cases' => $titled,
                 'note' => $obj(['by' => $sN, 'on' => $sN, 'why' => $sN, 'case' => $obj(['id' => $s, 'title' => $s]) + ['nullable' => true], 'same' => $arr($obj(['module' => $s, 'id' => $s, 'name' => $s])) + ['description' => 'الملفُّ نفسُه في مكانٍ آخر بلا وسم'], 'same_unseen' => $i]) + ['nullable' => true]]),
         ];
@@ -97,6 +106,8 @@ final class MobileLawSpec
                 $obj(['reads' => $b, 'may_create' => $b, 'waiting' => $i + ['description' => 'اقتراحاتُ ربطٍ لم يُتحقَّق منها'], 'near' => $arr($ref('OpsLawDate')), 'entities' => $arr(['allOf' => [$ref('OpsLawHead'), $obj(['companies' => $arr($obj(['id' => $sN, 'name' => $sN, 'state' => ['type' => 'string', 'enum' => array_keys(LegalEntityCompany::STATES)], 'state_label' => $s]))])]]),
                     'without' => $arr($obj(['id' => $s, 'name' => $s, 'may_start' => $b])) + ['description' => 'شركاتٌ لا كيانَ لها بعد']]), ['403', '404']),
             'mobile.ops.law.entity' => $op("ملفُّ الكيان: من هو، ومن يملكه، وما يقترب موعدُه، وما لا نعرفه عنه. لكلِّ حقيقةٍ درجتُها وتاريخُها ومصدرُها", $ref('OpsLawEntity'), ['403', '404'], ['params' => [$on]]),
+            'mobile.ops.law.rules' => $op('ما تقوله القواعدُ المعتمدةُ عن الكيان: لكلِّ حكمٍ قاعدتُه ونسختُها ومصدرُها. وحيث لا قواعدَ معتمدةً يقول `unknown` ولا حكمَ', $ref('OpsLawVerdicts'), ['403', '404'], ['params' => [$on]]),
+            'mobile.ops.law.changes' => $op('نصوصٌ رسميةٌ تغيّرت ولم يُنظر فيها، الأقدمُ أولاً، والقواعدُ التي تستند إليها. لا تتغيّر قاعدةٌ بها', $obj(['waiting' => $i, 'items' => $arr($ref('OpsLawChange'))]), ['403', '404']),
             'mobile.ops.law.new' => $op('نموذجُ ملفٍّ جديد، ومن بيانات الشركة إن سُمّيت', $ref('OpsLawForm'), ['403', '404'], ['params' => [$qp('company', 'معرّفُ الشركة')]]),
             'mobile.ops.law.edit' => $op('نموذجُ تعديل الهويّة. وما غاب عن الطلب يبقى كما هو', $ref('OpsLawForm'), ['403', '404']),
             'mobile.ops.law.start' => $op('بدءُ ملفِّ كيان بحقول نموذجه (Idempotency). و`company` يقترح ربطَه بها', $said, ['403', '404', '422'], $writes(['company' => $sN, 'another' => $b + ['description' => 'بعد أن يُقال إن مثلَه مكتوب']], [], ['created' => true])),

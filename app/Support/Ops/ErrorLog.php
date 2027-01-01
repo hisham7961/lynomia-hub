@@ -47,20 +47,24 @@ class ErrorLog
      *        رابطُ البلاغ ولا معرّفُ طلبه كأنهما موضعُ العطل
      */
     public static function capture(string $kind, string $message, ?string $file = null, ?int $line = null,
-                                   ?string $trace = null, array $ctx = []): void
+                                   ?string $trace = null, array $ctx = [], ?string &$eventId = null): void
     {
+        $eventId = null;
         try {
             $message = mb_substr(self::redact($message), 0, 490);
             // البصمةُ على الرسالة **المعمَّمة** (بلا معرّفات متبدّلة) فيتجمّع الخطأُ الواحد
             // بمئة معرّف في صفٍّ واحد — والرسالةُ المخزَّنة تبقى كما وقعت أوّلَ مرة
-            $hash = hash('sha256', $kind . '|' . ErrorTaxonomy::fingerprintOf($message) . '|' . $file . '|' . $line);
+            $hash = hash('sha256', $kind . '|' . ($ctx['far']['place'] ?? ErrorTaxonomy::fingerprintOf($message)) . '|' . $file . '|' . $line);
 
             $far = $ctx['far'] ?? null;
             $req = $far === null ? self::httpRequest() : null;
+            // عطلٌ على جهازٍ أرسله من فتح التطبيقَ بعده: لا يُنسب إليه
+            $who = ($far['nobody'] ?? false) ? null : auth()->id();
 
             // زيادة ذرّية أولاً: فحص-ثم-إدراج كان يسابق القيد الفريد على hash
             // فيضيع عدّ التكرارات المتزامنة — التحديث المشروط لا يسابق أحداً
-            if ($hit = self::bump($hash, $req, $far['release'] ?? null)) {
+            if ($hit = self::bump($hash, $req, $far['release'] ?? null, $who)) {
+                $eventId = (string) $hit->id;
                 self::occurrence($hash, $req, $ctx, $hit);   // (WP-3.2) عيّنةُ هذا الوقوع بعينه — بالصفّ المقروء سلفاً
                 return;
             }
@@ -75,7 +79,7 @@ class ErrorLog
                     'file' => $file ? mb_substr($file, 0, 290) : null, 'line' => $line,
                     'url' => $req ? mb_substr(self::redact($req->fullUrl()), 0, 390) : null,
                     'method' => $req?->method(),
-                    'user_id' => auth()->id(),
+                    'user_id' => $who,
                     // العرضُ عند الكاتب (٤٠): معرّفٌ فائضٌ كان يُسقط الإدراجَ كلَّه على MySQL الصارمة
                     'request_id' => $req && $req->attributes->get('request_id') !== null
                         ? mb_substr((string) $req->attributes->get('request_id'), 0, 40) : null,
@@ -90,11 +94,11 @@ class ErrorLog
                         'env' => mb_substr((string) config('app.env'), 0, 16),
                         'route' => $req ? mb_substr((string) ($req->route()?->getName() ?: self::routePattern($req)), 0, 160)
                             : (($far['screen'] ?? '') !== '' ? $far['screen'] : null),
-                        'users' => auth()->id() ? 1 : 0,
+                        'users' => $who ? 1 : 0,
                     ];
-                    if (auth()->id()) $row['meta'] = ['users' => [auth()->id()]];
+                    if ($who) $row['meta'] = ['users' => [$who]];
                 }
-                ErrorEvent::create($row);
+                $eventId = (string) ErrorEvent::create($row)->id;
                 self::occurrence($hash, $req, $ctx);   // (WP-3.2) أولُ وقوعٍ عيّنةٌ أيضاً
 
                 // بصمةٌ جديدة = خبرٌ جديد. والتكرارُ يُزاد عدّادُه في bump بلا تنبيه.
@@ -106,7 +110,7 @@ class ErrorLog
                 // وأعطالُ تطبيق الجوال مثلُها: يكتبها جهازٌ لا الخادم.
                 if (! in_array($kind, self::REPORTED, true)) self::tell($message, $req, (string) $severity);
             } catch (\Illuminate\Database\QueryException $e) {
-                self::bump($hash, $req, $far['release'] ?? null);    // خسرنا سباق الإدراج — الصف موجود الآن فزده
+                $eventId = self::bump($hash, $req, $far['release'] ?? null, $who)?->id;    // خسرنا سباق الإدراج — الصف موجود الآن فزده
                 self::occurrence($hash, $req, $ctx);
             }
         } catch (\Throwable $e) {
@@ -137,13 +141,13 @@ class ErrorLog
      * قراءةٌ **واحدة** بعد التحديث تخدم فحصَ العودة وإثراءَ المستخدمين وعيّنةَ
      * الوقوع معاً — كانت ثلاثَ قراءاتٍ للصفّ نفسِه في كل تكرار (ميزانية §41: ≤ ٤ عبارات).
      */
-    protected static function bump(string $hash, $req, ?string $release = null): ?ErrorEvent
+    protected static function bump(string $hash, $req, ?string $release = null, ?string $who = null): ?ErrorEvent
     {
         $hit = ErrorEvent::where('hash', $hash)->update([
             'count' => \Illuminate\Support\Facades\DB::raw('count + 1'),
             'last_seen' => now(),
             'url' => $req ? mb_substr(self::redact($req->fullUrl()), 0, 390) : \Illuminate\Support\Facades\DB::raw('url'),
-            'user_id' => auth()->id() ?? \Illuminate\Support\Facades\DB::raw('user_id'),
+            'user_id' => $who ?? \Illuminate\Support\Facades\DB::raw('user_id'),
         ]);
         if (! $hit) return null;
 
@@ -174,7 +178,7 @@ class ErrorLog
                 self::tell('عاد بعد أن حُسب محلولاً — ' . $back->message, $req,
                     (string) ($back->severity ?? ''), $hash);
             }
-            self::touchUsers($row);
+            self::touchUsers($row, $who);
         }
 
         // اختفى الصفُّ بين التحديث والقراءة (حذفٌ متزامن — نادرٌ جداً):
@@ -186,9 +190,8 @@ class ErrorLog
      * **من تأثّر؟** مستخدمٌ جديد يُضاف لقائمةٍ محدودة في meta ويُزاد العدّاد —
      * تقريبٌ صادق (حتى ٥٠ هوية) لا عدُّ صفوفٍ لكل وقوع. قراءةٌ واحدة خفيفة.
      */
-    protected static function touchUsers(ErrorEvent $row): void
+    protected static function touchUsers(ErrorEvent $row, ?string $uid): void
     {
-        $uid = auth()->id();
         if (! $uid || ! hub_has_col('error_events', 'users')) return;
         try {
             $meta = (array) ($row->meta ?? []);
@@ -233,7 +236,7 @@ class ErrorLog
                 'error_event_id' => $ev->id,
                 'occurred_at' => now(),
                 'request_id' => $rid !== '' ? $rid : null,
-                'user_id' => auth()->id(),
+                'user_id' => ($far['nobody'] ?? false) ? null : auth()->id(),
                 'route' => $req ? mb_substr((string) ($req->route()?->getName() ?: self::routePattern($req)), 0, 160)
                     : (($far['screen'] ?? '') !== '' ? $far['screen'] : null),
                 'url' => $req ? mb_substr(self::redact($req->fullUrl()), 0, 400) : null,

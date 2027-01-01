@@ -32,6 +32,7 @@ class AccessController extends Controller
 
         $selected = null;
         $matrix = $nav = $scope = $fine = $flags = null;
+        $added = [];
         $probe = null;
 
         $uid = hub_str($r->query('user'));
@@ -45,6 +46,7 @@ class AccessController extends Controller
             $scope  = $this->scopeSummary($selected);
             $fine   = PermissionInspector::finePerms($selected);
             $flags  = PermissionInspector::flags($selected);
+            $added  = PermissionInspector::added($selected);
 
             // فحصٌ نقطيّ: (وحدة، عمليّة) → سلسلةُ السبب (§59)
             $module = hub_str($r->query('module'));
@@ -62,6 +64,7 @@ class AccessController extends Controller
             'scope'    => $scope,
             'fine'     => $fine,
             'flags'    => $flags,
+            'added'    => $added,
             'probe'    => $probe,
             'modules'  => hub_modules(),
             'ops'      => PermissionInspector::OPS,

@@ -150,12 +150,13 @@ class WrittenVersionsTest extends TestCase
                 $this->assertSame(RiskClosure::WHY, $e->errors()['status'][0]);
             }
         }
+        // شركةٌ غيرُ مفعَّلة: كما كانت. وقبل أن يدخل من تحدّه الأخرى، فهو لا يكتب فيها
+        $this->risk(['company_id' => $this->other->id])->update(['status' => 'مغلقة']);
         $this->actingAs($u)->postJson(route('m.status', ['issues', $r->id]), ['status' => 'مغلقة'])->assertStatus(422);
         $this->post(route('m.bulk', 'issues'), ['do' => 'status', 'ids' => [$r->id], 'status' => 'مغلقة'])->assertRedirect();
         $this->assertSame('مفتوحة', $r->fresh()->status);
-        // مشكلةٌ لا خطر، وشركةٌ غيرُ مفعَّلة: كما كانت
+        // مشكلةٌ لا خطر: كما كانت
         $this->risk(['kind' => 'مشكلة'])->update(['status' => 'مغلقة']);
-        $this->risk(['company_id' => $this->other->id])->update(['status' => 'مغلقة']);
         $this->post(route('compliance.proof', ['issues', $r->id]), ['do' => 'file', 'file' => $this->paper('عقدُ مورّدٍ ثانٍ.pdf')])->assertSessionHasNoErrors()->assertRedirect();
         Issue::findOrFail($r->id)->update(['status' => 'مغلقة']);
         $this->assertSame('مغلقة', $r->fresh()->status);

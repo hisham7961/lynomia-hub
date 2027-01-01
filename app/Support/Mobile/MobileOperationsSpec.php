@@ -25,7 +25,7 @@ final class MobileOperationsSpec
         $arr = fn (array $x) => ['type' => 'array', 'items' => $x];
         $to = ['target' => ['$ref' => '#/components/schemas/DeepLinkTarget'], 'screen' => ['$ref' => '#/components/schemas/AppScreen']];
 
-        return MobileBooksSpec::schemas() + MobileReportsSpec::schemas() + MobileWorkforceSpec::schemas() + MobileStrategySpec::schemas() + MobileDutiesSpec::schemas() + MobileOutlookSpec::schemas() + MobileFinanceSpec::schemas() + MobileConnectSpec::schemas() + MobileSourcesSpec::schemas() + MobileStrategySectionsSpec::schemas() + MobileLawSpec::schemas() + MobileGroupSpec::schemas() + [
+        return MobileBooksSpec::schemas() + MobileReportsSpec::schemas() + MobileWorkforceSpec::schemas() + MobileStrategySpec::schemas() + MobileDutiesSpec::schemas() + MobileOutlookSpec::schemas() + MobileFinanceSpec::schemas() + MobileConnectSpec::schemas() + MobileSourcesSpec::schemas() + MobileStrategySectionsSpec::schemas() + MobileLawSpec::schemas() + MobileDecisionsSpec::schemas() + MobileGroupSpec::schemas() + [
             'OpsDaily' => $obj(['labels' => $arr($s), 'ok' => $arr($i), 'bad' => $arr($i), 'total' => $i, 'failed' => $i]),
             'OpsFlow' => $obj(['id' => $s, 'name' => $s, 'enabled' => $b, 'module' => $s, 'module_label' => $s, 'trigger' => $s,
                 'condition' => $sN, 'actions' => $arr($obj(['type' => $sN, 'label' => $s, 'text' => $sN])), 'runs' => $i,
@@ -83,7 +83,7 @@ final class MobileOperationsSpec
         $before = $qp('before', 'integer', 'مؤشّرُ الصفحة التالية (`next_before`)');
         $op = fn (string $sum, array $ok, array $err = ['403', '404'], array $more = []) => ['tag' => 'operations', 'summary' => $sum, 'ok' => $env($ok), 'errors' => $err] + $more;
 
-        return MobileBooksSpec::opMeta() + MobileReportsSpec::opMeta() + MobileWorkforceSpec::opMeta() + MobileStrategySpec::opMeta() + MobileDutiesSpec::opMeta() + MobileOutlookSpec::opMeta() + MobileFinanceSpec::opMeta() + MobileConnectSpec::opMeta() + MobileSourcesSpec::opMeta() + MobileStrategySectionsSpec::opMeta() + MobileLawSpec::opMeta() + MobileGroupSpec::opMeta() + [
+        return MobileBooksSpec::opMeta() + MobileReportsSpec::opMeta() + MobileWorkforceSpec::opMeta() + MobileStrategySpec::opMeta() + MobileDutiesSpec::opMeta() + MobileOutlookSpec::opMeta() + MobileFinanceSpec::opMeta() + MobileConnectSpec::opMeta() + MobileSourcesSpec::opMeta() + MobileStrategySectionsSpec::opMeta() + MobileLawSpec::opMeta() + MobileDecisionsSpec::opMeta() + MobileGroupSpec::opMeta() + [
             'mobile.ops.overview' => $op('نظرةُ التشغيل: عدّاداتٌ بنطاقي · المهامُّ بالحالة · صندوقُ ما ينتظرني · نبضُ الأتمتة (للمالك) · `access` بما يُتاح من المراكز',
                 $obj(['counts' => $arr($any), 'tasks_by_status' => $arr($obj(['label' => $s, 'value' => $i])),
                     'inbox' => $obj(['total' => $i, 'late' => $i, 'items' => $arr($any)]),
@@ -111,7 +111,9 @@ final class MobileOperationsSpec
                 $obj(['changed' => $b, 'flow' => $ref('OpsFlow')]), ['403', '404', '422'], ['bodyRequired' => true, 'body' => $obj(['enabled' => $b], ['enabled'])]),
             'mobile.ops.sales' => $op('مبيعاتُ شركةٍ في فترةٍ مقابل نظيرتها: الرقمُ وتعريفُه ومن أين الفرق، وما يُتابَع. المبالغُ نصوصٌ عشريّة، والمجهولُ `state` بسببه لا صفر',
                 $obj(['companies' => $arr($any), 'metrics' => $arr($any), 'periods' => $arr($any), 'comparisons' => $arr($any), 'dimensions' => $arr($any),
-                    'filters' => ['type' => 'object', 'additionalProperties' => $s], 'filter_error' => $sN, 'currency_label' => $sN, 'answer' => $ref('OpsSalesAnswer'), 'followup' => $ref('OpsSalesFollowUp')]), ['403', '404'],
+                    'filters' => ['type' => 'object', 'additionalProperties' => $s], 'filter_error' => $sN, 'currency_label' => $sN, 'answer' => $ref('OpsSalesAnswer'), 'followup' => $ref('OpsSalesFollowUp'),
+                    'days' => $arr($obj(['day' => $s, 'value' => $sN + ['description' => '`null` يومٌ لم يصل أو ينقصه سعرُ صرف، لا صفر'], 'open' => ['type' => 'object', 'nullable' => true, 'additionalProperties' => $s, 'description' => 'وسائطُ `ops/sales/evidence` لمستندات اليوم']])) + ['description' => 'آخرُ ١٣ أسبوعاً إلى أمس بالمؤشّر نفسِه، أيّاً كانت الفترة. وفارغةٌ حيث لا رقمَ في `answer.current`'],
+                    'days_gap' => $sN + ['description' => 'لماذا بعضُ الأيّام `null`']]), ['403', '404'],
                 ['params' => [$qp('company', 'string', 'معرّفُ الشركة'), $qp('metric', 'string', 'المؤشّر'), $qp('period', 'string', 'month · last_month · days30 · quarter · year · custom'),
                     $qp('from', 'string', 'مع custom'), $qp('to', 'string', 'مع custom'), $qp('compare', 'string', 'فترةُ المقارنة'), $qp('by', 'string', 'product · channel · customer (لمن يرى أسماء العملاء، وإلا product)')]]),
             'mobile.ops.sales.evidence' => $op('المستنداتُ خلف الرقم (٥٠ للصفحة)؛ واسمُ العميل لمن يراه وحدَه',

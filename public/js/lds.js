@@ -12,7 +12,22 @@
   var fmt = new Intl.NumberFormat('en-US', { maximumFractionDigits: 3 }), fmt2 = new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 });
   function num(v, unit) { return (unit === '٪' || unit === '%' ? fmt2 : fmt).format(v); }
   function nice(m) { if (m <= 0) return 1; var p = Math.pow(10, Math.floor(Math.log10(m))), f = m / p; return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10) * p; }
-  function short(v) { var a = Math.abs(v); return a >= 1e6 ? fmt.format(+(v / 1e6).toFixed(1)) + 'M' : a >= 1e4 ? fmt.format(+(v / 1e3).toFixed(1)) + 'K' : fmt.format(v); }
+  /* short:من */
+  /* المبلغُ المختصر، بقاعدة `Money\ShortAmount` على الخادم حرفاً بحرف: خانتان على الأكثر، وما سقطت منه خانةٌ يسبقه «نحو».
+     يُحسب بأعدادٍ صحيحة من نصّ الرقم لا بعائم، والحالاتُ في tests/Fixtures/money/short-amounts.json */
+  function shortParts(v, places) {
+    var s = typeof v === 'number' ? v.toFixed(6) : String(v), neg = s[0] === '-', p = s.replace(/^[-+]/, '').split('.');
+    var B = BigInt, half = function (a, b) { return (a * B(2) + b) / (b * B(2)); }, ten = function (n) { return B('1' + '0'.repeat(n)); }, one = ten(places);
+    var f = p[1] || '', m = half(B((p[0] || '0') + f), ten(f.length > places ? f.length - places : 0)) * ten(f.length < places ? places - f.length : 0);
+    function put(n, d, trim) { var t = String(n).padStart(d + 1, '0'), w = t.slice(0, t.length - d), r = d ? t.slice(-d) : ''; if (trim) r = r.replace(/0+$/, ''); return (neg && m > B(0) ? '−' : '') + w.replace(/\B(?=(\d{3})+$)/g, ',') + (r ? '.' + r : ''); }
+    if (m < B(10000) * one) return { about: false, number: put(m, places), unit: '' };
+    var U = [[ten(9), 'مليار'], [ten(6), 'مليون'], [ten(3), 'ألف']], i = 0; while (m < U[i][0] * one) i++;
+    var c = half(m * B(100), U[i][0] * one); if (i && c >= B(100000)) c = half(m * B(100), U[--i][0] * one);
+    return { about: c * U[i][0] * one !== m * B(100), number: put(c, 2, true), unit: U[i][1] };
+  }
+  /* علامةُ المحور: الرقمُ معزولُ الاتجاه بمحارفه، فنصُّ الرسم لا يحمل bdi */
+  function short(v) { var t = v.toFixed(6).replace(/\.?0+$/, ''), p = shortParts(t, (t.split('.')[1] || '').length); return (p.about ? 'نحو ' : '') + '\u2066' + p.number + '\u2069' + (p.unit ? ' ' + p.unit : ''); }
+  /* short:إلى */
 
   /* ما اتّصل من القياسات، مواضعَ: ينتهي الخطُّ عند فترةٍ بلا رقم ويبدأ بعدها، ولا يُرسم فوقها خطٌّ لم يقسه أحد */
   function runs(v) { var out = [], r = null; v.forEach(function (x, i) { if (x == null) { r = null; return; } if (!r) out.push(r = []); r.push(i); }); return out; }
@@ -36,7 +51,8 @@
     if (!n || !all.length) return;
     var lo = Math.min(0, Math.min.apply(null, all)), step = nice((Math.max.apply(null, all) - lo) / 4 || 1);
     var top = Math.max(step, Math.ceil(Math.max.apply(null, all) / step) * step); lo = Math.floor(lo / step) * step;
-    var ax = 44, pad = { t: 10, b: 26, l: rtl ? 8 : ax, r: rtl ? ax : 8 }, iw = W - pad.l - pad.r, ih = H - pad.t - pad.b;
+    var ax = 44; for (var a0 = lo; a0 <= top + step / 1e3; a0 += step) ax = Math.max(ax, 16 + short(a0).replace(/[\u2066\u2069]/g, '').length * 6.4);
+    var pad = { t: 10, b: 26, l: rtl ? 8 : ax, r: rtl ? ax : 8 }, iw = W - pad.l - pad.r, ih = H - pad.t - pad.b;
     function y(v) { return pad.t + ih * (1 - (v - lo) / (top - lo)); }
     function x(i) { var c = iw / n, p = c * i + c / 2; return rtl ? W - pad.r - p : pad.l + p; }
     var old = fig.querySelector('svg'); if (old) old.remove();
@@ -44,7 +60,7 @@
     var g = el('g', { 'class': 'grid' }, svg);
     for (var t = lo; t <= top + step / 1e3; t += step) {
       el('line', { x1: pad.l, x2: W - pad.r, y1: y(t), y2: y(t) }, g);
-      el('text', { x: rtl ? W - pad.r + 8 : pad.l - 8, y: y(t) + 4, 'text-anchor': rtl ? 'start' : 'end', direction: 'ltr' }, g).textContent = short(t);
+      el('text', { x: rtl ? W - pad.r + 8 : pad.l - 8, y: y(t) + 4, 'text-anchor': rtl ? 'end' : 'start', direction: 'rtl' }, g).textContent = short(t);
     }
     var every = Math.ceil(n / Math.max(2, Math.floor(iw / 64)));
     d.labels.forEach(function (l, i) { if (i % every === 0) el('text', { x: x(i), y: H - 7, 'text-anchor': 'middle' }, svg).textContent = l; });
@@ -234,7 +250,37 @@
       .then(function (r) { if (r.ok) return location.reload(); return r.json().catch(function () { return {}; }).then(function (d) { if (r.status === 428 && d.url) return void (location.href = d.url); throw d.message || 'تعذّر تغيير الحالة'; }); })
       .catch(function (m) { b.classList.remove('busy'); all.forEach(function (x, i) { x.disabled = was[i]; }); window.Hub && Hub.toast(typeof m === 'string' ? m : 'تعذّر الاتصال — لم تتغيّر الحالة', 1); });
   });
-  document.addEventListener('htmx:afterSettle', function (e) { scan(e.target); cards(); forms(); });
+  /* البلاطُ والنقاط: محطّةُ Tab واحدة، والأسهمُ بين الأجزاء، وما يُقرأ تحت الرسم هو ما كتبه الخادم */
+  function roam() {
+    document.querySelectorAll('[data-roam]:not([data-on])').forEach(function (g) {
+      g.dataset.on = 1;
+      var all = [].slice.call(g.querySelectorAll('[data-say]')), out = g.closest('section').querySelector('[data-read]'), idle = out.textContent;
+      function at(b) { all.forEach(function (x) { x.tabIndex = x === b ? 0 : -1; }); }
+      function read(e) { var b = e.target.closest('[data-say]'); if (b) out.textContent = b.dataset.say; }
+      g.addEventListener('pointerover', read);
+      g.addEventListener('focusin', function (e) { read(e); at(e.target.closest('[data-say]')); });
+      g.addEventListener('pointerleave', function () { out.textContent = g.contains(document.activeElement) ? document.activeElement.dataset.say : idle; });
+      g.addEventListener('keydown', function (e) {
+        var rtl = getComputedStyle(g).direction === 'rtl', d = { ArrowLeft: rtl ? 1 : -1, ArrowRight: rtl ? -1 : 1, ArrowDown: 1, ArrowUp: -1 }[e.key], i = all.indexOf(document.activeElement);
+        if (e.key === 'Home') i = 0; else if (e.key === 'End') i = all.length - 1; else if (d) i = (i + d + all.length) % all.length; else return;
+        e.preventDefault(); all[i].focus();
+      });
+      at(all[0]);
+    });
+    /* رسومٌ صغيرةٌ على الأسابيع نفسِها: الأسبوعُ المختارُ واحدٌ فيها كلِّها */
+    document.querySelectorAll('[data-side]:not([data-on])').forEach(function (s) {
+      s.dataset.on = 1;
+      var r = s.querySelector('input[type=range]'), week = s.querySelector('[data-week]'), last = +r.max; r.hidden = false;
+      function show(i) {
+        s.querySelectorAll('.bars').forEach(function (b) { [].forEach.call(b.children, function (x, k) { x.classList.toggle('at', k === i); }); b.parentNode.querySelector('[data-now]').textContent = b.children[i].dataset.v; });
+        week.textContent = s.querySelector('.bars').children[i].dataset.w; r.setAttribute('aria-valuetext', week.textContent);
+      }
+      r.addEventListener('input', function () { show(+r.value); });
+      s.addEventListener('pointerover', function (e) { var b = e.target.closest('.bars i'); if (b) { r.value = [].indexOf.call(b.parentNode.children, b); show(+r.value); } });
+      show(last);
+    });
+  }
+  document.addEventListener('htmx:afterSettle', function (e) { scan(e.target); cards(); forms(); roam(); });
   /* النموذج: القائمةُ القصيرة مقاطعُ تُضغط (والقائمةُ الأصلية تبقى هي ما يُرسَل)، وسكةُ الأقسام تمتلئ بما مُلئ */
   function forms() {
     document.querySelectorAll('.ff select.inp:not([multiple]):not([data-seg])').forEach(function (sel) {
@@ -262,7 +308,7 @@
       addEventListener('scroll', here, { passive: true }); here();
     });
   }
-  forms();
+  forms(); roam();
   /* الجدولُ على الجوال بطاقات: كلُّ خليةٍ تحمل اسمَ عمودها. المصفوفاتُ العريضة والمدموجة تبقى جدولاً يُمرَّر */
   function cards() {
     document.querySelectorAll('table.tbl:not([data-cards])').forEach(function (t) {

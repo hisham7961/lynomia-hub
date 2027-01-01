@@ -1,7 +1,7 @@
 {{-- سطورُ الخطة: الشريطُ ما تحقق والعلامةُ ما كان يُنتظر حتى يومها. يتوقع $lines، و$moved و$extra (اختياريّان) --}}
 @php
     use App\Support\Insights\Strategy\PlanStanding;
-    $num = fn ($v) => $v === null ? '؟' : \App\Support\Money\Money::group((string) $v);
+    $num = fn ($v) => \App\Support\Money\Figure::digits($v === null ? null : (string) $v);
     $from = ['measured' => 'مقيس', 'by_hand' => 'كُتب باليد', 'mixed' => 'بعضه مقيس وبعضه كُتب باليد'];
     $tone = ['late' => 'dn', 'behind' => 'dn', 'stopped' => 'dn', 'on_track' => 'up', 'done' => 'up'];
 @endphp

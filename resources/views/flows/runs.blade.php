@@ -16,7 +16,7 @@
     <li class="{{ ['ok' => 't-ok', 'partial' => 't-wn', 'failed' => 't-bad'][$run->status] ?? 't-g' }}">
         <time>{{ $run->created_at?->format('H:i:s') }}</time>
         <div><b>{{ \App\Support\Platform\FlowMonitor::LABELS[$run->status] ?? $run->status }}</b> <a href="{{ route('m.show', [$run->module, $run->record_id]) }}">{{ $def['label'] ?? $run->module }}، افتح السجل</a>
-            <ul>@foreach ((array) $run->steps as $s)<li class="{{ $s['ok'] ? 'good' : 'bad' }}">{{ ['notify' => 'إشعار', 'tg' => 'تلجرام', 'mail' => 'بريد', 'task' => 'مهمة', 'set' => 'تعيين حقل'][$s['type']] ?? $s['type'] }} {{ $s['ok'] ? 'نجح' : 'تعثّر' }}@if (! empty($s['error']))<small>{{ $s['error'] }}</small>@endif</li>@endforeach</ul></div>
+            <ul>@foreach ((array) $run->steps as $s)<li class="{{ $s['ok'] ? 'good' : 'bad' }}">{{ ['notify' => 'إشعار', 'tg' => 'تلجرام', 'mail' => 'بريد', 'task' => 'مهمة', 'set' => 'تعيين حقل', 'digital' => 'موظف رقمي'][$s['type']] ?? $s['type'] }} {{ $s['ok'] ? 'نجح' : 'تعثّر' }}@if (! empty($s['error']))<small>{{ $s['error'] }}</small>@endif</li>@endforeach</ul></div>
         <span class="ms"><i aria-hidden="true" style="--w:{{ max(3, round($run->ms / $rnMax * 100)) }}%"></i>{{ $run->ms }} ms</span>
     </li>
 @empty

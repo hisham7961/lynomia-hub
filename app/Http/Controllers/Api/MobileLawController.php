@@ -15,7 +15,9 @@ use App\Support\Law\EntityScope;
 use App\Support\Law\Facts\FactForm;
 use App\Support\Law\Facts\FactShape;
 use App\Support\Law\LawActions;
+use App\Support\Law\Rules\RuleScope;
 use App\Support\Mobile\LawShape;
+use App\Support\Mobile\RuleShape;
 use App\Support\Platform\Modules\ModuleGate;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -118,6 +120,28 @@ class MobileLawController extends MobileWorkflowController
         abort_if($p === null, 404, EntityScope::GONE);
 
         return $this->ok(LawShape::company($u, $p, FactShape::day(hub_str($r->query('on')))));
+    }
+
+    // ── القواعد ──
+
+    /** `GET ops/law/entities/{id}/rules?on=` */
+    public function verdicts(Request $r, string $id): Response
+    {
+        abort_unless(RuleScope::isOn(), 404, 'غير موجود');
+        [$u, $e] = $this->opened($r, $id);
+        abort_unless(RuleScope::judges($u, $e), 403, 'القواعدُ غيرُ مفعَّلةٍ لشركاتك من هذا الكيان');
+
+        return $this->ok(RuleShape::verdicts($u, $e, FactShape::day(hub_str($r->query('on')))));
+    }
+
+    /** `GET ops/law/changes` */
+    public function changes(Request $r): Response
+    {
+        abort_unless(RuleScope::isOn(), 404, 'غير موجود');
+        $no = RuleScope::denied($this->member($r));
+        abort_if($no !== null, 403, (string) $no);
+
+        return $this->ok(RuleShape::changes());
     }
 
     // ── الحقائق ──

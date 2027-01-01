@@ -46,6 +46,13 @@ abstract class TestCase extends BaseTestCase
         // الوقت (٥٩ استعلاماً بدل ٩٤). يضبطها `SearchBudgetTest` وحدَه.
         \App\Http\Controllers\Web\SearchController::$miniBudgetMs = PHP_INT_MAX;
 
+        // وحساباتُ الاختبارات بلا شركةٍ مكتوبة حساباتٌ قائمة تُقرأ كما كانت يومَها (كلُّ الشركات). والإغلاقُ الافتراضيّ
+        // لما يُفتح اليوم يختبره `CompanyReachTest` بالقيمة التي يعمل بها النظام.
+        \App\Support\Access\CompanyReach::$unstated = null;
+        // `JSON_LIKE_MYSQL8=1`: تُقرأ أعمدةُ JSON بترتيب MySQL 8 لمفاتيحها (الأقصرُ أوّلاً) على أيِّ محرّك، فتظهر
+        // قرعةُ الترتيب هنا قبل CI
+        if (getenv('JSON_LIKE_MYSQL8') === '1') \Illuminate\Database\Eloquent\Casts\Json::decodeUsing(static fn ($v, bool $assoc = true) => $assoc ? self::keysLikeMySql(json_decode((string) $v, true)) : json_decode((string) $v));
+
         // وعزلُ مهلةِ التنفيذ: متحكّماتٌ تطلب `set_time_limit(300)` (النسخُ والهجرةُ من
         // الواجهة) فتبقى سقفاً على **بقيّة العمليّة** — فكانت الحزمةُ في عمليّةٍ واحدة تموت
         // «Maximum execution time» قربَ ذيلها على جهازٍ مشغول. كلُّ اختبارٍ يبدأ بلا سقف.
@@ -171,5 +178,20 @@ abstract class TestCase extends BaseTestCase
         ]);
 
         return $plain;
+    }
+
+    /** يؤكّد القيمَ والأنواعَ مفتاحاً مفتاحاً، ولا يؤكّد ترتيبَ المفاتيح: MySQL 8 يعيد ترتيبَها في عمود JSON. وترتيبُ القوائم يبقى */
+    protected static function assertSameByKey(mixed $expected, mixed $actual, string $message = ''): void
+    {
+        self::assertSame(self::keysLikeMySql($expected), self::keysLikeMySql($actual), $message);
+    }
+
+    private static function keysLikeMySql(mixed $v): mixed
+    {
+        if (! is_array($v)) return $v;
+        $v = array_map(self::keysLikeMySql(...), $v);
+        if (! array_is_list($v)) uksort($v, static fn ($a, $b): int => [strlen((string) $a), (string) $a] <=> [strlen((string) $b), (string) $b]);
+
+        return $v;
     }
 }

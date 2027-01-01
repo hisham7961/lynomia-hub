@@ -26,6 +26,10 @@
     @if (\App\Http\Controllers\Web\PasswordResetController::enabled())
         <p class="lg-alt"><a href="{{ route('password.request') }}">نسيت كلمة المرور؟</a></p>
     @endif
+    @if (\App\Support\Access\Sso\Provider::on())
+        <div class="lg-or"><span>أو</span></div>
+        <form method="POST" action="{{ route('login.sso') }}">@csrf<button class="btn full" type="submit">الدخول عبر {{ \App\Support\Access\Sso\Provider::name() }}</button></form>
+    @endif
     @if ((string) setting('auth.passkeys_on', '1') === '1')
         <div class="lg-or"><span>أو</span></div>
         <button class="btn full" type="button" id="pk-login">🔑 الدخول بمفتاح المرور</button>

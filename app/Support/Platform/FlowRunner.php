@@ -56,8 +56,8 @@ class FlowRunner
                     // إجراء واحد لا يوقف البقية — لكن عطله يُبلَّغ لا يُبتلع
                     $type = (string) ($a['type'] ?? '?');
                     try {
-                        self::act($a + ['_flow' => (string) $flow->name], $def, $module, $m);
-                        $ok++; $steps[] = ['type' => $type, 'ok' => true];
+                        self::act($a + ['_flow' => (string) $flow->name, '_by' => $flow->created_by, '_outward' => in_array($type, ['tg', 'mail'], true) ? \App\Support\Platform\Outward\Outward::of($flow) : []], $def, $module, $m);
+                        $ok++; $steps[] = ['type' => $type, 'ok' => true] + ($type === \App\Support\Ai\Workforce\Heard::ACTION ? ['deployment' => (string) ($a['deployment'] ?? '')] : []);
                     } catch (\Throwable $e) {
                         report($e);
                         $steps[] = ['type' => $type, 'ok' => false,
@@ -198,6 +198,8 @@ class FlowRunner
             'set' => ['icon' => '✏️', 'label' => 'تعيين حقل',
                 'detail' => (collect($def['fields'])->firstWhere('key', $a['field'] ?? '')['label'] ?? ($a['field'] ?? '—'))
                     . ' ← «' . ($a['value'] ?? '') . '»'],
+            'digital' => ['icon' => '🤖', 'label' => 'عمل لموظف رقمي',
+                'detail' => trim((string) ($a['text'] ?? '')) . '، وما تشابه في دقائق عمل واحد'],
             default => ['icon' => '❓', 'label' => 'إجراء غير معروف', 'detail' => $type],
         };
     }
@@ -312,7 +314,7 @@ class FlowRunner
             case 'tg':
                 OutboxMessage::create([
                     'urgent' => \App\Support\Collaboration\NotificationUrgency::is('flow', $severity),
-                    'kind' => 'flow', 'channel' => 'tg', 'text' => hub_fit($text, hub_col_max('outbox', 'text') ?? 790),
+                    'kind' => 'flow', 'channel' => 'tg', ...($a['_outward'] ?? []), 'text' => hub_fit($text, hub_col_max('outbox', 'text') ?? 790),
                     'state' => 'queued', 'created_at' => now(),
                 ]);
                 break;
@@ -320,7 +322,7 @@ class FlowRunner
             case 'mail':
                 OutboxMessage::create([
                     'urgent' => \App\Support\Collaboration\NotificationUrgency::is('flow', $severity),
-                    'kind' => 'flow', 'channel' => 'mail',
+                    'kind' => 'flow', 'channel' => 'mail', ...($a['_outward'] ?? []),
                     'target' => hub_fit((string) ($a['to_email'] ?? ''), hub_col_max('outbox', 'target') ?? 290),
                     'text' => hub_fit($text, hub_col_max('outbox', 'text') ?? 790),
                     'state' => 'queued', 'created_at' => now(),
@@ -329,6 +331,10 @@ class FlowRunner
 
             case 'task':
                 self::openTask($a, $text, $def, $module, $m);
+                break;
+
+            case \App\Support\Ai\Workforce\Heard::ACTION:
+                \App\Support\Ai\Workforce\Heard::hear((string) ($a['deployment'] ?? ''), \App\Support\Ai\Workforce\Heard::author($a, $a['_by'] ?? null));
                 break;
 
             case 'set':

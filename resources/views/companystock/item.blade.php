@@ -1,7 +1,7 @@
 @extends('layouts.app')
 @section('title', $i['name'])
 @section('content')
-@php $n = fn (?string $v) => $v === null ? 'غيرُ معلوم' : \App\Support\Money\Money::group($v); $abc = \App\Support\Metrics\Commerce\AbcRanking::CLASSES;
+@php $n = \App\Support\Money\Figure::digits(...); $abc = \App\Support\Metrics\Commerce\AbcRanking::CLASSES;
     $from = ['item' => 'من ' . $i['lead_orders'] . ' أوامرِ شراءٍ لهذا الصنف وصلت كاملة', 'vendor' => 'من ' . $i['lead_orders'] . ' أوامرِ شراءٍ من مورّده الأخير وصلت كاملة', 'setting' => 'من الإعدادات'][$i['lead_from'] ?? ''] ?? null;
     $sales = $i['sold_in'] === null ? null : route('companysales.evidence', ['company' => $company, 'metric' => 'sales.confirmed', 'from' => $i['sold_in']['from'], 'to' => $i['sold_in']['to'], 'by' => 'product', 'group' => $i['key']]); @endphp
 <div class="lx-head" style="--mh:var(--azure)">

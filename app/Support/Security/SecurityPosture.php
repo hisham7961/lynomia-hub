@@ -4,6 +4,7 @@ namespace App\Support\Security;
 
 use App\Models\User;
 use App\Support\Documents\Sealing\Sealing;
+use App\Support\Access\Recovery\RecoveryTerms;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use App\Support\Ops\Health;
@@ -23,8 +24,8 @@ use App\Support\Security\Scanning\FileScans;
 class SecurityPosture
 {
     /** ترتيب الفحوص — الأسماء وحدها كي تُنفَّذ كلٌّ منها معزولةً عن أخواتها */
-    protected const ORDER = ['lockdown', 'maintenance', 'ssrf', 'quoteflowPass', 'twofaPrivileged',
-                             'recoveryCodes', 'fileScanner', 'filesSealed', 'olderKey', 'twofaCoverage', 'passwordPolicy', 'stalePasswords', 'idleUsers', 'lockedNow',
+    protected const ORDER = ['lockdown', 'maintenance', 'ssrf', 'quoteflowPass', 'twofaPrivileged', 'recoveryByTwo',
+                             'recoveryCodes', 'fileScanner', 'filesSealed', 'olderKey', 'twofaCoverage', 'passwordPolicy', 'stalePasswords', 'idleUsers', 'reachAll', 'lockedNow',
                              'vaultRotation', 'apiStale', 'shareOpen', 'auditChain', 'demoMode', 'ownerCount',
                              'defaultPassword', 'debugMode', 'backupFresh',   // v2.399
                              // (WP-9.4 · §7.13) مفتاحا الطوارئ المفصولان: كانا يُقرآن في
@@ -210,6 +211,17 @@ class SecurityPosture
     }
 
     /** أصحابُ الصلاحيات الخطرة ممّن فعّلوا التحقّقَ ولا رمزَ استردادٍ لهم: هاتفٌ يضيع يقفل البابَ على صاحبه */
+    /** أيفكّ شخصٌ واحدٌ الخطوتين عن حسابٍ ذي صلاحية؟ يُقترح لمنشأةٍ فيها من يوافق غيرُ من يفتح */
+    protected static function recoveryByTwo(): ?array
+    {
+        if (! RecoveryTerms::ready()) return null;
+        $on = RecoveryTerms::on() || count(hub_user_admins()) < 3;   // ودون الثلاثة لا شخصَ ثانياً لأحدهم، فلا يُقترح
+
+        return self::row('recovery_two', 'استرداد الحسابات ذات الصلاحية بشخصين', $on ? 'ok' : 'wn',
+            'من يدير المستخدمين يفكّ وحدَه التحقق بخطوتين عن حسابٍ بصلاحيته، ويضع له كلمةً جديدة، فيدخل باسمه.',
+            $on ? 0 : 1, $on ? '' : 'فعّله من الإعدادات: يفتح الاستردادَ واحدٌ ويوافق عليه ثانٍ.', route('settings.edit'));
+    }
+
     protected static function recoveryCodes(): array
     {
         /** @var \Illuminate\Support\Collection<int, User> $held */
@@ -330,6 +342,17 @@ class SecurityPosture
         return self::row('idle', "حسابات نشطة بلا دخولٍ {$idleDays} يوماً", $n ? ($n > 2 ? 'bad' : 'wn') : 'ok',
             'حسابٌ لا يستعمله صاحبه يبقى صلاحيةً حيّةً بلا رقيب — وأول ما يُجرَّب في أي تسريبٍ لكلمات المرور.',
             $n, $n ? "{$n} حساباً — أوقفها أو احذفها، وأعِدها عند الحاجة." : '', route('users.index'));
+    }
+
+    /** من يرى كلَّ الشركات بلا قولٍ من مالك: كان ذلك يُفهم من فراغ قائمته */
+    protected static function reachAll(): ?array
+    {
+        if (! \App\Support\Access\CompanyReach::ready()) return null;
+        $n = \App\Support\Access\CompanyReach::waiting();
+
+        return self::row('reach_all', 'يرون كل الشركات ولم يؤكّدهم مالك', $n ? 'wn' : 'ok',
+            'حسابٌ بلا قائمة شركات كان يرى الشركات كلَّها، فقد يكون فراغُها سهواً لا قراراً.',
+            $n, $n ? "{$n} حساباً. أكّد كلَّ واحدٍ أو احصره في شركاته." : '', route('users.wide'));
     }
 
     protected static function lockedNow(): array

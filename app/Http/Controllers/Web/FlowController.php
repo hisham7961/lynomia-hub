@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Web;
 use App\Http\Controllers\Controller;
 use App\Models\Flow;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 /** باني مسارات العمل — «عندما يحدث كذا ← افعل كذا» بلا كود (للمالكين) */
 class FlowController extends Controller
@@ -68,6 +69,7 @@ class FlowController extends Controller
             'names'    => $all->pluck('name', 'id'),
             'q'        => $q, 'only' => $only, 'group' => $group,
             'users'    => self::notifyTargets(),
+            'digital'  => \App\Support\Ai\Workforce\Heard::choices(auth()->user()),
         ]);
     }
 
@@ -118,7 +120,8 @@ class FlowController extends Controller
 
         $ids = Flow::all()->filter(fn ($f) => $this->groupOf($f->module) === $d['g'])->pluck('id');
         abort_if($ids->isEmpty(), 422, 'لا مسارات في هذه المجموعة');
-        Flow::whereIn('id', $ids)->update(['enabled' => $d['do'] === 'on']);
+        // نموذجاً نموذجاً: تشغيلُ ما يرسل إلى الخارج قرارٌ يُسجَّل لكلِّ مسار (`Outward`)
+        DB::transaction(fn () => Flow::whereIn('id', $ids)->orderBy('id')->get()->each(fn (Flow $f) => $f->update(['enabled' => $d['do'] === 'on'])));
         hub_audit($d['do'] === 'on' ? 'تفعيل مسارات' : 'تعطيل مسارات', 'autos', null, $d['g'] . ' — ' . $ids->count() . ' مسار');
 
         return back()->with('ok', ($d['do'] === 'on' ? '✅ فُعّلت ' : '⏸ عُطّلت ')
@@ -132,7 +135,7 @@ class FlowController extends Controller
             'name'       => ['required', 'string', 'max:190'],
             'm'          => ['required', 'string'],
             'event'      => ['required', \Illuminate\Validation\Rule::in(
-                array_merge(['created', 'updated', 'status'], \App\Support\Platform\HubEvents::semanticNames()))],
+                array_merge(['created', 'updated', 'status', 'alert'], \App\Support\Platform\HubEvents::semanticNames()))],
             'status_to'  => ['nullable', 'string', 'max:120'],
             'cond_field' => ['nullable', 'string', 'max:80'],
             'cond_op'    => ['nullable', 'in:eq,has,gt,lt'],
@@ -150,6 +153,9 @@ class FlowController extends Controller
         }
         if ($r->boolean('a_set') && ! in_array(hub_str($r->input('a_set_field', '')), $keys, true)) {
             $errors['a_set_field'] = 'حقل التعيين ليس من حقول الوحدة المختارة';
+        }
+        if ($r->boolean('a_digital') && ($no = \App\Support\Ai\Workforce\Heard::bad($r->user(), hub_str($r->input('a_digital_who', '')), hub_str($r->input('a_digital_text', '')))) !== null) {
+            $errors['a_digital_who'] = $no;
         }
         if ($errors) throw \Illuminate\Validation\ValidationException::withMessages($errors);
 
@@ -172,6 +178,9 @@ class FlowController extends Controller
         if ($r->boolean('a_task')) {
             $actions[] = ['type' => 'task', 'text' => hub_str($r->input('a_task_title', '')),
                           'assignee' => $r->input('a_task_assignee') ?: null];
+        }
+        if ($r->boolean('a_digital')) {
+            $actions[] = ['type' => 'digital', 'by' => (string) $r->user()->id, 'deployment' => hub_str($r->input('a_digital_who', '')), 'text' => mb_substr(trim(hub_str($r->input('a_digital_text', ''))), 0, 290)];
         }
         if ($r->boolean('a_set')) {
             $actions[] = ['type' => 'set', 'field' => hub_str($r->input('a_set_field', '')),
@@ -218,6 +227,9 @@ class FlowController extends Controller
             'module' => $flow->module,
             'def'    => $def,
             'users'  => self::notifyTargets(),
+            'digital' => \App\Support\Ai\Workforce\Heard::choices(auth()->user()),
+            'digitalSlot' => \App\Support\Ai\Workforce\Heard::slot(auth()->user(), $flow),
+            'digitalRest' => \App\Support\Ai\Workforce\Heard::rest(auth()->user(), $flow),
         ]);
     }
 
@@ -227,6 +239,14 @@ class FlowController extends Controller
         $flow = Flow::findOrFail($id);
         $d = $this->validated($r);
         $actions = $this->collectActions($r);
+        // عملُ الموظف الرقمي لا يُحذف إلا ممّن رآه في النموذج: ما لا خانةَ له يبقى ما لم يُطلب حذفُه، وما له خانةٌ يبقى إن لم تُعرض
+        $rest = $r->boolean('a_digital_drop') ? [] : \App\Support\Ai\Workforce\Heard::rest($r->user(), $flow);
+        $slot = $r->boolean('a_digital') || $r->boolean('a_digital_shown') ? null : \App\Support\Ai\Workforce\Heard::slot($r->user(), $flow);
+        $kept = array_values(array_filter([$slot, ...array_column($rest, 'act')]));
+        // وحدثٌ آخرُ عملٌ آخر: يبدؤه حقُّ من غيّره
+        if ($d['m'] !== $flow->module || $d['event'] !== $flow->event) $kept = array_map(fn (array $a) => ['by' => (string) $r->user()->id] + $a, $kept);
+        $off = array_values(array_filter(array_column($rest, 'why')))[0] ?? null;
+        $actions = [...$actions, ...$kept];
         if (! $actions) return back()->withErrors(['actions' => 'فعّل إجراءً واحداً على الأقل'])->withInput();
 
         $flow->update([
@@ -240,7 +260,7 @@ class FlowController extends Controller
         hub_audit('تعديل مسار', 'autos', $flow->id, $flow->name);
 
         return redirect()->route('flows.index', ['m' => $flow->module])
-            ->with('ok', '✏️ حُفظ تعديل المسار — عدّاد تشغيلاته وتاريخه كما هما');
+            ->with('ok', '✏️ حُفظ تعديل المسار — عدّاد تشغيلاته وتاريخه كما هما' . ($kept === [] ? '' : '. وبقي عمل الموظف الرقمي فيه كما كان' . ($off === null ? '' : '، ولا يعمل الآن: ' . $off)));
     }
 
     /** استنساخ مسار: أسرع طريق لبناء متغيّرٍ منه — يولد معطّلاً حتى تراجعه */
@@ -254,6 +274,7 @@ class FlowController extends Controller
         $copy->runs = 0;
         $copy->last_run_at = null;
         $copy->created_by = auth()->id();
+        $copy->actions = array_map(fn ($a) => is_array($a) && isset($a['by']) ? ['by' => (string) auth()->id()] + $a : $a, (array) $copy->actions);   // حقُّ من نسخه لا من كتب الأصل
         $copy->save();
 
         return redirect()->route('flows.edit', $copy->id)

@@ -3,7 +3,7 @@
 @section('content')
 @php
     $cur = $a['currency_label'] ?? ''; $h = $a['headline']; $company = $run->filters->company;
-    $v = fn (?string $x, string $type, bool $sign = false) => $x === null ? '—' : match ($type) { 'money', 'number' => $money($x, $sign), 'percent' => $money($x, $sign) . '%', default => $x };
+    $v = fn (?string $x, string $type, bool $sign = false) => $x === null ? \App\Support\Money\Figure::digits(null) : match ($type) { 'money', 'number' => $money($x, $sign), 'percent' => $money($x, $sign) . '%', default => $x };
     $ltr = fn (string $type) => $type !== 'text';
 @endphp
 <div class="lx-head" style="--mh:var(--teal)">
@@ -26,7 +26,7 @@
     <h3 id="rc-h1">{{ $d->title }}: غيرُ متاح</h3><p class="sl-note bad">{{ $a['reason'] }}.</p>
 @else
     <h3 id="rc-h1">{{ $h['label'] }} <small class="dfr-when"><bdi>{{ $run->when() }}</bdi></small></h3>
-    <p class="sl-fig"><bdi dir="ltr">{{ $v($h['value'], $h['type']) }}</bdi>@if ($h['type'] === 'money') <small>{{ $cur }}</small>@endif
+    <p class="sl-fig">@if ($h['type'] === 'money')@card($h['value'], $cur, $a['reason'])@else<bdi dir="ltr">{{ $v($h['value'], $h['type']) }}</bdi>@endif
         @if ($h['previous'] !== null)<span>@include('partials.change', ['dir' => $h['direction'], 'delta' => $money($h['delta'], true), 'pct' => $h['pct'] === null ? null : $money($h['pct'], true)])، وكان <bdi dir="ltr">{{ $money($h['previous']) }}</bdi></span>
         @elseif ($a['comparison_reason'])<span class="nil">بلا مقارنة: {{ $a['comparison_reason'] }}</span>@endif</p>
     @if ($h['previous'] !== null)<p class="rc-ag">المقابلة: @include('reportcenter._against', ['against' => $run->against()])</p>@endif

@@ -104,7 +104,7 @@ class SettingsCenterTest extends TestCase
     {
         $this->seedCore();
 
-        $this->actingAs($this->owner)->post('/admin/settings', [
+        $this->actingAs($this->owner)->identityConfirmed()->post('/admin/settings', [
             'sec_hours_on__sent' => '1', 'sec_strict_files__sent' => '1',   // مُرسَلان ومطفآن
         ])->assertRedirect();
 

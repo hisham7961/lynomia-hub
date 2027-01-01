@@ -20,7 +20,9 @@ use App\Support\Ai\Privacy\Minimiser;
 use App\Support\Ai\Privacy\OutboundPolicy;
 use App\Support\Ai\Privacy\Sensitivity;
 use App\Support\Ai\Routing\AiRouteRun;
+use App\Support\Ai\Routing\AiPurposes;
 use App\Support\Ai\Routing\AiRouting;
+use App\Support\Ai\Workforce\HoldBook;
 
 /**
  * **النداءُ المحكومُ الواحد — البابُ الوحيدُ إلى كلِّ نداءٍ مدفوع** (`AiChat` وفحصُ الاعتماد).
@@ -62,6 +64,9 @@ final class GovernedCompletion
 
     private ?string $lastEventId = null;
 
+    /** (C-063) آخرُ ميزانيّةٍ منعت: لماذا ومتى يُعاد @var array{why:string, retry_at:?\Carbon\CarbonInterface}|null */
+    private ?array $full = null;
+
     /** كم من أثر الرحلة كُتب في الدفتر */
     private int $told = 0;
 
@@ -90,6 +95,8 @@ final class GovernedCompletion
         private int $maxOutput,
         private string $feature,
         private bool $unattended,
+        private ?\Closure $may = null,
+        private bool $digital = false,
     ) {
         $this->baseCompany = $gov['company_id'] ?? null;
         $this->level = Sensitivity::feature($feature);
@@ -197,8 +204,8 @@ final class GovernedCompletion
      * **يفتح رحلةً واحدةً للطلبِ المنطقيِّ كلِّه.**
      *
      * @param  array  $gov   سياقُ `AiGovernance::context(...)` — أو `[]` في اختباراتِ عقدٍ بلا مستخدم
-     * @param  array{feature: string, max_calls: int, max_output: int, in_tokens?: int, ceiling?: ?float, unattended?: bool}  $opts
-     *         `unattended`: جولةٌ لا ينتظر جوابَها أحد (`grade`)
+     * @param  array{feature: string, max_calls: int, max_output: int, in_tokens?: int, ceiling?: ?float, unattended?: bool, may?: \Closure(): bool}  $opts
+     *         `unattended`: جولةٌ لا ينتظر جوابَها أحد (`grade`)، و`may`: أما زال له أن ينادي؟ يُسأل قبل كلِّ محاولةٍ لا عند الفتح
      */
     public static function open(AiProfile $profile, array $gov, array $opts): self
     {
@@ -213,7 +220,7 @@ final class GovernedCompletion
             'gate'       => self::gate($gov, Sensitivity::feature($feature)),
         ]);
 
-        return new self($run, $gov, (int) $opts['max_calls'], (int) $opts['max_output'], $feature, (bool) ($opts['unattended'] ?? false));
+        return new self($run, $gov, (int) $opts['max_calls'], (int) $opts['max_output'], $feature, (bool) ($opts['unattended'] ?? false), $opts['may'] ?? null, $opts['feature'] === AiPurposes::WORKFORCE);
     }
 
     /** الحاكمُ عند كلِّ نموذج: السياسةُ أوّلاً، ثم سقفُ المزوّد لدرجة ما يُرسَل (`AiRouteRun::refusal`) */
@@ -370,6 +377,12 @@ final class GovernedCompletion
                 return $this->fail($stepFailure ?? AskFailures::TOOL_BUDGET);
             }
 
+            // الإيقافُ هنا لا عند من ينادي: كلُّ نداءٍ بغرض القوّة الرقمية يمرّ من هذا السطر، ومنه ما لا موظفَ له
+            if ($this->digital && HoldBook::on($this->gov['company_id'] ?? null, $this->gov['office_id'] ?? null, $this->gov['deployment_id'] ?? null) !== null) return $this->fail($this->lastFailure = AskFailures::POLICY_DENIED);
+
+            // إذنُ صاحبه قد يُسحب والنداءُ الأوّلُ في الطريق: لا إعادةَ ولا احتياطَ بعده
+            if ($this->may !== null && ! ($this->may)()) return $this->fail($this->lastFailure = AskFailures::POLICY_DENIED);
+
             // وحدُّ السياسةِ لنداءاتِ الطلبِ يُفرَض هنا — كان يُحسَب ويُعرَض ولا يقرؤه أحد
             $this->companyOnly = false;
             $cap = (int) ($this->gov['limits']['max_calls_per_request'] ?? 0);
@@ -405,6 +418,7 @@ final class GovernedCompletion
 
             if (! $admit['ok']) {
                 AiBreaker::release($pass['trial']);
+                $this->full = in_array($admit['code'], [AskFailures::BUDGET_EXCEEDED, AskFailures::QUOTA_EXCEEDED], true) ? ['why' => (string) ($admit['why'] ?? ''), 'retry_at' => $admit['retry_at'] ?? null] : null;
                 $this->companyOnly = ($admit['scope'] ?? null) === 'company'
                     || ($admit['code'] === AskFailures::POLICY_DENIED && $this->allowedWithoutCompany($model));
 
@@ -507,6 +521,12 @@ final class GovernedCompletion
     public function lastEventId(): ?string
     {
         return $this->lastEventId;
+    }
+
+    /** أيُّ ميزانيّةٍ منعت آخرَ نداء، ومتى يُعاد @return array{why:string, retry_at:?\Carbon\CarbonInterface}|null */
+    public function full(): ?array
+    {
+        return $this->full;
     }
 
     public function calls(): int

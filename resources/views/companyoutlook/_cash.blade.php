@@ -12,7 +12,7 @@
 @else
 <p class="olk-say {{ $line['below'] !== null ? 'bad' : (($line['may_below'] ?? null) !== null ? 'warn' : 'good') }}">{{ $o['cash_verdict'] }}.</p>
 <dl class="olk-nums">
-    <div class="big"><dt>أدنى نقطة</dt><dd><bdi dir="ltr">{{ $money($line['lowest']['amount']) }}</bdi> <small>{{ $cur }}</small></dd><dd class="sub">يومَ {{ $on($line['lowest']['day']) }}</dd></div>
+    <div class="big"><dt>أدنى نقطة</dt><dd>@card($line['lowest']['amount'], $cur)</dd><dd class="sub">يومَ {{ $on($line['lowest']['day']) }}</dd></div>
     <div><dt>نقدُ الدفاتر في {{ $on($c['as_of']) }}</dt><dd><bdi dir="ltr">{{ $money($c['opening']) }}</bdi></dd></div>
     <div><dt>بعد 13 أسبوعاً</dt><dd><bdi dir="ltr">{{ $money($line['end']) }}</bdi></dd></div>
     <div><dt>الحدّ</dt><dd>@if ($c['floor'] === null)<span class="nil">لم يُكتب</span>@else<bdi dir="ltr">{{ $money($c['floor']) }}</bdi>@endif</dd>@if ($c['floor'] === null)<dd class="sub">فالقياسُ على الصفر</dd>@endif</div>

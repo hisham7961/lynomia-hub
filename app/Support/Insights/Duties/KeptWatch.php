@@ -3,6 +3,7 @@
 namespace App\Support\Insights\Duties;
 
 use App\Models\User;
+use App\Support\Access\CompanyAuthority;
 use App\Support\Insights\Commerce\CaseWatch;
 use Illuminate\Support\Facades\DB;
 
@@ -80,8 +81,10 @@ abstract class KeptWatch extends CaseWatch
         $ids = [];
         foreach (User::with('role')->where('status', User::STATUS_ACTIVE)->orderBy('id')->get() as $u) {
             /** @var User $u */
-            if (hub_is_client($u) || ! hub_can($u, $module, 'e')) continue;
-            if (($c = hub_company_ids($u)) === null || in_array($companyId, $c, true)) $ids[] = (string) $u->id;
+            if (hub_is_client($u)) continue;
+            // من يعدّلها بدوره في شركاته، أو بمنحةٍ في هذه الشركة وحدَها
+            if (! hub_can($u, $module, 'e') ? in_array($companyId, CompanyAuthority::companies($u, $module, 'e'), true)
+                : (($c = hub_company_ids($u)) === null || in_array($companyId, $c, true))) $ids[] = (string) $u->id;
         }
 
         return $ids;

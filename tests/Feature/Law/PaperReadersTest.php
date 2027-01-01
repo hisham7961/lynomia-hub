@@ -87,15 +87,19 @@ class PaperReadersTest extends TestCase
             'app/Support/Ai/Proposals/ProposalService.php' => 3, 'app/Support/Collaboration/AttachmentService.php' => 3, 'app/Support/Collaboration/CommentService.php' => 2,
             'app/Support/Collaboration/NotificationInbox.php' => 1, 'app/Support/Insights/Decisions/Evidence.php' => 1, 'app/Support/Platform/ApprovalService.php' => 1,
             'app/Support/helpers.php' => 10, 'app/Support/Access/RecordReads.php' => 1, 'app/Support/Insights/Strategy/Flow/FlowBook.php' => 1, 'app/Support/Platform/Modules/ProjectLens.php' => 1,
+            // سجلّاتُ المسار الذي يبدأ عمل موظفٍ رقمي: `hub_can` ثم `hub_scope` للشخص المسؤول، ولا يخرج إلا المعرّف
+            'app/Support/Ai/Workforce/Heard.php' => 1,
         ],
         self::LEAVES => [
-            'app/Support/Ai/Brain/Brain.php' => 2, 'app/Support/Insights/DataQuality.php' => 1, 'app/Support/Insights/ExpiryRadar.php' => 2, 'app/Support/Insights/KpiMath.php' => 2, 'app/Support/Ops/AlertEngine.php' => 1,
+            'app/Support/Ai/Brain/Brain.php' => 2, 'app/Support/Insights/DataQuality.php' => 1, 'app/Support/Insights/ExpiryRadar.php' => 2, 'app/Support/Insights/KpiMath.php' => 2,
+            // والثاني صفٌّ أعطى معرّفَه الأوّلُ (`matching`، وهو `outward`)، يُقرأ كاملاً ليسمعه المسار
+            'app/Support/Ops/AlertEngine.php' => 2,
         ],
         self::NAMELESS => [
             'app/Http/Controllers/Web/AuditController.php' => 2, 'app/Http/Controllers/Web/QualityController.php' => 1, 'app/Support/Apps/AppsProjects.php' => 1, 'app/Support/Collaboration/ChatCommands.php' => 3,
             'app/Support/Collaboration/CommentActions.php' => 2, 'app/Support/Documents/DocumentPolicy.php' => 1, 'app/Support/Documents/Privilege.php' => 1, 'app/Support/Insights/Duties/Proof.php' => 2,
             'app/Support/Insights/Ownership.php' => 1, 'app/Support/Insights/Strategy/PlanView.php' => 1, 'app/Support/Ops/Integrations.php' => 1, 'app/Support/Ops/Metrics.php' => 1, 'app/Support/Ops/Remediation.php' => 1,
-            'app/Support/Ops/SysMonitor.php' => 2, 'app/Support/Platform/Modules/ModuleTenancy.php' => 1, 'app/Support/Platform/Modules/ModuleValidation.php' => 1, 'app/Support/Platform/RecordCompany.php' => 7, 'app/Support/Platform/Modules/ModuleGate.php' => 1,
+            'app/Support/Ops/SysMonitor.php' => 2, 'app/Support/Platform/Modules/ModuleTenancy.php' => 2, 'app/Support/Platform/Modules/ModuleValidation.php' => 2, 'app/Support/Access/RecordLimits.php' => 1, 'app/Support/Platform/RecordCompany.php' => 9, 'app/Support/Platform/Modules/ModuleGate.php' => 1,
             'app/Models/Approval.php' => 1, 'app/Support/Ai/Ask/AskMemory.php' => 2, 'app/Support/Collaboration/HeldMessage.php' => 1, 'app/Support/Platform/Approvals/ApprovalContent.php' => 1, 'app/Support/Platform/Modules/VersionRestore.php' => 1,
             'app/Support/Security/PermissionInspector.php' => 1,
         ],

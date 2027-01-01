@@ -70,7 +70,7 @@ class WhatCanBeReadTwoWaysIsAskedTest extends TestCase
     {
         $this->takeFile($this->bring($this->source, 'first.sta', self::statement('sta', '1', ['2026-03-02', '100.000'], ['2026-03-02', '80.000'], [['2026-03-02', '-20.000', '']])));
         $later = $this->bring($this->source, 'later.sta', self::statement('sta', '3', ['2026-03-02', '60.000'], ['2026-03-02', '40.000'], [['2026-03-02', '-20.000', '']]));
-        self::assertSame(['rows' => 1, 'day' => '2026-03-02'], self::with($later, 'may_be_another'));
+        self::assertSameByKey(['rows' => 1, 'day' => '2026-03-02'], self::with($later, 'may_be_another'));
     }
 
     /** أسبوعٌ يشترك فيه كشفان: أكثرُ ما يحدث، ولا سؤالَ فيه */
@@ -113,9 +113,9 @@ class WhatCanBeReadTwoWaysIsAskedTest extends TestCase
     public function a_table_that_leaves_out_what_stands_on_its_day_is_asked_about(): void
     {
         $this->takeFile($this->read($this->source, 'morning.csv', "Date,Description,Amount\n2026-03-02,Coffee,-20.500\n2026-03-02,Rent,-7.000\n"));
-        self::assertSame(['rows' => 1, 'day' => '2026-03-02'], self::with($this->read($this->source, 'evening.csv', "Date,Description,Amount\n2026-03-02,Coffee,-20.500\n2026-03-02,Sale,9.000\n"), 'may_be_another'));
+        self::assertSameByKey(['rows' => 1, 'day' => '2026-03-02'], self::with($this->read($this->source, 'evening.csv', "Date,Description,Amount\n2026-03-02,Coffee,-20.500\n2026-03-02,Sale,9.000\n"), 'may_be_another'));
         // وما يعيد اليومَ كلَّه ويزيد عليه كذلك: لا شيءَ فيه يقول إنّ قهوتَه هي تلك (المراجعة الثانية)
-        self::assertSame(['rows' => 2, 'day' => '2026-03-02'], self::with($this->read($this->source, 'day.csv', "Date,Description,Amount\n2026-03-02,Coffee,-20.500\n2026-03-02,Rent,-7.000\n2026-03-02,Sale,9.000\n"), 'may_be_another'));
+        self::assertSameByKey(['rows' => 2, 'day' => '2026-03-02'], self::with($this->read($this->source, 'day.csv', "Date,Description,Amount\n2026-03-02,Coffee,-20.500\n2026-03-02,Rent,-7.000\n2026-03-02,Sale,9.000\n"), 'may_be_another'));
     }
 
     /** CAMT أوّلاً ثم MT940 بيوم القيمة وحدَه: واحدةٌ، ويومُ قيدها يبقى */
@@ -150,7 +150,7 @@ class WhatCanBeReadTwoWaysIsAskedTest extends TestCase
     {
         $of = static fn (string $number, string $day, string $opening, string $closing): string => self::statement('sta', $number, [$day, $opening], [$day, $closing], [[$day, '-20.000', 'SO-1']]);
         $this->takeFile($this->bring($this->source, 'one.sta', $of('1', '2026-03-02', '100.000', '80.000')));
-        self::assertSame(['rows' => 1, 'at' => 5], self::with($this->bring($this->source, 'near.sta', $of('2', '2026-03-04', '80.000', '60.000')), 'number_on_another_day'));
+        self::assertSameByKey(['rows' => 1, 'at' => 5], self::with($this->bring($this->source, 'near.sta', $of('2', '2026-03-04', '80.000', '60.000')), 'number_on_another_day'));
         self::assertNull(self::with($this->bring($this->source, 'week.sta', $of('2', '2026-03-09', '80.000', '60.000')), 'number_on_another_day'));
     }
 
@@ -182,7 +182,7 @@ class WhatCanBeReadTwoWaysIsAskedTest extends TestCase
         self::assertSame(['from' => ['Amount'], 'side' => 'Side'], $shape['columns']['amount']);
         $this->takeFile($this->readAsProposed($import, ['amounts' => 'point']));
         $next = $this->bring($this->source, 'next.csv', "Date,Description,Amount,Side\n2026-03-15,Rent,500.250,ZZ\n2026-03-16,Sale,20.500,\n2026-03-17,Sale,1.500,CR\n");
-        self::assertSame(['word_not_known' => 1, 'nothing_there' => 1], $next->found['seen']['reasons']);
+        self::assertSameByKey(['word_not_known' => 1, 'nothing_there' => 1], $next->found['seen']['reasons']);
         self::assertContains('lines_refused', self::codes($next));
     }
 
@@ -203,13 +203,13 @@ class WhatCanBeReadTwoWaysIsAskedTest extends TestCase
     {
         $of = fn (string $name, string $said): ConnectImport => $this->read($this->fileSource($this->ours, name: $name), 'bank.csv', $said);
 
-        self::assertSame(['rows' => 1, 'at' => 3], self::with($of('In', "Date,Description,Withdrawal,Deposit\n2026-03-13,Sale,,100.250\n2026-03-14,Taken back,,-100.250\n"), 'minus_is_a_return'));
+        self::assertSameByKey(['rows' => 1, 'at' => 3], self::with($of('In', "Date,Description,Withdrawal,Deposit\n2026-03-13,Sale,,100.250\n2026-03-14,Taken back,,-100.250\n"), 'minus_is_a_return'));
         $said = "Date,Description,Withdrawal,Deposit,Balance\n2026-03-13,Sale,,50.500,150.500\n2026-03-13,Fee,100.250,,50.250\n2026-03-14,Fee back,-100.250,,150.500\n";
         self::assertSame([], array_intersect(['minus_is_a_return', 'balances_break'], self::codes($proven = $of('Proven', $said))));
         $this->takeFile($proven);
         self::assertSame(['50.500000', '-100.250000', '100.250000'], array_column($this->standing($proven->source, 'movements'), 'amount'));
         // وعمودُ مدين ودائن كذلك
-        self::assertSame(['rows' => 1, 'at' => 3], self::with($of('Side', "Date,Description,Amount,DR/CR\n2026-03-13,Fee,100.250,DR\n2026-03-14,Fee back,-100.250,DR\n"), 'minus_is_a_return'));
+        self::assertSameByKey(['rows' => 1, 'at' => 3], self::with($of('Side', "Date,Description,Amount,DR/CR\n2026-03-13,Fee,100.250,DR\n2026-03-14,Fee back,-100.250,DR\n"), 'minus_is_a_return'));
     }
 
     /** بنكٌ يكتب كلَّ خارجٍ بسالبه يُسأل عنه مرّةً لا كلَّ شهر */
@@ -218,7 +218,7 @@ class WhatCanBeReadTwoWaysIsAskedTest extends TestCase
     {
         $table = static fn (string $month): string => "Date,Description,Withdrawal,Deposit\n2026-{$month}-13,Rent,-500.250,\n2026-{$month}-14,Sale,,20.500\n";
         $first = $this->read($this->source, 'february.csv', $table('02'));
-        self::assertSame(['rows' => 1, 'at' => 2], self::with($first, 'minus_is_what_went'));
+        self::assertSameByKey(['rows' => 1, 'at' => 2], self::with($first, 'minus_is_what_went'));
         $this->takeFile($first);
         $next = $this->bring($this->source, 'march.csv', $table('03'));
         self::assertNull(self::with($next, 'minus_is_what_went'));
@@ -231,7 +231,7 @@ class WhatCanBeReadTwoWaysIsAskedTest extends TestCase
     {
         foreach ([['DEBIT', '20.000', true], ['CREDIT', '-20.000', true], ['FEE', '2.000', true], ['DIRECTDEP', '-2.000', true], ['DEBIT', '-20.000', false], ['POS', '20.000', false], ['INT', '-1.000', false], ['OTHER', '20.000', false]] as [$type, $amount, $isAsked]) {
             $import = $this->bring($this->source, 'march.ofx', self::ofx($type, '20260305', $amount));
-            self::assertSame($isAsked ? ['statement' => '1', 'lines' => 1] : null, self::with($import, 'sign_against_its_name'), "{$type} {$amount}");
+            self::assertSameByKey($isAsked ? ['statement' => '1', 'lines' => 1] : null, self::with($import, 'sign_against_its_name'), "{$type} {$amount}");
         }
     }
 

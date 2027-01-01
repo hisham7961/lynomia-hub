@@ -37,8 +37,8 @@ final readonly class PageLook
     /** صفحةُ حارسٍ تطلب إثباتَ أنك إنسان، وقد تأتي بجوابٍ سليم */
     private const GUARDED = '~just a moment|attention required|verify (?:that )?you are|are you (?:a )?(?:human|robot)|captcha|access denied~i';
 
-    /** @param array<string, string> $lines */
-    private function __construct(public string $state, public array $lines = [], public ?string $title = null, public ?string $landed = null)
+    /** @param array<string, string> $lines @param ?string $text النصُّ كاملاً، لمن يقارن السطورَ بتمامها */
+    private function __construct(public string $state, public array $lines = [], public ?string $title = null, public ?string $landed = null, public ?string $text = null)
     {
     }
 
@@ -50,7 +50,8 @@ final readonly class PageLook
         if ($got['html'] === null) return self::miss((string) $got['error'], $got['status'], $got['url']);
 
         $title = SiteReader::parse($got['html'], $got['url'])['title'];
-        $text = SiteReader::text($got['html']);
+        // كلُّه بلا قصّ: ما بعد القصّ يتغيّر ولا يُرى. والحدُّ حجمُ الصفحة وعددُ سطورها، وما جاوزهما يُقال
+        $text = SiteReader::text($got['html'], SiteReader::MAX_BYTES);
         $all = PageLines::of($text);
         if (preg_match(self::GUARDED, $title) === 1 && count($all) < 40) return new self('closed');
         // صفحةٌ لا تُكتب إلا في متصفح الزائر تصل فارغةً أو بسطرٍ يطلب تفعيلَه
@@ -59,7 +60,7 @@ final readonly class PageLook
         $landed = PageAddress::of($got['url']);
         $asked = PageAddress::of($url);
 
-        return new self('read', $words === null ? $all : PageLines::of($text, $words), $title === '' ? null : $title, $landed instanceof PageAddress && $asked instanceof PageAddress && $landed->key !== $asked->key ? $landed->url : null);
+        return new self('read', $words === null ? $all : PageLines::of($text, $words), $title === '' ? null : $title, $landed instanceof PageAddress && $asked instanceof PageAddress && $landed->key !== $asked->key ? $landed->url : null, $text);
     }
 
     private static function miss(string $error, ?int $status, string $url): self
