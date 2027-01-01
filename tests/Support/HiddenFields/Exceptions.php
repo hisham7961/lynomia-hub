@@ -128,6 +128,7 @@ final class Exceptions
         'storesales.index' => ['مبالغُ المصادر حقُّ من يرى مبالغَ المستندات الماليّة', ['fin.total', 'fin.amount']],
         'sourcereview.index' => ['مبالغُ المصادر حقُّ من يرى مبالغَ المستندات الماليّة', ['fin.total', 'fin.amount']],
         'sourcereview.record' => ['مبالغُ المصادر حقُّ من يرى مبالغَ المستندات الماليّة', ['fin.total', 'fin.amount']],
+        'sourcereview.join' => ['يربط العملاءَ من يرى أسماءَهم ومبالغَ مستنداتهم', ['fin.total', 'fin.amount', 'fin.partner', 'clients.name']],
         'sourcereview.case' => ['وحالةُ الطلب ودفعته لمن يرى الأرصدةَ كذلك', ['fin.total', 'fin.amount', 'banks.balance']],
         'mobile.ops.store_sales' => ['مبالغُ المصادر حقُّ من يرى مبالغَ المستندات الماليّة', ['fin.total', 'fin.amount']],
         'mobile.ops.source_review.cases' => ['مبالغُ المصادر حقُّ من يرى مبالغَ المستندات الماليّة', ['fin.total', 'fin.amount']],

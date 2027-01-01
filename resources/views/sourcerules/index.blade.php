@@ -16,6 +16,14 @@
 @foreach (['why', 'days', 'value', 'from', 'to', 'seen'] as $k)@error($k)<p class="sl-note bad" role="alert">{{ $message }}</p>@enderror @endforeach
 @if (! $isOn)<p class="sl-note">«المصادر الخارجية» مطفأة لهذه الشركة، فلا يُقرأ شيء ولا يُعتمد أحد. ما دخل من قبل ما زال محفوظاً، وتسري عليه المدة والنسيان.</p>@endif
 
+<section class="sl-docs" aria-labelledby="sr-policy"><h3 id="sr-policy" class="rv-h">المرجع لكل نوع</h3>
+    <p class="sub">حين يختلف مصدران تُعرض القيمتان، ولا تُكتب واحدة فوق الأخرى.</p>
+    <dl class="sl-counts">@foreach ($policy as $p)<div><dt>{{ $p['what'] }}<small>{{ $p['differ'] }}</small></dt><dd><b>{{ $p['from'] }}</b></dd></div>@endforeach</dl>
+    @if ($invoiced)<h4>المفوتر من <bdi dir="ltr">{{ $invoiced['from'] }}</bdi> إلى <bdi dir="ltr">{{ $invoiced['to'] }}</bdi>، كما يقوله كل منهما</h4>
+    <dl class="sl-counts"><div><dt>أودو، وهو المرجع<small>{{ $invoiced['odoo'] !== null ? 'بعد المرتجعات وقبل الضريبة' : $invoiced['why'] }}</small></dt><dd>@if ($invoiced['odoo'] !== null)<bdi>{{ $invoiced['odoo'] }}</bdi>@else<span class="nil">غير معروف</span>@endif</dd></div>
+        <div><dt>مستندات Hub<small>{{ \App\Support\Platform\Counted::of($invoiced['count'], 'invoice') }}، بالإجمالي المكتوب فيها وقد يشمل الضريبة</small></dt><dd><bdi>{{ $invoiced['hub'] }}</bdi></dd></div></dl>@endif
+</section>
+
 @foreach ($facts as $fact => $x)
 @php $mine = $draft !== null && $draft['fact'] === $fact ? $draft : null; @endphp
 <section class="sl-change" id="{{ $fact }}" aria-labelledby="sr-{{ $fact }}"><h3 id="sr-{{ $fact }}">من يُعتمد قوله: {{ $x['label'] }}</h3>
@@ -32,6 +40,7 @@
         <button class="btn">اعرض أثره أولاً</button>
     </form>
     @endif
+    @if ($mine === null && $x['suggested'])<p class="sl-note">المقترح: {{ implode('، ثم ', array_map(fn ($id) => $x['telling'][$id]['name'], array_keys($x['suggested']))) }}. من وقع عنده الأمر قبل من نقل عنه. <a href="{{ route('sourcerules.index', ['company' => $company, 'fact' => $fact, 'from' => $x['from'], 'place' => $x['suggested']]) }}#{{ $fact }}">اعرض أثر المقترح</a></p>@endif
     @if ($mine !== null && $mine['refused'] !== null)<p class="sl-note bad" role="alert">{{ $mine['refused'] }}</p>
     @elseif ($mine !== null)
     <div class="rv-draft" role="region" aria-label="أثر هذا الاعتماد">

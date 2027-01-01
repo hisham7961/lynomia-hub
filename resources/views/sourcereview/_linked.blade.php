@@ -3,6 +3,7 @@
     <label>النوع <select class="inp" name="kind" data-submit-on-change>@foreach ($kinds as $k => $n)<option value="{{ $k }}" @selected($k === $kind)>{{ $n }}</option>@endforeach</select></label>
     <label>رقم أو رمز أو اسم <input class="inp" type="search" name="q" maxlength="100" value="{{ $q }}"></label>
     <button class="btn">بحث</button>
+    @if ($mayJoin)<a class="btn p" href="{{ route('sourcereview.join', ['company' => $company]) }}">اربط عميلين</a>@endif
 </form>
 @if ($rows->isEmpty())
     @include('partials.empty', ['art' => $q === '' ? 'empty' : 'search', 'text' => $q === '' ? 'لم يُربط شيء من هذا النوع بين مصدرين بعد.' : 'لا شيء مربوطاً يحمل «' . $q . '».'])

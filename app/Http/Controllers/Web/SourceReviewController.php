@@ -12,6 +12,7 @@ use App\Support\Fabric\Figures\OneRecord;
 use App\Support\Fabric\Figures\StoreSales;
 use App\Support\Fabric\Identity\DecisionRefused;
 use App\Support\Fabric\Identity\Desk;
+use App\Support\Fabric\Identity\Meeting;
 use App\Support\Fabric\Intake\Conflicts;
 use App\Support\Fabric\Reconcile\After;
 use App\Support\Fabric\Reconcile\ByHand;
@@ -61,7 +62,7 @@ class SourceReviewController extends Controller
             'companies' => $companies, 'company' => $company, 'tab' => $tab, 'kind' => $kind, 'q' => $q, 'show' => $show, 'asked' => $asked, 'counts' => $counts, 'keep' => $keep, 'may' => Desk::mayDecide($u, $company),
             'kinds' => $tab === 'cases' ? array_intersect_key(ReconciliationCase::KINDS, array_flip($caseKinds)) : array_intersect_key(FabricEntity::KINDS, array_flip($kinds)),
             'rows' => (new LengthAwarePaginator($told['rows'], $told['all'], $tab === 'cases' ? CaseDesk::PAGE : Desk::PAGE, $told['page']))->withPath(route('sourcereview.index'))->appends($keep),
-            'conflicts' => Conflicts::in($company, $u),
+            'conflicts' => Conflicts::in($company, $u), 'mayJoin' => $tab === 'linked' && $kind === 'customer' && Meeting::may($u, $company),
             'alike' => $tab === 'questions' ? self::alike($told['rows']) : [],
         ]);
     }
@@ -89,7 +90,28 @@ class SourceReviewController extends Controller
             'pages' => (new LengthAwarePaginator($its['states'], $its['all'], OneRecord::PAGE, $its['page']))->withPath(route('sourcereview.record'))->appends($r->except('page'))]);
     }
 
+    /** عميلُ متجرٍ وعميلُ أودو جنباً إلى جنب، يختارهما شخص */
+    public function join(Request $r, Meeting $meeting)
+    {
+        $company = SalesScreen::word($r->query(), 'company');
+        $companies = $this->companies($r->user());
+        abort_unless(isset($companies[$company]) && Meeting::may($r->user(), $company), 404);
+        [$order, $partner] = [SalesScreen::word($r->query(), 'order'), SalesScreen::word($r->query(), 'partner')];
+        [$n, $q] = [mb_substr(SalesScreen::word($r->query(), 'n'), 0, 60), mb_substr(SalesScreen::word($r->query(), 'q'), 0, 100)];
+        $pair = $order === '' || $partner === '' ? null : $meeting->pair($r->user(), $company, $order, $partner);
+
+        return view('sourcereview.join', ['company' => $company, 'companyName' => $companies[$company], 'order' => $order, 'partner' => $partner, 'n' => $n, 'q' => $q, 'pair' => $pair,
+            'orders' => $pair === null ? $meeting->orders($r->user(), $company, $n) : [], 'partners' => $pair === null ? $meeting->partners($r->user(), $company, $q) : []]);
+    }
+
     // ── القرارات ──
+
+    public function joinSave(Request $r, Meeting $meeting): RedirectResponse
+    {
+        $d = $r->validate(['company' => ['required', 'string'], 'order' => ['required', 'string', 'max:300'], 'partner' => ['required', 'string', 'max:80'], 'seen' => ['required', 'string', 'size:32'], 'why' => ['required', 'string', 'max:500']], $this->words() + ['why.required' => 'اكتب كيف عرفت: يبقى مع القرار']);
+
+        return $this->decide($r, $d['company'], fn (User $u): array => [$meeting->join($u, $d['company'], $d['order'], $d['partner'], $d['why'], $d['seen'])], 'رُبطا: هما عميل واحد. يُرجع عنه من «ما قُرّر»');
+    }
 
     public function answer(Request $r): RedirectResponse
     {

@@ -320,7 +320,7 @@ return [
                         'synonyms' => ['متجر', 'متاجر', 'طلبات المتاجر', 'المطلوب', 'store orders', 'online orders', 'shopify sales']],
                     ['type' => 'center', 'route' => 'sourcereview.index', 'guard' => 'source_review', 'importance' => 'secondary',
                         'key' => 'sourcereview', 'label' => 'مراجعة المصادر', 'icon' => '🔗',
-                        'route_prefix' => 'sourcereview', 'routes' => ['sourcereview.index', 'sourcereview.case', 'sourcereview.record'],
+                        'route_prefix' => 'sourcereview', 'routes' => ['sourcereview.index', 'sourcereview.case', 'sourcereview.record', 'sourcereview.join'],
                         'synonyms' => ['ربط الطلبات', 'ما لا يتفق', 'مطابقة المتاجر', 'مطابقة الدفعات', 'فروق المصادر', 'reconciliation', 'matching', 'identity']],
                     ['type' => 'center', 'route' => 'sourcerules.index', 'guard' => 'owner', 'importance' => 'advanced',
                         'key' => 'sourcerules', 'label' => 'قواعد المصادر', 'icon' => '📐',

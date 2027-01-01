@@ -67,6 +67,36 @@ class TheRulesScreenTest extends TestCase
         $this->assertStringContainsString("{$this->owner->name} في 2026-05-25 09:00: السوق أدق", $words);
     }
 
+    /** المقترحُ يُعرض أثرُه ولا يعمل به أحدٌ حتى يُعتمد: من وقع عنده الطلبُ قبل من نقل عنه */
+    public function test_an_order_is_suggested_and_nothing_is_added_up_by_it(): void
+    {
+        $this->other->update(['kind' => 'marketplace']);
+        $html = $this->get($this->page())->assertOk()->getContent();
+        $this->assertStringContainsString('المقترح: سوق الخليج، ثم متجر الواحة', self::words($html));
+        $this->assertSame(0, DB::table('fabric_authorities')->count());
+        $at = ['fact' => 'order_amount', 'from' => '2026-05-04', 'place' => [(string) $this->other->id => 1, (string) $this->shop->id => 2]];
+        preg_match('/<a href="([^"#]+)[^"]*">اعرض أثر المقترح/u', $html, $link);
+        parse_str((string) parse_url(html_entity_decode($link[1]), PHP_URL_QUERY), $in);
+        $this->assertEquals($at + ['company' => (string) $this->ours->id], $in);
+        $html = $this->get($this->page($at))->assertOk()->getContent();
+        $form = self::forms($html, route('sourcerules.speak'))[0];
+        $this->post(route('sourcerules.speak'), $form + ['why' => 'كما اقتُرح'])->assertSessionHas('ok');
+        $this->assertStringNotContainsString('المقترح: سوق الخليج', self::words($this->get($this->page())->getContent()));
+    }
+
+    /** كلُّ نوعٍ بمرجعه، والقيمتان معاً حيث يكتب المبيعاتِ أودو وHub. ولا يُغيَّر مستندٌ ولا رقم */
+    public function test_each_kind_has_one_reference_and_both_values_are_shown(): void
+    {
+        $this->assertStringContainsString('المبيعات المفوترة والمؤكدة لا مصدر غيره في هذه الشركة Hub', self::words($this->get($this->page())->getContent()));
+        $books = $this->booksOf($this->ours);
+        \App\Models\FinDocument::create(['kind' => 'فاتورة مبيعات', 'number' => 'INV-X1', 'date' => '2026-04-10', 'total' => 417.25, 'currency' => 'KWD', 'state' => 'مدفوعة', 'company_id' => $this->ours->id]);
+        $was = DB::table('fin_documents')->orderBy('id')->get()->all();
+        $words = self::words($this->get($this->page())->assertOk()->getContent());
+        foreach (['المبيعات المفوترة والمؤكدة لا يُجمع معه ما كُتب في مستندات Hub، ويُعرض كل منهما باسمه أودو', 'المفوتر من 2026-04-01 إلى 2026-04-30', '417.25', 'أودو، وهو المرجع'] as $said) $this->assertStringContainsString($said, $words, $said);
+        $this->assertEquals($was, DB::table('fin_documents')->orderBy('id')->get()->all());
+        unset($books);
+    }
+
     /** ما عُرض أثرُه هو ما يُعتمد: يومٌ أو مصدرٌ غيرُه، أو قرارٌ سبقه، يردّه */
     public function test_a_choice_that_is_not_the_one_shown_is_refused(): void
     {

@@ -9666,6 +9666,17 @@
     },
     {
         "methods": "GET|HEAD",
+        "uri": "source-review/join",
+        "name": "sourcereview.join",
+        "action": "App\\Http\\Controllers\\Web\\SourceReviewController@join",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
         "uri": "source-review/cases/{id}",
         "name": "sourcereview.case",
         "action": "App\\Http\\Controllers\\Web\\SourceReviewController@case",
@@ -9704,6 +9715,18 @@
         "uri": "source-review/split",
         "name": "sourcereview.split",
         "action": "App\\Http\\Controllers\\Web\\SourceReviewController@split",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan",
+            "throttle:60,1"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "source-review/join",
+        "name": "sourcereview.join.save",
+        "action": "App\\Http\\Controllers\\Web\\SourceReviewController@joinSave",
         "middleware": [
             "web",
             "auth",

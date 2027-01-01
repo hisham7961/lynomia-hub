@@ -169,6 +169,7 @@ class WritingRoutesAuthzRound7Test extends TestCase
             'esign.reject' => [route('esign.reject', $paper->id), ['note' => 'لا يحقّ له']],
             'sourcereview.accept' => [route('sourcereview.accept', $case), ['why' => 'لا يحقّ له', 'seen' => str_repeat('0', 32)]],
             'sourcereview.reopen' => [route('sourcereview.reopen', $case), ['why' => 'لا يحقّ له', 'seen' => str_repeat('0', 32)]],
+            'sourcereview.join.save' => [route('sourcereview.join.save'), ['company' => $co, 'order' => 'x|1', 'partner' => 'x|1', 'why' => 'لا يحقّ له', 'seen' => str_repeat('0', 32)]],
             'reports.review.act' => [route('reports.review.act', $at(WorkUpdate::class, ['done' => 'أُنجز', 'hours' => 2])->id), ['action' => 'approve']],
         ];
     }

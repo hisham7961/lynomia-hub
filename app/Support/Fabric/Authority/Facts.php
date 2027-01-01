@@ -32,6 +32,21 @@ final class Facts
         return self::ALL[$fact] ?? throw new \InvalidArgumentException("نوعٌ لا متكلمَ له: {$fact}");
     }
 
+    /**
+     * الترتيبُ المقترحُ على المالك: الطلبُ ممّن وقع عنده، والمدفوعُ من بوّابة الدفع. اقتراحٌ يُعرض أثرُه ولا يُجمع به شيءٌ حتى يُعتمد.
+     *
+     * @param  array<string, array{id: string, kind: string, name: string}>  $telling
+     * @return array<string, int> المصدرُ ⇒ مكانُه، ابتداءً من ١
+     */
+    public static function suggested(array $telling): array
+    {
+        uasort($telling, static fn (array $a, array $b): int => [self::rank($a['kind']), $a['name'], $a['id']] <=> [self::rank($b['kind']), $b['name'], $b['id']]);
+
+        $at = 0;
+
+        return array_map(static function () use (&$at): int { return ++$at; }, $telling);
+    }
+
     public static function rank(string $sourceKind): int
     {
         return self::USUAL[$sourceKind] ?? count(self::USUAL);

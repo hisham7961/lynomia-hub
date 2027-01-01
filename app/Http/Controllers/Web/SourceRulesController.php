@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Support\Fabric\Authority\Authorities;
 use App\Support\Fabric\Authority\Facts;
+use App\Support\Fabric\Authority\Policy;
 use App\Support\Fabric\Authority\Speaks;
 use App\Support\Fabric\Authority\WhatItWouldChange;
 use App\Support\Fabric\Datasets\Datasets;
@@ -47,11 +48,11 @@ class SourceRulesController extends Controller
             $isNew = $authorities->history($company, $fact) === [];
             // بلا قرارٍ بعد: من أوّل يومٍ قاله مصدر، فتُجمع الأيّامُ كلُّها. وبعده من اليوم فلا يتغيّر ما مضى سهواً
             $first = $isNew ? substr((string) FactScope::forCompany($its['dataset'], $company)->min("fabric_{$its['dataset']}.on_day"), 0, 10) : '';
-            $facts[$fact] = ['from' => $first === '' ? BusinessDate::today() : $first, 'label' => $its['label'], 'means' => $its['means'], 'telling' => $telling, 'parts' => array_map(static fn (Speaks $one): array => self::said($one, $telling), array_reverse($authorities->over($company, $fact)))];
+            $facts[$fact] = ['from' => $first === '' ? BusinessDate::today() : $first, 'label' => $its['label'], 'means' => $its['means'], 'telling' => $telling, 'suggested' => $isNew ? Facts::suggested($telling) : [], 'parts' => array_map(static fn (Speaks $one): array => self::said($one, $telling), array_reverse($authorities->over($company, $fact)))];
         }
 
         return view('sourcerules.index', [
-            'companies' => $companies, 'company' => $company, 'isOn' => FactScope::isOn($company), 'facts' => $facts, 'draft' => $this->draft($r, $company, $change, $facts),
+            'companies' => $companies, 'company' => $company, 'isOn' => FactScope::isOn($company), 'facts' => $facts, 'policy' => Policy::of($company), 'invoiced' => Policy::invoiced($company), 'draft' => $this->draft($r, $company, $change, $facts),
             'limits' => array_values(array_filter($keep->limits($company), static fn (Limit $one): bool => ! Datasets::get($one->dataset)->isStanding())), 'least' => Retention::LEAST_DAYS, 'people' => Forget::KINDS,
         ]);
     }
