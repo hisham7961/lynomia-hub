@@ -67,7 +67,7 @@ POST auth/refresh { refresh_token }
 ---
 
 <!-- routes:begin (مولَّد: php artisan hub:mobile-handoff --write — لا يُحرَّر باليد) -->
-## 4) خريطةُ النقاط الكاملة (٣٠٢ مساراً · كلُّها في `routes/api.php`)
+## 4) خريطةُ النقاط الكاملة (٣٠٧ مساراً · كلُّها في `routes/api.php`)
 
 مولَّدةٌ من المسارات الحيّة — العامّةُ بلا رمز وصول (`public`)، والباقي خلف `mobile.session` + `mobile.portal` + `mobile.context`.
 
@@ -89,6 +89,8 @@ POST auth/refresh { refresh_token }
 | ask | `GET ask/threads` | `mobile.ask.threads.index` | مُصادَقة |
 | ask | `DELETE ask/threads/{id}` | `mobile.ask.threads.destroy` | مُصادَقة |
 | ask | `GET ask/threads/{id}` | `mobile.ask.threads.show` | مُصادَقة |
+| ask | `GET ask/voice` | `mobile.ask.voice.show` | مُصادَقة |
+| ask | `POST ask/voice` | `mobile.ask.voice` | مُصادَقة |
 | attendance | `POST attendance/check-in` | `mobile.attendance.check_in` | مُصادَقة |
 | attendance | `POST attendance/check-out` | `mobile.attendance.check_out` | مُصادَقة |
 | attendance | `GET attendance/today` | `mobile.attendance.today` | مُصادَقة |
@@ -214,6 +216,7 @@ POST auth/refresh { refresh_token }
 | operations | `POST ops/closing` | `mobile.ops.closing.act` | مُصادَقة |
 | operations | `GET ops/companies` | `mobile.ops.companies` | مُصادَقة |
 | operations | `GET ops/compliance` | `mobile.ops.compliance` | مُصادَقة |
+| operations | `GET ops/compliance/filings` | `mobile.ops.compliance.filings` | مُصادَقة |
 | operations | `GET ops/compliance/risks` | `mobile.ops.compliance.risks` | مُصادَقة |
 | operations | `GET ops/compliance/{module}/{id}` | `mobile.ops.compliance.record` | مُصادَقة |
 | operations | `POST ops/compliance/{module}/{id}/evidence` | `mobile.ops.compliance.evidence` | مُصادَقة |
@@ -239,6 +242,8 @@ POST auth/refresh { refresh_token }
 | operations | `GET ops/flows` | `mobile.ops.flows.index` | مُصادَقة |
 | operations | `GET ops/flows/{id}` | `mobile.ops.flows.show` | مُصادَقة |
 | operations | `PUT ops/flows/{id}` | `mobile.ops.flows.enabled` | مُصادَقة |
+| operations | `GET ops/groups` | `mobile.ops.groups` | مُصادَقة |
+| operations | `GET ops/groups/runs/{id}` | `mobile.ops.groups.run` | مُصادَقة |
 | operations | `GET ops/integrations` | `mobile.ops.integrations` | مُصادَقة |
 | operations | `GET ops/kpis` | `mobile.ops.kpis` | مُصادَقة |
 | operations | `GET ops/law` | `mobile.ops.law` | مُصادَقة |
