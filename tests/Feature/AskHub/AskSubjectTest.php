@@ -203,8 +203,9 @@ class AskSubjectTest extends AskReadyCase
 
         $this->asker->update(['companies' => [$this->beta->id]]);
         $gen = $this->says();
-        $this->actingAs($this->asker->fresh())->post(route('ask.run'), ['q' => 'وكم بقي؟', 'thread' => $t->id])->assertOk()
-            ->assertSee(AskFailures::message(AskFailures::SUBJECT_GONE))->assertDontSee('48210')->assertDontSee('QWXZ-MINE');
+        $page = $this->actingAs($this->asker->fresh())->post(route('ask.run'), ['q' => 'وكم بقي؟', 'thread' => $t->id])->assertOk()
+            ->assertSee(AskFailures::message(AskFailures::SUBJECT_GONE))->assertDontSee('QWXZ-MINE');
+        $this->assertMaskedValueAbsent((string) $page->getContent(), '48210');
         $this->assertSame([], $gen->seenEnvelopes, 'سُئل النموذجُ عن سجلٍّ لم يعد لصاحبه');
         $this->assertSame(AskFailures::SUBJECT_GONE, AskTurn::query()->orderByDesc('id')->first()->failure);
 
@@ -289,8 +290,9 @@ class AskSubjectTest extends AskReadyCase
     {
         AiPolicyRule::create(['key' => 'no-tools', 'label' => 'بلا أدوات', 'effect' => AiPolicy::ALLOW, 'scope_type' => 'global', 'allow_tools' => false, 'enabled' => true]);
         $gen = $this->says();
-        $this->actingAs($this->asker)->post(route('ask.run'), $this->about($this->mine))->assertOk()
-            ->assertSee(AskFailures::message(AskFailures::POLICY_DENIED))->assertDontSee('48210');
+        $page = $this->actingAs($this->asker)->post(route('ask.run'), $this->about($this->mine))->assertOk()
+            ->assertSee(AskFailures::message(AskFailures::POLICY_DENIED));
+        $this->assertMaskedValueAbsent((string) $page->getContent(), '48210');
         $this->assertSame([], $gen->seenEnvelopes);
     }
 

@@ -25,6 +25,7 @@ class Policy extends Model
     protected $casts = [
         'eff_date' => 'date',
         'review_date' => 'date',
+        'ends_on' => 'date',
         'ack_required' => 'boolean',
         'tags' => 'array',
         'custom' => 'array',

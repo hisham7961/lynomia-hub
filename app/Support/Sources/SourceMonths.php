@@ -37,7 +37,12 @@ final class SourceMonths
         'payable' => ['المتبقّي علينا للمورّدين', 'payable', null, []],
         'stock' => ['كميّات المخزون', 'stock', null, []],
         'purchases' => ['أوامر الشراء المؤكّدة قبل الضريبة', 'purchases', null, []],
+        'products' => ['عدد الأصناف', 'products', null, []],
+        'customers' => ['عدد العملاء في الأوامر والفواتير', 'partners', null, []],
     ];
+
+    /** أعدادٌ لا مبالغ */
+    private const COUNTED = ['stock', 'products', 'partners'];
 
     /** ما يُعرض لهذا القارئ في هذه الشركة، وبلا شركةٍ ما يُعرض له في واحدةٍ منها على الأقلّ @return array<string, string> */
     public static function figures(User $u, ?string $companyId): array
@@ -69,7 +74,7 @@ final class SourceMonths
             foreach (self::amounts($c, $col, $take) as $currency => $a) $rows[] = self::row($c, (string) $currency, $a);
         }
 
-        return ['label' => $label, 'now' => isset(SourceCheck::AS_NOW[$measure]), 'money' => $measure !== 'stock', 'rows' => $rows,
+        return ['label' => $label, 'now' => isset(SourceCheck::AS_NOW[$measure]), 'money' => ! in_array($measure, self::COUNTED, true), 'rows' => $rows,
             'off' => count(array_filter($rows, fn (array $r) => $r['state'] === 'differs'))];
     }
 

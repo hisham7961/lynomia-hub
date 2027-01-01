@@ -130,7 +130,7 @@ class FlowRunner
             if (HubNotification::where('user_id', $uid)->where('kind', self::QUOTE_WON)
                 ->where('module', 'quotes')->where('record_id', $q->getKey())->exists()) continue;
 
-            hub_notify($uid, self::QUOTE_WON, $text(FieldMask::hiddenFrom($uid, 'quotes', ['total', 'currency'])), 'quotes', (string) $q->getKey());
+            hub_notify($uid, self::QUOTE_WON, $text(FieldMask::hiddenFrom($uid, 'quotes', ['total', 'currency'])), 'quotes', (string) $q->getKey(), ['repeat_key' => self::QUOTE_WON . ':' . $q->getKey()]);
         }
     }
 

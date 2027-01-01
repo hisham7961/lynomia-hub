@@ -34,7 +34,7 @@
     <div class="wq-do">
         <details class="wq-more" @if (! $analysis['all'] || $open('points', null)) open @endif><summary>أضف بنداً</summary>@foreach (PlanDesk::PLACES as $kind => $places)
             <form method="POST" action="{{ $post }}" class="wq-invite">@csrf<input type="hidden" name="do" value="points"><input type="hidden" name="kind" value="{{ $kind }}">
-                <label>{{ $kind === 'swot' ? 'داخل الشركة وحولها' : 'عاملٌ من خارجها' }}<select class="inp" name="place">@foreach ($places as $k => $l)<option value="{{ $k }}" @selected(old('kind') === $kind && $was('points', null, 'place') === $k)>{{ $l }}</option>@endforeach</select></label>
+                <label>{{ PlanDesk::KINDS[$kind] }}<select class="inp" name="place">@foreach ($places as $k => $l)<option value="{{ $k }}" @selected(old('kind') === $kind && $was('points', null, 'place') === $k)>{{ $l }}</option>@endforeach</select></label>
                 <label class="wide">البند<textarea class="inp" name="text" rows="2" maxlength="1000" required>{{ old('kind') === $kind ? $was('points', null, 'text') : '' }}</textarea></label><button class="btn p">أضفه</button></form>@endforeach
             <p class="wq-nil">بعد إضافته أسند إليه دليلاً. وبلا دليلٍ يُعرض رأياً.</p></details>
         @if ($ai)<form method="POST" action="{{ $post }}">@csrf<input type="hidden" name="do" value="suggest"><button class="btn" data-confirm="تُرسل عناوينُ أهداف هذه الشركة ومشاريعها ومشاكلها التي تقرؤها إلى مزوّد الذكاء، بلا مبالغ. متابعة؟">اكتب مسودة من سجلاتنا</button></form>@endif

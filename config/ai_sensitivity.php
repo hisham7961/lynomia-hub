@@ -320,7 +320,7 @@ return [
         ],
         // قاعدة المعرفة والسياسات
         'kb' => [
-            'internal' => 'title cat companyId ver mustRead status body tags',
+            'internal' => 'title cat companyId ver mustRead status endsOn body tags',
             'confidential' => 'ownerId att',
         ],
         // الأتمتة (مؤرشفة — انظر مسارات العمل)
@@ -441,7 +441,7 @@ return [
         ],
         // السياسات والإقرارات
         'policies' => [
-            'internal' => 'companyId title cat ver body effDate reviewDate ackRequired roles status tags',
+            'internal' => 'companyId title cat ver body effDate reviewDate endsOn ackRequired roles status tags',
             'confidential' => 'ownerId att notes',
         ],
         // التزامات العقود
@@ -559,6 +559,11 @@ return [
         'hub_rivals' => 'internal',                   // أسعارٌ معلنةٌ نقلها الفريق
         'hub_watched_pages' => 'internal',
         'hub_presence' => 'internal',
+        'hub_opportunities' => 'confidential',        // أرقامُ جدوى قبل أن تُعلن
+        'hub_plan_analysis' => 'confidential',        // ضعفُ الشركة كما كتبه الفريق
+        'hub_company_facts' => 'internal',            // بلا الملاك والمديرين والحسابات: لا تُحمَّل أصلاً
+        'hub_metric_guide' => 'internal',             // تعريفاتٌ بلا أرقام
+        'hub_contract_terms' => 'confidential',       // مبالغُ العقود
         'hub_market_entry' => 'confidential',         // خطةُ دخولٍ وأسبابُ قرارها
         'hub_improvements' => 'confidential',         // قد يكون مقياسُه رقماً ماليّاً
         'hub_processes' => 'internal',

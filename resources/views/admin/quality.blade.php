@@ -171,6 +171,13 @@
         @include('partials.empty', ['icon' => '🎉', 'text' => 'بياناتك نظيفة — لا مكررات ولا نواقص مكتشفة'])
     @endif
 
+    @if ($mirror !== [])
+    <section class="tc-heat">
+        <h3>المستورد من أودو <small>ما يحتاج نظراً</small></h3>
+        <ul class="sl-notes">@foreach ($mirror as $m)<li><a href="{{ $m['url'] }}">{{ $m['company'] }}، {{ $m['part'] }}</a> <span class="bdg {{ $m['tone'] }}">{{ $m['state'] }}</span>@if ($m['why'] !== null) {{ $m['why'] }}@endif</li>@endforeach</ul>
+    </section>
+    @endif
+
     {{-- الاحتفاء: ما اكتمل يُذكر كما يُذكر ما نقص --}}
     @php
         $cleanMods = collect($byMod)->filter(fn ($m) => $m['defects'] === 0)->sortByDesc('rows')->take(14);

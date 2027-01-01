@@ -24,6 +24,7 @@ class KbArticle extends Model
     protected $guarded = ['id', 'version', 'created_by'];
 
     protected $casts = [
+        'ends_on' => 'date',
         'must_read' => 'boolean',
         'tags' => 'array',
         'custom' => 'array',

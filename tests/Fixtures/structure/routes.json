@@ -2029,6 +2029,34 @@
         ]
     },
     {
+        "methods": "GET|HEAD",
+        "uri": "api/mobile/v1/quotes/{id}/abilities",
+        "name": "mobile.quotes.abilities",
+        "action": "App\\Http\\Controllers\\Api\\MobileFinanceActionsController@quoteAbilities",
+        "middleware": [
+            "api",
+            "throttle:api",
+            "mobile.session",
+            "mobile.portal",
+            "mobile.context",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
+        "uri": "api/mobile/v1/purchases/{id}/abilities",
+        "name": "mobile.purchases.abilities",
+        "action": "App\\Http\\Controllers\\Api\\MobileFinanceActionsController@purchaseAbilities",
+        "middleware": [
+            "api",
+            "throttle:api",
+            "mobile.session",
+            "mobile.portal",
+            "mobile.context",
+            "files.scan"
+        ]
+    },
+    {
         "methods": "POST",
         "uri": "api/mobile/v1/fin/{id}/pay",
         "name": "mobile.fin.pay",

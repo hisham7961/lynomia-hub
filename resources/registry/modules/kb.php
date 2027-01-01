@@ -81,6 +81,12 @@ return [
             ],
         ],
         [
+            'key' => 'endsOn',
+            'col' => 'ends_on',
+            'label' => 'آخر يوم للعمل بها',
+            'type' => 'date',
+        ],
+        [
             'key' => 'body',
             'col' => 'body',
             'label' => 'المحتوى',

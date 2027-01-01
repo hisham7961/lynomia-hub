@@ -11,6 +11,7 @@ use App\Models\User;
 use App\Support\Money\CurrencyCode;
 use App\Support\Money\Money;
 use App\Support\Platform\Counted;
+use App\Support\Platform\Modules\FieldMask;
 use Brick\Math\BigDecimal;
 use Brick\Math\RoundingMode;
 
@@ -94,12 +95,18 @@ final class TermCheck
      */
     private static function duties(User $u, array $all, array $terms): ?array
     {
-        if (! hub_can($u, 'obligations', 'v') || array_filter(['contractId', 'source', 'status', 'due'], fn (string $f) => hub_field_mode($u, 'obligations', $f) === 'hide') !== []) return null;
+        if (! self::readsDuties($u)) return null;
         $ids = array_values(array_filter(array_map(fn (Contract $c) => (string) $c->id, $all), fn (string $id) => array_filter($terms[$id] ?? [], fn (array $t) => $t['term']->kind === 'deadline') !== []));
         $out = [];
         if ($ids !== []) foreach (hub_scope(ContractObligation::query(), 'obligations', $u)->whereIn('contract_id', $ids)->whereNotNull('source')->orderBy('id')->get(['id', 'contract_id', 'source', 'status', 'due']) as $o) $out[(string) $o->contract_id][] = $o;
 
         return $out;
+    }
+
+    /** أيقرأ ما يُقابَل به الموعدُ من التزامات العقد؟ */
+    public static function readsDuties(User $u): bool
+    {
+        return hub_can($u, 'obligations', 'v') && ! FieldMask::hidden('obligations', ['contractId', 'source', 'status', 'due'], $u);
     }
 
     /** @return array{findings: list<Finding>, gaps: list<array{term: ?string, say: string}>, facts: array<string, array<string, mixed>>, links: list<array<string, mixed>>, waiting: int} */

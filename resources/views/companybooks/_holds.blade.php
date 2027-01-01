@@ -3,7 +3,7 @@
 @php $may = HeldCash::mayWrite(auth()->user()); $bad = $errors->hasAny(['amount', 'reason', 'note', 'from', 'until']); @endphp
 @if ($c['holds'] || $may)
 <details class="sl-table" @if ($bad) open @endif><summary>النقد المحجوز</summary>
-    @if ($c['holds'])<ul class="dfr-top">@foreach ($c['holds'] as $h)<li><span>{{ $h['reason'] }}، {{ $h['note'] }}<small class="sub"> من {{ $on($h['from']) }}@if ($h['until']) إلى {{ $on($h['until']) }}@endif @if (! $h['now'])، لم يبدأ@endif @if ($h['ended'])، أُنهي في {{ $on($h['ended']) }}@endif</small></span>
+    @if ($c['holds'])<ul class="dfr-top">@foreach ($c['holds'] as $h)<li><span>{{ $h['reason'] }}، {{ $h['note'] }}<small class="sub"> من {{ $on($h['from']) }}@if ($h['until']) إلى {{ $on($h['until']) }}@endif{{ $h['now'] ? '' : '، لم يبدأ' }}@if ($h['ended'])، أُنهي في {{ $on($h['ended']) }}@endif</small></span>
         <bdi dir="ltr">{{ $money($h['amount']) }}</bdi>@if ($may && ! $h['ended'])<form method="POST" action="{{ route('companybooks.hold') }}" data-confirm="ينتهي الحجزُ ويعود المبلغُ إلى المتاح. نكمل؟">@csrf<input type="hidden" name="company" value="{{ $f['company'] }}"><input type="hidden" name="end" value="{{ $h['id'] }}"><button class="btn xs">أنهِه</button></form>@endif</li>@endforeach</ul>
     @else<p class="dfr-was">لا نقدَ محجوز.</p>@endif
     @if ($may)<form method="POST" action="{{ route('companybooks.hold') }}" class="fg">@csrf<input type="hidden" name="company" value="{{ $f['company'] }}">

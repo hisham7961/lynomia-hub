@@ -79,6 +79,16 @@ final class ModuleQuery
                           'name' => 'متأخرة فعلاً', 'rmurl' => $r->url()];
         }
 
+        // «المفتوح» و«المتأخّر» كما تعدّهما لوحةُ المدير، فالرقمُ يفتح ما عدّه لا القائمةَ كلَّها
+        if ($statusCol && $r->boolean('open')) {
+            hub_open_scope($q, $statusCol);
+            $filters[] = ['key' => 'open', 'label' => 'المعروض', 'val' => '1', 'name' => 'المفتوحُ وحدَه', 'rmurl' => $r->fullUrlWithQuery(['open' => null, 'page' => null])];
+        }
+        if (($def['key'] ?? '') === 'tasks' && $r->boolean('late') && ! in_array('due', $hidden, true)) {
+            $q->whereNotNull('due')->where('due', '<', now()->toDateString());
+            $filters[] = ['key' => 'late', 'label' => 'الموعد', 'val' => '1', 'name' => 'فات موعدُه', 'rmurl' => $r->fullUrlWithQuery(['late' => null, 'page' => null])];
+        }
+
         // بطاقةُ التقرير المالي تفتح مستنداتها، فمجموعُ القائمة رقمُها
         if (($def['key'] ?? '') === 'fin' && isset(MonthCards::PARTS[$part = hub_str($r->input('month'))]) && ! FieldMask::hidden('fin', MonthCards::READS)) {
             MonthCards::narrow($q, $part);

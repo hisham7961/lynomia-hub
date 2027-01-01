@@ -11,6 +11,7 @@ use App\Support\Finance\FinPayment;
 use App\Support\Finance\QuoteAcceptance;
 use App\Support\Finance\QuoteActions;
 use App\Support\Platform\Api;
+use App\Support\Platform\Approvals\ApprovingWrite;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -114,6 +115,39 @@ class MobileFinanceActionsController extends MobileWorkflowController
             'no_bank_id' => $bankHidden ? null : FinPayment::NO_BANK,
             'step_up_purpose' => self::STEPUP_PAY,
         ]);
+    }
+
+    /** `GET quotes/{id}/abilities` — أيرسله ويقبله هذا القارئ، والسببُ إن مُنع (F-041). بوّابتُها بوّابةُ الفعل، وبلا أثر */
+    public function quoteAbilities(Request $r, string $id): Response
+    {
+        $this->tagMobile($r);
+        if ($deny = $this->denyClient()) return $deny;
+        $q = QuoteActions::authorize($r->user(), $id);
+        \App\Support\Access\RecordReads::saw('quotes', (string) $q->id, 'mobile', ['status']);
+        $e = QuoteActions::eligibility($r->user(), $q);
+
+        return $this->ok([
+            'id' => (string) $q->id,
+            'send' => self::button($e['send'], QuoteActions::WHY) + ['outcome' => $e['outcome'], 'step_up_purpose' => $e['confirm'] ? ApprovingWrite::PURPOSE : null],
+            'accept' => self::button($e['accept'], QuoteActions::WHY),
+        ]);
+    }
+
+    /** `GET purchases/{id}/abilities` — أيستلمه هذا القارئ، والسببُ إن مُنع (F-041) */
+    public function purchaseAbilities(Request $r, string $id): Response
+    {
+        $this->tagMobile($r);
+        if ($deny = $this->denyClient()) return $deny;
+        $p = PurchaseFlow::authorize($r->user(), $id);
+        \App\Support\Access\RecordReads::saw('purchases', (string) $p->id, 'mobile', ['status']);
+
+        return $this->ok(['id' => (string) $p->id, 'receive' => self::button(PurchaseFlow::whyNotReceive($r->user(), $p), PurchaseFlow::WHY)]);
+    }
+
+    /** @param array<string, string> $words @return array{allowed: bool, reason: ?string, says: ?string} */
+    private static function button(?string $why, array $words): array
+    {
+        return ['allowed' => $why === null, 'reason' => $why, 'says' => $why === null ? null : $words[$why]];
     }
 
     /** `POST quotes/{id}/send` — إرسالٌ بعتبة اعتماد (`sent` أو `escalated` للمراجعة الداخليّة) */

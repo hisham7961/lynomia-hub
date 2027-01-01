@@ -1,4 +1,4 @@
-{{-- دونات SVG بلا مكتبات — يتوقع: $slices = [['label' =>, 'value' =>], …] --}}
+{{-- دونات SVG بلا مكتبات — يتوقع: $slices = [['label' =>, 'value' =>, 'url' => اختياريّ], …] --}}
 @php
     $total = max(1, collect($slices)->sum('value'));
     $r = 42; $circ = 2 * pi() * $r; $off = 0;
@@ -17,7 +17,7 @@
     </svg>
     <div class="dlegend">
         @foreach ($slices as $i => $s)
-            <span><i style="background:var(--c{{ $i % 6 + 1 }})"></i>{{ \Illuminate\Support\Str::limit($s['label'], 16) }} <b>{{ $s['value'] }}</b></span>
+            <span><i style="background:var(--c{{ $i % 6 + 1 }})"></i>{{ \Illuminate\Support\Str::limit($s['label'], 16) }} <b>@if (! empty($s['url']))<a href="{{ $s['url'] }}">{{ $s['value'] }}</a>@else{{ $s['value'] }}@endif</b></span>
         @endforeach
     </div>
 </div>

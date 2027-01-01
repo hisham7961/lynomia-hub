@@ -27,7 +27,7 @@ use Illuminate\Support\Facades\DB;
  * ولا يقول أيُّ الجانبين الصحيح، ولا يغيّر شيئاً في أودو ولا في المستورد.
  *
  * الأصل: premier-dash bcbd06372 backend/app/Domain/Reconciliation/{FinancialReconciler,FinancialMeasure}.php
- *        و Sync/CompletenessVerifier.php (سبعةُ مقاييسَ من ثمانية: قيمةُ المخزون لا يحملها المستورد. وتشخيصُ الفرق بالمعرّفات جديد)
+ *        و Sync/CompletenessVerifier.php (مقاييسُه إلا قيمةَ المخزون: لا يحملها المستورد. وتشخيصُ الفرق بالمعرّفات وعددُ الأصناف والعملاء جديد)
  */
 final class SourceCheck
 {
@@ -58,11 +58,13 @@ final class SourceCheck
         'receivable' => ['label' => 'المتبقّي لنا على العملاء', 'area' => 'books', 'needs' => ['ledger', 'accounts', 'reconciles']],
         'payable' => ['label' => 'المتبقّي علينا للمورّدين', 'area' => 'books', 'needs' => ['ledger', 'accounts', 'reconciles']],
         'stock' => ['label' => 'كميّات المخزون', 'area' => 'stock', 'needs' => ['stock']],
+        'products' => ['label' => 'عدد الأصناف', 'area' => null, 'needs' => ['products']],
+        'partners' => ['label' => 'عدد العملاء في الأوامر والفواتير', 'area' => null, 'needs' => ['orders', 'invoices', 'partners']],
     ];
 
     /** تنبيهٌ لكلِّ مجالٍ يقرؤه أهلُه: قارئُ المبيعات قد لا يرى الدفتر. والمجالُ null بابُه بابُ المبيعات */
     public const PARTS = [
-        'sales' => ['area' => null, 'module' => 'fin', 'of' => 'مبيعاتُ', 'measures' => ['orders', 'invoices']],
+        'sales' => ['area' => null, 'module' => 'fin', 'of' => 'مبيعاتُ', 'measures' => ['orders', 'invoices', 'products', 'partners']],
         'books' => ['area' => 'books', 'module' => 'entries', 'of' => 'دفاترُ', 'measures' => ['ledger', 'payments', 'receivable', 'payable']],
         'stock' => ['area' => 'stock', 'module' => 'stock', 'of' => 'كميّاتُ مخزون', 'measures' => ['stock']],
         'purchases' => ['area' => 'purchases', 'module' => 'purchases', 'of' => 'مشترياتُ', 'measures' => ['purchases']],

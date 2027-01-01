@@ -51137,6 +51137,12 @@
                         ],
                         "title": "الحالة"
                     },
+                    "endsOn": {
+                        "nullable": true,
+                        "type": "string",
+                        "format": "date",
+                        "title": "آخر يوم للعمل بها"
+                    },
                     "body": {
                         "nullable": true,
                         "type": "string",
@@ -51228,6 +51234,12 @@
                             "مؤرشف"
                         ],
                         "title": "الحالة"
+                    },
+                    "endsOn": {
+                        "nullable": true,
+                        "type": "string",
+                        "format": "date",
+                        "title": "آخر يوم للعمل بها"
                     },
                     "body": {
                         "nullable": true,
@@ -56755,6 +56767,12 @@
                         "format": "date",
                         "title": "تاريخ المراجعة القادمة"
                     },
+                    "endsOn": {
+                        "nullable": true,
+                        "type": "string",
+                        "format": "date",
+                        "title": "آخر يوم للعمل بها"
+                    },
                     "ackRequired": {
                         "nullable": true,
                         "type": "boolean",
@@ -56868,6 +56886,12 @@
                         "type": "string",
                         "format": "date",
                         "title": "تاريخ المراجعة القادمة"
+                    },
+                    "endsOn": {
+                        "nullable": true,
+                        "type": "string",
+                        "format": "date",
+                        "title": "آخر يوم للعمل بها"
                     },
                     "ackRequired": {
                         "nullable": true,

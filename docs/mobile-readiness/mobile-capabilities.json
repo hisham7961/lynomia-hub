@@ -3,7 +3,7 @@
     "_note": "بيانٌ آليّ — لا يُحرَّر يدويّاً؛ يُعاد توليدُه من المسارات فلا يصف قدرةً غيرَ مبنيّة",
     "namespace": "/api/mobile/v1",
     "mobile_api_version": "1",
-    "schema_version": "bf75795031a9",
+    "schema_version": "e93c9886beb6",
     "openapi": {
         "live": "/api/mobile/v1/openapi.json",
         "generator": "App\\Support\\Mobile\\MobileOpenApi::spec()"
@@ -996,9 +996,21 @@
                     "auth": "mobile.session"
                 },
                 {
+                    "method": "GET",
+                    "path": "/api/mobile/v1/purchases/{id}/abilities",
+                    "name": "mobile.purchases.abilities",
+                    "auth": "mobile.session"
+                },
+                {
                     "method": "POST",
                     "path": "/api/mobile/v1/purchases/{id}/receive",
                     "name": "mobile.purchases.receive",
+                    "auth": "mobile.session"
+                },
+                {
+                    "method": "GET",
+                    "path": "/api/mobile/v1/quotes/{id}/abilities",
+                    "name": "mobile.quotes.abilities",
                     "auth": "mobile.session"
                 },
                 {
@@ -1014,7 +1026,7 @@
                     "auth": "mobile.session"
                 }
             ],
-            "count": 5
+            "count": 7
         },
         "health": {
             "endpoints": [

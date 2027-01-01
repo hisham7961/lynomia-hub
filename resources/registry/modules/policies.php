@@ -20,6 +20,7 @@ return [
         ['key' => 'ownerId', 'col' => 'owner_id', 'label' => 'مالك السياسة', 'type' => 'ref', 'ref' => 'users'],
         ['key' => 'effDate', 'col' => 'eff_date', 'label' => 'تاريخ السريان', 'type' => 'date'],
         ['key' => 'reviewDate', 'col' => 'review_date', 'label' => 'تاريخ المراجعة القادمة', 'type' => 'date'],
+        ['key' => 'endsOn', 'col' => 'ends_on', 'label' => 'آخر يوم للعمل بها', 'type' => 'date'],
         ['key' => 'ackRequired', 'col' => 'ack_required', 'label' => 'إقرار الموظفين إلزامي', 'type' => 'bool'],
         ['key' => 'roles', 'col' => 'roles', 'label' => 'الأدوار/الأقسام المشمولة', 'type' => 'text'],
         ['key' => 'att', 'col' => 'att_id', 'label' => 'مرفق السياسة', 'type' => 'file'],

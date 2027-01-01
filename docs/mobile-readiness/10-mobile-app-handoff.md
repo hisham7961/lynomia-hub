@@ -67,7 +67,7 @@ POST auth/refresh { refresh_token }
 ---
 
 <!-- routes:begin (مولَّد: php artisan hub:mobile-handoff --write — لا يُحرَّر باليد) -->
-## 4) خريطةُ النقاط الكاملة (٢٩٤ مساراً · كلُّها في `routes/api.php`)
+## 4) خريطةُ النقاط الكاملة (٢٩٦ مساراً · كلُّها في `routes/api.php`)
 
 مولَّدةٌ من المسارات الحيّة — العامّةُ بلا رمز وصول (`public`)، والباقي خلف `mobile.session` + `mobile.portal` + `mobile.context`.
 
@@ -167,7 +167,9 @@ POST auth/refresh { refresh_token }
 | files | `GET files/{id}/stream` | `mobile.files.stream` | مُصادَقة |
 | finance_actions | `POST fin/{id}/pay` | `mobile.fin.pay` | مُصادَقة |
 | finance_actions | `GET fin/{id}/pay-options` | `mobile.fin.pay_options` | مُصادَقة |
+| finance_actions | `GET purchases/{id}/abilities` | `mobile.purchases.abilities` | مُصادَقة |
 | finance_actions | `POST purchases/{id}/receive` | `mobile.purchases.receive` | مُصادَقة |
+| finance_actions | `GET quotes/{id}/abilities` | `mobile.quotes.abilities` | مُصادَقة |
 | finance_actions | `POST quotes/{id}/accept` | `mobile.quotes.accept` | مُصادَقة |
 | finance_actions | `POST quotes/{id}/send` | `mobile.quotes.send` | مُصادَقة |
 | health | `POST client-errors` | `mobile.client_errors` | مُصادَقة |
