@@ -88,12 +88,14 @@ final class Things
      * اثنان يعرف شخصٌ أنهما واحدٌ ولم تجدهما قاعدة. الأقدمُ يبقى.
      *
      * @param  Said  $one  كما يقول عن نفسه الآن
+     * @param  (Closure(): void)|null  $still  أما زال ما عُرض كما عُرض؟ يُسأل بعد أخذ الدور: قد نُسي الشخصُ أو قُرّر غيرُه وهذا ينتظر
      */
-    public function join(string $company, string $kind, Said $one, Said $other, User $by, string $why): FabricEntityChange
+    public function join(string $company, string $kind, Said $one, Said $other, User $by, string $why, ?Closure $still = null): FabricEntityChange
     {
         $why = (new Decision($by, $why, 0))->why;
 
-        return $this->decide($company, $kind, function () use ($company, $kind, $one, $other, $by, $why): FabricEntityChange {
+        return $this->decide($company, $kind, function () use ($company, $kind, $one, $other, $by, $why, $still): FabricEntityChange {
+            if ($still !== null) $still();
             $things = array_map(fn (Said $said): int => $this->thingOf($company, $kind, $said), [$one, $other]);
             if ($things[0] === $things[1]) throw new DecisionRefused('is_the_same');
             sort($things);

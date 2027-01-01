@@ -24,11 +24,14 @@ final class LinksForget implements ForgetsAPerson
         // مطابقةٌ بدأت قبله تنتهي أوّلاً، والتاليةُ ترى ما بقي
         $this->tables->takeTurns($company, 'things.customer');
         $its = static fn (): Builder => DB::table('fabric_entity_links')->where('company_id', $company)->where('kind', 'customer');
-        $things = $its()->whereIn('key', $digests)->distinct()->pluck('fabric_entity_id')->all();
+        // قراءةٌ بقفل: رابطٌ كُتب والنسيانُ ينتظر دورَه لا تراه لقطةُ معاملته
+        $things = $its()->whereIn('key', $digests)->lockForUpdate()->pluck('fabric_entity_id')->unique()->values()->all();
         $met = 0;
         if ($things !== []) {
             $met = $its()->where(static fn (Builder $w) => $w->whereIn('key', $digests)->orWhere(static fn (Builder $o) => $o->whereNull('connect_source_id')->whereIn('fabric_entity_id', $things)))
                 ->update(['key' => $instead, 'mark' => md5($instead), 'told' => '{}', 'live_key' => null, 'why' => null]);
+            // والسببُ المكتوبُ على ما رُبط به قد يذكره، ولو بقي الرابطُ لغيره
+            $its()->whereIn('fabric_entity_id', $things)->whereNotNull('why')->update(['why' => null]);
             $its()->where('key', $instead)->whereNull('valid_to')->update(['valid_to' => Hands::moment()]);
             DB::table('fabric_entity_changes')->where('company_id', $company)->where('kind', 'customer')->where(static fn (Builder $w) => $w->whereIn('fabric_entity_id', $things)->orWhereIn('other_entity_id', $things))->update(['why' => '']);
         }

@@ -4,9 +4,12 @@ namespace App\Support\Fabric\Authority;
 
 use App\Models\FinDocument;
 use App\Support\Fabric\Identity\Sides;
+use App\Support\Finance\Currency;
 use App\Support\Insights\Strategy\PlanStanding;
 use App\Support\Metrics\DateRange;
 use App\Support\Metrics\MetricRegistry;
+use App\Support\Metrics\SalesFacts;
+use App\Support\Money\CurrencyCode;
 use App\Support\Sources\MirrorScope;
 use Carbon\CarbonImmutable;
 
@@ -39,22 +42,31 @@ final class Policy
     }
 
     /**
-     * مفوترُ الشهر الماضي كما يقوله كلٌّ منهما. null حيث لا يكتب المبيعاتِ إلا واحد: لا اختلافَ يُعرض.
+     * مفوترُ الشهر الماضي كما يقوله كلٌّ منهما، في الأيّام نفسِها: إن لم يكتمل استيرادُ أودو وقف الاثنان عند آخر يومٍ مكتمل. null حيث لا
+     * يكتب المبيعاتِ إلا واحد: لا اختلافَ يُعرض.
      *
-     * @return ?array{from: string, to: string, odoo: ?string, why: ?string, hub: string, count: int}
+     * @return ?array{from: string, to: string, odoo: ?string, why: ?string, notes: list<string>, hub: string, count: int, blank: int}
      */
     public static function invoiced(string $company): ?array
     {
         if (MirrorScope::forCompany($company)->isEmpty()) return null;
         $last = CarbonImmutable::today()->startOfMonth()->subDay();
         [$from, $to] = [$last->startOfMonth()->toDateString(), $last->toDateString()];
-        $papers = hub_fin_not_dead(FinDocument::query()->where('company_id', $company)->where('kind', 'فاتورة مبيعات')->where('date', '>=', $from)->where('date', '<=', $to));
+        $odoo = PlanStanding::reading(MetricRegistry::INVOICED, $company, DateRange::of($from, $to, 'month'));
+        if ($odoo['value'] !== null) $to = min($to, $odoo['to']);
+        // العمودُ قد يُحفظ بوقته: الحدُّ أوّلُ اليوم التالي لا آخرُ الأيّام
+        $papers = hub_fin_not_dead(FinDocument::query()->where('company_id', $company)->where('kind', 'فاتورة مبيعات')->where('date', '>=', $from)->where('date', '<', CarbonImmutable::parse($to)->addDay()->toDateString()))->toBase();
         $count = (clone $papers)->count();
         if ($count === 0) return null;
-        $by = (clone $papers)->toBase()->groupBy('currency')->orderBy('currency')->selectRaw('currency, sum(total) as its')->get();
-        $odoo = PlanStanding::reading(MetricRegistry::INVOICED, $company, DateRange::of($from, $to, 'month'));
+        $by = [];
+        foreach ($papers->whereNotNull('total')->groupBy('currency')->orderBy('currency')->selectRaw('currency, sum(' . SalesFacts::summable('total') . ') as its, count(*) as many')->get() as $row) {
+            $written = trim((string) $row->currency) === '' ? Currency::base() : trim((string) $row->currency);
+            $in = CurrencyCode::iso($written) ?? $written;
+            $by[$in] = ['sum' => SalesFacts::exact($row->its)->plus($by[$in]['sum'] ?? '0'), 'many' => (int) $row->many + ($by[$in]['many'] ?? 0)];
+        }
+        ksort($by);
 
-        return ['from' => $from, 'to' => $to, 'odoo' => $odoo['value'] === null ? null : Sides::money($odoo['value'], $odoo['currency']), 'why' => $odoo['why'], 'count' => $count,
-            'hub' => $by->map(static fn (object $row): string => (string) Sides::money($row->its, $row->currency))->implode('، ')];
+        return ['from' => $from, 'to' => $to, 'odoo' => $odoo['value'] === null ? null : Sides::money($odoo['value'], $odoo['currency']), 'why' => $odoo['why'], 'notes' => $odoo['notes'], 'count' => $count,
+            'blank' => $count - array_sum(array_column($by, 'many')), 'hub' => implode('، ', array_map(static fn (array $one, string $in): string => CurrencyCode::iso($in) === null ? "{$one['sum']} {$in}" : (string) Sides::money((string) $one['sum'], $in), $by, array_keys($by)))];
     }
 }

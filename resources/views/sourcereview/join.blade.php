@@ -20,7 +20,8 @@
     @if ($n !== '')<fieldset><legend>صاحب أي طلب؟</legend>
         @forelse ($orders as $x)<label class="chk"><input type="radio" name="order" value="{{ $x['pick'] }}" @checked($order === $x['pick'] || count($orders) === 1) required> <span>{{ $x['name'] }}، {{ $x['where'] }}@foreach ($x['values'] as $v)، <bdi>{{ $v['value'] }}</bdi>@endforeach</span></label>@empty<p class="wq-nil">لا طلب بهذا الرقم يُعرف صاحبه.</p>@endforelse</fieldset>@endif
     @if ($q !== '')<fieldset><legend>أي عميل في أودو؟</legend>
-        @forelse ($partners as $x)<label class="chk"><input type="radio" name="partner" value="{{ $x['pick'] }}" @checked($partner === $x['pick']) required> <span><bdi>{{ $x['name'] }}</bdi>، {{ $x['where'] }}</span></label>@empty<p class="wq-nil">لا عميل بهذا له مستند في هذه الشركة.</p>@endforelse</fieldset>@endif
+        @forelse ($partners as $x)<label class="chk"><input type="radio" name="partner" value="{{ $x['pick'] }}" @checked($partner === $x['pick']) required> <span><bdi>{{ $x['name'] }}</bdi>، {{ $x['where'] }}</span></label>@empty<p class="wq-nil">لا عميل بهذا له مستند في هذه الشركة.</p>@endforelse
+        @if (count($partners) === \App\Support\Fabric\Identity\Meeting::MOST)<p class="sub">يظهر أول عشرة. اكتب اسماً أدق إن لم تجده.</p>@endif</fieldset>@endif
     @if ($orders && $partners)<button class="btn p">ضعهما جنباً إلى جنب</button>@endif
 </form>
 @else
@@ -34,6 +35,7 @@
         </div>@endforeach
     </div>
     @if ($pair['same'])<p class="sub">هما مربوطان أصلاً.</p>
+    @elseif ($pair['no'])<p class="sub">{{ $pair['no'] }}</p>
     @else
     @if ($pair['warn'])<p class="sl-note bad">{{ $pair['warn'] }}</p>@endif
     <form method="POST" action="{{ route('sourcereview.join.save') }}" class="rv-do">@csrf

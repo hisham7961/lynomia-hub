@@ -20,8 +20,8 @@
     <p class="sub">حين يختلف مصدران تُعرض القيمتان، ولا تُكتب واحدة فوق الأخرى.</p>
     <dl class="sl-counts">@foreach ($policy as $p)<div><dt>{{ $p['what'] }}<small>{{ $p['differ'] }}</small></dt><dd><b>{{ $p['from'] }}</b></dd></div>@endforeach</dl>
     @if ($invoiced)<h4>المفوتر من <bdi dir="ltr">{{ $invoiced['from'] }}</bdi> إلى <bdi dir="ltr">{{ $invoiced['to'] }}</bdi>، كما يقوله كل منهما</h4>
-    <dl class="sl-counts"><div><dt>أودو، وهو المرجع<small>{{ $invoiced['odoo'] !== null ? 'بعد المرتجعات وقبل الضريبة' : $invoiced['why'] }}</small></dt><dd>@if ($invoiced['odoo'] !== null)<bdi>{{ $invoiced['odoo'] }}</bdi>@else<span class="nil">غير معروف</span>@endif</dd></div>
-        <div><dt>مستندات Hub<small>{{ \App\Support\Platform\Counted::of($invoiced['count'], 'invoice') }}، بالإجمالي المكتوب فيها وقد يشمل الضريبة</small></dt><dd><bdi>{{ $invoiced['hub'] }}</bdi></dd></div></dl>@endif
+    <dl class="sl-counts"><div><dt>أودو، وهو المرجع<small>{{ $invoiced['odoo'] !== null ? 'بعد المرتجعات وقبل الضريبة' : $invoiced['why'] }}@foreach ($invoiced['notes'] as $note). {{ $note }}@endforeach</small></dt><dd>@if ($invoiced['odoo'] !== null)<bdi>{{ $invoiced['odoo'] }}</bdi>@else<span class="nil">غير معروف</span>@endif</dd></div>
+        <div><dt>مستندات Hub<small>{{ \App\Support\Platform\Counted::of($invoiced['count'], 'invoice') }}، قبل المرتجعات، وقد يشمل إجماليها الضريبة{{ $invoiced['blank'] ? '. ومنها بلا مبلغ: ' . $invoiced['blank'] : '' }}</small></dt><dd><bdi>{{ $invoiced['hub'] === '' ? 'غير معروف' : $invoiced['hub'] }}</bdi></dd></div></dl>@endif
 </section>
 
 @foreach ($facts as $fact => $x)

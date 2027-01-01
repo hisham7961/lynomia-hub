@@ -418,6 +418,8 @@ final class Matcher
             foreach (Hands::rows($company, static fn (Builder $q) => $q->where('kind', 'customer')->where('state', FabricEntityLink::LINKED)) as $row) $of[(int) $row->fabric_entity_id][] = $row;
             $over = [];
             foreach ($of as $its) {
+                // ما قال فيه شخصٌ كلمتَه رأى أجزاءَه كلَّها: لا تفكّه قاعدة
+                if (array_filter($its, static fn (stdClass $row): bool => $row->decided_by !== null) !== []) continue;
                 $refs = array_map(Hands::ref(...), $its);
                 foreach ($its as $row) if ($row->decided_by === null && $row->rule === 'same_orders' && array_intersect_key($stands[Hands::ref($row)] ?? [], array_flip($refs)) === []) $over[] = $row;
             }
