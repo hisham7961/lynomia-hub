@@ -10,7 +10,7 @@ use Illuminate\Support\Collection;
 final class Readings
 {
     /** يزيد كلَّ يومٍ بمرور الوقت وحدَه، فلا يدلّ على حالٍ تغيّرت */
-    private const AGES = ['silent_days', 'days_late'];
+    private const AGES = ['silent_days', 'days_late', 'days_left'];
 
     /** @param Collection<int, AiRunStep> $steps @return Collection<int, AiRunStep> */
     private static function done(Collection $steps): Collection

@@ -13,6 +13,7 @@ use App\Models\MarketingExperiment;
 use App\Models\MarketingLink;
 use App\Support\Law\Terms\TermScope;
 use App\Support\Marketing\MarketScope;
+use App\Models\ComplianceFiling;
 use App\Models\Connect\ConnectAccount;
 use App\Models\Connect\ConnectRefused;
 use App\Models\Connect\ConnectRun;
@@ -30,6 +31,7 @@ use App\Models\LawSourceChange;
 use App\Models\LegalEntity;
 use App\Models\LegalEntityCompany;
 use App\Models\Policy;
+use App\Models\Strategy\PageVersion;
 use App\Models\Task;
 use App\Models\User;
 use App\Support\Ai\Workforce\Judge;
@@ -99,7 +101,7 @@ final class PremierWorld
         foreach ([MirrorScope::FEATURE, BooksAudit::FEATURE, ChangeCatalogue::FEATURE, GivenKinds::FEATURE, \App\Support\Metrics\Books\Choices\TaxKinds::FEATURE, \App\Support\Metrics\Books\Choices\AccountRoles::FEATURE, OrderMargins::FEATURE, Closings::FEATURE, \App\Support\Finance\Closing\ClosingBalances::FEATURE, RecordedTax::FEATURE, PlanAccess::FEATURE, Judge::FEATURE, DutyBook::FEATURE, TermScope::FEATURE, MarketScope::FEATURE, PlanBook::FEATURE, SalesWatch::FEATURE, BooksWatch::FEATURE, FactScope::FEATURE, 'planning.budgets', 'planning.forecast', SectionAccess::MARKET, SectionAccess::PRESENCE, SectionAccess::VALUE] as $f) CompanyFeatures::set($owner, $f, $co, true, 'مسح');
 
         // الملفُّ القانوني لشركات العالَم كلِّها: قضاياها ومحاضرُها ومراسلاتُها وراءه
-        foreach ($ids['companies'] as $c) foreach ([EntityScope::FEATURE, RuleScope::FEATURE] as $f) CompanyFeatures::set($owner, $f, $c, true, 'مسح');
+        foreach ($ids['companies'] as $c) foreach ([EntityScope::FEATURE, RuleScope::FEATURE, 'law.drafting', 'law.simulation', 'law.filings'] as $f) CompanyFeatures::set($owner, $f, $c, true, 'مسح');
         $law = $w->law($co, $ids);
         $deal = $w->terms($ids);
         [$push, $try] = $w->marketing($ids);
@@ -196,7 +198,8 @@ final class PremierWorld
         [$c, $m, $rival] = ["company=$co", '/api/mobile/v1/ops/strategy', $ids['competitors'][0]];
         $item = RivalDesk::add($reader, $co, $rival, ['name' => 'باقة النمو', 'period' => 'month', 'amount' => '45', 'currency' => 'KWD', 'seen_on' => '2026-08-20', 'price_url' => 'https://rival.example.test/plans']);
         RivalDesk::link($reader, $item->refresh(), "services:{$ids['services'][0]}", [], PriceBeside::theirPrint($item->refresh()));
-        PageDesk::add($reader, $co, ['url' => 'https://rival.example.test/plans', 'name' => 'أسعار باقاتهم', 'rival' => $rival]);
+        $page = PageDesk::add($reader, $co, ['url' => 'https://rival.example.test/plans', 'name' => 'أسعار باقاتهم', 'rival' => $rival]);
+        $read = PageVersion::query()->create(['page_id' => $page->id, 'company_id' => $co, 'url' => $page->url, 'url_key' => hash('sha256', $page->url), 'title' => 'الباقات', 'print' => hash('sha256', 'نص'), 'text' => 'باقة النمو 45 د.ك شهرياً', 'first_read_at' => now(), 'last_read_at' => now()]);
 
         $market = EntryDesk::add($reader, $co, ['name' => 'متاجر جدة', 'country' => 'السعودية', 'buyers' => 'firms']);
         EntryDesk::fact($reader, $market, ['question' => 'sales', 'kind' => 'assumed', 'source' => 'تقرير الغرفة', 'seen_on' => '2026-08-20', 'number' => '100', 'counts' => 'المتاجر الصغيرة', 'currency' => 'SAR', 'year' => 2025]);
@@ -207,7 +210,7 @@ final class PremierWorld
         $flows = array_keys(Stages::ALL);
 
         return [
-            'market.index' => ["/market?$c"], 'market.pages' => ["/market/pages?$c"], 'market.rival' => ["/market/rivals/$rival?$c"],
+            'market.index' => ["/market?$c"], 'market.pages' => ["/market/pages?$c"], 'market.pages.text' => ["/market/pages/{$page->id}/text/{$read->id}"], 'market.rival' => ["/market/rivals/$rival?$c"],
             'markets.index' => ["/markets?$c"], 'markets.show' => ["/markets/{$market->id}"], 'presence.index' => ["/presence?$c"],
             'processes.index' => ["/processes?$c"], 'processes.show' => array_map(fn ($f) => "/processes/$f?$c", $flows),
             'value.index' => ["/value?$c"], 'value.show' => ["/value/{$gain->id}?$c"],
@@ -230,6 +233,8 @@ final class PremierWorld
         foreach ([0, 1] as $r) LegalCaseCost::query()->create(['legal_case_id' => $ids['cases'][$r], 'kind' => 'رسم قضائي', 'fin_document_id' => $ids['fin'][$r], 'live_key' => $ids['fin'][$r], 'created_by' => $this->owner->id]);
         foreach ([1, 2] as $r) LegalDividendPayment::query()->create(['legal_act_id' => $ids['acts'][$r], 'holding_id' => $holding->id, 'fin_document_id' => $ids['fin'][$r + 1], 'live_key' => $ids['fin'][$r + 1], 'created_by' => $this->owner->id]);
 
+        ComplianceFiling::query()->create(['item_id' => $ids['compliance'][0], 'company_id' => $co, 'legal_entity_id' => $e->id, 'period_from' => '2026-07-01', 'period_to' => '2026-07-31', 'no' => 1, 'open_key' => $ids['compliance'][0] . ':' . $co, 'state' => 'draft', 'basis' => 'person', 'said_by' => 'محاسب', 'said_where' => 'رسالة', 'summary' => 'إقرار', 'created_by' => $this->owner->id]);
+
         return (string) $e->id;
     }
 
@@ -249,6 +254,7 @@ final class PremierWorld
         LawSourceChange::create(['source_id' => $s->id, 'pack_id' => $p->id, 'kind' => 'text', 'seen_at' => now(), 'added' => [[1, 'سطرٌ جديد']], 'removed' => [], 'added_count' => 1, 'rules' => [$at[1]]]);
 
         return ['law.rules.packs' => ['/law/rules'], 'law.rules.people' => ['/law/rules/people'], 'law.rules.pack' => ["/law/rules/packs/{$p->id}"], 'law.rules.version' => ["/law/rules/versions/{$at[1]}"], 'law.rules.edit' => ["/law/rules/versions/{$at[2]}/edit"],
+            'law.rules.entering' => ['/law/rules/entering?country=KW'], 'law.rules.compare' => ["/law/rules/version/{$at[2]}/compare"],
             'law.rules.entity' => ["/law/entities/$e/rules"], 'mobile.ops.law.rules' => ["/api/mobile/v1/ops/law/entities/$e/rules"], 'mobile.ops.law.changes' => ['/api/mobile/v1/ops/law/changes']];
     }
 
@@ -383,7 +389,7 @@ final class PremierWorld
             'mobile.ops.plans.version' => ["$m/plans/$plan/versions/1"], 'mobile.ops.plans.difference' => ["$m/plans/$plan/difference"],
             'mobile.ops.reports.run' => $say("$m/reports/run/%s?$c", $runs),
             'mobile.ops.workforce.show' => ["$m/workforce/$staff"], 'mobile.ops.workforce.task' => ["$m/workforce/tasks/$task"],
-            'mobile.ops.compliance' => ["$m/compliance?$c"], 'mobile.ops.compliance.risks' => ["$m/compliance/risks?$c"], 'mobile.ops.compliance.record' => $records,
+            'mobile.ops.compliance' => ["$m/compliance?$c"], 'mobile.ops.compliance.risks' => ["$m/compliance/risks?$c"], 'mobile.ops.compliance.filings' => ["$m/compliance/filings?$c"], 'mobile.ops.compliance.record' => $records,
             'mobile.ops.continuity' => ["$m/continuity?$c"], 'mobile.ops.continuity.show' => ["$m/continuity/$written"],
             'compliance.board' => $say("/compliance-board?$c&tab=%s", array_keys(\App\Support\Insights\Duties\DutyScreen::TABS)),
         ];

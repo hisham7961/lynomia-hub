@@ -461,9 +461,21 @@
                     "path": "/api/mobile/v1/ask/threads/{id}",
                     "name": "mobile.ask.threads.show",
                     "auth": "mobile.session"
+                },
+                {
+                    "method": "GET",
+                    "path": "/api/mobile/v1/ask/voice",
+                    "name": "mobile.ask.voice.show",
+                    "auth": "mobile.session"
+                },
+                {
+                    "method": "POST",
+                    "path": "/api/mobile/v1/ask/voice",
+                    "name": "mobile.ask.voice",
+                    "auth": "mobile.session"
                 }
             ],
-            "count": 6
+            "count": 8
         },
         "attendance": {
             "endpoints": [
@@ -1319,6 +1331,12 @@
                 },
                 {
                     "method": "GET",
+                    "path": "/api/mobile/v1/ops/compliance/filings",
+                    "name": "mobile.ops.compliance.filings",
+                    "auth": "mobile.session"
+                },
+                {
+                    "method": "GET",
                     "path": "/api/mobile/v1/ops/compliance/risks",
                     "name": "mobile.ops.compliance.risks",
                     "auth": "mobile.session"
@@ -1465,6 +1483,18 @@
                     "method": "PUT",
                     "path": "/api/mobile/v1/ops/flows/{id}",
                     "name": "mobile.ops.flows.enabled",
+                    "auth": "mobile.session"
+                },
+                {
+                    "method": "GET",
+                    "path": "/api/mobile/v1/ops/groups",
+                    "name": "mobile.ops.groups",
+                    "auth": "mobile.session"
+                },
+                {
+                    "method": "GET",
+                    "path": "/api/mobile/v1/ops/groups/runs/{id}",
+                    "name": "mobile.ops.groups.run",
                     "auth": "mobile.session"
                 },
                 {
@@ -2056,7 +2086,7 @@
                     "auth": "mobile.session"
                 }
             ],
-            "count": 144
+            "count": 147
         },
         "portal": {
             "endpoints": [

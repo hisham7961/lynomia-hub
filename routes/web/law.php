@@ -11,9 +11,11 @@
 use App\Http\Controllers\Web\LawActController;
 use App\Http\Controllers\Web\LawCaseController;
 use App\Http\Controllers\Web\LawController;
+use App\Http\Controllers\Web\LawDraftingController;
 use App\Http\Controllers\Web\LawFactController;
 use App\Http\Controllers\Web\LawPaperController;
 use App\Http\Controllers\Web\LawRuleController;
+use App\Http\Controllers\Web\LawSimulationController;
 use Illuminate\Support\Facades\Route;
 
     Route::prefix('law')->name('law.')->group(function () {
@@ -40,6 +42,10 @@ use Illuminate\Support\Facades\Route;
             Route::get('/', [LawRuleController::class, 'index'])->name('packs');
             Route::post('/', [LawRuleController::class, 'act'])->middleware('throttle:60,1,law')->name('act');
             Route::get('people', [LawRuleController::class, 'people'])->name('people');
+            Route::get('drafting', [LawDraftingController::class, 'show'])->name('drafting');
+            Route::post('drafting', [LawDraftingController::class, 'act'])->middleware('throttle:20,1,law-draft')->name('draft');
+            Route::get('entering', [LawSimulationController::class, 'entering'])->name('entering');
+            Route::get('version/{id}/compare', [LawSimulationController::class, 'compare'])->name('compare');
             Route::get('packs/{id}', [LawRuleController::class, 'pack'])->whereUuid('id')->name('pack');
             Route::get('versions/{id}', [LawRuleController::class, 'version'])->whereUuid('id')->name('version');
             Route::get('versions/{id}/edit', [LawRuleController::class, 'edit'])->whereUuid('id')->name('edit');

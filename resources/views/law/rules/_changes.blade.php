@@ -12,6 +12,7 @@
                 @if ($all > count($lines))<p class="wq-nil">حُفظ منها {{ Counted::of(count($lines), 'line') }} من {{ $all }}. افتح الصفحةَ لتقرأ الباقي.</p>@endif @endif
             @endforeach</details>@endif
         @if ($rules->isEmpty())<small>لم تستند إليه قاعدةٌ معتمدةٌ ساعتَها.</small>@else<small>قواعدُ معتمدةٌ تستند إليه، وبقيت كما هي:</small>@foreach ($rules as $v)<small><a href="{{ route('law.rules.version', $v->id) }}">{{ $v->title ?: $v->rule?->ref() }}</a>{{ $v->state !== 'active' ? '، لم تعد سارية' : ($v->review_at ? '، تحتاج نظراً' : '، نُظر فيها') }}</small>@endforeach @endif
+        @if ($drafts && ! $c->done_at && ($c->removed || $c->added))<form method="POST" action="{{ route('law.rules.draft') }}">@csrf<input type="hidden" name="do" value="change"><input type="hidden" name="change" value="{{ $c->id }}"><button class="btn sm ghost">صف ما تغيّر بالذكاء</button></form>@endif
         @if ($closes && ! $c->done_at)<form method="POST" action="{{ $post }}" class="wq-invite">@csrf<input type="hidden" name="do" value="changed"><input type="hidden" name="change" value="{{ $c->id }}"><label class="wide">ما وجدتَه في التغيُّر<input class="inp" name="note" maxlength="500" value="{{ old('change') === $c->id ? old('note') : '' }}" required></label><button class="btn sm">نظرتُ فيه</button></form>@endif</div>
         @if ($c->done_at)<small>نظر فيه {{ $done[$c->done_by] ?? 'حسابٌ محذوف' }} في <bdi>{{ $c->done_at->toDateString() }}</bdi>: {{ $c->done_note }}</small>
         @else<small>لم يُنظر فيه بعد.</small>@endif</li>

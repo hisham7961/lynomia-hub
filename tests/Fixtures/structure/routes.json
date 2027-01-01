@@ -2278,6 +2278,38 @@
     },
     {
         "methods": "GET|HEAD",
+        "uri": "api/mobile/v1/ask/voice",
+        "name": "mobile.ask.voice.show",
+        "action": "App\\Http\\Controllers\\Api\\MobileAskController@voiceCard",
+        "middleware": [
+            "api",
+            "throttle:api",
+            "mobile.session",
+            "mobile.portal",
+            "mobile.context",
+            "one.company",
+            "files.scan",
+            "throttle:60,1"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "api/mobile/v1/ask/voice",
+        "name": "mobile.ask.voice",
+        "action": "App\\Http\\Controllers\\Api\\MobileAskController@voice",
+        "middleware": [
+            "api",
+            "throttle:api",
+            "mobile.session",
+            "mobile.portal",
+            "mobile.context",
+            "one.company",
+            "files.scan",
+            "throttle:6,1,ask-voice"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
         "uri": "api/mobile/v1/ops/overview",
         "name": "mobile.ops.overview",
         "action": "App\\Http\\Controllers\\Api\\MobileOperationsController@overview",
@@ -2702,6 +2734,36 @@
         "uri": "api/mobile/v1/ops/contract-terms/{id}",
         "name": "mobile.ops.contract_terms.act",
         "action": "App\\Http\\Controllers\\Api\\MobileContractTermsController@actTerm",
+        "middleware": [
+            "api",
+            "throttle:api",
+            "mobile.session",
+            "mobile.portal",
+            "mobile.context",
+            "one.company",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
+        "uri": "api/mobile/v1/ops/groups",
+        "name": "mobile.ops.groups",
+        "action": "App\\Http\\Controllers\\Api\\MobileGroupController@groups",
+        "middleware": [
+            "api",
+            "throttle:api",
+            "mobile.session",
+            "mobile.portal",
+            "mobile.context",
+            "one.company",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
+        "uri": "api/mobile/v1/ops/groups/runs/{id}",
+        "name": "mobile.ops.groups.run",
+        "action": "App\\Http\\Controllers\\Api\\MobileGroupController@groupRun",
         "middleware": [
             "api",
             "throttle:api",
@@ -3167,6 +3229,21 @@
         "uri": "api/mobile/v1/ops/compliance",
         "name": "mobile.ops.compliance",
         "action": "App\\Http\\Controllers\\Api\\MobileDutiesController@compliance",
+        "middleware": [
+            "api",
+            "throttle:api",
+            "mobile.session",
+            "mobile.portal",
+            "mobile.context",
+            "one.company",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
+        "uri": "api/mobile/v1/ops/compliance/filings",
+        "name": "mobile.ops.compliance.filings",
+        "action": "App\\Http\\Controllers\\Api\\MobileDutiesController@filings",
         "middleware": [
             "api",
             "throttle:api",
@@ -6410,6 +6487,18 @@
     },
     {
         "methods": "POST",
+        "uri": "ask/voice",
+        "name": "ask.voice",
+        "action": "App\\Http\\Controllers\\Web\\AskController@voice",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan",
+            "throttle:6,1,ask-voice"
+        ]
+    },
+    {
+        "methods": "POST",
         "uri": "assist/draft",
         "name": "assist.draft",
         "action": "App\\Http\\Controllers\\Web\\AssistController@draft",
@@ -7327,6 +7416,18 @@
         "uri": "compliance-board/written/{id}",
         "name": "compliance.written",
         "action": "App\\Http\\Controllers\\Web\\ComplianceController@written",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan",
+            "throttle:60,1"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "compliance-board/filing/{id}",
+        "name": "compliance.filing",
+        "action": "App\\Http\\Controllers\\Web\\ComplianceController@filing",
         "middleware": [
             "web",
             "auth",
@@ -8573,6 +8674,17 @@
     },
     {
         "methods": "GET|HEAD",
+        "uri": "market/pages/{id}/text/{version}",
+        "name": "market.pages.text",
+        "action": "App\\Http\\Controllers\\Web\\WatchedPageController@text",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
         "uri": "markets",
         "name": "markets.index",
         "action": "App\\Http\\Controllers\\Web\\MarketEntryController@index",
@@ -8637,6 +8749,41 @@
             "web",
             "auth",
             "files.scan"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
+        "uri": "capital",
+        "name": "capital.index",
+        "action": "App\\Http\\Controllers\\Web\\CapitalController@index",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "capital",
+        "name": "capital.store",
+        "action": "App\\Http\\Controllers\\Web\\CapitalController@store",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan",
+            "throttle:30,1"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "capital/{id}",
+        "name": "capital.close",
+        "action": "App\\Http\\Controllers\\Web\\CapitalController@close",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan",
+            "throttle:30,1"
         ]
     },
     {
@@ -9749,6 +9896,65 @@
     },
     {
         "methods": "GET|HEAD",
+        "uri": "outside-reading",
+        "name": "outside.index",
+        "action": "App\\Http\\Controllers\\Web\\OutsideReadingController@index",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "outside-reading/stop",
+        "name": "outside.stop",
+        "action": "App\\Http\\Controllers\\Web\\OutsideReadingController@stop",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan",
+            "throttle:30,1"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "outside-reading/go",
+        "name": "outside.go",
+        "action": "App\\Http\\Controllers\\Web\\OutsideReadingController@go",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan",
+            "throttle:30,1"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "outside-reading/site",
+        "name": "outside.site",
+        "action": "App\\Http\\Controllers\\Web\\OutsideReadingController@site",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan",
+            "throttle:60,1"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "outside-reading/limit",
+        "name": "outside.limit",
+        "action": "App\\Http\\Controllers\\Web\\OutsideReadingController@limit",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan",
+            "throttle:60,1"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
         "uri": "source-rules",
         "name": "sourcerules.index",
         "action": "App\\Http\\Controllers\\Web\\SourceRulesController@index",
@@ -10320,6 +10526,51 @@
     },
     {
         "methods": "GET|HEAD",
+        "uri": "law/rules/drafting",
+        "name": "law.rules.drafting",
+        "action": "App\\Http\\Controllers\\Web\\LawDraftingController@show",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "law/rules/drafting",
+        "name": "law.rules.draft",
+        "action": "App\\Http\\Controllers\\Web\\LawDraftingController@act",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan",
+            "throttle:20,1,law-draft"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
+        "uri": "law/rules/entering",
+        "name": "law.rules.entering",
+        "action": "App\\Http\\Controllers\\Web\\LawSimulationController@entering",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
+        "uri": "law/rules/version/{id}/compare",
+        "name": "law.rules.compare",
+        "action": "App\\Http\\Controllers\\Web\\LawSimulationController@compare",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
         "uri": "law/rules/packs/{id}",
         "name": "law.rules.pack",
         "action": "App\\Http\\Controllers\\Web\\LawRuleController@pack",
@@ -10349,6 +10600,214 @@
             "web",
             "auth",
             "files.scan"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
+        "uri": "company-groups",
+        "name": "companygroups.index",
+        "action": "App\\Http\\Controllers\\Web\\CompanyGroupsController@index",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "company-groups",
+        "name": "companygroups.store",
+        "action": "App\\Http\\Controllers\\Web\\CompanyGroupsController@store",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan",
+            "throttle:30,1,groups"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
+        "uri": "company-groups/{id}",
+        "name": "companygroups.show",
+        "action": "App\\Http\\Controllers\\Web\\CompanyGroupsController@show",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "company-groups/{id}",
+        "name": "companygroups.act",
+        "action": "App\\Http\\Controllers\\Web\\CompanyGroupsController@act",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan",
+            "throttle:60,1,groups"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
+        "uri": "company-groups/{id}/statement",
+        "name": "companygroups.statement",
+        "action": "App\\Http\\Controllers\\Web\\GroupStatementController@live",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "company-groups/{id}/statement",
+        "name": "companygroups.submit",
+        "action": "App\\Http\\Controllers\\Web\\GroupStatementController@submit",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan",
+            "throttle:30,1,groups"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
+        "uri": "company-groups/{id}/setup",
+        "name": "companygroups.setup",
+        "action": "App\\Http\\Controllers\\Web\\GroupStatementController@setup",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "company-groups/{id}/setup",
+        "name": "companygroups.setup.save",
+        "action": "App\\Http\\Controllers\\Web\\GroupStatementController@saveSetup",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan",
+            "throttle:60,1,groups"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
+        "uri": "company-groups/{id}/entries",
+        "name": "companygroups.entries",
+        "action": "App\\Http\\Controllers\\Web\\GroupStatementController@entries",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "company-groups/{id}/entries",
+        "name": "companygroups.entries.write",
+        "action": "App\\Http\\Controllers\\Web\\GroupStatementController@writeEntry",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan",
+            "throttle:60,1,groups"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
+        "uri": "company-groups/runs/{run}",
+        "name": "companygroups.run",
+        "action": "App\\Http\\Controllers\\Web\\GroupStatementController@run",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "company-groups/runs/{run}",
+        "name": "companygroups.decide",
+        "action": "App\\Http\\Controllers\\Web\\GroupStatementController@decide",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan",
+            "throttle:30,1,groups"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
+        "uri": "intercompany",
+        "name": "intercompany.index",
+        "action": "App\\Http\\Controllers\\Web\\IntercompanyController@index",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "intercompany",
+        "name": "intercompany.store",
+        "action": "App\\Http\\Controllers\\Web\\IntercompanyController@store",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan",
+            "throttle:30,1,groups"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "intercompany/contacts",
+        "name": "intercompany.contact",
+        "action": "App\\Http\\Controllers\\Web\\IntercompanyController@contact",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan",
+            "throttle:60,1,groups"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "intercompany/{id}",
+        "name": "intercompany.act",
+        "action": "App\\Http\\Controllers\\Web\\IntercompanyController@act",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan",
+            "throttle:60,1,groups"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
+        "uri": "entity-taxes",
+        "name": "entitytaxes.index",
+        "action": "App\\Http\\Controllers\\Web\\EntityTaxController@index",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "entity-taxes/{id}",
+        "name": "entitytaxes.act",
+        "action": "App\\Http\\Controllers\\Web\\EntityTaxController@act",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan",
+            "throttle:60,1,groups"
         ]
     },
     {

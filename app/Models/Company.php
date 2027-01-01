@@ -34,7 +34,10 @@ class Company extends Model
     {
         // قائمة الشركات في الشريط العلوي مخبأة ٥ دقائق — بلا هذا الإبطال تبقى
         // شركة جديدة أو مُعادُ تسميتها غائبةً عن المبدّل حتى انتهاء الكاش
-        $bust = fn () => \Illuminate\Support\Facades\Cache::forget('topbar:companies');
+        $bust = function (): void {
+            \Illuminate\Support\Facades\Cache::forget('topbar:companies');
+            \App\Support\Platform\CompanyFeatures::forget();
+        };
         static::saved($bust);
         static::deleted($bust);
         static::restored($bust);

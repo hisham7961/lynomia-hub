@@ -3,11 +3,13 @@
 namespace App\Support\Insights\Duties;
 
 use App\Models\Attachment;
+use App\Models\ComplianceItem;
 use App\Models\EvidenceLink;
 use App\Models\User;
 use App\Support\Collaboration\AttachmentService;
 use App\Support\Documents\DocumentPolicy;
 use App\Support\Insights\Decisions\Evidence;
+use App\Support\Insights\Duties\Filings\FilingPapers;
 use App\Support\Platform\CompanyFeatures;
 use App\Support\Platform\RecordCompany;
 use Illuminate\Database\Eloquent\Model;
@@ -45,10 +47,19 @@ final class Proof
     public const UNDATED = 'بلا تاريخ: لا تاريخَ وثيقةٍ ولا سريان';
 
     /**
+     * إيصالُ تقديمٍ عن شركةٍ كان لها السجلُّ ليس من أدلّة من صار له، ولا يُقال لهم إنّ له دليلاً.
+     *
      * @param  list<string>  $ids
+     * @param  ?string  $for  تُسأل عن أدلّةٍ أُسندت وهو لهذه الشركة، أيّاً كانت شركتُه الآن
      * @return array<string, list<array{id: string, key: string, stands: bool, until: ?string, on: ?string, why: ?string, added: string, own: bool}>>
      */
-    public static function of(string $module, array $ids): array
+    public static function of(string $module, array $ids, ?string $for = null): array
+    {
+        return array_map(fn (array $of) => array_values(array_map(fn (array $p) => array_diff_key($p, ['foreign' => 1]), array_filter($of, fn (array $p) => ! $p['foreign']))), self::judged($module, $ids, $for));
+    }
+
+    /** @param list<string> $ids @return array<string, list<array{id: string, key: string, stands: bool, until: ?string, on: ?string, why: ?string, added: string, own: bool, foreign: bool}>> */
+    private static function judged(string $module, array $ids, ?string $for = null): array
     {
         $out = array_fill_keys($ids, []);
         foreach (array_chunk($ids, 500) as $some) {
@@ -58,6 +69,8 @@ final class Proof
             $src = Evidence::sources($links);
             $stale = Evidence::staleMany($links, $src);
             $mine = self::companies(DB::table((string) hub_mod($module)['table'])->whereIn('id', $links->pluck('record_id')->unique()->values())->get()->keyBy('id'));
+            if ($for !== null) $mine = array_fill_keys($some, $for);
+            $filed = $module === ComplianceItem::MODULE ? FilingPapers::companies($links->where('kind', Evidence::FILE)->pluck('source_id')->filter()->unique()->values()->map('strval')->all()) : [];
             $theirs = array_map(fn ($rows) => self::companies($rows), array_diff_key($src, ['attachments' => 1]));
             foreach ($links as $e) {
                 /** @var EvidenceLink $e */
@@ -74,10 +87,12 @@ final class Proof
                 $today = today()->toDateString();
                 $begins = (string) ($own ?? $on);
                 [$a, $b] = [$mine[(string) $e->record_id] ?? null, $theirs[$m][(string) $e->source_id] ?? null];
+                $foreign = $e->kind === Evidence::FILE && isset($filed[(string) $e->source_id]) && $filed[(string) $e->source_id] !== $a;
                 $why = match (true) {
                     $stale[$e->id] !== null => $stale[$e->id],
                     $e->kind === 'record' && ! self::fits($how, $row) => 'سجلٌّ لا يُثبت: ' . (hub_mod($m)['label'] ?? $m) . (filled($row->{$how['state'] ?? ''} ?? null) ? '، حالتُه «' . $row->{$how['state']} . '»' : ''),
                     $e->kind === Evidence::FILE && ($row->module !== $module || (string) $row->record_id !== (string) $e->record_id) => 'نُقل الملفُّ إلى سجلٍّ آخر',
+                    $foreign => 'إيصالُ تقديمٍ عن شركةٍ كان لها السجلّ',
                     $a !== null && $b !== null && $a !== $b => 'صار لشركةٍ أخرى',
                     $e->file_found === false => 'الملفُّ غيرُ موجودٍ على القرص',
                     $begins > $today => 'لم يبدأ سريانُه بعد: ' . $begins,
@@ -85,7 +100,7 @@ final class Proof
                     isset(DutyBook::SOURCES[$module]) && $until === null && $on === null => self::UNDATED,
                     default => null,
                 };
-                $out[(string) $e->record_id][] = ['id' => (string) $e->id, 'key' => $m . ':' . $e->source_id, 'stands' => $why === null, 'until' => $until, 'on' => $on, 'why' => $why, 'added' => $e->created_at->toDateTimeString(), 'own' => $own !== null];
+                $out[(string) $e->record_id][] = ['id' => (string) $e->id, 'key' => $m . ':' . $e->source_id, 'stands' => $why === null, 'until' => $until, 'on' => $on, 'why' => $why, 'added' => $e->created_at->toDateTimeString(), 'own' => $own !== null, 'foreign' => $foreign];
             }
         }
 
@@ -237,7 +252,10 @@ final class Proof
             DB::table($record->getTable())->where('id', $record->getKey())->lockForUpdate()->value('id');
             // الملفُّ نفسُه مرّتين نقرةٌ مكرّرة لا دليلٌ ثانٍ
             $same = EvidenceLink::where('module', $module)->where('record_id', $record->getKey())->whereNull('withdrawn_at')
-                ->where('source_module', 'attachments')->where('source_value', (string) hash_file('sha256', $file->getRealPath()))->pluck('source_id');
+                ->where('source_module', 'attachments')->where('source_value', (string) hash_file('sha256', $file->getRealPath()))->pluck('source_id')->map('strval')->all();
+            // وما رُفع إيصالاً لتقديمِ شركةٍ أخرى ليس من أدلّة هذه، ولا يُقال لها
+            $company = (string) RecordCompany::of($module, $record);
+            $same = array_diff($same, array_keys(array_filter(FilingPapers::companies($same), fn (string $c) => $c !== $company)));
             if (Attachment::query()->whereIn('id', $same)->exists()) throw ValidationException::withMessages(['file' => 'هذا الملفُّ نفسُه مُسنَدٌ إلى السجلّ. اسحبه أوّلاً إن أردت تغييرَ تاريخه.']);
             [$a] = AttachmentService::attach($module, (string) $record->getKey(), [$file], ['note' => $in['note'] ?? null, 'issued_at' => $in['issued_at'] ?? null, 'expires_at' => $in['valid_until'] ?? null]);
             $e = Evidence::attachFile($u, $module, $record, $a, ['valid_until' => $in['valid_until'] ?? null, 'seen_on' => $in['issued_at'] ?? null, 'statement' => $in['note'] ?? null]);
@@ -300,7 +318,10 @@ final class Proof
     {
         $id = (string) $record->getKey();
         $all = Evidence::read($u, $module, $id);
-        $judged = array_column(self::of($module, [$id])[$id], null, 'id');
+        $judged = array_column(self::judged($module, [$id])[$id], null, 'id');
+        // ما حُجب لأنّه لشركةٍ أخرى لا يُقال إنه هنا
+        $here = array_diff_key($judged, $all['rows']->keyBy('id')->all());
+        $told = $here === [] || array_filter($here, fn (array $p) => ! $p['foreign']) !== [];
         $dark = self::hiddenFrom($u, array_column($judged, 'key'));
         $of = EvidenceLink::whereIn('id', $all['rows']->pluck('id'))->get(['id', 'added_by', 'source_module', 'source_id'])->keyBy('id');
         $may = $all['rows']->isNotEmpty() && self::mayAttach($u, $module, $record);
@@ -313,7 +334,7 @@ final class Proof
             $x = $of[$e['id']] ?? null;
 
             return ['stale' => $e['stale'] ?? $why, 'seen_on' => $on === null ? null : \Carbon\CarbonImmutable::parse($on), 'can_withdraw' => $may && self::undoes($u, $module, $x?->added_by), 'source' => $x === null || $e['link'] === null ? null : ['module' => (string) $x->source_module, 'id' => (string) $x->source_id]] + $e;
-        }), 'withheld' => $all['withheld']];
+        }), 'withheld' => $all['withheld'] && $told];
     }
 
     /** يسحبه من أسنده، أو من يملك تعديلَ السجلّ بلا موافقة */

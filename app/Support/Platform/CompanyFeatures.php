@@ -20,6 +20,8 @@ final class CompanyFeatures
 {
     public const AUDIT_ACTION = 'تفعيل قدرة لشركة';
 
+    private const KEPT = 'company_features.on';
+
     public static function on(string $key, ?string $companyId): bool
     {
         return $companyId !== null && self::onlyEnabled($key, [$companyId]) !== [];
@@ -31,9 +33,40 @@ final class CompanyFeatures
         if ($companyIds === []) return [];   // لا شركةَ له: لا يُسأل عنها
         if (! in_array($key, FeatureRegistry::keys(), true) || ! FeatureRegistry::available($key) || ! SchemaCache::hasTable('company_features')) return [];
 
+        if (self::reading()) {
+            $on = self::ofThisPage()[$key] ?? [];
+
+            return $companyIds === null ? $on : array_values(array_intersect($on, array_map('strval', $companyIds)));
+        }
+
         return self::standing()->where('feature_key', $key)
             ->when($companyIds !== null, fn ($q) => $q->whereIn('company_id', $companyIds))
             ->orderBy('company_id')->pluck('company_id')->map('strval')->all();
+    }
+
+    /** قراءةُ صفحةٍ لا فعل: الأفعالُ والأوامرُ المجدولةُ تسأل القاعدةَ كلَّ مرّة، فما أُطفئ أثناءها يقف */
+    private static function reading(): bool
+    {
+        return request()->route() !== null && request()->isMethodSafe();
+    }
+
+    /** كلُّ المفعَّل بسؤالٍ واحدٍ للصفحة: القائمةُ وحدَها تسأل عن قدراتٍ عدّة @return array<string, list<string>> */
+    private static function ofThisPage(): array
+    {
+        $kept = request()->attributes;
+        if (! $kept->has(self::KEPT)) {
+            $all = [];
+            foreach (self::standing()->orderBy('company_id')->get(['feature_key', 'company_id']) as $f) $all[(string) $f->feature_key][] = (string) $f->company_id;
+            $kept->set(self::KEPT, $all);
+        }
+
+        return $kept->get(self::KEPT);
+    }
+
+    /** كُتب في القدرات أو الشركات: يُسأل من جديد */
+    public static function forget(): void
+    {
+        request()->attributes->remove(self::KEPT);
     }
 
     /**

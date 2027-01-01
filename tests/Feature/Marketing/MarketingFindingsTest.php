@@ -154,6 +154,7 @@ class MarketingFindingsTest extends MarketingCase
     {
         $c = $this->campaign();
         $this->tie($c, $d = $this->paper('فاتورة مبيعات', '500'), 'sale');
+        $this->actingAs($this->owner);   // نقلُ فاتورةٍ إلى شركةٍ أخرى لمن يصل الشركتين
         $d->update(['company_id' => $this->other->id]);
         $far = $this->person([], $this->other);
         $x = $this->campaign(['company_id' => $this->other->id]);

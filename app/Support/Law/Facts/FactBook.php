@@ -143,6 +143,20 @@ final class FactBook
         return self::sorted(self::readable(self::about($of), $private)->stated()->onDay($day)->get());
     }
 
+    /**
+     * `on` لكياناتٍ كثيرةٍ باستعلامٍ واحد. والخاصُّ لا يُحمَّل إلا لما يُرى خاصُّه.
+     *
+     * @param  list<string>  $ids
+     * @param  list<string>  $private
+     * @return Collection<string, Collection<int, LegalEntityFact>>
+     */
+    public static function onMany(array $ids, string $day, array $private): Collection
+    {
+        $q = LegalEntityFact::whereIn('legal_entity_id', $ids)->where('fact_key', '!=', FactKey::WAS)->where(fn ($w) => $w->whereIn('fact_key', FactKey::open())->orWhereIn('legal_entity_id', $private));
+
+        return self::sorted($q->stated()->onDay($day)->get())->groupBy('legal_entity_id');
+    }
+
     /** ما يبدأ بعد ذلك اليوم @return Collection<int, LegalEntityFact> */
     public static function after(LegalEntity|Company $of, string $day, bool $private): Collection
     {
