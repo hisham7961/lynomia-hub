@@ -134,7 +134,7 @@ final class RecordedTax
         if (! hub_has_col('odoo_ledger_lines', 'tax_odoo_id')) return false;
         foreach ($b->ledger->sources as $s) {
             $c = OdooSyncCursor::query()->where('connection_id', $s->connection_id)->whereIn('entity', ['ledger@' . $s->odoo_id, 'ledger'])->orderByDesc('entity')->first();
-            if ($c === null || ! $c->readAt(self::SINCE_VERSION)) return false;
+            if (! $c instanceof OdooSyncCursor || ! $c->readAt(self::SINCE_VERSION)) return false;
         }
 
         return true;

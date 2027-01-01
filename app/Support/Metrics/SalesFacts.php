@@ -63,6 +63,7 @@ final class SalesFacts
     /** مجموعُ الفترة: بنودُ الأوامر للمؤكّدة، ورؤوسُ المستندات للمفوترة */
     public function total(DateRange $range): MoneySum
     {
+        $rows = collect();
         $known = $this->summed[$at = $range->from() . $range->to()] ?? null;
         $day = $this->invoiced() ? 'd.invoice_day' : 'd.order_day';
         // بالعملة واليوم كما هما لا بتعبيرٍ منهما: الفهرسُ يكفيه. ومعه يُعرف أبقي أمرٌ بلا مجموع، فلا يُمسح الفهرسُ مرّتين

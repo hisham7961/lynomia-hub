@@ -101,7 +101,9 @@ final class TaxAgainstRate
     {
         if (! hub_has_col('odoo_ledger_lines', 'tax_base')) return false;
 
-        return OdooSyncCursor::query()->where('connection_id', $s->connection_id)->whereIn('entity', ['ledger@' . $s->odoo_id, 'ledger'])->orderByDesc('entity')->first()?->readAt(self::SINCE_VERSION) ?? false;
+        $c = OdooSyncCursor::query()->where('connection_id', $s->connection_id)->whereIn('entity', ['ledger@' . $s->odoo_id, 'ledger'])->orderByDesc('entity')->first();
+
+        return $c instanceof OdooSyncCursor && $c->readAt(self::SINCE_VERSION);
     }
 
     /**

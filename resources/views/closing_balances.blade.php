@@ -1,7 +1,7 @@
 @extends('layouts.app')
 @section('title', 'أرصدة الإقفال')
 @section('content')
-@php $mono = fn ($v) => '<bdi class="mono" dir="ltr">' . e(\App\Support\Money\Figure::of(\App\Support\Money\Money::of($v, (string) $p['currency']))) . '</bdi>'; @endphp
+@php $mono = fn ($v) => '<span class="mono">' . e(\App\Support\Money\Figure::of(\App\Support\Money\Money::of($v, (string) $p['currency']))) . '</span>'; @endphp
 <div class="lx-head" style="--mh:{{ hub_mod_look('entries')['color'] }}"><span class="lx-ico">🔒</span><div><h2>أرصدة الإقفال حتى <bdi dir="ltr">{{ $p['through'] }}</bdi></h2><p>{{ $name }}، النسخة {{ $p['number'] }}، حُفظت <bdi dir="ltr">{{ \Illuminate\Support\Carbon::parse($p['taken_at'])->format('Y-m-d H:i') }}</bdi></p></div><div class="spacer"></div><a class="btn ghost sm" href="{{ route('closing.index', ['company' => $company]) }}">إقفال الفترات</a></div>
 @if ($p['stop'])<p class="sl-note bad">{{ $p['stop'] }}.</p>
 @else

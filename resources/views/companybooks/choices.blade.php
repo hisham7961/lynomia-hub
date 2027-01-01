@@ -37,7 +37,7 @@
         <td>@if ($r && $r['why'])<small class="sub">لا تُقابَل: {{ $r['why'] }}</small>@elseif ($r)<span class="mono">{{ $fig((string) $r['expected']) }}</span>@if ($r['off'])<small class="sub">الفرق <bdi class="mono" dir="ltr">{{ $r['difference'] }}</bdi>، في {{ $r['off'] }} من {{ $r['count'] }}</small>@endif
             @else<span class="nil">—</span>@endif</td>@endif
         <td>@if ($x['choice_label'] && $x['choice'])<b>{{ $x['choice_label'] }}</b> <small class="sub">اختاره {{ $x['confirmed']['by'] }} واعتمده {{ $x['confirmed']['second'] }}، {{ $on($x['confirmed']['second_at']) }}</small>@if ($x['confirmed']['note'])<small class="sub">{{ $x['confirmed']['note'] }}</small>@endif
-            @elseif ($x['allowed'])<span class="bdg wn">غير مصنَّف</span>@else<small class="sub">لا يُصنَّف</small>@endif
+            @elseif ($x['asked'])@elseif ($x['allowed'])<span class="bdg wn">غير مصنَّف</span>@else<small class="sub">لا يُصنَّف</small>@endif
             @if ($x['lapsed'])<small class="sub">كان «{{ $x['lapsed'] }}»، ثم تبدّل في أودو فسقط. اختر من جديد.</small>@endif
             @if ($a = $x['asked'])
                 <p><span class="bdg b">{{ $a['label'] }}</span> <small class="sub">اقترحه {{ $a['by'] }}، {{ $on($a['at']) }}@if ($a['note']): «{{ $a['note'] }}»@endif</small></p>

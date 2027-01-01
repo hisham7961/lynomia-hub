@@ -110,7 +110,7 @@ final class OrderFlows
         foreach ($sources as $s) {
             $c = OdooSyncCursor::query()->where('connection_id', $s->connection_id)->whereIn('entity', [$way['entity'] . '@' . $s->odoo_id, $way['entity']])->orderByDesc('entity')->first();
             if ($c?->lacks !== null) return ["لا يقول أودو أيُّ أمرٍ وراء الفاتورة: تطبيقُ {$way['app']} غيرُ مثبّت، أو لا يرى مستخدمُ القراءة هذا الرابط", $asOf, []];
-            if ($c === null || ! $c->readAt($way['version'])) return ['يُعاد استيرادُ الفواتير مرّةً واحدةً ليُعرف الأمرُ وراء كلٍّ منها، ولم يكتمل بعد', $asOf, []];
+            if (! $c instanceof OdooSyncCursor || ! $c->readAt($way['version'])) return ['يُعاد استيرادُ الفواتير مرّةً واحدةً ليُعرف الأمرُ وراء كلٍّ منها، ولم يكتمل بعد', $asOf, []];
         }
 
         return [null, $asOf, array_values(array_unique($notes))];
